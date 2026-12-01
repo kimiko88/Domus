@@ -143,16 +143,17 @@ func TestChoreHandler_Lifecycle(t *testing.T) {
 func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
 	tests := []struct {
 		name           string
+		id             string
 		initialStatus  domainchore.Status
 		updatedDueDate    string
 		useInitialDueDate bool
 		wantStatus        domainchore.Status
 		wantDueDate       bool
 	}{
-		{name: "overdue date moved", initialStatus: domainchore.StatusOverdue, updatedDueDate: time.Now().UTC().Add(2 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusPending, wantDueDate: true},
-		{name: "overdue date cleared", initialStatus: domainchore.StatusOverdue, updatedDueDate: "", wantStatus: domainchore.StatusPending, wantDueDate: false},
-		{name: "completed date moved", initialStatus: domainchore.StatusCompleted, updatedDueDate: time.Now().UTC().Add(3 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusCompleted, wantDueDate: true},
-		{name: "unchanged overdue date", initialStatus: domainchore.StatusOverdue, useInitialDueDate: true, wantStatus: domainchore.StatusOverdue, wantDueDate: true},
+		{name: "overdue date moved", id: "overdue-date-moved", initialStatus: domainchore.StatusOverdue, updatedDueDate: time.Now().UTC().Add(2 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusPending, wantDueDate: true},
+		{name: "overdue date cleared", id: "overdue-date-cleared", initialStatus: domainchore.StatusOverdue, updatedDueDate: "", wantStatus: domainchore.StatusPending, wantDueDate: false},
+		{name: "completed date moved", id: "completed-date-moved", initialStatus: domainchore.StatusCompleted, updatedDueDate: time.Now().UTC().Add(3 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusCompleted, wantDueDate: true},
+		{name: "unchanged overdue date", id: "unchanged-overdue-date", initialStatus: domainchore.StatusOverdue, useInitialDueDate: true, wantStatus: domainchore.StatusOverdue, wantDueDate: true},
 	}
 
 	for _, test := range tests {
@@ -165,7 +166,7 @@ func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
 
 			initialDue := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 			item := &domainchore.Chore{
-				ID: "chore-reschedule-" + test.name,
+				ID: "chore-reschedule-" + test.id,
 				Title: "Pulire il filtro",
 				Priority: domainchore.PriorityMedium,
 				DueDate: &initialDue,
