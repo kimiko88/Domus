@@ -229,4 +229,7 @@ func TestChoreScheduler_LifecycleAndDueCheck(t *testing.T) {
 	assert.Equal(t, domainchore.StatusOverdue, repo.items["chore_overdue"].Status)
 	assert.True(t, len(bus.events) >= 1)
 	assert.Equal(t, events.NotificationCreated, bus.events[0].Type)
+	payload, ok := bus.events[0].Payload.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, past.Format(time.RFC3339Nano), payload["due_date"])
 }
