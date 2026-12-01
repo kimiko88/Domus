@@ -144,14 +144,15 @@ func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
 	tests := []struct {
 		name           string
 		initialStatus  domainchore.Status
-		updatedDueDate string
-		wantStatus     domainchore.Status
-		wantDueDate    bool
+		updatedDueDate    string
+		useInitialDueDate bool
+		wantStatus        domainchore.Status
+		wantDueDate       bool
 	}{
 		{name: "overdue date moved", initialStatus: domainchore.StatusOverdue, updatedDueDate: time.Now().UTC().Add(2 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusPending, wantDueDate: true},
 		{name: "overdue date cleared", initialStatus: domainchore.StatusOverdue, updatedDueDate: "", wantStatus: domainchore.StatusPending, wantDueDate: false},
 		{name: "completed date moved", initialStatus: domainchore.StatusCompleted, updatedDueDate: time.Now().UTC().Add(3 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusCompleted, wantDueDate: true},
-		{name: "unchanged overdue date", initialStatus: domainchore.StatusOverdue, updatedDueDate: time.Now().UTC().Add(-time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusOverdue, wantDueDate: true},
+		{name: "unchanged overdue date", initialStatus: domainchore.StatusOverdue, useInitialDueDate: true, wantStatus: domainchore.StatusOverdue, wantDueDate: true},
 	}
 
 	for _, test := range tests {
@@ -173,10 +174,14 @@ func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
 			}
 			require.NoError(t, repos.Chores.Create(context.Background(), item))
 
+			updatedDueDate := test.updatedDueDate
+			if test.useInitialDueDate {
+				updatedDueDate = initialDue.Format(time.RFC3339)
+			}
 			body, err := json.Marshal(map[string]any{
 				"title": "Pulire il filtro",
 				"priority": "medium",
-				"due_date": test.updatedDueDate,
+				"due_date": updatedDueDate,
 				"recurrence_type": "none",
 			})
 			require.NoError(t, err)
@@ -190,7 +195,14 @@ func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, test.wantStatus, updated.Status)
 			if test.wantDueDate {
-				assert.NotNil(t, updated.DueDate)
+				require.NotNil(t, updated.DueDate)
+				if test.useInitialDueDate {
+					assert.True(t, updated.DueDate.Equal(initialDue))
+				} else {
+					expectedDueDate, parseErr := time.Parse(time.RFC3339, updatedDueDate)
+					require.NoError(t, parseErr)
+					assert.True(t, updated.DueDate.Equal(expectedDueDate))
+				}
 			} else {
 				assert.Nil(t, updated.DueDate)
 			}
