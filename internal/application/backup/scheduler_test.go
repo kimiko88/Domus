@@ -2,6 +2,7 @@ package backup_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,13 +11,13 @@ import (
 	"github.com/domus-hub/domus/internal/application/backup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	_ "modernc.org/sqlite"
 )
 
 func TestScheduler_RunOnceAndSelectiveRestore(t *testing.T) {
 	tempDir := t.TempDir()
 
-	dbFile := filepath.Join(tempDir, "domus.db")
-	require.NoError(t, os.WriteFile(dbFile, []byte("SQLITE_DATABASE_TEST_DATA"), 0644))
+	dbFile := makeTempDB(t)
 
 	configFile := filepath.Join(tempDir, "domus.toml")
 	require.NoError(t, os.WriteFile(configFile, []byte("port = 8080\nname = 'TestDomus'"), 0644))
@@ -68,7 +69,11 @@ func TestScheduler_RunOnceAndSelectiveRestore(t *testing.T) {
 	assert.FileExists(t, filepath.Join(restoreDir, "domus.db"))
 	assert.NoFileExists(t, filepath.Join(restoreDir, "domus.toml"))
 
-	dbContent, err := os.ReadFile(filepath.Join(restoreDir, "domus.db"))
+	restoredDB, err := sql.Open("sqlite", filepath.Join(restoreDir, "domus.db"))
 	require.NoError(t, err)
-	assert.Equal(t, "SQLITE_DATABASE_TEST_DATA", string(dbContent))
+	defer restoredDB.Close()
+
+	var value string
+	require.NoError(t, restoredDB.QueryRow("SELECT value FROM backup_test_data WHERE id = 1").Scan(&value))
+	assert.Equal(t, "domus", value)
 }

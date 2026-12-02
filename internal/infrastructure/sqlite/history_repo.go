@@ -68,7 +68,7 @@ func (r *HistoryRepository) SaveBatch(ctx context.Context, entries []*history.St
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("sqlite: failed to commit history batch: %w", err)
+		return fmt.Errorf("%w: sqlite: failed to commit history batch: %w", history.ErrBatchCommitOutcomeUnknown, err)
 	}
 
 	return nil

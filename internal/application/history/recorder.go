@@ -4,6 +4,8 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -29,6 +31,8 @@ type Recorder struct {
 	unsubscribe func()
 	mu          sync.Mutex
 	running     bool
+	pending     []*domhistory.StateHistory
+	stopErr     error
 }
 
 // NewRecorder constructs a new batched state history Recorder.
@@ -126,22 +130,120 @@ func (r *Recorder) runLoop() {
 	ticker := time.NewTicker(r.cfg.FlushInterval)
 	defer ticker.Stop()
 
-	var batch []*domhistory.StateHistory
+	const (
+		initialRetryDelay = 100 * time.Millisecond
+		maxRetryDelay     = 5 * time.Second
+		shutdownFlushTTL  = 15 * time.Second
+	)
 
-	flush := func() {
+	var batch []*domhistory.StateHistory
+	retryDelay := initialRetryDelay
+	var retryAt time.Time
+	var fatalErr error
+	stopping := false
+	var stopDeadline time.Time
+
+	flush := func() bool {
+		if len(batch) == 0 || fatalErr != nil {
+			return len(batch) == 0
+		}
+		if !retryAt.IsZero() && time.Now().Before(retryAt) {
+			return false
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := r.repo.SaveBatch(ctx, batch)
+		cancel()
+		if err != nil {
+			if errors.Is(err, domhistory.ErrBatchCommitOutcomeUnknown) {
+				fatalErr = fmt.Errorf("history batch was not retried because commit outcome is unknown: %w", err)
+				slog.Error("history batch commit outcome is unknown; retaining batch to avoid duplicates",
+					"count", len(batch), "error", err)
+				return false
+			}
+
+			slog.Error("failed to flush state history batch; retaining for retry",
+				"count", len(batch), "retry_in", retryDelay, "error", err)
+			retryAt = time.Now().Add(retryDelay)
+			if retryDelay < maxRetryDelay {
+				retryDelay *= 2
+				if retryDelay > maxRetryDelay {
+					retryDelay = maxRetryDelay
+				}
+			}
+			return false
+		}
+
+		batch = nil
+		retryAt = time.Time{}
+		retryDelay = initialRetryDelay
+		return true
+	}
+
+	retainPending := func() {
 		if len(batch) == 0 {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		if err := r.repo.SaveBatch(ctx, batch); err != nil {
-			slog.Error("failed to flush state history batch", "count", len(batch), "error", err)
+		copyOfBatch := make([]*domhistory.StateHistory, len(batch))
+		copy(copyOfBatch, batch)
+		r.mu.Lock()
+		r.pending = append(r.pending, copyOfBatch...)
+		if fatalErr != nil {
+			r.stopErr = fmt.Errorf("state history shutdown left %d unpersisted entries: %w", len(copyOfBatch), fatalErr)
+		} else {
+			r.stopErr = fmt.Errorf("state history shutdown left %d unpersisted entries after retry deadline", len(copyOfBatch))
 		}
+		r.mu.Unlock()
+		slog.Error("state history entries remain pending after shutdown",
+			"count", len(copyOfBatch), "error", r.stopErr)
 		batch = nil
 	}
 
 	for {
+		if stopping {
+			// Drain anything already queued before the final persistence attempts.
+			for {
+				select {
+				case entry := <-r.queue:
+					batch = append(batch, entry)
+				default:
+					goto drained
+				}
+			}
+		drained:
+			if len(batch) == 0 {
+				return
+			}
+			if fatalErr != nil || !time.Now().Before(stopDeadline) {
+				retainPending()
+				return
+			}
+			if flush() {
+				continue
+			}
+
+			wait := time.Until(stopDeadline)
+			if !retryAt.IsZero() && time.Until(retryAt) < wait {
+				wait = time.Until(retryAt)
+			}
+			if wait <= 0 {
+				continue
+			}
+			timer := time.NewTimer(wait)
+			select {
+			case <-timer.C:
+			case entry := <-r.queue:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				batch = append(batch, entry)
+			}
+			continue
+		}
+
 		select {
 		case entry := <-r.queue:
 			batch = append(batch, entry)
@@ -151,28 +253,28 @@ func (r *Recorder) runLoop() {
 		case <-ticker.C:
 			flush()
 		case <-r.stopCh:
-			// Drain remaining items in queue before shutting down
-			drain := true
-			for drain {
-				select {
-				case entry := <-r.queue:
-					batch = append(batch, entry)
-				default:
-					drain = false
-				}
-			}
-			flush()
-			return
+			stopping = true
+			stopDeadline = time.Now().Add(shutdownFlushTTL)
 		}
 	}
 }
 
-// Stop unsubscribes from the event bus, drains the queue, and flushes any pending entries.
+// Stop unsubscribes from the event bus, retries transient persistence failures,
+// and logs if entries could not safely be committed during shutdown.
 func (r *Recorder) Stop() {
+	if err := r.StopWithError(); err != nil {
+		slog.Error("state history recorder stopped with pending entries", "error", err, "pending", r.PendingCount())
+	}
+}
+
+// StopWithError performs the recorder shutdown and returns an error if entries
+// could not safely be committed. Stop remains void for API compatibility.
+func (r *Recorder) StopWithError() error {
 	r.mu.Lock()
 	if !r.running {
+		err := r.stopErr
 		r.mu.Unlock()
-		return
+		return err
 	}
 	r.running = false
 	r.mu.Unlock()
@@ -184,4 +286,16 @@ func (r *Recorder) Stop() {
 
 	close(r.stopCh)
 	<-r.doneCh
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.stopErr
+}
+
+// PendingCount reports entries retained in memory after a failed shutdown flush.
+// An unknown commit outcome is not retried automatically to avoid duplicate rows.
+func (r *Recorder) PendingCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.pending)
 }

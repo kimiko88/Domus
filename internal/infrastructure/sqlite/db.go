@@ -8,6 +8,7 @@ import (
 	"embed"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,13 +45,41 @@ func (p *DBPool) Close() error {
 	return firstErr
 }
 
-// Open establishes a connection to the SQLite database and configures required PRAGMAs.
+// sqliteDSN builds a DSN whose connection-scoped PRAGMAs are applied by the
+// driver every time database/sql creates a physical connection.
+func sqliteDSN(path string, cfg config.DatabaseConfig, readOnly bool) string {
+	if path != ":memory:" {
+		if absolute, err := filepath.Abs(path); err == nil {
+			path = absolute
+		}
+		path = (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	} else {
+		path = "file::memory:"
+	}
+
+	busyTimeout := cfg.BusyTimeoutMs
+	if busyTimeout <= 0 {
+		busyTimeout = 5000
+	}
+	params := url.Values{}
+	params.Set("_foreign_keys", "1")
+	params.Set("_busy_timeout", fmt.Sprintf("%d", busyTimeout))
+	params.Set("_synchronous", "NORMAL")
+	if cfg.WALMode && !readOnly {
+		params.Set("_journal_mode", "WAL")
+	}
+	if readOnly {
+		params.Set("_query_only", "1")
+	}
+	return path + "?" + params.Encode()
+}
+
+// Open establishes a SQLite connection pool. Connection-scoped PRAGMAs are
+// part of the driver DSN so every connection receives the same settings.
 func Open(cfg config.DatabaseConfig) (*sql.DB, error) {
 	if cfg.Path == "" {
 		return nil, fmt.Errorf("sqlite: database path cannot be empty")
 	}
-
-	// Ensure parent directory exists for file-based DBs
 	if cfg.Path != ":memory:" {
 		dir := filepath.Dir(cfg.Path)
 		if dir != "." && dir != "" {
@@ -60,46 +89,22 @@ func Open(cfg config.DatabaseConfig) (*sql.DB, error) {
 		}
 	}
 
-	db, err := sql.Open("sqlite", cfg.Path)
+	db, err := sql.Open("sqlite", sqliteDSN(cfg.Path, cfg, false))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: failed to open database: %w", err)
 	}
-
-	// Configure connection limits (default to 1 writer connection for safety with SQLite)
 	maxConns := cfg.MaxOpenConns
 	if maxConns <= 0 {
 		maxConns = 1
 	}
 	db.SetMaxOpenConns(maxConns)
 
-	// Apply runtime PRAGMAs
-	if cfg.WALMode {
-		if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
-			db.Close()
-			return nil, fmt.Errorf("sqlite: failed to set WAL mode: %w", err)
-		}
+	// Ping forces creation and initialization of the first physical connection,
+	// surfacing invalid DSN PRAGMAs during startup rather than on a later query.
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("sqlite: failed to initialize database connection: %w", err)
 	}
-
-	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("sqlite: failed to enable foreign keys: %w", err)
-	}
-
-	timeout := cfg.BusyTimeoutMs
-	if timeout <= 0 {
-		timeout = 5000
-	}
-	if _, err := db.Exec(fmt.Sprintf("PRAGMA busy_timeout = %d;", timeout)); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("sqlite: failed to set busy_timeout: %w", err)
-	}
-
-	// Set synchronous = NORMAL for optimal WAL performance
-	if _, err := db.Exec("PRAGMA synchronous = NORMAL;"); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("sqlite: failed to set synchronous pragma: %w", err)
-	}
-
 	return db, nil
 }
 
@@ -107,7 +112,6 @@ func Open(cfg config.DatabaseConfig) (*sql.DB, error) {
 // The write pool has MaxOpenConns = 1 to guarantee serialized write transactions.
 // The read pool has MaxOpenConns = max(4, NumCPU*2) to allow high-throughput concurrent SELECTs in WAL mode.
 func OpenDualPool(cfg config.DatabaseConfig) (*DBPool, error) {
-	// Configure write pool: strictly 1 connection to prevent SQLite busy locks
 	writeCfg := cfg
 	writeCfg.MaxOpenConns = 1
 	writeDB, err := Open(writeCfg)
@@ -115,14 +119,13 @@ func OpenDualPool(cfg config.DatabaseConfig) (*DBPool, error) {
 		return nil, fmt.Errorf("sqlite: failed to open write pool: %w", err)
 	}
 
-	// For in-memory databases (:memory:), each distinct sql.Open creates a separate in-memory DB.
-	// We share the single connection between Write and Read to prevent database isolation in tests.
+	// Each :memory: connection owns a separate database. Keep tests and
+	// in-memory deployments on the same single connection for reads and writes.
 	if cfg.Path == ":memory:" {
 		return &DBPool{Write: writeDB, Read: writeDB}, nil
 	}
 
-	// For persistent file-based databases, open a dedicated read pool
-	readDB, err := sql.Open("sqlite", cfg.Path)
+	readDB, err := sql.Open("sqlite", sqliteDSN(cfg.Path, cfg, true))
 	if err != nil {
 		_ = writeDB.Close()
 		return nil, fmt.Errorf("sqlite: failed to open read pool: %w", err)
@@ -137,40 +140,11 @@ func OpenDualPool(cfg config.DatabaseConfig) (*DBPool, error) {
 	}
 	readDB.SetMaxOpenConns(readConns)
 	readDB.SetMaxIdleConns(readConns)
-
-	// Apply read-pool PRAGMAs
-	if cfg.WALMode {
-		if _, err := readDB.Exec("PRAGMA journal_mode = WAL;"); err != nil {
-			_ = readDB.Close()
-			_ = writeDB.Close()
-			return nil, fmt.Errorf("sqlite: failed to set WAL mode on read pool: %w", err)
-		}
-	}
-
-	if _, err := readDB.Exec("PRAGMA foreign_keys = ON;"); err != nil {
+	if err := readDB.Ping(); err != nil {
 		_ = readDB.Close()
 		_ = writeDB.Close()
-		return nil, fmt.Errorf("sqlite: failed to enable foreign keys on read pool: %w", err)
+		return nil, fmt.Errorf("sqlite: failed to initialize read-only pool: %w", err)
 	}
-
-	timeout := cfg.BusyTimeoutMs
-	if timeout <= 0 {
-		timeout = 5000
-	}
-	if _, err := readDB.Exec(fmt.Sprintf("PRAGMA busy_timeout = %d;", timeout)); err != nil {
-		_ = readDB.Close()
-		_ = writeDB.Close()
-		return nil, fmt.Errorf("sqlite: failed to set busy_timeout on read pool: %w", err)
-	}
-
-	if _, err := readDB.Exec("PRAGMA synchronous = NORMAL;"); err != nil {
-		_ = readDB.Close()
-		_ = writeDB.Close()
-		return nil, fmt.Errorf("sqlite: failed to set synchronous pragma on read pool: %w", err)
-	}
-
-	// Enable query_only pragma to guarantee read safety on read connections
-	_, _ = readDB.Exec("PRAGMA query_only = ON;")
 
 	return &DBPool{Write: writeDB, Read: readDB}, nil
 }
@@ -219,6 +193,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 25, file: "migrations/000025_climate_history.up.sql"},
 		{version: 26, file: "migrations/000026_receipt_history.up.sql"},
 		{version: 27, file: "migrations/000027_chore_recurrence_links.up.sql"},
+		{version: 28, file: "migrations/000028_plugin_marketplace.up.sql"},
 	}
 
 	for _, m := range migrations {

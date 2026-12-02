@@ -1,4 +1,4 @@
--- 000026: signed plugin repositories and staged artifact catalog.
+-- 000028: register the signed plugin repositories and staged artifact catalog.
 CREATE TABLE IF NOT EXISTS marketplace_repositories (
     id TEXT PRIMARY KEY,
     url TEXT NOT NULL UNIQUE,

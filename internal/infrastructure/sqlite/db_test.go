@@ -4,6 +4,7 @@ package sqlite_test
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -91,6 +92,8 @@ func TestMigrate_CreatesAllTablesAndIsIdempotent(t *testing.T) {
 		"state_history",
 		"audit_log",
 		"schema_version",
+		"marketplace_repositories",
+		"marketplace_packages",
 	}
 
 	for _, table := range expectedTables {
@@ -170,6 +173,69 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	err = pool.Read.QueryRowContext(ctx, "SELECT name FROM areas WHERE id = ?;", "area-kitchen").Scan(&areaName)
 	require.NoError(t, err)
 	assert.Equal(t, "Cucina", areaName)
+
+	// Pin several physical connections simultaneously. Every connection must
+	// be foreign-key aware, use the configured timeout, and reject writes.
+	const concurrentReadConnections = 4
+	connections := make([]*sql.Conn, 0, concurrentReadConnections)
+	defer func() {
+		for _, conn := range connections {
+			_ = conn.Close()
+		}
+	}()
+	for i := 0; i < concurrentReadConnections; i++ {
+		conn, err := pool.Read.Conn(ctx)
+		require.NoError(t, err)
+		connections = append(connections, conn)
+
+		var foreignKeys, busyTimeout, queryOnly, synchronous int
+		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys))
+		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busyTimeout))
+		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA query_only").Scan(&queryOnly))
+		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&synchronous))
+		assert.Equal(t, 1, foreignKeys, "foreign_keys must be enabled on read connection %d", i)
+		assert.Equal(t, 5000, busyTimeout, "busy_timeout must be configured on read connection %d", i)
+		assert.Equal(t, 1, queryOnly, "query_only must be enabled on read connection %d", i)
+		// SQLite reports synchronous=NORMAL as numeric value 1.
+		assert.Equal(t, 1, synchronous, "synchronous=NORMAL must be configured on read connection %d", i)
+
+		_, err = conn.ExecContext(ctx, "INSERT INTO areas (id, name, icon) VALUES (?, ?, ?)", "read-write-"+string(rune('a'+i)), "Not allowed", "ban")
+		assert.Error(t, err, "read-only connection %d must reject INSERT", i)
+	}
+}
+
+func TestMigrate_UpgradesSchemaVersion27To28(t *testing.T) {
+	db, err := sqlite.Open(config.DatabaseConfig{
+		Path:          ":memory:",
+		WALMode:       false,
+		BusyTimeoutMs: 1000,
+	})
+	require.NoError(t, err)
+	defer db.Close()
+
+	ctx := context.Background()
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE schema_version (
+			version INTEGER PRIMARY KEY,
+			applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+		);
+	`)
+	require.NoError(t, err)
+	for version := 1; version <= 27; version++ {
+		_, err = db.ExecContext(ctx, "INSERT INTO schema_version(version) VALUES (?)", version)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, sqlite.Migrate(ctx, db))
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages"} {
+		var found string
+		require.NoError(t, db.QueryRowContext(ctx,
+			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
+		assert.Equal(t, table, found)
+	}
+	var maxVersion int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
+	assert.Equal(t, 28, maxVersion)
 }
 
 func TestRepositories_DualPoolAndWarmUp(t *testing.T) {
