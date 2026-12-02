@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -140,7 +141,7 @@ func TestDownsampler_PreservesCategoricalAndMalformedStates(t *testing.T) {
 	`).Scan(&avg, &min, &max, &samples); err != nil {
 		t.Fatalf("failed to read numeric aggregate: %v", err)
 	}
-	if avg != 48 || min != 20 || max != 100 || samples != 3 {
+	if math.Abs(avg-48) > 1e-9 || min != 20 || max != 100 || samples != 3 {
 		t.Fatalf("unexpected numeric aggregate avg=%v min=%v max=%v samples=%d", avg, min, max, samples)
 	}
 }
