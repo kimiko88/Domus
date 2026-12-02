@@ -922,4 +922,23 @@ select.form-control option,
     align-items: flex-start;
   }
 }
+
+/* Mobile transfer sheet: safe-area aware scrolling and non-clipped footer actions. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-header { padding: 12px 14px; gap: 10px; }
+  .header-title-box { min-width: 0; }
+  .modal-title { font-size: 1rem; overflow-wrap: anywhere; }
+  .global-shortcuts-bar { padding: 10px 14px; }
+  .modal-body.scrollable { min-height: 0; padding: 12px 14px; }
+  .transfer-card { min-width: 0; padding: 12px; }
+  .transfer-card-header { flex-wrap: wrap; }
+  .product-name { min-width: 0; overflow-wrap: anywhere; }
+  .modal-footer { padding: 12px 14px max(14px, env(safe-area-inset-bottom)); gap: 10px; }
+  .remove-after-checkbox { flex: 1 1 100%; }
+  .footer-buttons { width: 100%; margin-left: 0; }
+  .footer-buttons > * { flex: 1 1 130px; justify-content: center; min-height: 44px; }
+}
+
 </style>
