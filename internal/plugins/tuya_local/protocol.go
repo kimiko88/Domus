@@ -23,6 +23,7 @@ var (
 	ErrInvalidSuffix   = errors.New("tuya: invalid suffix header")
 	ErrPayloadTooShort = errors.New("tuya: packet payload is too short")
 	ErrChecksumFailed  = errors.New("tuya: checksum validation failed")
+	ErrInvalidFrameLength = errors.New("tuya: invalid frame length")
 )
 
 // Tuya Command constants
@@ -127,10 +128,12 @@ func decodePacket(data []byte, localKey []byte, hasReturnCode bool) (*Packet, er
 	if payloadLen < 8 {
 		return nil, ErrPayloadTooShort
 	}
-
-	expectedTotal := 16 + payloadLen
-	if uint32(len(data)) < expectedTotal {
-		return nil, ErrPayloadTooShort
+	if payloadLen > 1<<20 {
+		return nil, ErrInvalidFrameLength
+	}
+	expectedTotal := uint64(16) + uint64(payloadLen)
+	if uint64(len(data)) != expectedTotal {
+		return nil, ErrInvalidFrameLength
 	}
 
 	// Suffix is last 4 bytes, CRC is 4 bytes before suffix

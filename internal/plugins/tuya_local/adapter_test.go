@@ -525,3 +525,33 @@ func TestAdapter_HandleCommandEventIgnoresEntitiesOwnedByOtherIntegrations(t *te
 		t.Fatal("direct SendCommand must still reject an unknown LocalTuya target")
 	}
 }
+
+func TestAdapter_UpdateTelemetryMappingPersistsAndReprocessesLatestDPS(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil { t.Fatal(err) }
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func(){ _ = db.Close() })
+	repo := &memoryTuyaEntityRepo{entity: &entity.Entity{
+		ID: "sensor-mapped", EntityKey: "sensor.tuya_mapped", Domain: "sensor",
+		State: `{"state":"active"}`, Attributes: `{}`, Available: true,
+	}}
+	adapter := NewAdapter("tuya_test", &mockBus{}).WithPersistence(db, nil).WithRepositories(nil, repo)
+	adapter.RegisterAndPersistDevice(context.Background(), DeviceConfig{
+		DeviceID:"mapped", Name:"Mapped sensor", LocalKey:"0123456789abcdef",
+		Category:CategorySensor, EntityKey:"sensor.tuya_mapped",
+	}, "Mapped sensor")
+	_, err = db.Exec("UPDATE tuya_local_devices SET telemetry_mapping = '{}' WHERE device_id = 'mapped'")
+	if err != nil { t.Fatal(err) }
+	client := &DeviceClient{latestDPS: map[string]any{"1": 68.0}, stopCh: make(chan struct{})}
+	adapter.mu.Lock()
+	adapter.devices["mapped"] = client
+	adapter.mu.Unlock()
+	mapping := TelemetryMapping{Temperature:&NumericDPSMapping{DPS:1, Multiplier:5.0/9.0, Offset:-32.0*5.0/9.0}}
+	if err := adapter.UpdateTelemetryMapping(context.Background(),"mapped",mapping); err != nil { t.Fatalf("update mapping: %v",err) }
+	var stored string
+	if err := db.QueryRow("SELECT telemetry_mapping FROM tuya_local_devices WHERE device_id = 'mapped'").Scan(&stored); err != nil { t.Fatal(err) }
+	if stored == "{}" { t.Fatal("mapping was not persisted") }
+	var attrs map[string]any
+	if err := json.Unmarshal([]byte(repo.entity.Attributes),&attrs); err != nil { t.Fatal(err) }
+	if attrs["current_temperature"] != 20.0 { t.Fatalf("entity was not reprocessed: %#v",attrs) }
+}

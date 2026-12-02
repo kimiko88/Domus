@@ -22,6 +22,7 @@ func NewTuyaLocalHandler(adapter *tuya_local.Adapter) *TuyaLocalHandler {
 // RegisterRoutes registers endpoints for Tuya Local LAN management and commands.
 func (h *TuyaLocalHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/devices", h.ListDevices)
+	r.Put("/devices/{deviceID}/mapping", h.UpdateTelemetryMapping)
 	r.Post("/devices/{deviceID}/command", h.SendCommand)
 }
 
@@ -40,9 +41,16 @@ func (h *TuyaLocalHandler) ListDevices(w http.ResponseWriter, r *http.Request) {
 		Category  string `json:"category"`
 		EntityKey string `json:"entity_key"`
 		Connected bool   `json:"connected"`
+		LocalActive bool `json:"local_active"`
+		Online *bool `json:"online,omitempty"`
+		TelemetryMapping *tuya_local.TelemetryMapping `json:"telemetry_mapping,omitempty"`
 	}
 	devices := make([]item, 0, len(configs))
 	for _, c := range configs {
+		var online *bool
+		if value, known := h.adapter.DeviceOnlineStatus(r.Context(), c.DeviceID); known {
+			online = &value
+		}
 		devices = append(devices, item{
 			DeviceID:  c.DeviceID,
 			Name:      c.Name,
@@ -51,9 +59,47 @@ func (h *TuyaLocalHandler) ListDevices(w http.ResponseWriter, r *http.Request) {
 			Category:  string(c.Category),
 			EntityKey: c.EntityKey,
 			Connected: h.adapter.IsDeviceConnected(c.DeviceID),
+			LocalActive: h.adapter.IsDeviceConnected(c.DeviceID),
+			Online: online,
+			TelemetryMapping: c.TelemetryMapping,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
+}
+
+
+func (h *TuyaLocalHandler) UpdateTelemetryMapping(w http.ResponseWriter, r *http.Request) {
+	if h.adapter == nil {
+		writeError(w, http.StatusServiceUnavailable, "ADAPTER_NOT_INITIALIZED", "tuya local adapter is not available")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var mapping tuya_local.TelemetryMapping
+	if err := decoder.Decode(&mapping); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_MAPPING", "invalid telemetry mapping payload")
+		return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "INVALID_MAPPING", "unexpected trailing JSON content")
+		return
+	}
+	deviceID := chi.URLParam(r, "deviceID")
+	if err := h.adapter.UpdateTelemetryMapping(r.Context(), deviceID, mapping); err != nil {
+		if errors.Is(err, tuya_local.ErrInvalidTelemetryMapping) {
+			writeError(w, http.StatusBadRequest, "INVALID_MAPPING", err.Error())
+			return
+		}
+		if errors.Is(err, tuya_local.ErrTelemetryMappingDeviceNotFound) {
+			writeError(w, http.StatusNotFound, "DEVICE_NOT_CONFIGURED", "LocalTuya device is not configured")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "MAPPING_SAVE_FAILED", "failed to save telemetry mapping")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "device_id": deviceID, "telemetry_mapping": mapping})
 }
 
 func (h *TuyaLocalHandler) SendCommand(w http.ResponseWriter, r *http.Request) {
@@ -62,13 +108,21 @@ func (h *TuyaLocalHandler) SendCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	deviceID := chi.URLParam(r, "deviceID")
 	var req struct {
 		Command string         `json:"command"`
 		Params  map[string]any `json:"params"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_PAYLOAD", "invalid command payload")
+		return
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "INVALID_PAYLOAD", "unexpected trailing JSON content")
 		return
 	}
 	if req.Command == "" {
