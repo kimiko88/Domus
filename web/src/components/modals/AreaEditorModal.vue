@@ -357,4 +357,16 @@ input:focus {
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
 }
+
+/* Mobile bottom sheet with a scrollable form and safe-area clearance. */
+@media (max-width: 600px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-card { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-header { gap: 10px; }
+  .header-title { min-width: 0; }
+  .header-title h3 { overflow-wrap: anywhere; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-footer > * { flex: 1 1 130px; min-height: 44px; }
+}
+
 </style>

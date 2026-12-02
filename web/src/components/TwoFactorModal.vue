@@ -359,4 +359,22 @@ function close() {
   padding: 0.2rem 0.5rem;
   font-size: 0.8rem;
 }
+
+/* Mobile: keep setup, verification and recovery codes usable above the keyboard. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-card { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-header { gap: 10px; }
+  .modal-header h2 { min-width: 0; font-size: 1.1rem; }
+  .qr-container { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
+  .qr-preview { display: flex; justify-content: center; }
+  .secret-box { min-width: 0; overflow-wrap: anywhere; }
+  .verify-input-group { flex-direction: column; }
+  .verify-input-group > * { width: 100%; min-width: 0; min-height: 44px; }
+  .backup-actions { flex-direction: column; }
+  .backup-actions > * { width: 100%; }
+  .backup-codes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .backup-code-item { min-width: 0; overflow-wrap: anywhere; }
+}
+
 </style>
