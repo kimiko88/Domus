@@ -333,6 +333,14 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
   return [...devicesByID.values()].sort((a, b) => a.name.localeCompare(b.name, locale.value))
 })
 
+watch(availableClimateDevices, devices => {
+  for (const device of devices) {
+    if (device.local_configured && !telemetryMappingForms[device.id]) {
+      telemetryMappingForms[device.id] = createMappingForm(device.telemetry_mapping)
+    }
+  }
+}, { immediate: true })
+
 const trackableClimateDevices = computed(() => availableClimateDevices.value.filter(device => device.selectable))
 
 const allClimateDevicesSelected = computed({
@@ -371,10 +379,7 @@ function createMappingForm(mapping: TuyaTelemetryMapping = {}): DeviceTelemetryM
 }
 
 function mappingFormFor(device: ClimateSourceDevice): DeviceTelemetryMappingForm {
-  if (!telemetryMappingForms[device.id]) {
-    telemetryMappingForms[device.id] = createMappingForm(device.telemetry_mapping)
-  }
-  return telemetryMappingForms[device.id]
+  return telemetryMappingForms[device.id] || createMappingForm(device.telemetry_mapping)
 }
 
 async function saveTelemetryMapping(device: ClimateSourceDevice) {

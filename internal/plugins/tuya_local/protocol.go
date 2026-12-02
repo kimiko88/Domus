@@ -117,10 +117,6 @@ func decodePacket(data []byte, localKey []byte, hasReturnCode bool) (*Packet, er
 		return nil, ErrInvalidPrefix
 	}
 
-	if !bytes.Equal(data[len(data)-4:], SuffixHeader) {
-		return nil, ErrInvalidSuffix
-	}
-
 	seq := binary.BigEndian.Uint32(data[4:8])
 	cmd := binary.BigEndian.Uint32(data[8:12])
 	payloadLen := binary.BigEndian.Uint32(data[12:16])
@@ -134,6 +130,9 @@ func decodePacket(data []byte, localKey []byte, hasReturnCode bool) (*Packet, er
 	expectedTotal := uint64(16) + uint64(payloadLen)
 	if uint64(len(data)) != expectedTotal {
 		return nil, ErrInvalidFrameLength
+	}
+	if !bytes.Equal(data[len(data)-4:], SuffixHeader) {
+		return nil, ErrInvalidSuffix
 	}
 
 	// Suffix is last 4 bytes, CRC is 4 bytes before suffix
