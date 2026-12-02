@@ -92,7 +92,7 @@ func TestDownsampler_PreservesCategoricalAndMalformedStates(t *testing.T) {
 
 	old := time.Now().UTC().AddDate(0, 0, -40).Truncate(time.Hour)
 	validAt := old.Add(5 * time.Minute).Format(time.RFC3339)
-	invalidAt := "not-a-timestamp"
+	invalidAt := "2000-not-a-timestamp"
 	_, err = db.ExecContext(ctx, `
 		INSERT INTO state_history (entity_id, state, recorded_at) VALUES
 		('sensor.numeric', '20.0', ?),
