@@ -138,7 +138,7 @@ func TestRecorder_RetriesTransientBatchFailure(t *testing.T) {
 	}
 
 	recorder.RecordState("sensor.retry", "23.5", time.Now())
-	if err := recorder.Stop(); err != nil {
+	if err := recorder.StopWithError(); err != nil {
 		t.Fatalf("Stop should succeed after transient failure is retried: %v", err)
 	}
 
