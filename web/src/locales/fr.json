@@ -3732,7 +3732,24 @@
       "deleteHistory": "Supprimer l’historique",
       "deletingHistory": "Suppression…",
       "confirmDeleteHistory": "Supprimer tout l’historique de {name} ? Les mesures brutes et les agrégats seront supprimés et la collecte sera désactivée.",
-      "historyDeleted": "Historique de {name} supprimé : {count} enregistrements supprimés."
+      "historyDeleted": "Historique de {name} supprimé : {count} enregistrements supprimés.",
+      "mapping": {
+        "title": "Conversion des mesures Tuya",
+        "formula": "Valeur enregistrée = valeur DPS × multiplicateur + décalage. Température et consigne sont normalisées en °C ; aucun code n’est exécuté.",
+        "temperature": "Température actuelle",
+        "humidity": "Humidité",
+        "targetTemperature": "Consigne",
+        "dp": "DPS source",
+        "multiplier": "Multiplicateur",
+        "offset": "Décalage",
+        "save": "Enregistrer les conversions",
+        "saving": "Enregistrement…",
+        "saved": "Conversions DPS enregistrées ; la mesure actuelle a été recalculée.",
+        "invalid": "Vérifiez le DPS et les coefficients : DPS 1–255, multiplicateur fini non nul, décalage fini.",
+        "failed": "Impossible d’enregistrer la conversion DPS.",
+        "lanConnected": "Contrôle LAN connecté",
+        "lanDisconnected": "Contrôle LAN non connecté"
+      }
     },
     "settings": {
       "title": "Paramètres de collecte et d’analyse",

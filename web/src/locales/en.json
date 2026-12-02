@@ -3732,7 +3732,24 @@
       "deleteHistory": "Delete history",
       "deletingHistory": "Deleting…",
       "confirmDeleteHistory": "Delete all history for {name}? Raw samples and aggregates will be removed and collection will be disabled.",
-      "historyDeleted": "History for {name} deleted: {count} records removed."
+      "historyDeleted": "History for {name} deleted: {count} records removed.",
+      "mapping": {
+        "title": "Tuya reading conversion",
+        "formula": "Saved value = DPS value × multiplier + offset. Temperature and setpoint are normalized to °C; no code is executed.",
+        "temperature": "Current temperature",
+        "humidity": "Humidity",
+        "targetTemperature": "Setpoint",
+        "dp": "Source DPS",
+        "multiplier": "Multiplier",
+        "offset": "Offset",
+        "save": "Save conversions",
+        "saving": "Saving…",
+        "saved": "DPS conversions saved; the current reading was recalculated.",
+        "invalid": "Check DPS and coefficients: DPS 1–255, finite non-zero multiplier, finite offset.",
+        "failed": "Could not save the DPS conversion.",
+        "lanConnected": "LAN control connected",
+        "lanDisconnected": "LAN control not connected"
+      }
     },
     "settings": {
       "title": "Collection and analysis settings",

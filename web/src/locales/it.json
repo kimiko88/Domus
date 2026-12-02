@@ -3732,7 +3732,24 @@
       "deleteHistory": "Elimina storico",
       "deletingHistory": "Eliminazione…",
       "confirmDeleteHistory": "Eliminare tutto lo storico di {name}? I dati grezzi e gli aggregati saranno rimossi e la raccolta verrà disattivata.",
-      "historyDeleted": "Storico di {name} eliminato: {count} record rimossi."
+      "historyDeleted": "Storico di {name} eliminato: {count} record rimossi.",
+      "mapping": {
+        "title": "Conversione delle letture Tuya",
+        "formula": "Valore salvato = valore DPS × moltiplicatore + offset. Temperatura e setpoint sono normalizzati in °C; non viene eseguito codice.",
+        "temperature": "Temperatura attuale",
+        "humidity": "Umidità",
+        "targetTemperature": "Setpoint",
+        "dp": "DPS sorgente",
+        "multiplier": "Moltiplicatore",
+        "offset": "Offset",
+        "save": "Salva conversioni",
+        "saving": "Salvataggio…",
+        "saved": "Conversioni DPS salvate; la lettura corrente è stata ricalcolata.",
+        "invalid": "Controlla DPS e coefficienti: DPS 1–255, moltiplicatore finito e diverso da zero, offset finito.",
+        "failed": "Impossibile salvare la conversione DPS.",
+        "lanConnected": "Controllo LAN connesso",
+        "lanDisconnected": "Controllo LAN non connesso"
+      }
     },
     "settings": {
       "title": "Impostazioni della registrazione e delle analisi",

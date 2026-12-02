@@ -48,16 +48,53 @@ interface ExternalClimateDevice {
   connected?: boolean
   local_configured?: boolean
   local_active?: boolean
+  telemetry_mapping?: TuyaTelemetryMapping
   source?: 'tuya_local' | 'tuya_cloud' | 'tuya_oauth'
+}
+
+interface TuyaNumericDPSMapping {
+  dp: number
+  multiplier: number
+  offset: number
+}
+
+interface TuyaTelemetryMapping {
+  temperature?: TuyaNumericDPSMapping
+  humidity?: TuyaNumericDPSMapping
+  target_temperature?: TuyaNumericDPSMapping
+}
+
+interface MappingRuleForm {
+  enabled: boolean
+  dp: number
+  multiplier: number
+  offset: number
+}
+
+interface DeviceTelemetryMappingForm {
+  temperature: MappingRuleForm
+  humidity: MappingRuleForm
+  target_temperature: MappingRuleForm
 }
 
 interface ClimateSourceDevice extends Device {
   selectable: boolean
+  local_active?: boolean
+  local_configured?: boolean
+  telemetry_mapping?: TuyaTelemetryMapping
 }
 
 const tuyaLocalDevices = ref<ExternalClimateDevice[]>([])
 const tuyaCloudDevices = ref<ExternalClimateDevice[]>([])
 const tuyaOAuthDevices = ref<ExternalClimateDevice[]>([])
+const telemetryMappingForms = reactive<Record<string, DeviceTelemetryMappingForm>>({})
+const mappingSavingDeviceID = ref('')
+
+const mappingFields = [
+  { key: 'temperature', label: 'climateHistory.sources.mapping.temperature', dp: 1, multiplier: 0.1 },
+  { key: 'humidity', label: 'climateHistory.sources.mapping.humidity', dp: 2, multiplier: 0.1 },
+  { key: 'target_temperature', label: 'climateHistory.sources.mapping.targetTemperature', dp: 2, multiplier: 0.1 }
+] as const
 
 const availableAreas = computed(() => {
   const values = new Map<string, string>()
@@ -198,7 +235,10 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
     ...tuyaLocalDevices.value.map(device => ({
       ...device,
       id: externalTuyaDeviceID(device),
-      online: device.connected === true || device.online === true,
+      // Physical availability and LocalTuya's TCP session are distinct signals.
+      online: device.online,
+      local_active: device.local_active === true || device.connected === true,
+      local_configured: true,
       source: 'tuya_local' as const
     })),
     ...tuyaCloudDevices.value.map(device => ({ ...device, id: externalTuyaDeviceID(device), source: 'tuya_cloud' as const })),
@@ -218,13 +258,21 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
       return device.id === sourceID || normalizedDeviceID === sourceID ||
         externalID === sourceID || (externalID !== '' && 'tuya_' + externalID === sourceID)
     })
-    const external = externalDevices.find(device =>
+    const matchingExternal = externalDevices.filter(device =>
       device.id === sourceID || device.id === normalizedID ||
       'tuya_' + device.id === sourceID || device.id === 'tuya_' + sourceID
     )
-    const isTuya = Boolean(external) || sourceID.startsWith('tuya_') ||
+    const localExternal = matchingExternal.find(device => device.source === 'tuya_local')
+    // Prefer a provider's explicit physical online flag over the LocalTuya TCP session.
+    const providerExternal = matchingExternal.find(device =>
+      device.source !== 'tuya_local' && typeof device.online === 'boolean'
+    )
+    const external = providerExternal || matchingExternal.find(device => typeof device.online === 'boolean') || matchingExternal[0]
+    const physicalOnline = providerExternal?.online ??
+      (typeof localExternal?.online === 'boolean' ? localExternal.online : undefined)
+    const isTuya = matchingExternal.length > 0 || sourceID.startsWith('tuya_') ||
       (entity.entity_key || '').includes('.tuya_')
-    const integrationID = external?.source === 'tuya_local' || external?.local_configured
+    const integrationID = localExternal || external?.local_configured
       ? 'tuya_local'
       : external?.source || matchingDevice?.integration_id ||
         (isTuya ? 'tuya_local' : t('climateHistory.sources.unknownIntegration'))
@@ -237,9 +285,12 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
       manufacturer: matchingDevice?.manufacturer || (isTuya ? 'Tuya' : undefined),
       model: matchingDevice?.model || external?.product_name || external?.category,
       area_id: matchingDevice?.area_id || entity.area_id || undefined,
-      status: external
-        ? (external.online ? 'online' : 'offline')
+      status: typeof physicalOnline === 'boolean'
+        ? (physicalOnline ? 'online' : 'offline')
         : matchingDevice?.status || 'unknown',
+      local_active: localExternal?.local_active,
+      local_configured: Boolean(localExternal),
+      telemetry_mapping: localExternal?.telemetry_mapping,
       created_at: matchingDevice?.created_at || '',
       updated_at: matchingDevice?.updated_at || '',
       selectable: true
@@ -267,7 +318,12 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
       manufacturer: registryDevice?.manufacturer || 'Tuya',
       model: registryDevice?.model || device.product_name || device.category || device.inferred_category,
       area_id: registryDevice?.area_id || undefined,
-      status: device.online ? 'online' : 'offline',
+      status: typeof device.online === 'boolean'
+        ? (device.online ? 'online' : 'offline')
+        : registryDevice?.status || 'unknown',
+      local_active: device.local_active,
+      local_configured: device.local_configured === true,
+      telemetry_mapping: device.telemetry_mapping,
       created_at: registryDevice?.created_at || '',
       updated_at: registryDevice?.updated_at || '',
       selectable: false
@@ -298,6 +354,64 @@ function updateTrackedDevice(deviceID: string, event: Event) {
   if (checked) current.add(deviceID)
   else current.delete(deviceID)
   settingsForm.tracked_device_ids = [...current]
+}
+
+function createMappingForm(mapping: TuyaTelemetryMapping = {}): DeviceTelemetryMappingForm {
+  const rule = (value: TuyaNumericDPSMapping | undefined, defaultDP: number, defaultMultiplier: number): MappingRuleForm => ({
+    enabled: Boolean(value),
+    dp: value?.dp ?? defaultDP,
+    multiplier: value?.multiplier ?? defaultMultiplier,
+    offset: value?.offset ?? 0
+  })
+  return {
+    temperature: rule(mapping.temperature, 1, 0.1),
+    humidity: rule(mapping.humidity, 2, 0.1),
+    target_temperature: rule(mapping.target_temperature, 2, 0.1)
+  }
+}
+
+function mappingFormFor(device: ClimateSourceDevice): DeviceTelemetryMappingForm {
+  if (!telemetryMappingForms[device.id]) {
+    telemetryMappingForms[device.id] = createMappingForm(device.telemetry_mapping)
+  }
+  return telemetryMappingForms[device.id]
+}
+
+async function saveTelemetryMapping(device: ClimateSourceDevice) {
+  const form = mappingFormFor(device)
+  const mapping: TuyaTelemetryMapping = {}
+  for (const field of mappingFields) {
+    const rule = form[field.key]
+    if (!rule.enabled) continue
+    const dp = Number(rule.dp)
+    const multiplier = Number(rule.multiplier)
+    const offset = Number(rule.offset)
+    if (!Number.isInteger(dp) || dp < 1 || dp > 255 ||
+        !Number.isFinite(multiplier) || multiplier === 0 || Math.abs(multiplier) > 10000 ||
+        !Number.isFinite(offset) || Math.abs(offset) > 10000) {
+      savingMessage.value = t('climateHistory.sources.mapping.invalid')
+      return
+    }
+    mapping[field.key] = { dp, multiplier, offset }
+  }
+
+  const deviceID = String(device.external_id || device.id.replace(/^tuya_/, '')).trim()
+  mappingSavingDeviceID.value = device.id
+  savingMessage.value = ''
+  try {
+    await apiClient.put(
+      `/api/v1/integrations/tuya-local/devices/${encodeURIComponent(deviceID)}/mapping`,
+      mapping
+    )
+    const configured = tuyaLocalDevices.value.find(item => externalTuyaDeviceID(item) === deviceID)
+    if (configured) configured.telemetry_mapping = mapping
+    telemetryMappingForms[device.id] = createMappingForm(mapping)
+    savingMessage.value = t('climateHistory.sources.mapping.saved')
+  } catch {
+    savingMessage.value = t('climateHistory.sources.mapping.failed')
+  } finally {
+    mappingSavingDeviceID.value = ''
+  }
 }
 
 type ClimateMetricKey = 'temperature' | 'humidity' | 'target_temperature' | 'hvac_mode' | 'hvac_action'
@@ -664,6 +778,9 @@ onBeforeUnmount(() => {
             <span>
               <strong>{{ device.name }}</strong>
               <small>{{ deviceIntegrationDetails(device) }}</small>
+              <small v-if="device.local_configured" class="source-device-note">
+                {{ device.local_active ? t('climateHistory.sources.mapping.lanConnected') : t('climateHistory.sources.mapping.lanDisconnected') }}
+              </small>
               <small v-if="!device.selectable" class="source-device-note">{{ t('climateHistory.sources.notSynced') }}</small>
             </span>
           </label>
@@ -678,6 +795,35 @@ onBeforeUnmount(() => {
               <span>{{ metric.label }}</span>
             </label>
           </div>
+          <details v-if="device.local_configured && device.selectable" class="source-device-mapping">
+            <summary>{{ t('climateHistory.sources.mapping.title') }}</summary>
+            <p class="mapping-help">{{ t('climateHistory.sources.mapping.formula') }}</p>
+            <div v-for="field in mappingFields" :key="field.key" class="mapping-rule">
+              <label class="switch-row">
+                <input v-model="mappingFormFor(device)[field.key].enabled" type="checkbox">
+                <span>{{ t(field.label) }}</span>
+              </label>
+              <div v-if="mappingFormFor(device)[field.key].enabled" class="mapping-rule-fields">
+                <label>
+                  <span>{{ t('climateHistory.sources.mapping.dp') }}</span>
+                  <input v-model.number="mappingFormFor(device)[field.key].dp" type="number" min="1" max="255" step="1">
+                </label>
+                <label>
+                  <span>{{ t('climateHistory.sources.mapping.multiplier') }}</span>
+                  <input v-model.number="mappingFormFor(device)[field.key].multiplier" type="number" step="any">
+                </label>
+                <label>
+                  <span>{{ t('climateHistory.sources.mapping.offset') }}</span>
+                  <input v-model.number="mappingFormFor(device)[field.key].offset" type="number" step="any">
+                </label>
+              </div>
+            </div>
+            <button type="button" class="secondary-btn mapping-save"
+              :disabled="mappingSavingDeviceID !== ''"
+              @click="saveTelemetryMapping(device)">
+              {{ mappingSavingDeviceID === device.id ? t('climateHistory.sources.mapping.saving') : t('climateHistory.sources.mapping.save') }}
+            </button>
+          </details>
           <button
             v-if="device.selectable"
             type="button"
@@ -859,6 +1005,16 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 .source-device>span { display:flex; flex-direction:column; gap:.2rem; min-width:0; }
 .source-device-metrics { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .75rem; padding-left:1.75rem; }
 .source-device-metrics-title { width:100%; color:var(--text-muted,#64748b); font-size:.73rem; }
+.source-device-mapping { padding:.45rem .55rem; border:1px solid var(--border-color,rgba(148,163,184,.2)); border-radius:.55rem; }
+.source-device-mapping summary { cursor:pointer; font-size:.78rem; font-weight:650; }
+.mapping-help { margin:.4rem 0 .65rem; color:var(--text-muted,#64748b); font-size:.72rem; }
+.mapping-rule { display:flex; flex-direction:column; gap:.3rem; padding:.35rem 0; }
+.mapping-rule .switch-row { min-height:1.8rem; }
+.mapping-rule-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
+.mapping-rule-fields label { display:flex; flex-direction:column; gap:.2rem; min-width:0; }
+.mapping-rule-fields label span { color:var(--text-muted,#64748b); font-size:.68rem; }
+.mapping-rule-fields input { min-width:0; width:100%; }
+.mapping-save { margin-top:.4rem; font-size:.75rem; }
 .source-device-metric { display:flex; align-items:center; gap:.35rem; color:var(--text-muted,#64748b); font-size:.75rem; cursor:pointer; }
 .source-device-delete { align-self:flex-start; min-height:2rem; padding:.3rem .55rem; font-size:.75rem; }
 .source-device strong { color:var(--text-primary,#0f172a); overflow-wrap:anywhere; font-size:.88rem; }
