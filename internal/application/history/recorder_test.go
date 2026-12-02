@@ -15,8 +15,9 @@ import (
 
 type mockHistoryRepo struct {
 	mu      sync.Mutex
-	batches  [][]*domhistory.StateHistory
-	failures int
+	batches           [][]*domhistory.StateHistory
+	failures          int
+	ambiguousFailures int
 }
 
 func (m *mockHistoryRepo) SaveBatch(ctx context.Context, entries []*domhistory.StateHistory) error {
@@ -25,6 +26,10 @@ func (m *mockHistoryRepo) SaveBatch(ctx context.Context, entries []*domhistory.S
 	if m.failures > 0 {
 		m.failures--
 		return errors.New("temporary database busy")
+	}
+	if m.ambiguousFailures > 0 {
+		m.ambiguousFailures--
+		return domhistory.ErrBatchCommitOutcomeUnknown
 	}
 	copied := make([]*domhistory.StateHistory, len(entries))
 	copy(copied, entries)
@@ -149,5 +154,34 @@ func TestRecorder_RetriesTransientBatchFailure(t *testing.T) {
 	}
 	if recorder.PendingCount() != 0 {
 		t.Fatalf("expected no pending entries after successful retry, got %d", recorder.PendingCount())
+	}
+}
+
+func TestRecorder_DoesNotRetryAmbiguousCommit(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 100, Workers: 1})
+	defer bus.Close()
+
+	repo := &mockHistoryRepo{ambiguousFailures: 1}
+	recorder := apphistory.NewRecorder(repo, bus, apphistory.RecorderConfig{
+		BatchSize:     1,
+		FlushInterval: 10 * time.Millisecond,
+	})
+	if err := recorder.Start(context.Background()); err != nil {
+		t.Fatalf("failed to start recorder: %v", err)
+	}
+
+	recorder.RecordState("sensor.ambiguous", "21.0", time.Now())
+	err := recorder.StopWithError()
+	if err == nil {
+		t.Fatal("expected StopWithError to report ambiguous commit")
+	}
+	if recorder.PendingCount() != 1 {
+		t.Fatalf("expected the ambiguous batch to remain pending, got %d", recorder.PendingCount())
+	}
+
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+	if len(repo.batches) != 0 {
+		t.Fatalf("ambiguous batch must not be blindly retried, got %d successful writes", len(repo.batches))
 	}
 }
