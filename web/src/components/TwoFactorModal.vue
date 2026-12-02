@@ -28,7 +28,7 @@
               role="img"
               :alt="t('common.twoFactor.qrSymbol')"
             />
-            <p v-else class="qr-error" role="status">{{ t('common.error') }}</p>
+            <p v-else-if="qrError" class="qr-error" role="status">{{ t('common.error') }}</p>
           </div>
 
           <div class="secret-box">
