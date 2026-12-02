@@ -188,13 +188,15 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 		require.NoError(t, err)
 		connections = append(connections, conn)
 
-		var foreignKeys, busyTimeout, queryOnly int
+		var foreignKeys, busyTimeout, queryOnly, synchronous int
 		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys))
 		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busyTimeout))
 		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA query_only").Scan(&queryOnly))
+		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&synchronous))
 		assert.Equal(t, 1, foreignKeys, "foreign_keys must be enabled on read connection %d", i)
 		assert.Equal(t, 5000, busyTimeout, "busy_timeout must be configured on read connection %d", i)
 		assert.Equal(t, 1, queryOnly, "query_only must be enabled on read connection %d", i)
+		assert.Equal(t, 1, synchronous, "synchronous=NORMAL must be configured on read connection %d", i)
 
 		_, err = conn.ExecContext(ctx, "INSERT INTO areas (id, name, icon) VALUES (?, ?, ?)", "read-write-"+string(rune('a'+i)), "Not allowed", "ban")
 		assert.Error(t, err, "read-only connection %d must reject INSERT", i)
