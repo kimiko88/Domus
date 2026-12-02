@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import minimatch, { escape, Minimatch } from 'minimatch'
+import { escape, minimatch, Minimatch } from 'minimatch'
 import { minify } from 'terser'
 
 describe('security dependency regressions', () => {
@@ -59,7 +59,7 @@ describe('security dependency regressions', () => {
   }, 10000)
 
   it('does not copy input sourcesContent into output maps when includeSources is false', async () => {
-    const secretSource = 'const apiToken = "DOMUS_SOURCE_MAP_MUST_NOT_LEAK_93f7";\\nconsole.log(apiToken);'
+    const secretSource = 'const apiToken = "DOMUS_SOURCE_MAP_MUST_NOT_LEAK_93f7";\nconsole.log(apiToken);'
     const inputMap = JSON.stringify({
       version: 3,
       file: 'generated.js',
