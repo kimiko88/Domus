@@ -255,6 +255,7 @@ func (s *Scheduler) CheckDueChores(ctx context.Context) error {
 					"chore_id":         c.ID,
 					"notification_kind": "task_due",
 					"task_name":        c.Title,
+					"due_date":         c.DueDate.UTC().Format(time.RFC3339Nano),
 					"user_id":          targetUser,
 					"broadcast_family": broadcast,
 				},

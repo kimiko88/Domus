@@ -61,7 +61,7 @@ On iPhone/iPad, first open Domus in Safari, use Share → Add to Home Screen, ad
 
 The settings panel stores preferences per Domus user:
 
-- Household tasks: a Web Push notification is sent when the task scheduler marks an assigned or family task overdue (the scheduler checks every minute).
+- Household tasks: a Web Push notification is sent when the task scheduler marks an assigned or family task overdue (the scheduler checks every minute). If an overdue task's due date or time is changed, it returns to pending and the new deadline can trigger a new notification; the same deadline is deduplicated to avoid duplicate pushes.
 - Medicines: the reminder lead time is per user (default 7 days). The effective expiry date is used, including the configured period after opening (PAO). Low-stock notifications use each medicine's own minimum-stock threshold.
 - Pantry/food: the reminder lead time is per user (default 3 days). Low-stock notifications use each food item's minimum-stock threshold.
 - Security, device, automation, network, camera, intercom and finance categories can be enabled or disabled independently.

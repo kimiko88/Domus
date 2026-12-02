@@ -292,13 +292,18 @@ func (s *WebPushService) RegisterEventHandlers(bus events.Bus) func() {
 		choreID, _ := payload["chore_id"].(string)
 		taskName, _ := payload["task_name"].(string)
 		targetUser, _ := payload["user_id"].(string)
-		if choreID == "" { return nil }
-		go s.sendTaskDueReminder(choreID, taskName, targetUser)
+		dueDateText, _ := payload["due_date"].(string)
+		dueDate, dueDateErr := time.Parse(time.RFC3339Nano, dueDateText)
+		if choreID == "" || dueDateErr != nil {
+			s.logger.Warn("ignoring task Web Push event with missing or invalid due date", "chore_id", choreID)
+			return nil
+		}
+		go s.sendTaskDueReminder(choreID, taskName, targetUser, dueDate)
 		return nil
 	})
 }
 
-func (s *WebPushService) sendTaskDueReminder(choreID, taskName, targetUser string) {
+func (s *WebPushService) sendTaskDueReminder(choreID, taskName, targetUser string, dueDate time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	recipients, err := s.Recipients(ctx, "task_alerts")
@@ -308,8 +313,8 @@ func (s *WebPushService) sendTaskDueReminder(choreID, taskName, targetUser strin
 		if targetUser != "" && recipient.UserID != targetUser { continue }
 		if _, exists := seen[recipient.UserID]; exists { continue }
 		seen[recipient.UserID] = struct{}{}
-		key := "task:due:" + choreID
-		data := map[string]any{"kind":"task_due","name":taskName,"task_id":choreID,"url":"/chores"}
+		key := taskDueDedupeKey(choreID, dueDate)
+		data := map[string]any{"kind":"task_due","name":taskName,"task_id":choreID,"due_date":dueDate.UTC().Format(time.RFC3339Nano),"url":"/chores"}
 		if err := s.SendOnce(ctx, recipient.UserID, key, "Promemoria faccenda", "La faccenda è arrivata alla scadenza: "+taskName, "task_alerts", data); err != nil {
 			s.logger.WarnContext(ctx, "task Web Push reminder failed", "user_id", recipient.UserID, "chore_id", choreID, "error", err)
 		}

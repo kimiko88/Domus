@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -137,6 +138,114 @@ func TestChoreHandler_Lifecycle(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, w.Code)
 }
 
+
+
+func TestChoreHandler_ReschedulingDueDateRestoresPendingState(t *testing.T) {
+	tests := []struct {
+		name           string
+		id             string
+		initialStatus  domainchore.Status
+		updatedDueDate    string
+		useInitialDueDate bool
+		wantStatus        domainchore.Status
+		wantDueDate       bool
+	}{
+		{name: "overdue date moved", id: "overdue-date-moved", initialStatus: domainchore.StatusOverdue, updatedDueDate: time.Now().UTC().Add(2 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusPending, wantDueDate: true},
+		{name: "overdue date cleared", id: "overdue-date-cleared", initialStatus: domainchore.StatusOverdue, updatedDueDate: "", wantStatus: domainchore.StatusPending, wantDueDate: false},
+		{name: "completed date moved", id: "completed-date-moved", initialStatus: domainchore.StatusCompleted, updatedDueDate: time.Now().UTC().Add(3 * time.Hour).Truncate(time.Second).Format(time.RFC3339), wantStatus: domainchore.StatusCompleted, wantDueDate: true},
+		{name: "unchanged overdue date", id: "unchanged-overdue-date", initialStatus: domainchore.StatusOverdue, useInitialDueDate: true, wantStatus: domainchore.StatusOverdue, wantDueDate: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			repos, bus := setupTestEnvironment(t)
+			choreService := appchore.NewService(repos.Chores, bus)
+			handler := handlers.NewChoreHandler(repos.Chores, choreService)
+			r := chi.NewRouter()
+			r.Put("/chores/{id}", handler.Update)
+
+			initialDue := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+			item := &domainchore.Chore{
+				ID: "chore-reschedule-" + test.id,
+				Title: "Pulire il filtro",
+				Priority: domainchore.PriorityMedium,
+				DueDate: &initialDue,
+				RecurrenceType: domainchore.RecurrenceNone,
+				Status: test.initialStatus,
+			}
+			require.NoError(t, repos.Chores.Create(context.Background(), item))
+
+			updatedDueDate := test.updatedDueDate
+			if test.useInitialDueDate {
+				updatedDueDate = initialDue.Format(time.RFC3339)
+			}
+			body, err := json.Marshal(map[string]any{
+				"title": "Pulire il filtro",
+				"priority": "medium",
+				"due_date": updatedDueDate,
+				"recurrence_type": "none",
+			})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPut, "/chores/"+item.ID, bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			require.Equal(t, http.StatusOK, w.Code)
+
+			updated, err := repos.Chores.GetByID(context.Background(), item.ID)
+			require.NoError(t, err)
+			assert.Equal(t, test.wantStatus, updated.Status)
+			if test.wantDueDate {
+				require.NotNil(t, updated.DueDate)
+				if test.useInitialDueDate {
+					assert.True(t, updated.DueDate.Equal(initialDue))
+				} else {
+					expectedDueDate, parseErr := time.Parse(time.RFC3339, updatedDueDate)
+					require.NoError(t, parseErr)
+					assert.True(t, updated.DueDate.Equal(expectedDueDate))
+				}
+			} else {
+				assert.Nil(t, updated.DueDate)
+			}
+		})
+	}
+}
+
+func TestChoreHandler_UpdateRejectsInvalidDueDate(t *testing.T) {
+	repos, bus := setupTestEnvironment(t)
+	choreService := appchore.NewService(repos.Chores, bus)
+	handler := handlers.NewChoreHandler(repos.Chores, choreService)
+	r := chi.NewRouter()
+	r.Put("/chores/{id}", handler.Update)
+
+	initialDue := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	item := &domainchore.Chore{
+		ID: "chore-invalid-due-date",
+		Title: "Pulire il filtro",
+		Priority: domainchore.PriorityMedium,
+		DueDate: &initialDue,
+		RecurrenceType: domainchore.RecurrenceNone,
+		Status: domainchore.StatusOverdue,
+	}
+	require.NoError(t, repos.Chores.Create(context.Background(), item))
+
+	body, err := json.Marshal(map[string]any{
+		"title": "Pulire il filtro",
+		"priority": "medium",
+		"due_date": "2026-99-99T25:61:00Z",
+	})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPut, "/chores/"+item.ID, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	unchanged, err := repos.Chores.GetByID(context.Background(), item.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domainchore.StatusOverdue, unchanged.Status)
+	assert.True(t, unchanged.DueDate.Equal(initialDue))
+}
 
 func TestChoreHandler_ExportICalIncludesRecurrenceInterval(t *testing.T) {
 	repos, bus := setupTestEnvironment(t)

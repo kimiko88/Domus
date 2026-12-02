@@ -222,8 +222,8 @@ func (s *Service) ValidateSession(ctx context.Context, sessionID string) (*user.
 		_ = s.sessionRepo.Delete(ctx, sessionID)
 		return nil, nil, user.ErrGuestExpired
 	}
-	// Sliding idle expiration. Renew in the last half of the TTL to keep active
-	// sessions alive without writing to SQLite on every API request.
+	// Sliding idle expiration. Long-lived sessions are extended at most once
+	// per 24 hours; shorter TTLs use half their configured lifetime as the threshold.
 	renewAfter := s.sessionTTL - 24*time.Hour
 	if renewAfter <= 0 { renewAfter = s.sessionTTL/2 }
 	if sess.ExpiresAt.Sub(now) <= renewAfter {

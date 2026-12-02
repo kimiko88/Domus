@@ -55,6 +55,13 @@ func (h *ChoreHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, chores)
 }
 
+func sameDueDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
 type choreRequest struct {
 	ID             string                     `json:"id,omitempty"`
 	Title          string                     `json:"title"`
@@ -83,9 +90,11 @@ func (h *ChoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var due *time.Time
 	if req.DueDate != nil && *req.DueDate != "" {
 		t, err := time.Parse(time.RFC3339, *req.DueDate)
-		if err == nil {
-			due = &t
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, "validation_error", "due_date must be a valid RFC3339 timestamp")
+			return
 		}
+		due = &t
 	}
 
 	c := &domainchore.Chore{
@@ -148,6 +157,8 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	previousDueDate := existing.DueDate
+
 	existing.Title = req.Title
 	existing.Description = req.Description
 	existing.AreaID = req.AreaID
@@ -162,12 +173,24 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 		existing.RecurrenceRule = req.RecurrenceRule
 	}
 
-	if req.DueDate != nil && *req.DueDate != "" {
-		if t, err := time.Parse(time.RFC3339, *req.DueDate); err == nil {
+	if req.DueDate != nil {
+		if *req.DueDate == "" {
+			existing.DueDate = nil
+		} else {
+			t, err := time.Parse(time.RFC3339, *req.DueDate)
+			if err != nil {
+				writeError(w, http.StatusUnprocessableEntity, "validation_error", "due_date must be a valid RFC3339 timestamp")
+				return
+			}
 			existing.DueDate = &t
 		}
-	} else if req.DueDate != nil && *req.DueDate == "" {
-		existing.DueDate = nil
+
+		// An overdue chore whose deadline changes is a new pending schedule.
+		// Completed chores must remain completed even when their date is edited.
+		if !sameDueDate(previousDueDate, existing.DueDate) &&
+			existing.Status == domainchore.StatusOverdue {
+			existing.Status = domainchore.StatusPending
+		}
 	}
 
 	if err := existing.Validate(); err != nil {

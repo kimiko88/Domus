@@ -96,10 +96,13 @@ func (s *ReminderScheduler) Check(ctx context.Context) error {
 			recipients, recipientErr := s.push.Recipients(ctx, "task_alerts")
 			if recipientErr != nil { failures = append(failures, recipientErr) }
 			for _, task := range overdue {
+				if task.DueDate == nil {
+					continue
+				}
 				for _, recipient := range recipients {
 					if task.AssignedUserID != "" && task.AssignedUserID != recipient.UserID { continue }
-					key := "task:due:" + task.ID
-					data := map[string]any{"kind":"task_due","name":task.Title,"task_id":task.ID,"url":"/chores"}
+					key := taskDueDedupeKey(task.ID, *task.DueDate)
+					data := map[string]any{"kind":"task_due","name":task.Title,"task_id":task.ID,"due_date":task.DueDate.UTC().Format(time.RFC3339Nano),"url":"/chores"}
 					if err := s.push.SendOnce(ctx, recipient.UserID, key, "Promemoria faccenda", task.Title, "task_alerts", data); err != nil {
 						failures = append(failures, fmt.Errorf("task %s for user %s: %w", task.ID, recipient.UserID, err))
 					}
