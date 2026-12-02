@@ -462,7 +462,7 @@ select.form-control option {
   .count-input { width: 100%; }
   .quick-persons { flex-wrap: wrap; }
   .pill-btn { min-height: 40px; }
-  .modal-footer { position: sticky; bottom: calc(-1 * max(14px, env(safe-area-inset-bottom))); flex-wrap: wrap; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: var(--surface-card, #1e293b); }
+  .modal-footer { position: sticky; bottom: 0; flex-wrap: wrap; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: var(--surface-card, #1e293b); }
   .modal-footer > * { flex: 1 1 130px; justify-content: center; }
 }
 
