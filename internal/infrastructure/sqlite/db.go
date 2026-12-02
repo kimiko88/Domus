@@ -45,7 +45,6 @@ func (p *DBPool) Close() error {
 	return firstErr
 }
 
-// Open establishes a connection to the SQLite database and configures required PRAGMAs.
 // sqliteDSN builds a DSN whose connection-scoped PRAGMAs are applied by the
 // driver every time database/sql creates a physical connection.
 func sqliteDSN(path string, cfg config.DatabaseConfig, readOnly bool) string {
