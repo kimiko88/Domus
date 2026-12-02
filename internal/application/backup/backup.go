@@ -421,45 +421,45 @@ func addSQLiteBackupToTar(tw *tar.Writer, sourcePath string) (string, error) {
 	}
 	defer sourceConn.Close()
 
-	// NewBackup is exposed by the modernc SQLite physical connection. Raw keeps
-	// the source connection pinned for the entire online-backup operation.
-	type onlineBackupper interface {
-		NewBackup(dstURI string) (*sqlite.Backup, error)
-	}
-	var onlineBackup *sqlite.Backup
+	// Keep the entire backup lifecycle inside Conn.Raw: modernc's Backup
+	// object uses the pinned driver connection and must not outlive this callback.
 	err = sourceConn.Raw(func(driverConn any) error {
-		backupper, ok := driverConn.(onlineBackupper)
+		backupper, ok := driverConn.(interface {
+			NewBackup(dstURI string) (*sqlite.Backup, error)
+		})
 		if !ok {
 			return fmt.Errorf("SQLite driver does not expose the online backup API")
 		}
-		var backupErr error
-		onlineBackup, backupErr = backupper.NewBackup(sqliteFileURI(snapshotPath))
-		return backupErr
+		onlineBackup, err := backupper.NewBackup(sqliteFileURI(snapshotPath))
+		if err != nil {
+			return fmt.Errorf("start SQLite online backup: %w", err)
+		}
+
+		finished := false
+		defer func() {
+			if !finished {
+				_ = onlineBackup.Finish()
+			}
+		}()
+		for {
+			more, stepErr := onlineBackup.Step(-1)
+			if stepErr != nil {
+				return fmt.Errorf("copy SQLite pages: %w", stepErr)
+			}
+			if !more {
+				break
+			}
+		}
+		if err := onlineBackup.Finish(); err != nil {
+			finished = true
+			return fmt.Errorf("finish SQLite online backup: %w", err)
+		}
+		finished = true
+		return nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("start SQLite online backup: %w", err)
+		return "", err
 	}
-
-	finished := false
-	defer func() {
-		if !finished {
-			_ = onlineBackup.Finish()
-		}
-	}()
-	for {
-		more, stepErr := onlineBackup.Step(-1)
-		if stepErr != nil {
-			return "", fmt.Errorf("copy SQLite pages: %w", stepErr)
-		}
-		if !more {
-			break
-		}
-	}
-	if err := onlineBackup.Finish(); err != nil {
-		finished = true
-		return "", fmt.Errorf("finish SQLite online backup: %w", err)
-	}
-	finished = true
 
 	name, err := addFileToTar(tw, snapshotPath, "domus.db")
 	if err != nil {
