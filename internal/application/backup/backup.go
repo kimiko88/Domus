@@ -405,7 +405,7 @@ func addSQLiteBackupToTar(tw *tar.Writer, sourcePath string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	sourceDB, err := sql.Open("sqlite", sqliteFileURI(sourcePath))
+	sourceDB, err := sql.Open("sqlite", sqliteFileURI(sourcePath)+"?_busy_timeout=5000")
 	if err != nil {
 		return "", fmt.Errorf("open source database: %w", err)
 	}
@@ -442,7 +442,12 @@ func addSQLiteBackupToTar(tw *tar.Writer, sourcePath string) (string, error) {
 			}
 		}()
 		for {
-			more, stepErr := onlineBackup.Step(-1)
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("copy SQLite pages: %w", ctx.Err())
+			default:
+			}
+			more, stepErr := onlineBackup.Step(256)
 			if stepErr != nil {
 				return fmt.Errorf("copy SQLite pages: %w", stepErr)
 			}
