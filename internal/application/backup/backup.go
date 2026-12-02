@@ -15,13 +15,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/domus-hub/domus/internal/infrastructure/config"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 // ─── options ──────────────────────────────────────────────────────────────────
@@ -318,11 +319,13 @@ func buildTarGz(opts CreateOptions, now time.Time) ([]byte, []string, error) {
 
 	var fileNames []string
 
-	// Add database file
+	// Add a transactionally consistent SQLite snapshot. Copying only the main
+	// database file is unsafe in WAL mode because committed pages may still live
+	// exclusively in the -wal file.
 	if opts.DBPath != "" {
-		name, err := addFileToTar(tw, opts.DBPath, "domus.db")
+		name, err := addSQLiteBackupToTar(tw, opts.DBPath)
 		if err != nil {
-			return nil, nil, fmt.Errorf("backup: failed to add db: %w", err)
+			return nil, nil, fmt.Errorf("backup: failed to add db snapshot: %w", err)
 		}
 		fileNames = append(fileNames, name)
 	}
@@ -370,6 +373,99 @@ func buildTarGz(opts CreateOptions, now time.Time) ([]byte, []string, error) {
 	}
 
 	return buf.Bytes(), fileNames, nil
+}
+
+// sqliteFileURI returns an absolute, URL-escaped file URI suitable for modernc.org/sqlite.
+func sqliteFileURI(path string) string {
+	absPath, err := filepath.Abs(path)
+	if err == nil {
+		path = absPath
+	}
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+}
+
+// addSQLiteBackupToTar uses SQLite's online backup API to create a consistent
+// snapshot, including transactions that have not yet been checkpointed from WAL.
+func addSQLiteBackupToTar(tw *tar.Writer, sourcePath string) (string, error) {
+	info, err := os.Stat(sourcePath)
+	if err != nil {
+		return "", fmt.Errorf("stat source database: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("source database is not a regular file")
+	}
+
+	tmpDir, err := os.MkdirTemp("", "domus-backup-snapshot-*")
+	if err != nil {
+		return "", fmt.Errorf("create snapshot directory: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+	snapshotPath := filepath.Join(tmpDir, "domus.db")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	sourceDB, err := sql.Open("sqlite", sqliteFileURI(sourcePath))
+	if err != nil {
+		return "", fmt.Errorf("open source database: %w", err)
+	}
+	defer sourceDB.Close()
+	sourceDB.SetMaxOpenConns(1)
+	if err := sourceDB.PingContext(ctx); err != nil {
+		return "", fmt.Errorf("connect to source database: %w", err)
+	}
+
+	sourceConn, err := sourceDB.Conn(ctx)
+	if err != nil {
+		return "", fmt.Errorf("acquire source database connection: %w", err)
+	}
+	defer sourceConn.Close()
+
+	// NewBackup is exposed by the modernc SQLite physical connection. Raw keeps
+	// the source connection pinned for the entire online-backup operation.
+	type onlineBackupper interface {
+		NewBackup(dstURI string) (*sqlite.Backup, error)
+	}
+	var onlineBackup *sqlite.Backup
+	err = sourceConn.Raw(func(driverConn any) error {
+		backupper, ok := driverConn.(onlineBackupper)
+		if !ok {
+			return fmt.Errorf("SQLite driver does not expose the online backup API")
+		}
+		var backupErr error
+		onlineBackup, backupErr = backupper.NewBackup(sqliteFileURI(snapshotPath))
+		return backupErr
+	})
+	if err != nil {
+		return "", fmt.Errorf("start SQLite online backup: %w", err)
+	}
+
+	finished := false
+	defer func() {
+		if !finished {
+			_ = onlineBackup.Finish()
+		}
+	}()
+	for {
+		more, stepErr := onlineBackup.Step(-1)
+		if stepErr != nil {
+			return "", fmt.Errorf("copy SQLite pages: %w", stepErr)
+		}
+		if !more {
+			break
+		}
+	}
+	if err := onlineBackup.Finish(); err != nil {
+		finished = true
+		return "", fmt.Errorf("finish SQLite online backup: %w", err)
+	}
+	finished = true
+
+	name, err := addFileToTar(tw, snapshotPath, "domus.db")
+	if err != nil {
+		return "", fmt.Errorf("add snapshot to archive: %w", err)
+	}
+	return name, nil
 }
 
 func addFileToTar(tw *tar.Writer, srcPath, destName string) (string, error) {
