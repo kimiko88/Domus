@@ -3,6 +3,7 @@ package history_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -14,12 +15,17 @@ import (
 
 type mockHistoryRepo struct {
 	mu      sync.Mutex
-	batches [][]*domhistory.StateHistory
+	batches  [][]*domhistory.StateHistory
+	failures int
 }
 
 func (m *mockHistoryRepo) SaveBatch(ctx context.Context, entries []*domhistory.StateHistory) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.failures > 0 {
+		m.failures--
+		return errors.New("temporary database busy")
+	}
 	copied := make([]*domhistory.StateHistory, len(entries))
 	copy(copied, entries)
 	m.batches = append(m.batches, copied)
@@ -115,5 +121,33 @@ func TestRecorder_FlushOnStop(t *testing.T) {
 	defer repo.mu.Unlock()
 	if len(repo.batches) != 1 || len(repo.batches[0]) != 1 {
 		t.Fatalf("expected 1 entry flushed on stop, got %v", repo.batches)
+	}
+}
+
+func TestRecorder_RetriesTransientBatchFailure(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 100, Workers: 1})
+	defer bus.Close()
+
+	repo := &mockHistoryRepo{failures: 1}
+	recorder := apphistory.NewRecorder(repo, bus, apphistory.RecorderConfig{
+		BatchSize:     1,
+		FlushInterval: 10 * time.Millisecond,
+	})
+	if err := recorder.Start(context.Background()); err != nil {
+		t.Fatalf("failed to start recorder: %v", err)
+	}
+
+	recorder.RecordState("sensor.retry", "23.5", time.Now())
+	if err := recorder.Stop(); err != nil {
+		t.Fatalf("Stop should succeed after transient failure is retried: %v", err)
+	}
+
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+	if len(repo.batches) != 1 || len(repo.batches[0]) != 1 {
+		t.Fatalf("expected the retained batch to be persisted once after retry, got %d batches", len(repo.batches))
+	}
+	if recorder.PendingCount() != 0 {
+		t.Fatalf("expected no pending entries after successful retry, got %d", recorder.PendingCount())
 	}
 }
