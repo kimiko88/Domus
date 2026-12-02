@@ -624,6 +624,7 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 	}
 
 	now := time.Now().UTC()
+	publishedAttributes := parsed.Attributes
 	if a.entRepo != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		ent, err := a.entRepo.GetByKey(ctx, entityKey)
@@ -643,6 +644,7 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 				enrichTuyaClimateSensorAttributes(attributes, cfg.Name)
 			}
 			applyTelemetryMapping(attributes, cfg.TelemetryMapping)
+			publishedAttributes = attributes
 			attributesJSON, marshalErr := json.Marshal(attributes)
 
 			state := make(map[string]any)
@@ -673,7 +675,7 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 		Payload: map[string]any{
 			"entity_key": entityKey,
 			"state":      parsed.State,
-			"attributes": parsed.Attributes,
+			"attributes": publishedAttributes,
 		},
 	})
 }

@@ -536,10 +536,15 @@ func TestAdapter_UpdateTelemetryMappingPersistsAndReprocessesLatestDPS(t *testin
 		State: `{"state":"active"}`, Attributes: `{}`, Available: true,
 	}}
 	adapter := NewAdapter("tuya_test", &mockBus{}).WithPersistence(db, nil).WithRepositories(nil, repo)
-	adapter.RegisterAndPersistDevice(context.Background(), DeviceConfig{
+	if err := adapter.loadStoredDevices(context.Background()); err != nil {
+		t.Fatalf("initialize Tuya device storage: %v", err)
+	}
+	if err := adapter.RegisterAndPersistDevice(context.Background(), DeviceConfig{
 		DeviceID:"mapped", Name:"Mapped sensor", LocalKey:"0123456789abcdef",
 		Category:CategorySensor, EntityKey:"sensor.tuya_mapped",
-	}, "Mapped sensor")
+	}, "Mapped sensor"); err != nil {
+		t.Fatalf("register mapped device: %v", err)
+	}
 	_, err = db.Exec("UPDATE tuya_local_devices SET telemetry_mapping = '{}' WHERE device_id = 'mapped'")
 	if err != nil { t.Fatal(err) }
 	client := &DeviceClient{latestDPS: map[string]any{"1": 68.0}, stopCh: make(chan struct{})}

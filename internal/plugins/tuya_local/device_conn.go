@@ -81,8 +81,11 @@ func (c *DeviceClient) Connect(ctx context.Context) error {
 	}
 
 	if c.conn != nil {
-		_ = c.conn.Close()
+		oldConn := c.conn
 		c.conn = nil
+		c.closed.Store(true)
+		c.stopOnce.Do(func() { close(c.stopCh) })
+		_ = oldConn.Close()
 	}
 
 	addr := net.JoinHostPort(c.IP, "6668")
@@ -94,11 +97,12 @@ func (c *DeviceClient) Connect(ctx context.Context) error {
 
 	c.conn = conn
 	c.closed.Store(false)
-	c.stopCh = make(chan struct{})
+	sessionStop := make(chan struct{})
+	c.stopCh = sessionStop
 	c.stopOnce = sync.Once{}
 
 	go c.readLoop(conn)
-	go c.heartbeatLoop(conn)
+	go c.heartbeatLoop(conn, sessionStop)
 	go func() {
 		statusCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -186,8 +190,11 @@ func (c *DeviceClient) SendCommand(ctx context.Context, dps map[string]any) (map
 	_ = c.conn.SetWriteDeadline(time.Now().Add(5*time.Second))
 	_, err = c.conn.Write(frame)
 	if err != nil {
-		_ = c.conn.Close()
+		failedConn := c.conn
+		_ = failedConn.Close()
 		c.conn = nil
+		c.closed.Store(true)
+		c.stopOnce.Do(func() { close(c.stopCh) })
 		c.mu.Unlock()
 		return nil, fmt.Errorf("tuya: command write failed: %w", err)
 	}
@@ -327,13 +334,13 @@ func numericDPSValue(value any) (float64, bool) {
 	}
 }
 
-func (c *DeviceClient) heartbeatLoop(conn net.Conn) {
+func (c *DeviceClient) heartbeatLoop(conn net.Conn, stopCh <-chan struct{}) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-c.stopCh:
+		case <-stopCh:
 			return
 		case <-ticker.C:
 			if c.closed.Load() {

@@ -103,6 +103,9 @@ func (m *DPSMapper) MapDPSToEntity(category DeviceCategory, dps map[string]any) 
 
 	case CategoryClimate:
 		result.Domain = "climate"
+		for key, value := range dps {
+			result.Attributes["dp_"+key] = value
+		}
 		// DPS 4 is the only operating-mode control currently mapped for
 		// LocalTuya thermostats. Advertise it only when the device reports it.
 		if _, exists := dps["4"]; exists {

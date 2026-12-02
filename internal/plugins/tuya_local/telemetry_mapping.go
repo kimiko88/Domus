@@ -70,8 +70,9 @@ func applyTelemetryMapping(attributes map[string]any, mapping *TelemetryMapping)
 		attributes[attribute] = value
 		return true
 	}
-	if apply(mapping.Temperature, "current_temperature", -50, 70) ||
-		apply(mapping.TargetTemperature, "target_temperature", -50, 70) {
+	temperatureMapped := apply(mapping.Temperature, "current_temperature", -50, 70)
+	targetMapped := apply(mapping.TargetTemperature, "target_temperature", -50, 70)
+	if temperatureMapped || targetMapped {
 		attributes["unit_of_measurement"] = "°C"
 		if _, ok := attributes["device_class"]; !ok { attributes["device_class"] = "temperature" }
 	}
