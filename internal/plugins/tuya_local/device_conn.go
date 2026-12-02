@@ -48,6 +48,7 @@ type DeviceClient struct {
 	seq       atomic.Uint32
 	closed   atomic.Bool
 	stopCh   chan struct{}
+	stopOnce sync.Once
 	onStatus func(dps map[string]any)
 
 	stateMu   sync.RWMutex
@@ -80,8 +81,11 @@ func (c *DeviceClient) Connect(ctx context.Context) error {
 	}
 
 	if c.conn != nil {
-		_ = c.conn.Close()
+		oldConn := c.conn
 		c.conn = nil
+		c.closed.Store(true)
+		c.stopOnce.Do(func() { close(c.stopCh) })
+		_ = oldConn.Close()
 	}
 
 	addr := net.JoinHostPort(c.IP, "6668")
@@ -93,15 +97,12 @@ func (c *DeviceClient) Connect(ctx context.Context) error {
 
 	c.conn = conn
 	c.closed.Store(false)
+	sessionStop := make(chan struct{})
+	c.stopCh = sessionStop
+	c.stopOnce = sync.Once{}
 
-	select {
-	case <-c.stopCh:
-		c.stopCh = make(chan struct{})
-	default:
-	}
-
-	go c.readLoop()
-	go c.heartbeatLoop()
+	go c.readLoop(conn)
+	go c.heartbeatLoop(conn, sessionStop)
 	go func() {
 		statusCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -113,17 +114,33 @@ func (c *DeviceClient) Connect(ctx context.Context) error {
 
 // Close disconnects the client.
 func (c *DeviceClient) Close() error {
-	if c.closed.Swap(true) {
-		return nil
-	}
-	close(c.stopCh)
-
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.conn != nil {
-		return c.conn.Close()
+	conn := c.conn
+	c.conn = nil
+	c.closed.Store(true)
+	c.stopOnce.Do(func() { close(c.stopCh) })
+	c.mu.Unlock()
+	if conn != nil {
+		return conn.Close()
 	}
 	return nil
+}
+
+// IsConnected reports whether the current TCP session is still owned by this client.
+func (c *DeviceClient) IsConnected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.conn != nil && !c.closed.Load()
+}
+
+func (c *DeviceClient) markDisconnected(conn net.Conn) {
+	c.mu.Lock()
+	if c.conn == conn {
+		c.conn = nil
+		c.closed.Store(true)
+		c.stopOnce.Do(func() { close(c.stopCh) })
+	}
+	c.mu.Unlock()
 }
 
 // SendCommand waits for the Tuya ACK and the reported DPS state. A successful
@@ -173,8 +190,11 @@ func (c *DeviceClient) SendCommand(ctx context.Context, dps map[string]any) (map
 	_ = c.conn.SetWriteDeadline(time.Now().Add(5*time.Second))
 	_, err = c.conn.Write(frame)
 	if err != nil {
-		_ = c.conn.Close()
+		failedConn := c.conn
+		_ = failedConn.Close()
 		c.conn = nil
+		c.closed.Store(true)
+		c.stopOnce.Do(func() { close(c.stopCh) })
 		c.mu.Unlock()
 		return nil, fmt.Errorf("tuya: command write failed: %w", err)
 	}
@@ -314,13 +334,13 @@ func numericDPSValue(value any) (float64, bool) {
 	}
 }
 
-func (c *DeviceClient) heartbeatLoop() {
+func (c *DeviceClient) heartbeatLoop(conn net.Conn, stopCh <-chan struct{}) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-c.stopCh:
+		case <-stopCh:
 			return
 		case <-ticker.C:
 			if c.closed.Load() {
@@ -333,16 +353,23 @@ func (c *DeviceClient) heartbeatLoop() {
 			}
 
 			c.mu.Lock()
-			if c.conn != nil {
-				_ = c.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
-				_, _ = c.conn.Write(frame)
+			if c.conn != conn || c.closed.Load() {
+				c.mu.Unlock()
+				return
 			}
+			_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+			_, writeErr := conn.Write(frame)
 			c.mu.Unlock()
+			if writeErr != nil {
+				c.markDisconnected(conn)
+				return
+			}
 		}
 	}
 }
 
-func (c *DeviceClient) readLoop() {
+func (c *DeviceClient) readLoop(conn net.Conn) {
+	defer c.markDisconnected(conn)
 	readBuf := make([]byte, 4096)
 	pending := make([]byte, 0, 8192)
 
@@ -351,9 +378,9 @@ func (c *DeviceClient) readLoop() {
 			return
 		}
 		c.mu.Lock()
-		conn := c.conn
+		current := c.conn == conn && !c.closed.Load()
 		c.mu.Unlock()
-		if conn == nil {
+		if !current {
 			return
 		}
 

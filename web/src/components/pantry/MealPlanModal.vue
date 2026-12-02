@@ -450,4 +450,20 @@ select.form-control option {
     flex-direction: column;
   }
 }
+
+/* Mobile meal planner: constrain the sheet and scroll the form independently. */
+@media (max-width: 600px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; min-height: 0; border-radius: 18px 18px 0 0; }
+  .modal-header { padding: 12px 14px; gap: 10px; }
+  .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; }
+  .form-row, .persons-selector { flex-direction: column; align-items: stretch; }
+  .count-input { width: 100%; }
+  .quick-persons { flex-wrap: wrap; }
+  .pill-btn { min-height: 40px; }
+  .modal-footer { position: sticky; bottom: 0; flex-wrap: wrap; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: var(--surface-card, #1e293b); }
+  .modal-footer > * { flex: 1 1 130px; justify-content: center; }
+}
+
 </style>

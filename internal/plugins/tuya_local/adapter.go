@@ -35,6 +35,7 @@ type DeviceConfig struct {
 	Category          DeviceCategory `json:"category"`
 	EntityKey         string         `json:"entity_key"`
 	IntegrationID     string         `json:"integration_id,omitempty"`
+	TelemetryMapping  *TelemetryMapping `json:"telemetry_mapping,omitempty"`
 	Online            bool           `json:"online,omitempty"`
 	InitialState      string         `json:"initial_state,omitempty"`
 	InitialAttributes string         `json:"initial_attributes,omitempty"`
@@ -275,6 +276,9 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 		var staleClient *DeviceClient
 		a.mu.Lock()
 		previous, previouslyConfigured := a.configs[cfg.DeviceID]
+		if cfg.TelemetryMapping == nil && previouslyConfigured {
+			cfg.TelemetryMapping = previous.TelemetryMapping
+		}
 		if previouslyConfigured && (previous.IP != cfg.IP || previous.LocalKey != cfg.LocalKey || previous.Version != cfg.Version) {
 			staleClient = a.devices[cfg.DeviceID]
 			delete(a.devices, cfg.DeviceID)
@@ -290,6 +294,13 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 		// this table, which is intentionally reserved for LocalTuya credentials.
 		if a.db != nil {
 			keyEnc := cfg.LocalKey
+			mappingJSON, marshalErr := json.Marshal(cfg.TelemetryMapping)
+			if marshalErr != nil {
+				return fmt.Errorf("tuya_local: encode telemetry mapping: %w", marshalErr)
+			}
+			if len(mappingJSON) == 0 || string(mappingJSON) == "null" {
+				mappingJSON = []byte("{}")
+			}
 			if a.cipher != nil {
 				enc, err := a.cipher.Encrypt(cfg.LocalKey)
 				if err != nil {
@@ -298,8 +309,8 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 				keyEnc = enc
 			}
 			_, err := a.db.ExecContext(ctx, `
-				INSERT INTO tuya_local_devices (device_id, name, ip, local_key_enc, version, category, entity_key, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				INSERT INTO tuya_local_devices (device_id, name, ip, local_key_enc, version, category, entity_key, telemetry_mapping, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(device_id) DO UPDATE SET
 					name = excluded.name,
 					ip = excluded.ip,
@@ -307,8 +318,9 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 					version = excluded.version,
 					category = excluded.category,
 					entity_key = excluded.entity_key,
+					telemetry_mapping = excluded.telemetry_mapping,
 					updated_at = excluded.updated_at
-			`, cfg.DeviceID, cfg.Name, cfg.IP, keyEnc, cfg.Version, string(cfg.Category), cfg.EntityKey, time.Now().Unix())
+			`, cfg.DeviceID, cfg.Name, cfg.IP, keyEnc, cfg.Version, string(cfg.Category), cfg.EntityKey, string(mappingJSON), time.Now().Unix())
 			if err != nil {
 				return fmt.Errorf("tuya_local: persist local device: %w", err)
 			}
@@ -344,7 +356,7 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 		existingDev.Name = cfg.Name
 		existingDev.Manufacturer = "Tuya"
 		existingDev.Model = string(cfg.Category)
-		existingDev.Online = cfg.Online || cfg.IP != ""
+		existingDev.Online = cfg.Online
 		existingDev.Metadata = fmt.Sprintf(`{"protocol":%q,"version":%q,"local_control":%t}`, protocol, cfg.Version, localControl)
 		existingDev.UpdatedAt = now
 		if existingDev.CreatedAt.IsZero() {
@@ -356,6 +368,9 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 			}
 		} else if err := a.devRepo.Update(ctx, existingDev); err != nil {
 			return fmt.Errorf("tuya_local: update Domus device: %w", err)
+		}
+		if err := a.devRepo.SetOnline(ctx, devRecordID, cfg.Online); err != nil {
+			return fmt.Errorf("tuya_local: update Tuya online status: %w", err)
 		}
 	}
 
@@ -428,6 +443,27 @@ func (a *Adapter) provisionDevice(ctx context.Context, cfg DeviceConfig, name st
 	return nil
 }
 
+func (a *Adapter) ensureTelemetryMappingColumn(ctx context.Context) error {
+	rows, err := a.db.QueryContext(ctx, "PRAGMA table_info(tuya_local_devices)")
+	if err != nil { return err }
+	found := false
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if name == "telemetry_mapping" { found = true }
+	}
+	if err := rows.Err(); err != nil { _ = rows.Close(); return err }
+	if err := rows.Close(); err != nil { return err }
+	if found { return nil }
+	_, err = a.db.ExecContext(ctx, "ALTER TABLE tuya_local_devices ADD COLUMN telemetry_mapping TEXT NOT NULL DEFAULT '{}'")
+	return err
+}
+
 func (a *Adapter) loadStoredDevices(ctx context.Context) error {
 	_, err := a.db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS tuya_local_devices (
@@ -438,15 +474,19 @@ func (a *Adapter) loadStoredDevices(ctx context.Context) error {
 			version TEXT NOT NULL,
 			category TEXT NOT NULL,
 			entity_key TEXT NOT NULL,
+			telemetry_mapping TEXT NOT NULL DEFAULT '{}',
 			updated_at INTEGER NOT NULL
 		);
 	`)
 	if err != nil {
 		return fmt.Errorf("init tuya_local_devices table: %w", err)
 	}
+	if err := a.ensureTelemetryMappingColumn(ctx); err != nil {
+		return fmt.Errorf("migrate Tuya telemetry mapping: %w", err)
+	}
 
 	rows, err := a.db.QueryContext(ctx, `
-		SELECT device_id, name, ip, local_key_enc, version, category, entity_key
+		SELECT device_id, name, ip, local_key_enc, version, category, entity_key, telemetry_mapping
 		FROM tuya_local_devices
 	`)
 	if err != nil {
@@ -461,12 +501,16 @@ func (a *Adapter) loadStoredDevices(ctx context.Context) error {
 	untrustedDeviceIDs := make([]string, 0)
 	for rows.Next() {
 		var cfg DeviceConfig
-		var name, keyEnc, catStr string
-		if err := rows.Scan(&cfg.DeviceID, &name, &cfg.IP, &keyEnc, &cfg.Version, &catStr, &cfg.EntityKey); err != nil {
+		var name, keyEnc, catStr, mappingJSON string
+		if err := rows.Scan(&cfg.DeviceID, &name, &cfg.IP, &keyEnc, &cfg.Version, &catStr, &cfg.EntityKey, &mappingJSON); err != nil {
 			continue
 		}
 		cfg.Name = name
 		cfg.Category = DeviceCategory(catStr)
+		var storedMapping TelemetryMapping
+		if mappingJSON != "" && json.Unmarshal([]byte(mappingJSON), &storedMapping) == nil {
+			cfg.TelemetryMapping = &storedMapping
+		}
 
 		// Purge legacy public WAN addresses saved by older releases. The device
 		// remains configured but waits for a fresh private LAN discovery packet.
@@ -522,10 +566,12 @@ func (a *Adapter) connectDevice(cfg DeviceConfig) {
 	}
 
 	a.mu.Lock()
-	if existing, ok := a.devices[cfg.DeviceID]; ok && existing != nil {
+	existing := a.devices[cfg.DeviceID]
+	delete(a.devices, cfg.DeviceID)
+	a.mu.Unlock()
+	if existing != nil {
 		_ = existing.Close()
 	}
-	a.mu.Unlock()
 
 	client := NewDeviceClient(
 		cfg.DeviceID,
@@ -578,6 +624,7 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 	}
 
 	now := time.Now().UTC()
+	publishedAttributes := parsed.Attributes
 	if a.entRepo != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		ent, err := a.entRepo.GetByKey(ctx, entityKey)
@@ -596,6 +643,8 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 			if cfg.Category == CategorySensor {
 				enrichTuyaClimateSensorAttributes(attributes, cfg.Name)
 			}
+			applyTelemetryMapping(attributes, cfg.TelemetryMapping)
+			publishedAttributes = attributes
 			attributesJSON, marshalErr := json.Marshal(attributes)
 
 			state := make(map[string]any)
@@ -626,7 +675,7 @@ func (a *Adapter) handleDeviceStatus(cfg DeviceConfig, dps map[string]any) {
 		Payload: map[string]any{
 			"entity_key": entityKey,
 			"state":      parsed.State,
-			"attributes": parsed.Attributes,
+			"attributes": publishedAttributes,
 		},
 	})
 }
@@ -656,7 +705,8 @@ func (a *Adapter) handleDiscoveredDevice(dev DiscoveredDevice) {
 	a.mu.Lock()
 	cfg, known := a.configs[dev.DeviceID]
 	isActive := a.active
-	if known && (cfg.IP != dev.IP || a.devices[dev.DeviceID] == nil) {
+	client := a.devices[dev.DeviceID]
+	if known && (cfg.IP != dev.IP || client == nil || !client.IsConnected()) {
 		cfg.IP = dev.IP
 		if dev.Version != "" {
 			cfg.Version = dev.Version
@@ -799,7 +849,7 @@ func (a *Adapter) SendCommand(ctx context.Context, target string, command string
 		return nil, fmt.Errorf("tuya_local: target %q not found in local configurations", target)
 	}
 
-	if !exists || client == nil {
+	if !exists || client == nil || !client.IsConnected() {
 		// A device can be registered before its first UDP announcement arrives.
 		// Trigger one immediate discovery request instead of failing before the
 		// background listener's next solicitation interval.
@@ -968,9 +1018,68 @@ func (a *Adapter) IsDeviceConfigured(deviceID string) bool {
 // IsDeviceConnected returns true if an active TCP socket exists to the device.
 func (a *Adapter) IsDeviceConnected(deviceID string) bool {
 	a.mu.RLock()
-	defer a.mu.RUnlock()
-	c, ok := a.devices[deviceID]
-	return ok && c != nil
+	c := a.devices[deviceID]
+	a.mu.RUnlock()
+	return c != nil && c.IsConnected()
+}
+
+// DeviceOnlineStatus returns the last physical availability reported by Tuya Cloud.
+// A missing record is reported as unknown rather than being inferred from a LAN socket.
+func (a *Adapter) DeviceOnlineStatus(ctx context.Context, deviceID string) (bool, bool) {
+	if a.devRepo == nil {
+		return false, false
+	}
+	item, err := a.devRepo.GetByID(ctx, fmt.Sprintf("tuya_%s", deviceID))
+	if err != nil || item == nil {
+		return false, false
+	}
+	return item.Online, true
+}
+
+// UpdateTelemetryMapping stores a validated DPS-to-metric conversion and reprocesses
+// the latest LAN snapshot so the current entity immediately reflects the new formula.
+func (a *Adapter) UpdateTelemetryMapping(ctx context.Context, deviceID string, mapping TelemetryMapping) error {
+	deviceID = strings.TrimSpace(deviceID)
+	if !validDeviceID(deviceID) {
+		return ErrTelemetryMappingDeviceNotFound
+	}
+	if err := mapping.Validate(); err != nil {
+		return err
+	}
+	a.mu.RLock()
+	cfg, exists := a.configs[deviceID]
+	client := a.devices[deviceID]
+	a.mu.RUnlock()
+	if !exists {
+		return ErrTelemetryMappingDeviceNotFound
+	}
+	encoded, err := json.Marshal(mapping)
+	if err != nil {
+		return fmt.Errorf("tuya_local: encode telemetry mapping: %w", err)
+	}
+	if a.db != nil {
+		result, err := a.db.ExecContext(ctx, "UPDATE tuya_local_devices SET telemetry_mapping = ?, updated_at = ? WHERE device_id = ?", string(encoded), time.Now().Unix(), deviceID)
+		if err != nil {
+			return fmt.Errorf("tuya_local: persist telemetry mapping: %w", err)
+		}
+		if rows, _ := result.RowsAffected(); rows == 0 {
+			return ErrTelemetryMappingDeviceNotFound
+		}
+	}
+	cfg.TelemetryMapping = &mapping
+	a.mu.Lock()
+	if current, ok := a.configs[deviceID]; ok {
+		current.TelemetryMapping = &mapping
+		a.configs[deviceID] = current
+		cfg = current
+	}
+	a.mu.Unlock()
+	if client != nil {
+		if latest := client.LatestDPS(); len(latest) > 0 {
+			a.handleDeviceStatus(cfg, latest)
+		}
+	}
+	return nil
 }
 
 // GetDeviceIP returns the current IP of a configured device.

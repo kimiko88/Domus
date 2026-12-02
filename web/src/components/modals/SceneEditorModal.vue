@@ -389,4 +389,21 @@ input:focus, select:focus {
   padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
 }
+
+/* Mobile bottom sheet; action rows become a two-row layout instead of overflowing. */
+@media (max-width: 600px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-card { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-header { gap: 10px; }
+  .header-title { min-width: 0; }
+  .header-title h3 { overflow-wrap: anywhere; }
+  .actions-header { align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+  .action-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; }
+  .entity-input { grid-column: 1; grid-row: 1; width: 100%; min-width: 0; }
+  .service-select { grid-column: 1; grid-row: 2; width: 100%; min-width: 0; }
+  .btn-remove-action { grid-column: 2; grid-row: 1 / span 2; min-width: 40px; min-height: 40px; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-footer > * { flex: 1 1 130px; min-height: 44px; }
+}
+
 </style>

@@ -154,6 +154,51 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 	assert.Equal(t, -1, clearedCookie.MaxAge)
 }
 
+
+func TestVerifyAndEnable2FARequiresPasscodeJSON(t *testing.T) {
+	handler, svc, repos := setupAuthHandler(t)
+	ctx := context.Background()
+	admin, err := svc.SetupInitialAdmin(ctx, "verify_2fa_admin", "Password123!")
+	require.NoError(t, err)
+
+	secret, err := auth.GenerateTOTPSecret()
+	require.NoError(t, err)
+	require.NoError(t, repos.TwoFactor.Save(ctx, &domauth.TwoFactorConfig{
+		UserID: admin.ID,
+		Secret: secret,
+		IsEnabled: false,
+		BackupCodes: []string{"ABCD-EFGH"},
+	}))
+	handler.WithSecurity(repos.TwoFactor, nil)
+
+	call := func(payload map[string]string) *httptest.ResponseRecorder {
+		body, marshalErr := json.Marshal(payload)
+		require.NoError(t, marshalErr)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/2fa/verify-and-enable", bytes.NewReader(body))
+		req = req.WithContext(domusmw.WithUser(req.Context(), admin))
+		rr := httptest.NewRecorder()
+		handler.VerifyAndEnable2FA(rr, req)
+		return rr
+	}
+
+	// The former frontend field name ("code") must not enable the account.
+	require.Equal(t, http.StatusBadRequest, call(map[string]string{
+		"code": auth.GenerateTOTPPasscode(secret, time.Now().UTC()),
+	}).Code)
+	cfg, err := repos.TwoFactor.Get(ctx, admin.ID)
+	require.NoError(t, err)
+	require.False(t, cfg.IsEnabled)
+
+	// The API contract is "passcode", as declared by VerifyAndEnable2FA.
+	response := call(map[string]string{
+		"passcode": auth.GenerateTOTPPasscode(secret, time.Now().UTC()),
+	})
+	require.Equal(t, http.StatusOK, response.Code)
+	cfg, err = repos.TwoFactor.Get(ctx, admin.ID)
+	require.NoError(t, err)
+	require.True(t, cfg.IsEnabled)
+}
+
 func TestDisable2FARequiresPasswordAndCurrentSecondFactor(t *testing.T) {
 	handler, svc, repos := setupAuthHandler(t)
 	ctx := context.Background()

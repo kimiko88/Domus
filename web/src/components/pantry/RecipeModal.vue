@@ -981,4 +981,24 @@ select.form-control option,
     justify-content: space-between;
   }
 }
+
+/* Mobile recipe editor: larger touch targets and ingredient fields that fit 320px screens. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-header { padding: 12px 14px; gap: 10px; }
+  .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .modal-body.scrollable { min-height: 0; padding: 14px; }
+  .ingredients-section, .steps-section { padding: 12px; }
+  .ingredient-row { grid-template-columns: minmax(0, 1fr) 78px 72px 40px; gap: 6px; }
+  .ing-name { grid-column: 1 / -1; }
+  .ing-qty { grid-column: 1; }
+  .ing-unit { grid-column: 2; }
+  .optional-label { grid-column: 3; white-space: normal; }
+  .icon-btn-danger { grid-column: 4; grid-row: 2; width: 40px; height: 40px; }
+  .steps-header-actions { flex-wrap: wrap; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-footer > * { flex: 1 1 130px; justify-content: center; }
+}
+
 </style>

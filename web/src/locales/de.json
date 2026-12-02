@@ -3732,7 +3732,24 @@
       "deleteHistory": "Verlauf löschen",
       "deletingHistory": "Wird gelöscht…",
       "confirmDeleteHistory": "Den gesamten Verlauf von {name} löschen? Rohdaten und Aggregate werden entfernt und die Aufzeichnung wird deaktiviert.",
-      "historyDeleted": "Verlauf von {name} gelöscht: {count} Datensätze entfernt."
+      "historyDeleted": "Verlauf von {name} gelöscht: {count} Datensätze entfernt.",
+      "mapping": {
+        "title": "Tuya-Messwertumrechnung",
+        "formula": "Gespeicherter Wert = DPS-Wert × Multiplikator + Offset. Temperatur und Sollwert werden auf °C normiert; es wird kein Code ausgeführt.",
+        "temperature": "Aktuelle Temperatur",
+        "humidity": "Luftfeuchtigkeit",
+        "targetTemperature": "Sollwert",
+        "dp": "Quell-DPS",
+        "multiplier": "Multiplikator",
+        "offset": "Offset",
+        "save": "Umrechnungen speichern",
+        "saving": "Speichern…",
+        "saved": "DPS-Umrechnungen gespeichert; der aktuelle Messwert wurde neu berechnet.",
+        "invalid": "DPS und Koeffizienten prüfen: DPS 1–255, endlicher Multiplikator ungleich null und endlicher Offset.",
+        "failed": "DPS-Umrechnung konnte nicht gespeichert werden.",
+        "lanConnected": "LAN-Steuerung verbunden",
+        "lanDisconnected": "LAN-Steuerung nicht verbunden"
+      }
     },
     "settings": {
       "title": "Einstellungen für Aufzeichnung und Analyse",

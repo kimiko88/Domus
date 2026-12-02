@@ -1295,4 +1295,30 @@ onMounted(() => {
   font-size: 0.75rem;
   color: #94a3b8;
 }
+
+/* Mobile assistant: use the dynamic viewport and independently scroll the active tab. */
+@media (max-width: 640px) {
+  .modal-overlay { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .assistant-modal { width: 100%; max-width: none; height: calc(100dvh - env(safe-area-inset-top)); max-height: calc(100dvh - env(safe-area-inset-top)); border-radius: 18px 18px 0 0; }
+  .assistant-header { padding: max(12px, env(safe-area-inset-top)) 14px 12px; gap: 8px; }
+  .header-title { min-width: 0; gap: 10px; }
+  .header-title > div:last-child { min-width: 0; }
+  .modal-title { font-size: 1rem; overflow-wrap: anywhere; }
+  .engine-badge { flex-wrap: wrap; }
+  .header-actions { flex: 0 0 auto; }
+  .assistant-tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .assistant-tabs > * { flex: 0 0 auto; }
+  .assistant-tabs + div { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .chat-messages { min-height: 0; padding: 14px; overflow-wrap: anywhere; }
+  .assistant-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+  .prompt-input { min-width: 0; }
+  .satellite-hero-banner, .context-callout { min-width: 0; }
+  .hero-top-row, .sat-card-top, .sat-meta-row { flex-wrap: wrap; gap: 10px; }
+  .wake-toggle-btn { white-space: normal; }
+  .sat-test-box { flex-wrap: wrap; }
+  .test-prompt-input { min-width: 0; flex: 1 1 100%; min-height: 42px; }
+  .btn-test-room { justify-content: center; min-height: 42px; flex: 1 1 100%; white-space: normal; }
+  .sat-privacy-footer { align-items: flex-start; }
+}
+
 </style>

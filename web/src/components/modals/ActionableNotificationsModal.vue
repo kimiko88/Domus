@@ -453,4 +453,18 @@ function formatTime(isoStr: string) {
   color: #be123c;
   border: 1px solid #fecdd3;
 }
+
+/* Full-height notification drawer with safe-area spacing on phones. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: stretch; overflow: hidden; }
+  .notif-drawer { width: 100%; max-width: none; height: 100dvh; min-height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; border-left: 0; }
+  .drawer-header { padding: 14px 16px; gap: 10px; }
+  .header-title-box { min-width: 0; gap: 10px; }
+  .drawer-title { overflow-wrap: anywhere; }
+  .drawer-body { min-height: 0; padding: 12px; overscroll-behavior: contain; }
+  .notif-card-header { flex-wrap: wrap; gap: 8px; }
+  .actions-row { flex-wrap: wrap; }
+  .btn-action { min-width: min(120px, 100%); min-height: 44px; }
+}
+
 </style>

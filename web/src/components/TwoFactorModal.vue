@@ -19,32 +19,16 @@
         </p>
 
         <div class="qr-container">
-          <!-- Render visual OTP code / QR block -->
+          <!-- This data URL is generated entirely in-browser from the otpauth URI. -->
           <div class="qr-preview" :aria-label="t('common.twoFactor.qrConfig')">
-            <svg class="qr-svg" viewBox="0 0 120 120" width="120" height="120" role="img" :aria-label="t('common.twoFactor.qrSymbol')">
-              <rect width="120" height="120" fill="#ffffff" rx="6" />
-              <!-- Mock QR corner squares -->
-              <rect x="10" y="10" width="30" height="30" fill="#000000" />
-              <rect x="16" y="16" width="18" height="18" fill="#ffffff" />
-              <rect x="20" y="20" width="10" height="10" fill="#000000" />
-
-              <rect x="80" y="10" width="30" height="30" fill="#000000" />
-              <rect x="86" y="16" width="18" height="18" fill="#ffffff" />
-              <rect x="90" y="20" width="10" height="10" fill="#000000" />
-
-              <rect x="10" y="80" width="30" height="30" fill="#000000" />
-              <rect x="16" y="86" width="18" height="18" fill="#ffffff" />
-              <rect x="20" y="90" width="10" height="10" fill="#000000" />
-
-              <!-- QR data matrix pattern -->
-              <rect x="50" y="20" width="8" height="8" fill="#000000" />
-              <rect x="60" y="30" width="8" height="8" fill="#000000" />
-              <rect x="50" y="50" width="16" height="16" fill="#000000" />
-              <rect x="70" y="70" width="12" height="12" fill="#000000" />
-              <rect x="50" y="90" width="10" height="10" fill="#000000" />
-              <rect x="85" y="50" width="8" height="14" fill="#000000" />
-              <rect x="20" y="55" width="12" height="8" fill="#000000" />
-            </svg>
+            <img
+              v-if="qrDataUrl"
+              class="qr-code-image"
+              :src="qrDataUrl"
+              role="img"
+              :alt="t('common.twoFactor.qrSymbol')"
+            />
+            <p v-else-if="qrError" class="qr-error" role="status">{{ t('common.error') }}</p>
           </div>
 
           <div class="secret-box">
@@ -107,7 +91,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import encodeQR from 'qr'
 import { useI18n } from 'vue-i18n'
 import { apiClient } from '../api/client'
 const { t, locale } = useI18n()
@@ -130,6 +115,34 @@ const verifyError = ref('')
 const copied = ref(false)
 const backupCodes = ref<string[]>(props.initialBackupCodes || [])
 
+const qrDataUrl = ref('')
+const qrError = ref(false)
+
+// The URI is already produced by Domus; encode it locally so the shared secret
+// never reaches a third-party QR service or image endpoint.
+watch(
+  () => props.qrUrl,
+  (uri) => {
+    qrDataUrl.value = ''
+    qrError.value = false
+    if (!uri || !uri.startsWith('otpauth://totp/')) {
+      qrError.value = true
+      return
+    }
+
+    try {
+      qrDataUrl.value = encodeQR(uri, 'data-url', {
+        ecc: 'high',
+        border: 4,
+        scale: 6
+      })
+    } catch {
+      qrError.value = true
+    }
+  },
+  { immediate: true }
+)
+
 async function copySecret() {
   await navigator.clipboard.writeText(props.secret)
   copied.value = true
@@ -144,7 +157,7 @@ async function verifyCode() {
   try {
     const res = await apiClient.post<{ status: string; backup_codes?: string[] }>(
       '/api/v1/auth/2fa/verify-and-enable',
-      { code: totpCode.value }
+      { passcode: totpCode.value }
     )
     if (res.backup_codes && res.backup_codes.length > 0) {
       backupCodes.value = res.backup_codes
@@ -239,6 +252,30 @@ function close() {
 
 .qr-preview {
   flex-shrink: 0;
+  width: 176px;
+  height: 176px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 8px;
+}
+
+.qr-code-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.qr-error {
+  margin: 0;
+  color: #475569;
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 .secret-box {
@@ -359,4 +396,22 @@ function close() {
   padding: 0.2rem 0.5rem;
   font-size: 0.8rem;
 }
+
+/* Mobile: keep setup, verification and recovery codes usable above the keyboard. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-card { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-header { gap: 10px; }
+  .modal-header h2 { min-width: 0; font-size: 1.1rem; }
+  .qr-container { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
+  .qr-preview { display: flex; justify-content: center; }
+  .secret-box { min-width: 0; overflow-wrap: anywhere; }
+  .verify-input-group { flex-direction: column; }
+  .verify-input-group > * { width: 100%; min-width: 0; min-height: 44px; }
+  .backup-actions { flex-direction: column; }
+  .backup-actions > * { width: 100%; }
+  .backup-codes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .backup-code-item { min-width: 0; overflow-wrap: anywhere; }
+}
+
 </style>

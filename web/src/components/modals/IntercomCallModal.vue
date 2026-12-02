@@ -541,4 +541,26 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   background: #ffffff;
   border-color: #e2e8f0;
 }
+
+/* Mobile call sheet: cap video height and keep both call actions visible. */
+@media (max-width: 640px) {
+  .intercom-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .intercom-modal { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .intercom-header { padding: 12px 14px; gap: 8px; }
+  .header-left { min-width: 0; flex-wrap: wrap; gap: 6px; }
+  .latency-text { overflow-wrap: anywhere; }
+  .video-container { aspect-ratio: 16 / 9; max-height: 38dvh; }
+  .video-placeholder-graphics { width: min(150px, 42vw); height: min(150px, 42vw); }
+  .video-overlay-top { top: 8px; left: 8px; right: 8px; gap: 8px; }
+  .caller-box { min-width: 0; max-width: 72%; padding: 6px 8px; }
+  .caller-name { overflow-wrap: anywhere; font-size: 13px; }
+  .caller-sub { font-size: 10px; }
+  .stream-encryption-badge { flex: 0 0 auto; }
+  .audio-banner { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .audio-left { min-width: 0; flex: 1 1 100%; overflow-wrap: anywhere; }
+  .intercom-footer { flex-wrap: wrap; padding: 12px 14px max(14px, env(safe-area-inset-bottom)); gap: 8px; }
+  .btn-intercom-unlock { flex: 1 1 100%; min-height: 48px; }
+  .btn-intercom-end { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+}
+
 </style>

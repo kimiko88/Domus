@@ -348,6 +348,125 @@ describe('ClimateHistoryView.vue', () => {
     expect(metric.text()).toContain('Umidità')
   })
 
+
+  it('keeps Tuya device online when Cloud reports online but LocalTuya TCP is disconnected', async () => {
+    const { wrapper } = setupView()
+    const entities = useEntitiesStore()
+    const getSpy = vi.mocked(apiClient.get)
+    entities.entities['sensor.tuya_shared-climate'] = {
+      id: 'sensor.tuya_shared-climate',
+      entity_key: 'sensor.tuya_shared-climate',
+      device_id: 'tuya_shared-climate',
+      domain: 'sensor',
+      name: 'Tuya shared climate sensor',
+      state: 'active',
+      attributes: { tuya_climate_source: true, tuya_sensor_kind: 'temperature_humidity', current_temperature: 20, current_humidity: 45 },
+      last_changed: '', last_updated: ''
+    }
+    getSpy.mockImplementation((async (path: string) => {
+      if (path.endsWith('/tuya-local/devices')) {
+        return { devices: [{
+          device_id: 'shared-climate', name: 'Tuya shared climate sensor',
+          category: 'sensor', entity_key: 'sensor.tuya_shared-climate',
+          connected: false, local_active: false, local_configured: true, online: false
+        }] }
+      }
+      if (path.endsWith('/tuya-cloud/config')) return { configured: true }
+      if (path.endsWith('/tuya-cloud/devices')) {
+        return { devices: [{
+          id: 'shared-climate', name: 'Tuya shared climate sensor',
+          category: 'wsdcgq', inferred_category: 'sensor', climate_source: true, online: true
+        }] }
+      }
+      if (path.endsWith('/tuya-oauth/status')) return { connected: false }
+      throw new Error('Unexpected climate API request: ' + path)
+    }) as any)
+    await wrapper.find('.header-actions button').trigger('click')
+    await flushPromises()
+    const row = wrapper.findAll('.source-device-entry').find(item => item.text().includes('Tuya shared climate sensor'))
+    expect(row).toBeTruthy()
+    expect(row!.text()).toContain('Online')
+    expect(row!.text()).toContain('Controllo LAN non connesso')
+    expect(row!.text()).not.toContain('Offline')
+  })
+
+
+  it('does not mark LocalTuya offline only because its TCP session is disconnected when no cloud status is available', async () => {
+    const { wrapper } = setupView()
+    const entities = useEntitiesStore()
+    const getSpy = vi.mocked(apiClient.get)
+    entities.entities['sensor.tuya_unknown-local'] = {
+      id: 'sensor.tuya_unknown-local',
+      entity_key: 'sensor.tuya_unknown-local',
+      device_id: 'tuya_unknown-local',
+      domain: 'sensor',
+      name: 'Tuya local temperature sensor',
+      state: 'active',
+      attributes: { tuya_climate_source: true, tuya_sensor_kind: 'temperature', current_temperature: 20 },
+      last_changed: '', last_updated: ''
+    }
+    getSpy.mockImplementation((async (path: string) => {
+      if (path.endsWith('/tuya-local/devices')) return { devices: [{
+        device_id: 'unknown-local', name: 'Tuya local temperature sensor',
+        category: 'sensor', entity_key: 'sensor.tuya_unknown-local',
+        connected: false, local_active: false, local_configured: true
+      }] }
+      if (path.endsWith('/tuya-cloud/config')) return { configured: false }
+      if (path.endsWith('/tuya-oauth/status')) return { connected: false }
+      throw new Error('Unexpected climate API request: ' + path)
+    }) as any)
+    await wrapper.find('.header-actions button').trigger('click')
+    await flushPromises()
+    const row = wrapper.findAll('.source-device-entry').find(item => item.text().includes('Tuya local temperature sensor'))
+    expect(row).toBeTruthy()
+    expect(row!.text()).toContain('Stato sconosciuto')
+    expect(row!.text()).toContain('Controllo LAN non connesso')
+    expect(row!.text()).not.toContain('Offline')
+    expect(row!.find('.source-device-mapping').exists()).toBe(true)
+  })
+
+  it('saves an explicit DPS conversion formula for a LocalTuya climate source', async () => {
+    const { wrapper } = setupView()
+    const entities = useEntitiesStore()
+    const getSpy = vi.mocked(apiClient.get)
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ success: true })
+    entities.entities['sensor.tuya_formula-sensor'] = {
+      id: 'sensor.tuya_formula-sensor',
+      entity_key: 'sensor.tuya_formula-sensor',
+      device_id: 'tuya_formula-sensor',
+      domain: 'sensor',
+      name: 'Tuya formula temperature',
+      state: 'active',
+      attributes: { tuya_climate_source: true, tuya_sensor_kind: 'temperature', current_temperature: 20, device_class: 'temperature' },
+      last_changed: '', last_updated: ''
+    }
+    getSpy.mockImplementation((async (path: string) => {
+      if (path.endsWith('/tuya-local/devices')) return { devices: [{
+        device_id: 'formula-sensor', name: 'Tuya formula temperature', category: 'sensor',
+        entity_key: 'sensor.tuya_formula-sensor', local_configured: true, local_active: false,
+        connected: false, telemetry_mapping: {}
+      }] }
+      if (path.endsWith('/tuya-cloud/config')) return { configured: false }
+      if (path.endsWith('/tuya-oauth/status')) return { connected: false }
+      throw new Error('Unexpected climate API request: ' + path)
+    }) as any)
+    await wrapper.find('.header-actions button').trigger('click')
+    await flushPromises()
+    const row = wrapper.findAll('.source-device-entry').find(item => item.text().includes('Tuya formula temperature'))
+    expect(row).toBeTruthy()
+    await row!.find('.mapping-rule input[type="checkbox"]').setValue(true)
+    const fields = row!.findAll('.mapping-rule-fields input')
+    await fields[0].setValue(1)
+    await fields[1].setValue(0.5555555556)
+    await fields[2].setValue(-17.7777778)
+    await row!.find('.mapping-save').trigger('click')
+    await flushPromises()
+    expect(putSpy).toHaveBeenCalledWith(
+      '/api/v1/integrations/tuya-local/devices/formula-sensor/mapping',
+      { temperature: { dp: 1, multiplier: 0.5555555556, offset: -17.7777778 } }
+    )
+  })
+
   it('allows the user to disable optional climate analyses and persists settings', async () => {
     const { wrapper, store } = setupView()
     const saveSpy = vi.spyOn(store, 'saveSettings').mockImplementation(async settings => {

@@ -1423,5 +1423,22 @@ select.form-control option {
     flex-direction: column;
   }
 }
-</style>
 
+/* Mobile pantry editor and nested threshold confirmation dialog. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-header { padding: 12px 14px; gap: 10px; }
+  .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .modal-body { min-height: 0; max-height: calc(100dvh - 150px); overflow-y: auto; padding: 14px; }
+  .modal-footer { flex-wrap: wrap; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .modal-footer > * { flex: 1 1 130px; justify-content: center; min-height: 44px; }
+  .threshold-confirm-overlay { position: fixed; inset: 0; border-radius: 0; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .threshold-confirm-card { max-height: 100%; overflow-y: auto; padding: 16px; }
+  .threshold-confirm-header { align-items: flex-start; }
+  .thresh-title { font-size: 1rem; }
+  .thresh-actions { flex-wrap: wrap; }
+  .thresh-actions > * { flex: 1 1 120px; min-height: 44px; }
+}
+
+</style>

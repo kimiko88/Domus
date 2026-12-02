@@ -681,4 +681,15 @@ function submitForm() {
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-main);
 }
+
+/* Mobile bottom sheet and flexible action row for narrow devices. */
+@media (max-width: 600px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  .modal-header { gap: 10px; }
+  .modal-title { min-width: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+  .modal-footer { flex-wrap: wrap; }
+  .modal-footer > * { flex: 1 1 130px; justify-content: center; }
+}
+
 </style>
