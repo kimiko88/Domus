@@ -435,4 +435,25 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
   from { opacity: 0; transform: translateY(16px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* Mobile: constrain the tour to the visual viewport and keep navigation reachable. */
+@media (max-width: 640px) {
+  .tour-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .tour-modal { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 18px 18px 0 0; }
+  .tour-header { padding: 14px 16px 10px; gap: 10px; }
+  .tour-badge-box { min-width: 0; flex-wrap: wrap; gap: 6px; }
+  .route-pill { overflow-wrap: anywhere; }
+  .tour-body { padding: 18px 16px; }
+  .step-title, .step-tagline, .step-desc { overflow-wrap: anywhere; }
+  .tour-footer { flex-wrap: wrap; gap: 10px; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); }
+  .btn-skip, .btn-nav { min-height: 44px; }
+  .nav-buttons { flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 380px) {
+  .tour-footer { flex-direction: column; align-items: stretch; }
+  .btn-skip { width: 100%; }
+  .nav-buttons { width: 100%; }
+  .nav-buttons > * { flex: 1 1 0; justify-content: center; }
+}
+
 </style>

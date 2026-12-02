@@ -517,4 +517,25 @@ onMounted(() => {
   opacity: 0.9;
   transform: translateY(-1px);
 }
+
+/* Mobile flasher: collapse the firmware grid and preserve a scrollable work area. */
+@media (max-width: 640px) {
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .flasher-modal { width: 100%; max-width: none; height: calc(100dvh - env(safe-area-inset-top)); max-height: calc(100dvh - env(safe-area-inset-top)); min-height: 0; border-radius: 18px 18px 0 0; }
+  .modal-header { padding: 14px; gap: 10px; }
+  .header-titles { min-width: 0; gap: 10px; }
+  .header-titles > div:last-child { min-width: 0; }
+  .modal-title { font-size: 16px; overflow-wrap: anywhere; }
+  .modal-sub { line-height: 1.35; }
+  .modal-body { min-height: 0; padding: 14px; overflow-y: auto; }
+  .firmware-cards-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-row { flex-direction: column; }
+  .input-group, .text-input { width: 100%; min-width: 0; }
+  .fw-top { flex-wrap: wrap; gap: 6px; }
+  .modal-footer { flex-wrap: wrap; gap: 10px; padding: 12px 14px max(14px, env(safe-area-inset-bottom)); }
+  .footer-tip { flex: 1 1 100%; }
+  .footer-actions { width: 100%; flex-wrap: wrap; }
+  .footer-actions > button { flex: 1 1 130px; min-height: 44px; }
+}
+
 </style>
