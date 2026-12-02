@@ -260,8 +260,16 @@ func (r *Recorder) runLoop() {
 }
 
 // Stop unsubscribes from the event bus, retries transient persistence failures,
-// and returns an error if entries could not safely be committed during shutdown.
-func (r *Recorder) Stop() error {
+// and logs if entries could not safely be committed during shutdown.
+func (r *Recorder) Stop() {
+	if err := r.StopWithError(); err != nil {
+		slog.Error("state history recorder stopped with pending entries", "error", err, "pending", r.PendingCount())
+	}
+}
+
+// StopWithError performs the recorder shutdown and returns an error if entries
+// could not safely be committed. Stop remains void for API compatibility.
+func (r *Recorder) StopWithError() error {
 	r.mu.Lock()
 	if !r.running {
 		err := r.stopErr
