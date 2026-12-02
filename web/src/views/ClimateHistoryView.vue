@@ -270,6 +270,11 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
     const external = providerExternal || matchingExternal.find(device => typeof device.online === 'boolean') || matchingExternal[0]
     const physicalOnline = providerExternal?.online ??
       (typeof localExternal?.online === 'boolean' ? localExternal.online : undefined)
+    const resolvedStatus = typeof physicalOnline === 'boolean'
+      ? (physicalOnline ? 'online' : 'offline')
+      : localExternal
+        ? (localExternal.local_active ? 'online' : 'unknown')
+        : matchingDevice?.status || 'unknown'
     const isTuya = matchingExternal.length > 0 || sourceID.startsWith('tuya_') ||
       (entity.entity_key || '').includes('.tuya_')
     const integrationID = localExternal || external?.local_configured
@@ -285,9 +290,7 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
       manufacturer: matchingDevice?.manufacturer || (isTuya ? 'Tuya' : undefined),
       model: matchingDevice?.model || external?.product_name || external?.category,
       area_id: matchingDevice?.area_id || entity.area_id || undefined,
-      status: typeof physicalOnline === 'boolean'
-        ? (physicalOnline ? 'online' : 'offline')
-        : matchingDevice?.status || 'unknown',
+      status: resolvedStatus,
       local_active: localExternal?.local_active,
       local_configured: Boolean(localExternal),
       telemetry_mapping: localExternal?.telemetry_mapping,
@@ -320,7 +323,9 @@ const availableClimateDevices = computed<ClimateSourceDevice[]>(() => {
       area_id: registryDevice?.area_id || undefined,
       status: typeof device.online === 'boolean'
         ? (device.online ? 'online' : 'offline')
-        : registryDevice?.status || 'unknown',
+        : device.source === 'tuya_local'
+          ? (device.local_active ? 'online' : 'unknown')
+          : registryDevice?.status || 'unknown',
       local_active: device.local_active,
       local_configured: device.local_configured === true,
       telemetry_mapping: device.telemetry_mapping,
@@ -800,7 +805,7 @@ onBeforeUnmount(() => {
               <span>{{ metric.label }}</span>
             </label>
           </div>
-          <details v-if="device.local_configured && device.selectable" class="source-device-mapping">
+          <details v-if="device.local_configured" class="source-device-mapping">
             <summary>{{ t('climateHistory.sources.mapping.title') }}</summary>
             <p class="mapping-help">{{ t('climateHistory.sources.mapping.formula') }}</p>
             <div v-for="field in mappingFields" :key="field.key" class="mapping-rule">

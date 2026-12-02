@@ -390,6 +390,41 @@ describe('ClimateHistoryView.vue', () => {
     expect(row!.text()).not.toContain('Offline')
   })
 
+
+  it('does not mark LocalTuya offline only because its TCP session is disconnected when no cloud status is available', async () => {
+    const { wrapper } = setupView()
+    const entities = useEntitiesStore()
+    const getSpy = vi.mocked(apiClient.get)
+    entities.entities['sensor.tuya_unknown-local'] = {
+      id: 'sensor.tuya_unknown-local',
+      entity_key: 'sensor.tuya_unknown-local',
+      device_id: 'tuya_unknown-local',
+      domain: 'sensor',
+      name: 'Tuya local temperature sensor',
+      state: 'active',
+      attributes: { tuya_climate_source: true, tuya_sensor_kind: 'temperature', current_temperature: 20 },
+      last_changed: '', last_updated: ''
+    }
+    getSpy.mockImplementation((async (path: string) => {
+      if (path.endsWith('/tuya-local/devices')) return { devices: [{
+        device_id: 'unknown-local', name: 'Tuya local temperature sensor',
+        category: 'sensor', entity_key: 'sensor.tuya_unknown-local',
+        connected: false, local_active: false, local_configured: true
+      }] }
+      if (path.endsWith('/tuya-cloud/config')) return { configured: false }
+      if (path.endsWith('/tuya-oauth/status')) return { connected: false }
+      throw new Error('Unexpected climate API request: ' + path)
+    }) as any)
+    await wrapper.find('.header-actions button').trigger('click')
+    await flushPromises()
+    const row = wrapper.findAll('.source-device-entry').find(item => item.text().includes('Tuya local temperature sensor'))
+    expect(row).toBeTruthy()
+    expect(row!.text()).toContain('Stato sconosciuto')
+    expect(row!.text()).toContain('Controllo LAN non connesso')
+    expect(row!.text()).not.toContain('Offline')
+    expect(row!.find('.source-device-mapping').exists()).toBe(true)
+  })
+
   it('saves an explicit DPS conversion formula for a LocalTuya climate source', async () => {
     const { wrapper } = setupView()
     const entities = useEntitiesStore()
