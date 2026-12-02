@@ -26,7 +26,12 @@ func makeTempDB(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "domus.db")
-	require.NoError(t, os.WriteFile(dbPath, []byte("SQLite magic bytes here"), 0o600))
+	db, err := sql.Open("sqlite", dbPath)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE backup_test_data (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
+		INSERT INTO backup_test_data (value) VALUES ('domus');`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
 	return dbPath
 }
 
@@ -274,6 +279,44 @@ func makeRealSQLiteDB(t *testing.T) string {
 	`)
 	require.NoError(t, err)
 	return dbPath
+}
+
+
+func TestCreateBackup_IncludesCommittedWALData(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "domus-wal.db")
+	db, err := sql.Open("sqlite", dbPath+"?_journal_mode=WAL&_busy_timeout=5000")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+
+	_, err = db.Exec("PRAGMA wal_autocheckpoint = 0")
+	require.NoError(t, err)
+	_, err = db.Exec("CREATE TABLE wal_records (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
+	require.NoError(t, err)
+	_, err = db.Exec("INSERT INTO wal_records(value) VALUES ('committed-in-wal')")
+	require.NoError(t, err)
+
+	walInfo, err := os.Stat(dbPath + "-wal")
+	require.NoError(t, err, "WAL should remain present while the source connection is open")
+	require.Greater(t, walInfo.Size(), int64(32), "committed pages should be present in WAL")
+
+	outDir := t.TempDir()
+	svc := backup.NewService()
+	result, err := svc.Create(backup.CreateOptions{DBPath: dbPath, OutputDir: outDir})
+	require.NoError(t, err)
+
+	restoreDir := t.TempDir()
+	require.NoError(t, svc.Restore(backup.RestoreOptions{
+		ArchivePath: result.FilePath,
+		OutputDir:   restoreDir,
+	}))
+	restored, err := sql.Open("sqlite", filepath.Join(restoreDir, "domus.db"))
+	require.NoError(t, err)
+	defer restored.Close()
+
+	var value string
+	require.NoError(t, restored.QueryRow("SELECT value FROM wal_records WHERE id = 1").Scan(&value))
+	assert.Equal(t, "committed-in-wal", value)
 }
 
 func TestRestoreIntegrityCheck_ValidDatabase(t *testing.T) {
