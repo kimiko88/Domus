@@ -365,10 +365,12 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 		MaxContractWatts: 6000,
 		DefaultMode:      ocpp.ModeSolarOptimized,
 	})
+	now := time.Now().UTC()
+	ocppCtrl.UpdateWallboxTelemetry("domus_wb_test", ocpp.StatusAvailable, 0, 0, 72.5, 12000, now)
 
 	h := NewAdvancedFeaturesHandler(nil, nil, nil).WithOCPPController(ocppCtrl)
 
-	// 1. Get Status
+	// 1. Get status only after a real telemetry update.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox?charge_point_id=domus_wb_test", nil)
 	rr := httptest.NewRecorder()
 	h.GetWallboxStatus(rr, req)
@@ -378,14 +380,17 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &statusResp))
 	assert.Equal(t, "domus_wb_test", statusResp["charge_point_id"])
 
-	// 2. Set Charging Mode
-	modeBody, _ := json.Marshal(map[string]string{"mode": "solar_only"})
+	// 2. Set a supported charging mode on the enrolled charge point.
+	modeBody, _ := json.Marshal(map[string]string{
+		"mode": "solar_only",
+		"charge_point_id": "domus_wb_test",
+	})
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewReader(modeBody))
 	rr = httptest.NewRecorder()
 	h.SetWallboxMode(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
-	// 3. Modulate Current dynamically
+	// 3. Modulate current only for the registered charge point.
 	modBody, _ := json.Marshal(map[string]any{
 		"charge_point_id": "domus_wb_test",
 		"solar_surplus_w": 2800.0,
@@ -400,6 +405,40 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &modResp))
 	assert.Equal(t, ocpp.ModeSolarOnly, modResp.Mode)
 	assert.Greater(t, modResp.TargetAmps, 0.0)
+}
+
+func TestAdvancedFeaturesHandler_WallboxRequiresRealControllerAndTelemetry(t *testing.T) {
+	h := NewAdvancedFeaturesHandler(nil, nil, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox", nil)
+	rr := httptest.NewRecorder()
+	h.GetWallboxStatus(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewBufferString(`{"mode":"solar_only"}`))
+	rr = httptest.NewRecorder()
+	h.SetWallboxMode(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/modulate", bytes.NewBufferString(`{"charge_point_id":"domus_wb_test","solar_surplus_w":2800,"house_load_w":650}`))
+	rr = httptest.NewRecorder()
+	h.CalculateOptimalWallboxCurrent(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	controller := ocpp.NewController(nil, ocpp.ControllerConfig{
+		GridVoltage: 230, MaxContractWatts: 6000, DefaultMode: ocpp.ModeSolarOptimized,
+	})
+	h = NewAdvancedFeaturesHandler(nil, nil, nil).WithOCPPController(controller)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox?charge_point_id=domus_wb_test", nil)
+	rr = httptest.NewRecorder()
+	h.GetWallboxStatus(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewBufferString(`{"mode":"invalid","charge_point_id":"domus_wb_test"}`))
+	rr = httptest.NewRecorder()
+	h.SetWallboxMode(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
 
 func TestAdvancedFeaturesHandler_VacationPresenceSimulator(t *testing.T) {
