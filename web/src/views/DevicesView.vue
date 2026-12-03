@@ -129,17 +129,38 @@ async function confirmAddDiscoveredDevice() {
 }
 
 async function startMatterCommissioning() {
-  if (!matterPairingCode.value || matterPairingCode.value.trim().length < 6) return
+  const code = matterPairingCode.value.trim()
+  if (code.length < 6 || matterCommissioning.value) return
+
   matterCommissioning.value = true
   matterCommissionStep.value = 2
 
-  // Simulate Matter PASE + Operational Credential Commissioning Handshake
-  setTimeout(() => {
+  try {
+    const result = await apiClient.post<{ status?: string }>('/api/v1/hardware/matter/commission', { code })
+
+    // A request accepted by the HTTP handler is not proof that the device is paired.
+    if (result?.status !== 'commissioned') {
+      matterCommissionStep.value = 1
+      notifStore.error(
+        t('devices.view.matterNotCompletedTitle', 'Pairing Matter non completato'),
+        t('devices.view.matterNotCompletedMessage', 'Il controller Matter non ha confermato il completamento del commissioning.')
+      )
+      return
+    }
+
     matterCommissionStep.value = 3
-    matterCommissioning.value = false
+    await devicesStore.fetchDevices()
     notifStore.success(t('devices.view.matterConnectedTitle'), t('devices.view.matterConnectedMessage'))
-    devicesStore.fetchDevices()
-  }, 2200)
+  } catch (err: any) {
+    matterCommissionStep.value = 1
+    const serverMessage = err?.response?.data?.message || err?.response?.data?.error || err?.message
+    notifStore.error(
+      t('devices.view.matterUnavailableTitle', 'Matter non disponibile'),
+      serverMessage || t('devices.view.matterUnavailableMessage', 'Il servizio Matter non è configurato su questo hub.')
+    )
+  } finally {
+    matterCommissioning.value = false
+  }
 }
 
 function closeMatterWizard() {
@@ -740,7 +761,7 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
           <button
             v-if="matterCommissionStep === 1"
             class="btn-primary"
-            :disabled="!matterPairingCode || matterPairingCode.trim().length < 6"
+             :disabled="matterCommissioning || !matterPairingCode || matterPairingCode.trim().length < 6"
             @click="startMatterCommissioning"
           >
             {{ t('devices.view.startPairing') }}
