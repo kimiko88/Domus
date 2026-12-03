@@ -53,6 +53,20 @@ func TestOCPP_ParseRawCallAndFormatResult(t *testing.T) {
 	}
 }
 
+func TestOCPP_ParseRawCallResultPayload(t *testing.T) {
+	raw := []byte(`[3,"profile-42",{"status":"Accepted"}]`)
+	msgType, id, action, payload, err := ocpp.ParseRawCall(raw)
+	if err != nil { t.Fatalf("ParseRawCall CALLRESULT failed: %v", err) }
+	if msgType != ocpp.MessageTypeResult || id != "profile-42" || action != "" {
+		t.Fatalf("unexpected CALLRESULT envelope: type=%d id=%q action=%q", msgType, id, action)
+	}
+	var result struct { Status string `json:"status"` }
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("CALLRESULT payload was not returned: %v", err)
+	}
+	if result.Status != "Accepted" { t.Fatalf("expected Accepted payload, got %q", result.Status) }
+}
+
 func TestController_SolarSurplusModulationAndGridProtection(t *testing.T) {
 	cfg := ocpp.ControllerConfig{
 		MaxContractWatts: 3300.0, // 3.3 kW home contract
