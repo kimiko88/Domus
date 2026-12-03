@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import FinanceView from './FinanceView.vue'
 import { useFinanceStore } from '../stores/finance'
@@ -146,9 +146,7 @@ describe('FinanceView.vue', () => {
     vi.spyOn(store, 'fetchBudgets').mockRejectedValue(new Error('budgets offline'))
 
     const wrapper = mount(FinanceView)
-    await wrapper.vm.$nextTick()
-    await Promise.resolve()
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
     expect(wrapper.text()).toContain('Impossibile caricare il riepilogo finanziario.')
     expect(wrapper.text()).toContain('Impossibile caricare le spese.')
