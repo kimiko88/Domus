@@ -252,6 +252,11 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				srv.ocppController = nil
 			} else {
 				srv.ocppCentral = central
+				if srv.repos != nil && srv.repos.Wallbox != nil {
+					srv.ocppController.WithTelemetryObserver(func(ctx context.Context, telem appocpp.WallboxTelemetry, mode appocpp.ChargingMode) error {
+						return srv.repos.Wallbox.SaveChargePoint(ctx, telem, mode)
+					})
+				}
 				srv.ocppHTTPServer = &http.Server{
 					Addr: srv.ocppListenAddr, Handler: central,
 					ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 1 << 20,
@@ -278,11 +283,6 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				if err != nil {
 					slog.Error("OCPP energy monitor could not be initialized", "charge_point", cpID, "error", err)
 					continue
-				}
-				if srv.repos.Wallbox != nil {
-					monitor.WithPersistence(func(ctx context.Context, telem appocpp.WallboxTelemetry, mode appocpp.ChargingMode) error {
-						return srv.repos.Wallbox.SaveChargePoint(ctx, telem, mode)
-					})
 				}
 				srv.ocppModulationMonitors = append(srv.ocppModulationMonitors, monitor)
 			}
@@ -1236,6 +1236,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
                 }, assistantSvc)
 
 				ecoH := handlers.NewEcosystemHandler(camSvc, tagSvc, notifMgr, calSvc, mediaSvc, weatherCli, meshSvc, otaSvc, storeSvc).
+					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
 					WithBackupService(appbackup.NewService(), srv.backupScheduler).
