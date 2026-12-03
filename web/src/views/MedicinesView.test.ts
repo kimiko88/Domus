@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import MedicinesView from './MedicinesView.vue'
 import { apiClient } from '../api/client'
@@ -111,6 +111,47 @@ describe('MedicinesView.vue', () => {
     await wrapper.vm.$nextTick()
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/parse-code', { code: '034234035' })
+  })
+
+  it('keeps opening date blank, creates separate packages and reuses the saved PAO', async () => {
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve([])
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/pao-default') {
+        return Promise.resolve({ found: true, pao_days: 28 })
+      }
+      return Promise.resolve([])
+    })
+    vi.mocked(apiClient.post).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines/batch') return Promise.resolve([])
+      return Promise.resolve({})
+    })
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    await wrapper.find('.btn-primary-add').trigger('click')
+    await wrapper.find('#medicine-name').setValue('Tobral Collirio 5ml')
+    await flushPromises()
+
+    expect((wrapper.find('#medicine-pao-days').element as HTMLInputElement).value).toBe('28')
+    expect((wrapper.find('#medicine-opening-date').element as HTMLInputElement).value).toBe('')
+
+    await wrapper.find('#medicine-expiration-date').setValue('2028-12-31')
+    await wrapper.find('#medicine-package-count').setValue('3')
+    await wrapper.find('.med-form button[type="submit"]').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/batch', expect.objectContaining({
+      package_count: 3,
+      medicine: expect.objectContaining({
+        name: 'Tobral Collirio 5ml',
+        pao_days: 28,
+        pao_days_explicit: true,
+        expiration_date: '2028-12-31'
+      })
+    }))
+    const request = vi.mocked(apiClient.post).mock.calls.find(call => call[0] === '/api/v1/medicines/batch')?.[1] as any
+    expect(request.medicine.opened_at).toBeUndefined()
   })
 
   it('allows consuming a dose and calls apiClient.post', async () => {
