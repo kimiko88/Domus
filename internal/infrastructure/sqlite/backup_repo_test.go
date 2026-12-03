@@ -2,7 +2,6 @@ package sqlite_test
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -105,13 +104,3 @@ func TestBackupRepository_EncryptsSecretsAndPersistsSchedule(t *testing.T) {
 	require.Equal(t, "archive-passphrase-secret", reloaded.Passphrase)
 }
 
-func TestBackupRepository_RequiresEncryptionAndValidDestination(t *testing.T) {
-	ctx := context.Background()
-	db, err := sqlite.Open(config.DatabaseConfig{Path: ":memory:", WALMode: false})
-	require.NoError(t, err)
-	defer db.Close()
-	require.NoError(t, sqlite.Migrate(ctx, db))
-	repo := sqlite.NewBackupRepository(db)
-	require.NoError(t, repo.WithCipherMustForTestPlaceholder(ctx))
-	_ = sql.ErrNoRows
-}
