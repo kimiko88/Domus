@@ -186,7 +186,7 @@ describe('AppSidebar.vue', () => {
       }
     })
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
   })
