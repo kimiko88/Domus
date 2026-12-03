@@ -77,6 +77,19 @@ describe('EnergyDashboardView.vue', () => {
     expect(wrapper.text()).toContain('1800 W')
   })
 
+  it('shows unavailable states instead of fabricated energy values when APIs fail', async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error('energy provider unavailable'))
+
+    const wrapper = mount(EnergyDashboardView)
+    await flushPromises()
+
+    expect(wrapper.find('.sankey-svg-wrapper').exists()).toBe(false)
+    expect(wrapper.text()).toContain(i18n.global.t('energy.liveFlowUnavailable'))
+    expect(wrapper.text()).toContain(i18n.global.t('energy.tariffsUnavailable'))
+    expect(wrapper.text()).toContain(i18n.global.t('energy.wallboxUnavailable'))
+    expect(wrapper.findAll('.summary-card .meta-val').every(el => el.text() === '—')).toBe(true)
+  })
+
   it('renders dynamic Italian tariff cards (F1, F2, F3)', async () => {
     const wrapper = mount(EnergyDashboardView)
     await flushPromises()
