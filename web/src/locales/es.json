@@ -3344,7 +3344,7 @@
     "minimumAlert": "Aviso de existencias mínimas",
     "minimumPlaceholder": "p. ej. 2",
     "paoTitle": "Período después de la apertura (PAO)",
-    "paoDesc": "Para colirios, jarabes o pomadas que caducan N días después de abrirse.",
+    "paoDesc": "Para colirios, jarabes o pomadas que caducan N días después de abrirse. El valor se recuerda para futuras altas con el mismo nombre.",
     "paoDays": "Validez tras la apertura (días)",
     "paoPlaceholder": "0 = no aplicable (p. ej. 28)",
     "alreadyOpened": "Envase ya abierto",
@@ -3366,7 +3366,18 @@
       "fridge": "Frigorífico (2–8°C)",
       "other": "Otro"
     },
-    "aic": "Código AIC"
+    "aic": "Código AIC",
+    "openedDateOptional": "Fecha de apertura (opcional)",
+    "openedDateHint": "Déjalo vacío si el envase sigue sellado. La fecha solo se aplica a este envase.",
+    "openingDateNotSet": "Fecha de apertura no establecida",
+    "setOpeningDate": "Establecer fecha",
+    "packageCount": "Número de envases",
+    "packageCountHint": "Cada envase se guarda por separado y puede tener su propia fecha de apertura.",
+    "packageLabel": "Envase {number} de {total}",
+    "paoRememberHint": "El PAO introducido se recordará para futuras altas de este medicamento.",
+    "paoRemembered": "PAO recuperado de la regla guardada para este nombre.",
+    "loadingPaoDefault": "Buscando PAO guardado…",
+    "saving": "Guardando…"
   },
   "pantry": {
     "title": "Despensa y recetario inteligente",
