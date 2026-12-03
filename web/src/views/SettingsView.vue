@@ -167,85 +167,100 @@ async function loadTags() {
   }
 }
 
-async function testScanTag(t: any) {
+async function testScanTag(tag: any) {
   try {
-    await apiClient.post(`/api/v1/tags/${t.tag_id}/scan`, { scanned_by: 'settings_ui' })
-    alert(t('settings.tagScanned', { name: t.name }))
-  } catch {}
+    await apiClient.post(`/api/v1/tags/${tag.tag_id}/scan`, { scanned_by: 'settings_ui' })
+    alert(t('settings.tagScanned', { name: tag.name }))
+  } catch (err: any) {
+    alert(t('settings.tagScanError', { message: err?.message || t('common.error') }))
+  }
 }
 
 interface FailoverStatus {
   node_id: string
   role: 'leader' | 'standby'
-  peer_node_id: string
+  health: 'synced' | 'degraded' | 'failed_over'
   peer_address: string
-  virtual_ip: string
+  virtual_ip?: string
   last_heartbeat: string
-  healthy: boolean
-  wal_offset: number
-  wal_replication_lag: number
+  heartbeat_interval_ms: number
+  failover_timeout_ms: number
+  missed_heartbeats: number
+  replication_lag_ms: number
+  wal_sequence_number: number
+  uptime_sec: number
 }
 
-const failoverStatus = ref<FailoverStatus>({
-  node_id: 'hub_primary',
-  role: 'leader',
-  peer_node_id: 'non configurato',
-  peer_address: '-',
-  virtual_ip: '-',
-  last_heartbeat: '-',
-  healthy: true,
-  wal_offset: 0,
-  wal_replication_lag: 0
-})
-
+const failoverStatus = ref<FailoverStatus | null>(null)
+const isFailoverLoading = ref(true)
 const isPromoting = ref(false)
 
 async function loadFailover() {
   try {
-    const res = await apiClient.get<FailoverStatus>('/api/v1/system/failover/status')
-    if (res && res.node_id) {
-      failoverStatus.value = res
-    }
-  } catch {}
+    failoverStatus.value = await apiClient.get<FailoverStatus>('/api/v1/system/failover/status')
+  } catch {
+    failoverStatus.value = null
+  } finally {
+    isFailoverLoading.value = false
+  }
 }
 
 async function triggerPromote() {
+  const status = failoverStatus.value
+  if (!status?.peer_address || status.role !== 'standby') return
   isPromoting.value = true
   try {
-    const res = await apiClient.post<FailoverStatus>('/api/v1/system/failover/promote', {})
-    if (res) failoverStatus.value = res
+    failoverStatus.value = await apiClient.post<FailoverStatus>('/api/v1/system/failover/promote', {})
     alert(t('settings.promoteLeaderSuccess'))
-  } catch {
-    alert(t('settings.promoteNodeSuccess'))
+  } catch (err: any) {
+    alert(t('settings.promoteError', { message: err?.message || t('common.error') }))
   } finally {
     isPromoting.value = false
   }
 }
 
-// --- Disaster Recovery & Encrypted Backup ---
-const backupPassphrase = ref('')
+// --- Remote Backup Management ---
 const isBackingUp = ref(false)
-const isRestoring = ref(false)
 const backupRecords = ref<any[]>([])
+
+interface RemoteBackupConfig {
+  enabled: boolean
+  status?: string
+  destination?: { type?: string; endpoint?: string; path?: string }
+}
+
+const remoteBackupConfig = ref<RemoteBackupConfig | null>(null)
+const isBackupConfigLoading = ref(true)
+
+async function loadRemoteBackupConfig() {
+  try {
+    remoteBackupConfig.value = await apiClient.get<RemoteBackupConfig>('/api/v1/system/backup/remote/config')
+  } catch {
+    remoteBackupConfig.value = null
+  } finally {
+    isBackupConfigLoading.value = false
+  }
+}
 
 async function loadBackupRecords() {
   try {
     const res = await apiClient.get<any[]>('/api/v1/system/backup/remote/records?limit=5')
-    if (Array.isArray(res)) {
-      backupRecords.value = res
-    }
-  } catch {}
+    backupRecords.value = Array.isArray(res) ? res : []
+  } catch {
+    backupRecords.value = []
+  }
 }
 
 async function triggerCreateBackup() {
+  if (!remoteBackupConfig.value?.enabled) {
+    alert(t('settings.backupNotConfigured', 'Configura prima una destinazione di backup remota.'))
+    return
+  }
   isBackingUp.value = true
   try {
-    await apiClient.post('/api/v1/system/backup/remote/sync', {
-      passphrase: backupPassphrase.value || undefined,
-      encrypted: true
-    })
+    await apiClient.post('/api/v1/system/backup/remote/sync', {})
     alert(t('settings.backupSuccess'))
-    await loadBackupRecords()
+    await Promise.all([loadBackupRecords(), loadRemoteBackupConfig()])
   } catch (err: any) {
     alert(t('settings.backupError', { message: err?.message || t('common.error') }))
   } finally {
@@ -253,87 +268,106 @@ async function triggerCreateBackup() {
   }
 }
 
-async function triggerRestoreBackup() {
-  if (!confirm(t('settings.confirmRestore'))) return
-  isRestoring.value = true
-  try {
-    alert(t('settings.restoreSuccess'))
-  } catch (err: any) {
-    alert(t('settings.restoreError', { message: err?.message || t('common.error') }))
-  } finally {
-    isRestoring.value = false
-  }
-}
-
 // --- Vacation Presence Simulator ---
-const isVacationActive = ref(false)
+const isVacationActive = ref<boolean | null>(null)
+const isVacationLoading = ref(true)
+const isVacationUpdating = ref(false)
 const vacationJitter = ref(15)
 
 async function loadVacationMode() {
   try {
     const res = await apiClient.get<{ enabled: boolean; jitter_minutes: number }>('/api/v1/presence/vacation')
-    if (res) {
-      isVacationActive.value = res.enabled
-      if (res.jitter_minutes) vacationJitter.value = res.jitter_minutes
-    }
-  } catch {}
-}
-
-async function toggleVacationMode() {
-  const next = !isVacationActive.value
-  try {
-    await apiClient.post('/api/v1/presence/vacation', { enabled: next })
-    isVacationActive.value = next
+    isVacationActive.value = res.enabled
+    if (Number.isFinite(res.jitter_minutes)) vacationJitter.value = res.jitter_minutes
   } catch {
-    isVacationActive.value = next
+    isVacationActive.value = null
+  } finally {
+    isVacationLoading.value = false
   }
 }
 
-// --- Proactive RF Mesh & Battery Health ---
+async function toggleVacationMode() {
+  if (isVacationActive.value === null || isVacationUpdating.value) return
+  const previous = isVacationActive.value
+  const next = !previous
+  isVacationUpdating.value = true
+  try {
+    const res = await apiClient.post<{ enabled?: boolean }>('/api/v1/presence/vacation', { enabled: next })
+    isVacationActive.value = typeof res?.enabled === 'boolean' ? res.enabled : next
+  } catch (err: any) {
+    isVacationActive.value = previous
+    alert(t('settings.vacationUpdateError', { message: err?.message || t('common.error') }))
+  } finally {
+    isVacationUpdating.value = false
+  }
+}
+
+// --- Live RF Mesh & Device Health ---
 interface RFHealthNode {
   id: string
   name: string
   protocol: string
-  lqi: number
+  lqi?: number
   battery?: number
-  recommendation?: string
 }
 
-const rfNodes = ref<RFHealthNode[]>([
-  { id: 'node_1', name: 'Sensore Porta Ingresso', protocol: 'Zigbee', lqi: 215, battery: 92 },
-  { id: 'node_2', name: 'Rilevatore Fumo Corridoio', protocol: 'Zigbee', lqi: 185, battery: 84 },
-  { id: 'node_3', name: 'Sensore Temperatura Cantina', protocol: 'Zigbee', lqi: 28, battery: 12, recommendation: 'Segnale debole: aggiungi presa ripetitrice nel disimpegno' },
-  { id: 'node_4', name: 'Valvola Termostatica Bagno', protocol: 'Thread', lqi: 190, battery: 67 },
-  { id: 'node_5', name: 'Sensore Allagamento Lavanderia', protocol: 'Zigbee', lqi: 160, battery: 14, recommendation: 'Batteria scarica (<15%): sostituisci pila CR2032 entro 7 giorni' }
-])
+const rfNodes = ref<RFHealthNode[]>([])
+const isRFLoading = ref(true)
+const rfLoadFailed = ref(false)
 
-const weakNodesCount = computed(() => rfNodes.value.filter(n => n.lqi < 50 || (n.battery !== undefined && n.battery < 15)).length)
+async function loadRFHealth() {
+  isRFLoading.value = true
+  rfLoadFailed.value = false
+  const protocols = ['zigbee', 'zwave', 'thread'] as const
+  const results = await Promise.allSettled(
+    protocols.map(protocol => apiClient.get<{ nodes?: Array<{
+      id: string
+      name: string
+      protocol?: string
+      lqi?: number
+      battery?: number
+    }> }>(`/api/v1/mesh/topology?protocol=${protocol}`))
+  )
+  const nodes = new Map<string, RFHealthNode>()
+  let successfulResponses = 0
+  results.forEach((result, index) => {
+    if (result.status !== 'fulfilled') return
+    successfulResponses++
+    for (const node of result.value?.nodes || []) {
+      const lqi = typeof node.lqi === 'number' && Number.isFinite(node.lqi) ? node.lqi : undefined
+      const battery = typeof node.battery === 'number' && Number.isFinite(node.battery) ? node.battery : undefined
+      if (lqi === undefined && battery === undefined) continue
+      const protocol = node.protocol || protocols[index]
+      nodes.set(`${protocol}:${node.id}`, {
+        id: `${protocol}:${node.id}`,
+        name: node.name || node.id,
+        protocol,
+        lqi,
+        battery
+      })
+    }
+  })
+  rfNodes.value = Array.from(nodes.values())
+  rfLoadFailed.value = successfulResponses === 0
+  isRFLoading.value = false
+}
 
-// --- Water Flow & Leak Anomaly Detection ---
-const waterAnomaly = ref({
-  leak_detected: false,
-  continuous_flow_minutes: 0,
-  main_valve_open: true
-})
-const isTogglingValve = ref(false)
+const weakNodesCount = computed(() => rfNodes.value.filter(
+  node => (node.lqi !== undefined && node.lqi < 50) || (node.battery !== undefined && node.battery < 15)
+).length)
+
+// --- Water Anomaly Service Status ---
+const waterServiceReachable = ref<boolean | null>(null)
+const isWaterStatusLoading = ref(true)
 
 async function loadWaterStatus() {
   try {
-    const res = await apiClient.get<any>('/api/v1/anomalies/water')
-    if (res) {
-      waterAnomaly.value.main_valve_open = true
-    }
-  } catch {}
-}
-
-async function toggleWaterValve() {
-  isTogglingValve.value = true
-  try {
-    waterAnomaly.value.main_valve_open = !waterAnomaly.value.main_valve_open
-    waterAnomaly.value.leak_detected = false
-    alert(waterAnomaly.value.main_valve_open ? t('settings.valveOpen') : t('settings.valveClosed'))
+    const res = await apiClient.get<{ status?: string }>('/api/v1/anomalies/water')
+    waterServiceReachable.value = res?.status === 'active'
+  } catch {
+    waterServiceReachable.value = false
   } finally {
-    isTogglingValve.value = false
+    isWaterStatusLoading.value = false
   }
 }
 
@@ -345,7 +379,9 @@ onMounted(() => {
   loadFailover()
   checkTwoFactorStatus()
   loadBackupRecords()
+  loadRemoteBackupConfig()
   loadVacationMode()
+  loadRFHealth()
   loadWaterStatus()
 })
 </script>
@@ -854,22 +890,23 @@ onMounted(() => {
       <!-- High Availability Dual-Hub Failover Card -->
       <div class="settings-card glass-card">
         <div class="card-header">
-          <div class="icon-box text-emerald">
-            <ShieldCheck :size="20" />
-          </div>
+          <div class="icon-box text-emerald"><ShieldCheck :size="20" /></div>
           <div class="ha-card-title-group">
             <h3 class="card-title">{{ t('failover.title') }}</h3>
-            <span class="ha-role-badge" :class="failoverStatus.role">
+            <span v-if="failoverStatus" class="ha-role-badge" :class="failoverStatus.role">
               {{ failoverStatus.role === 'leader' ? t('failover.leader') : t('failover.standby') }}
             </span>
+            <span v-else class="badge-warning-mini">{{ isFailoverLoading ? t('common.loading') : t('common.error') }}</span>
           </div>
         </div>
 
-        <div class="profile-details">
+        <div v-if="isFailoverLoading" class="metrics-loading"><span>{{ t('common.loading') }}</span></div>
+        <div v-else-if="failoverStatus" class="profile-details">
           <p class="theme-desc">
-            {{ t('failover.desc') }}
+            {{ failoverStatus.peer_address
+              ? t('failover.desc')
+              : t('failover.singleNodeMode', 'Nodo singolo: nessun peer HA è configurato, quindi replica e failover automatico non sono attivi.') }}
           </p>
-
           <div class="ha-cluster-details">
             <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.localNode') }}:</span>
@@ -877,88 +914,81 @@ onMounted(() => {
             </div>
             <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.peerNode') }}:</span>
-              <span class="ha-val font-mono">{{ failoverStatus.peer_node_id }} ({{ failoverStatus.peer_address }})</span>
+              <span class="ha-val font-mono">{{ failoverStatus.peer_address || t('failover.noPeer', 'Non configurato') }}</span>
             </div>
             <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.virtualIp') }}:</span>
-              <span class="ha-val font-mono text-info">{{ failoverStatus.virtual_ip }}</span>
+              <span class="ha-val font-mono text-info">{{ failoverStatus.virtual_ip || '—' }}</span>
+            </div>
+            <div class="ha-detail-item">
+              <span class="ha-lbl">{{ t('failover.clusterHealth', 'Stato cluster') }}:</span>
+              <span class="ha-val" :class="failoverStatus.peer_address ? 'text-emerald' : 'text-dim'">
+                {{ failoverStatus.peer_address ? failoverStatus.health : t('failover.singleNode', 'Nodo singolo') }}
+              </span>
             </div>
             <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.walSync') }}:</span>
-              <span class="ha-val text-emerald">
-                {{ t('failover.inSync') }} (Lag: {{ failoverStatus.wal_replication_lag }}B • Offset WAL: {{ failoverStatus.wal_offset }})
+              <span class="ha-val font-mono">
+                {{ failoverStatus.peer_address ? `${failoverStatus.replication_lag_ms} ms` : '—' }} · WAL #{{ failoverStatus.wal_sequence_number }}
               </span>
             </div>
             <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.heartbeat') }}:</span>
               <span class="ha-val">
-                <span class="status-dot-active" />
-                {{ t('failover.active') }} ({{ failoverStatus.last_heartbeat }} - 500ms)
+                {{ failoverStatus.peer_address ? new Date(failoverStatus.last_heartbeat).toLocaleString() : t('failover.noPeer', 'Nessun peer') }}
+                <template v-if="failoverStatus.peer_address"> · {{ failoverStatus.heartbeat_interval_ms }} ms</template>
               </span>
             </div>
           </div>
-
           <div class="ha-actions-row">
             <button
-              type="button"
-              class="btn-ha-promote"
-              :disabled="isPromoting"
-              @click="triggerPromote"
+              v-if="failoverStatus.peer_address && failoverStatus.role === 'standby'"
+              type="button" class="btn-ha-promote" :disabled="isPromoting" @click="triggerPromote"
             >
               <RefreshCw :size="14" :class="{ 'spin-anim': isPromoting }" />
               <span>{{ isPromoting ? t('failover.promoting') : t('failover.promoteBtn') }}</span>
             </button>
+            <p v-else class="theme-desc">
+              {{ t('failover.promotionUnavailable', 'Promozione manuale non disponibile senza un nodo secondario configurato.') }}
+            </p>
           </div>
+        </div>
+        <div v-else class="metrics-loading">
+          <span>{{ t('failover.statusUnavailable', 'Stato HA non disponibile. Riprova più tardi.') }}</span>
         </div>
       </div>
 
-      <!-- Disaster Recovery & Backup Cifrato (1-Click) Card -->
+      <!-- Remote Backup Management Card -->
       <div class="settings-card glass-card">
         <div class="card-header">
-          <div class="icon-box text-cyan">
-            <HardDrive :size="20" />
-          </div>
+          <div class="icon-box text-cyan"><HardDrive :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.backupTitle') }}</h3>
+            <span class="status-indicator-badge" :class="remoteBackupConfig?.enabled ? 'badge-online' : 'badge-warning'">
+              {{ isBackupConfigLoading
+                ? t('common.loading')
+                : remoteBackupConfig?.enabled
+                  ? t('settings.backupConfigured', 'Destinazione configurata')
+                  : t('settings.backupNotConfigured', 'Destinazione non configurata') }}
+            </span>
           </div>
         </div>
-
         <div class="profile-details">
-          <p class="theme-desc">
-            {{ t('settings.backupDescription') }}
+          <p class="theme-desc">{{ t('settings.backupDescription') }}</p>
+          <p v-if="remoteBackupConfig?.destination?.endpoint" class="detail-value text-dim">
+            {{ remoteBackupConfig.destination.type || 'Remote' }} · {{ remoteBackupConfig.destination.endpoint }}
           </p>
-
-          <div class="form-group mt-2">
-            <label class="form-label text-xs">{{ t('settings.backupPassphrase') }}</label>
-            <input
-              v-model="backupPassphrase"
-              type="password"
-              :placeholder="t('settings.backupPlaceholder')"
-              class="maint-input font-mono"
-            />
-          </div>
-
           <div class="action-buttons-pair mt-2">
             <button
               type="button"
               class="btn-backup-action primary"
-              :disabled="isBackingUp"
+              :disabled="isBackingUp || isBackupConfigLoading || !remoteBackupConfig?.enabled"
               @click="triggerCreateBackup"
             >
               <Download :size="15" :class="{ 'spin-anim': isBackingUp }" />
-              <span>{{ isBackingUp ? 'Creazione...' : 'Crea Backup Cifrato (1-Click)' }}</span>
-            </button>
-            <button
-              type="button"
-              class="btn-backup-action secondary"
-              :disabled="isRestoring"
-              @click="triggerRestoreBackup"
-            >
-              <Upload :size="15" />
-              <span>{{ isRestoring ? 'Ripristino...' : 'Ripristina da File' }}</span>
+              <span>{{ isBackingUp ? t('settings.backupRunning', 'Sincronizzazione...') : t('settings.backupSyncAction', 'Sincronizza backup remoto') }}</span>
             </button>
           </div>
-
           <div v-if="backupRecords.length > 0" class="backup-records-list mt-3">
             <span class="text-xs text-dim">{{ t('settings.lastSnapshots') }}</span>
             <div v-for="rec in backupRecords" :key="rec.id" class="backup-rec-item">
@@ -966,44 +996,55 @@ onMounted(() => {
               <span class="rec-status-badge">{{ rec.status }}</span>
             </div>
           </div>
+          <p v-else class="theme-desc">{{ t('settings.noBackupRecords', 'Nessun backup remoto registrato.') }}</p>
         </div>
       </div>
 
-      <!-- Simulazione Presenza Realistica (Modalità Vacanza) Card -->
+      <!-- Vacation Presence Simulator Card -->
       <div class="settings-card glass-card">
         <div class="card-header">
-          <div class="icon-box text-emerald">
-            <Plane :size="20" />
-          </div>
+          <div class="icon-box text-emerald"><Plane :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.vacationTitle') }}</h3>
-            <span :class="['status-indicator-badge', isVacationActive ? 'badge-online' : 'badge-offline']">
-              {{ isVacationActive ? 'Attiva' : 'Disattivata' }}
+            <span
+              class="status-indicator-badge"
+              :class="isVacationActive === null ? 'badge-warning' : isVacationActive ? 'badge-online' : 'badge-offline'"
+            >
+              {{ isVacationLoading
+                ? t('common.loading')
+                : isVacationActive === null
+                  ? t('settings.vacationUnknown', 'Stato non disponibile')
+                  : isVacationActive ? t('common.active', 'Attiva') : t('common.disabled', 'Disattivata') }}
             </span>
           </div>
         </div>
-
         <div class="profile-details">
-          <p class="theme-desc">
-            {{ t('settings.vacationLightingDescription', { minutes: vacationJitter }) }}
-          </p>
-
+          <p class="theme-desc">{{ t('settings.vacationLightingDescription', { minutes: vacationJitter }) }}</p>
           <div class="detail-row mt-2">
             <span class="detail-label">{{ t('settings.vacationStatus') }}</span>
             <button
               type="button"
-              :class="['btn-toggle-vacation', { active: isVacationActive }]"
+              :class="['btn-toggle-vacation', { active: isVacationActive === true }]"
+              :disabled="isVacationLoading || isVacationUpdating || isVacationActive === null"
               @click="toggleVacationMode"
             >
-              <span>{{ isVacationActive ? 'Disattiva Simulazione' : 'Attiva Modalità Vacanza' }}</span>
+              <span>
+                {{ isVacationLoading
+                  ? t('common.loading')
+                  : isVacationUpdating
+                    ? t('common.saving', 'Salvataggio...')
+                    : isVacationActive === true
+                      ? t('settings.disableVacation', 'Disattiva simulazione')
+                      : isVacationActive === false
+                        ? t('settings.enableVacation', 'Attiva modalità vacanza')
+                        : t('settings.vacationUnknown', 'Stato non disponibile') }}
+              </span>
             </button>
           </div>
-
           <div class="detail-row">
             <span class="detail-label">{{ t('settings.timeJitter') }}</span>
-            <span class="detail-value font-mono text-cyan">&plusmn;{{ vacationJitter }} minuti casuali</span>
+            <span class="detail-value font-mono text-cyan">&plusmn;{{ vacationJitter }} minuti</span>
           </div>
-
           <div class="detail-row">
             <span class="detail-label">{{ t('settings.learningPattern') }}</span>
             <span class="detail-value font-mono">{{ t('settings.learningDays') }}</span>
@@ -1011,92 +1052,81 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Diagnostica RF Mesh & Salute Dispositivi Card -->
+      <!-- Live RF Mesh & Device Health Card -->
       <div class="settings-card glass-card">
         <div class="card-header">
-          <div class="icon-box text-cyan">
-            <Wifi :size="20" />
-          </div>
+          <div class="icon-box text-cyan"><Wifi :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.rfHealthTitle') }}</h3>
             <span v-if="weakNodesCount > 0" class="badge-warning-mini">
-              {{ weakNodesCount }} Avvis{{ weakNodesCount > 1 ? 'i' : 'o' }}
+              {{ weakNodesCount }} {{ t('settings.rfWarnings', 'avvisi') }}
             </span>
+            <button
+              type="button" class="refresh-icon-btn" :title="t('common.refresh')"
+              :aria-label="t('common.refresh')" :disabled="isRFLoading" @click="loadRFHealth"
+            >
+              <RefreshCw :size="15" :class="{ spinning: isRFLoading }" />
+            </button>
           </div>
         </div>
-
         <div class="profile-details">
-          <p class="theme-desc">
-            {{ t('settings.batteryDiagnosticsDescription') }}
+          <p class="theme-desc">{{ t('settings.batteryDiagnosticsDescription') }}</p>
+          <div v-if="isRFLoading" class="metrics-loading"><span>{{ t('common.loading') }}</span></div>
+          <p v-else-if="rfLoadFailed" class="theme-desc">
+            {{ t('settings.rfUnavailable', 'Diagnostica radio non disponibile. Verifica l’integrazione mesh.') }}
           </p>
-
-          <div class="rf-nodes-list">
+          <p v-else-if="rfNodes.length === 0" class="theme-desc">
+            {{ t('settings.rfNoData', 'Nessun dato LQI o batteria ricevuto dai dispositivi mesh.') }}
+          </p>
+          <div v-else class="rf-nodes-list">
             <div v-for="node in rfNodes" :key="node.id" class="rf-node-item">
               <div class="rf-node-header">
                 <strong>{{ node.name }}</strong>
                 <span class="rf-proto-tag">{{ node.protocol }}</span>
               </div>
               <div class="rf-node-metrics">
-                <span :class="['rf-lqi-badge', node.lqi < 50 ? 'lqi-weak' : 'lqi-good']">
+                <span v-if="node.lqi !== undefined" :class="['rf-lqi-badge', node.lqi < 50 ? 'lqi-weak' : 'lqi-good']">
                   LQI: {{ node.lqi }}/255
                 </span>
                 <span v-if="node.battery !== undefined" :class="['rf-battery-badge', node.battery < 15 ? 'bat-low' : 'bat-ok']">
-                  <Battery :size="13" />
-                  <span>{{ node.battery }}%</span>
+                  <Battery :size="13" /><span>{{ node.battery }}%</span>
                 </span>
-              </div>
-              <div v-if="node.recommendation" class="rf-recommendation-box">
-                <AlertTriangle :size="13" class="text-amber" />
-                <span>{{ node.recommendation }}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Rilevamento Anomalie Idriche ed Elettriche Card -->
+      <!-- Water Anomaly Service Status -->
       <div class="settings-card glass-card">
         <div class="card-header">
-          <div class="icon-box text-cyan">
-            <Droplet :size="20" />
-          </div>
+          <div class="icon-box text-cyan"><Droplet :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.waterAnomalyTitle') }}</h3>
-            <span :class="['status-indicator-badge', waterAnomaly.main_valve_open ? 'badge-online' : 'badge-warning']">
-              {{ waterAnomaly.main_valve_open ? 'Valvola Aperta' : 'Valvola Chiusa' }}
+            <span
+              class="status-indicator-badge"
+              :class="waterServiceReachable === true ? 'badge-online' : 'badge-warning'"
+            >
+              {{ isWaterStatusLoading
+                ? t('common.loading')
+                : waterServiceReachable === true
+                  ? t('settings.waterServiceAvailable', 'Servizio raggiungibile')
+                  : t('settings.waterServiceUnavailable', 'Servizio non disponibile') }}
             </span>
           </div>
         </div>
-
         <div class="profile-details">
           <p class="theme-desc">
-            {{ t('settings.waterLeakDescription') }}
+            {{ t('settings.waterMonitoringNotConnected', 'Il servizio API è raggiungibile, ma non sono disponibili misure di flusso o comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite.') }}
           </p>
-
-          <div class="detail-row mt-2">
-            <span class="detail-label">{{ t('settings.flowMonitoring') }}</span>
-            <span class="detail-value text-emerald font-semibold">{{ t('settings.flowNormal') }}</span>
-          </div>
-
-          <div class="detail-row">
-            <span class="detail-label">{{ t('settings.nightlySafeStop') }}</span>
-            <span class="detail-value font-mono">{{ t('settings.continuousFlowDuration') }}</span>
-          </div>
-
-          <div class="detail-row">
-            <span class="detail-label">{{ t('settings.mainValveControl') }}</span>
-            <button
-              type="button"
-              :class="['btn-valve-toggle', waterAnomaly.main_valve_open ? 'open' : 'closed']"
-              :disabled="isTogglingValve"
-              @click="toggleWaterValve"
-            >
-              <span>{{ waterAnomaly.main_valve_open ? 'Chiudi Elettrovalvola' : 'Riapri Elettrovalvola' }}</span>
-            </button>
-          </div>
+          <p class="detail-value text-dim">
+            {{ isWaterStatusLoading ? t('common.loading') : waterServiceReachable === true ? t('settings.waterServiceAvailable', 'Endpoint API attivo') : t('settings.waterServiceUnavailable', 'Endpoint API non raggiungibile') }}
+          </p>
         </div>
       </div>
     </div>
+
+    <!-- 2FA Setup Modal -->    </div>
 
     <!-- 2FA Setup Modal -->
     <TwoFactorModal
@@ -1137,11 +1167,12 @@ onMounted(() => {
 
 .settings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 20px;
 }
 
-.settings-card {
+ .settings-card {
+  min-width: 0;
   padding: 24px;
   border-radius: var(--radius-xl);
   display: flex;
