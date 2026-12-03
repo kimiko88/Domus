@@ -462,7 +462,6 @@ describe('DevicesView.vue', () => {
 
     expect(wrapper.find('.empty-state').exists()).toBe(true)
   })
-})
 
   it('does not report Matter as paired when the commissioning service is unavailable', async () => {
     vi.spyOn(devicesStore, 'fetchDevices').mockResolvedValue([])
@@ -487,3 +486,5 @@ describe('DevicesView.vue', () => {
     expect(wrapper.find('input[maxlength="25"]').exists()).toBe(true)
     expect(wrapper.find('.matter-step.step-center').exists()).toBe(false)
   })
+
+})
