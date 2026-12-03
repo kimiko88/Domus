@@ -3,9 +3,11 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import MeshMapView from './MeshMapView.vue'
 import { apiClient } from '../api/client'
+import { i18n, setLanguage } from '../locales'
 
 describe('MeshMapView.vue', () => {
   beforeEach(() => {
+    setLanguage('it')
     setActivePinia(createPinia())
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url.includes('/api/v1/mesh/topology')) {
@@ -84,7 +86,7 @@ describe('MeshMapView.vue', () => {
     const wrapper = mount(MeshMapView)
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Nessun dispositivo Zigbee rilevato')
+    expect(wrapper.text()).toContain('Nessun dispositivo ZIGBEE rilevato nella rete mesh')
     expect(wrapper.find('.mesh-feedback-error').exists()).toBe(false)
   })
 })
