@@ -12,7 +12,6 @@ import {
   Calendar,
   AlertCircle,
   Tag,
-  CheckCircle2,
   ShoppingBag,
   Zap,
   Fuel,
