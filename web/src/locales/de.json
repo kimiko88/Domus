@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket getrennt",
       "live": "Live",
       "offline": "Nicht verbunden",
-      "logout": "Abmelden"
+      "logout": "Abmelden",
+      "moreActions": "Weitere Aktionen"
     },
     "notificationsView": {
       "title": "Interaktive Benachrichtigungen",
