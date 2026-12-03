@@ -90,6 +90,17 @@ func (s *Scheduler) Reconfigure(cfg SchedulerConfig) error {
 	return nil
 }
 
+// ReconfigureRemote updates only user-controlled remote settings while preserving
+// the database and configuration paths supplied by the process entrypoint.
+func (s *Scheduler) ReconfigureRemote(enabled bool, destination *OffsiteDestination, passphrase string, retentionDays int) error {
+	cfg := s.configSnapshot()
+	cfg.Enabled = enabled
+	cfg.Offsite = destination
+	cfg.Passphrase = passphrase
+	cfg.RetentionDays = retentionDays
+	return s.Reconfigure(cfg)
+}
+
 // RunOnce creates an encrypted archive and exports it to the configured offsite destination.
 func (s *Scheduler) RunOnce(ctx context.Context) (*CreateResult, error) {
 	cfg := s.configSnapshot()
@@ -147,7 +158,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 	s.mu.Unlock()
 
 	go func() {
-		ticker := time.NewTicker(s.cfg.Interval)
+		ticker := time.NewTicker(s.configSnapshot().Interval)
 		defer ticker.Stop()
 
 		for {
