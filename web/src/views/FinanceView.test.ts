@@ -129,6 +129,7 @@ describe('FinanceView.vue', () => {
     vi.spyOn(store, 'fetchBudgets').mockResolvedValue([])
 
     const wrapper = mount(FinanceView)
+    await flushPromises()
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
 
