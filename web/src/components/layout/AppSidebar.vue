@@ -207,6 +207,7 @@ const sidebarRef = ref<HTMLElement | null>(null)
 const closeButtonRef = ref<HTMLButtonElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 let previousBodyOverflow = ''
+let hasLockedBodyScroll = false
 
 function getSidebarFocusableElements(): HTMLElement[] {
   if (!sidebarRef.value) return []
@@ -260,6 +261,7 @@ watch(
         : null
       previousBodyOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
+      hasLockedBodyScroll = true
       document.addEventListener('keydown', handleKeydown)
       await nextTick()
       ;(closeButtonRef.value || getSidebarFocusableElements()[0])?.focus()
@@ -267,7 +269,8 @@ watch(
     }
 
     document.removeEventListener('keydown', handleKeydown)
-    document.body.style.overflow = previousBodyOverflow
+    if (hasLockedBodyScroll) document.body.style.overflow = previousBodyOverflow
+    hasLockedBodyScroll = false
     if (previouslyFocusedElement?.isConnected) previouslyFocusedElement.focus()
     previouslyFocusedElement = null
   },
@@ -277,7 +280,7 @@ watch(
 onUnmounted(() => {
   if (typeof window === 'undefined') return
   document.removeEventListener('keydown', handleKeydown)
-  if (props.isOpen) document.body.style.overflow = previousBodyOverflow
+  if (props.isOpen && hasLockedBodyScroll) document.body.style.overflow = previousBodyOverflow
 })
 </script>
 
