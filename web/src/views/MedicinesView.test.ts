@@ -137,8 +137,9 @@ describe('MedicinesView.vue', () => {
     expect((wrapper.find('#medicine-opening-date').element as HTMLInputElement).value).toBe('')
 
     await wrapper.find('#medicine-expiration-date').setValue('2028-12-31')
+    await wrapper.find('#medicine-quantity').setValue('1')
     await wrapper.find('#medicine-package-count').setValue('3')
-    await wrapper.find('.med-form button[type="submit"]').trigger('click')
+    await wrapper.find('.med-form').trigger('submit')
     await flushPromises()
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/batch', expect.objectContaining({
