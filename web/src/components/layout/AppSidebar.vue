@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted, nextTick } from 'vue'
 import { getActivePinia } from 'pinia'
 import { useAuthStore } from '../../stores/auth'
 import {
@@ -33,7 +33,8 @@ import {
   UtensilsCrossed,
   Pill,
   Thermometer,
-  ChevronDown
+  ChevronDown,
+  X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
@@ -202,29 +203,81 @@ watch(
   { immediate: true }
 )
 
+const sidebarRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+let previouslyFocusedElement: HTMLElement | null = null
+let previousBodyOverflow = ''
+
+function getSidebarFocusableElements(): HTMLElement[] {
+  if (!sidebarRef.value) return []
+  return Array.from(
+    sidebarRef.value.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((element) => {
+    const style = window.getComputedStyle(element)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
+}
+
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.isOpen) {
+  if (!props.isOpen) return
+
+  if (e.key === 'Escape') {
+    e.preventDefault()
     emit('close')
+    return
+  }
+
+  if (e.key !== 'Tab') return
+
+  const focusable = getSidebarFocusableElements()
+  if (focusable.length === 0) {
+    e.preventDefault()
+    sidebarRef.value?.focus()
+    return
+  }
+
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === sidebarRef.value)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault()
+    first.focus()
   }
 }
 
 watch(
   () => props.isOpen,
-  (open) => {
+  async (open) => {
     if (typeof window === 'undefined') return
+
     if (open) {
+      previouslyFocusedElement = document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+      previousBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
       document.addEventListener('keydown', handleKeydown)
-    } else {
-      document.removeEventListener('keydown', handleKeydown)
+      await nextTick()
+      ;(closeButtonRef.value || getSidebarFocusableElements()[0])?.focus()
+      return
     }
+
+    document.removeEventListener('keydown', handleKeydown)
+    document.body.style.overflow = previousBodyOverflow
+    if (previouslyFocusedElement?.isConnected) previouslyFocusedElement.focus()
+    previouslyFocusedElement = null
   },
   { immediate: true }
 )
 
 onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    document.removeEventListener('keydown', handleKeydown)
-  }
+  if (typeof window === 'undefined') return
+  document.removeEventListener('keydown', handleKeydown)
+  if (props.isOpen) document.body.style.overflow = previousBodyOverflow
 })
 </script>
 
@@ -238,7 +291,14 @@ onUnmounted(() => {
       @click="emit('close')"
     />
 
-    <aside :class="['app-sidebar glass-panel', { 'is-open': isOpen }]">
+    <aside
+      ref="sidebarRef"
+      :class="['app-sidebar glass-panel', { 'is-open': isOpen }]"
+      :role="isOpen ? 'dialog' : undefined"
+      :aria-modal="isOpen ? 'true' : undefined"
+      :aria-label="isOpen ? t('common.navigation', 'Navigation') : undefined"
+      tabindex="-1"
+    >
       <!-- Logo Branding -->
       <div class="sidebar-header">
         <div class="logo-box">
@@ -248,6 +308,15 @@ onUnmounted(() => {
           <span class="brand-title">Domus</span>
           <span class="brand-subtitle">Smart Hub</span>
         </div>
+        <button
+          ref="closeButtonRef"
+          type="button"
+          class="sidebar-close-btn"
+          :aria-label="t('common.close')"
+          @click="emit('close')"
+        >
+          <X :size="18" />
+        </button>
       </div>
 
       <!-- Navigation Links Grouped into Macrosections -->
@@ -355,6 +424,10 @@ onUnmounted(() => {
   }
 }
 
+ .sidebar-close-btn {
+  display: none;
+}
+
 .sidebar-header {
   height: var(--topbar-height);
   display: flex;
@@ -436,7 +509,7 @@ onUnmounted(() => {
   justify-content: space-between;
   width: 100%;
   padding: 9px 12px;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: var(--radius-md);
   background: transparent;
   border: 1px solid transparent;
@@ -542,7 +615,7 @@ onUnmounted(() => {
   transition: all var(--transition-fast);
   border: 1px solid transparent;
   text-decoration: none;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .nav-item:hover {
@@ -606,6 +679,18 @@ onUnmounted(() => {
     width: min(var(--sidebar-width), calc(100vw - 40px));
     max-width: calc(100vw - 40px);
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  .sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-left: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-main);
   }
   .sidebar-nav { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .macro-section-header,
