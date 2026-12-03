@@ -214,8 +214,18 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	if srv.ocppController != nil {
 		password := strings.TrimSpace(os.Getenv("DOMUS_OCPP_PASSWORD"))
+		certPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_CERT"))
+		keyPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_KEY"))
+		allowInsecure := strings.EqualFold(strings.TrimSpace(os.Getenv("DOMUS_OCPP_ALLOW_INSECURE_LAN")), "true")
 		if password == "" {
 			slog.Warn("OCPP listener disabled: DOMUS_OCPP_PASSWORD is not configured")
+			srv.ocppController = nil
+		} else if (certPath == "") != (keyPath == "") {
+			slog.Warn("OCPP listener disabled: both TLS certificate and key must be configured")
+			srv.ocppController = nil
+		} else if certPath == "" && !allowInsecure {
+			slog.Warn("OCPP listener disabled: WSS certificate/key are required; set DOMUS_OCPP_ALLOW_INSECURE_LAN=true only for an isolated development LAN")
+			srv.ocppController = nil
 		} else {
 			allowed := make([]string, 0)
 			for _, id := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
@@ -226,6 +236,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			})
 			if err != nil {
 				slog.Error("OCPP listener disabled: invalid central system configuration", "error", err)
+				srv.ocppController = nil
 			} else {
 				srv.ocppCentral = central
 				srv.ocppHTTPServer = &http.Server{
