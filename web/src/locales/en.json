@@ -3420,7 +3420,7 @@
     "minimumAlert": "Minimum Stock Alert",
     "minimumPlaceholder": "e.g. 2",
     "paoTitle": "Period After Opening (PAO)",
-    "paoDesc": "For eye drops, syrups or ointments that expire N days after first opening.",
+    "paoDesc": "For eye drops, syrups or ointments that expire N days after first opening. The value is remembered for future entries with the same medicine name.",
     "paoDays": "Validity after opening (PAO, days)",
     "paoPlaceholder": "0 = not applicable (e.g. 28)",
     "alreadyOpened": "Package already opened",
@@ -3442,7 +3442,18 @@
       "fridge": "Refrigerator (2–8°C)",
       "other": "Other"
     },
-    "aic": "AIC code"
+    "aic": "AIC code",
+    "openedDateOptional": "Opening date (optional)",
+    "openedDateHint": "Leave empty while the package is sealed. The date applies only to this individual package.",
+    "openingDateNotSet": "Opening date not set",
+    "setOpeningDate": "Set date",
+    "packageCount": "Number of packages",
+    "packageCountHint": "Each package is stored separately so you can set a different opening date for each one.",
+    "packageLabel": "Package {number} of {total}",
+    "paoRememberHint": "The PAO you enter will be remembered for future entries with this medicine name.",
+    "paoRemembered": "PAO loaded from the saved rule for this name.",
+    "loadingPaoDefault": "Looking up saved PAO…",
+    "saving": "Saving…"
   },
   "pantry": {
     "title": "Smart Pantry & Recipe Book",
