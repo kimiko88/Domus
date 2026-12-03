@@ -1594,7 +1594,9 @@
       "bess-optimization": "ottimizzazione batteria"
     },
     "bessEstimatedOnly": "Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter.",
-    "wallboxTelemetryStale": "Telemetria Wallbox non aggiornata. I comandi restano disattivati finché non arriva un nuovo heartbeat."
+    "wallboxTelemetryStale": "Telemetria Wallbox non aggiornata. I comandi restano disattivati finché non arriva un nuovo heartbeat.",
+    "referenceTariffsOnly": "Prezzi predefiniti di riferimento: non sono la tariffa del tuo contratto né una lettura in tempo reale del fornitore.",
+    "batteryTelemetryUnavailable": "Non è disponibile un sensore di potenza della batteria: i flussi mostrati non includono l’accumulo."
   },
   "cameras": {
     "title": "Videosorveglianza & Visione AI (Local NVR)",
