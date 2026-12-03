@@ -485,5 +485,5 @@ describe('DevicesView.vue', () => {
     expect(postSpy).toHaveBeenCalledWith('/api/v1/hardware/matter/commission', { code: '3497012345' })
     expect(notificationError).toHaveBeenCalled()
     expect(wrapper.find('input[maxlength="25"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Matter device paired successfully')
+    expect(wrapper.find('.matter-step.step-center').exists()).toBe(false)
   })
