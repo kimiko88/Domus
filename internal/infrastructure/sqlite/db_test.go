@@ -94,6 +94,7 @@ func TestMigrate_CreatesAllTablesAndIsIdempotent(t *testing.T) {
 		"schema_version",
 		"marketplace_repositories",
 		"marketplace_packages",
+		"medicine_pao_defaults",
 	}
 
 	for _, table := range expectedTables {
@@ -204,7 +205,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To28(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -227,7 +228,7 @@ func TestMigrate_UpgradesSchemaVersion27To28(t *testing.T) {
 	}
 
 	require.NoError(t, sqlite.Migrate(ctx, db))
-	for _, table := range []string{"marketplace_repositories", "marketplace_packages"} {
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults"} {
 		var found string
 		require.NoError(t, db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
@@ -235,7 +236,22 @@ func TestMigrate_UpgradesSchemaVersion27To28(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 28, maxVersion)
+	assert.Equal(t, 30, maxVersion)
+
+	columns := map[string]bool{}
+	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
+	require.NoError(t, err)
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, rows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		columns[name] = true
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	assert.True(t, columns["credentials_encrypted"])
+	assert.True(t, columns["interval_minutes"])
 }
 
 func TestRepositories_DualPoolAndWarmUp(t *testing.T) {
