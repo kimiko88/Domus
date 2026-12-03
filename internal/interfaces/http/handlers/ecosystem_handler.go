@@ -1114,6 +1114,7 @@ func remoteBackupConfigResponse(cfg *sqlite.RemoteBackupConfigModel, schedulerAv
 		"enabled": cfg.Enabled,
 		"destination": destination,
 		"retention_days": cfg.RetentionDays,
+		"interval_minutes": cfg.IntervalMinutes,
 		"encryption_enabled": cfg.EncryptionEnabled,
 		"credentials_configured": credentialsConfigured,
 		"passphrase_configured": passphraseConfigured,
@@ -1167,6 +1168,7 @@ func (h *EcosystemHandler) UpdateRemoteBackupConfig(w http.ResponseWriter, r *ht
 	if h.backupScheduler != nil {
 		if err := h.backupScheduler.ReconfigureRemote(
 			persisted.Enabled, &persisted.Destination, persisted.Passphrase, persisted.RetentionDays,
+			time.Duration(persisted.IntervalMinutes)*time.Minute,
 		); err != nil {
 			writeError(w, http.StatusBadRequest, "BACKUP_SCHEDULER_RECONFIGURE_FAILED", err.Error())
 			return
