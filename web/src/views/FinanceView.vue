@@ -67,16 +67,37 @@ const filteredExpensesList = computed(() => {
   return list
 })
 
-onMounted(async () => {
-  await Promise.allSettled([
+const financeInitialLoading = ref(true)
+const summaryLoadFailed = ref(false)
+const expensesLoadFailed = ref(false)
+const budgetsLoadFailed = ref(false)
+const summaryRefreshing = ref(false)
+
+async function loadFinanceData() {
+  financeInitialLoading.value = true
+  const results = await Promise.allSettled([
     financeStore.fetchSummary(),
     financeStore.fetchExpenses(),
     financeStore.fetchBudgets()
   ])
-})
+  summaryLoadFailed.value = results[0].status === 'rejected'
+  expensesLoadFailed.value = results[1].status === 'rejected'
+  budgetsLoadFailed.value = results[2].status === 'rejected'
+  financeInitialLoading.value = false
+}
+
+onMounted(loadFinanceData)
 
 async function onPeriodChange(p: 'day' | 'week' | 'month' | 'year') {
-  await financeStore.fetchSummary(p)
+  summaryRefreshing.value = true
+  try {
+    await financeStore.fetchSummary(p)
+    summaryLoadFailed.value = false
+  } catch {
+    summaryLoadFailed.value = true
+  } finally {
+    summaryRefreshing.value = false
+  }
 }
 
 function openCreateExpense() {
@@ -182,7 +203,9 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
             v-for="p in periods"
             :key="p.value"
             type="button"
+            type="button"
             class="period-pill"
+            :disabled="summaryRefreshing"
             :class="{ 'is-active': financeStore.selectedPeriod === p.value }"
             :aria-checked="financeStore.selectedPeriod === p.value"
             role="radio"
@@ -195,6 +218,7 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
         <!-- Action Buttons -->
         <div class="action-buttons">
           <button
+            type="button"
             class="btn-budget"
              :aria-label="t('finance.budgetAria')"
             @click="isBudgetModalOpen = true"
@@ -203,6 +227,7 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
             <span>{{ t('finance.budget') }}</span>
           </button>
           <button
+            type="button"
             class="btn-primary-action"
              :aria-label="t('finance.newExpenseAria')"
             @click="openCreateExpense"
@@ -214,19 +239,36 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
       </div>
     </header>
 
+    <div v-if="financeInitialLoading" class="finance-feedback" role="status" aria-live="polite">
+      {{ t('common.loading') }}
+    </div>
+    <div v-else-if="summaryLoadFailed" class="finance-feedback finance-feedback-error" role="alert">
+      <span>{{ t('finance.summaryLoadFailed', 'Impossibile caricare il riepilogo finanziario.') }}</span>
+      <button type="button" class="btn-primary-action" @click="loadFinanceData">{{ t('common.retry', 'Riprova') }}</button>
+    </div>
+
     <!-- KPI Summary Cards -->
     <FinanceKpiCards
+      v-if="financeStore.summary && !summaryLoadFailed"
       :summary="financeStore.summary"
       :period="financeStore.selectedPeriod"
     />
 
+    <div v-if="budgetsLoadFailed" class="finance-inline-warning" role="alert">
+      {{ t('finance.budgetsLoadFailed', 'Impossibile caricare i budget.') }}
+      <button type="button" @click="financeStore.fetchBudgets().then(() => { budgetsLoadFailed = false }).catch(() => { budgetsLoadFailed = true })">
+        {{ t('common.retry', 'Riprova') }}
+      </button>
+    </div>
+
     <!-- Smart Savings Insights (La Chicca di Domus) -->
     <FinanceSavingsInsights
+      v-if="financeStore.summary && !summaryLoadFailed"
       :insights="financeStore.savingsInsights"
     />
 
     <!-- Interactive Charts Grid -->
-    <section class="charts-section-grid">
+    <section v-if="financeStore.summary && !summaryLoadFailed" class="charts-section-grid">
       <!-- 1. Donut Chart (Breakdown Categorie) -->
       <FinanceCategoryChart
         :categories="financeStore.categoryBreakdown"
@@ -282,11 +324,18 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
       </div>
 
       <!-- Expenses Table / List -->
-      <div v-if="filteredExpensesList.length === 0" class="no-expenses">
+      <div v-if="financeInitialLoading" class="finance-feedback" role="status">{{ t('common.loading') }}</div>
+      <div v-else-if="expensesLoadFailed" class="finance-feedback finance-feedback-error" role="alert">
+        <span>{{ t('finance.expensesLoadFailed', 'Impossibile caricare le spese.') }}</span>
+        <button type="button" @click="financeStore.fetchExpenses().then(() => { expensesLoadFailed = false }).catch(() => { expensesLoadFailed = true })">
+          {{ t('common.retry', 'Riprova') }}
+        </button>
+      </div>
+      <div v-else-if="filteredExpensesList.length === 0" class="no-expenses">
         <AlertCircle :size="32" class="no-exp-icon" aria-hidden="true" />
         <p class="no-exp-title">{{ t('finance.noExpenses') }}</p>
         <p class="no-exp-sub">{{ t('finance.noExpensesDesc') }}</p>
-        <button class="btn-create-first" @click="openCreateExpense">
+        <button type="button" class="btn-create-first" @click="openCreateExpense">
           <Plus :size="16" aria-hidden="true" />
           <span>{{ t('finance.recordNow') }}</span>
         </button>
@@ -376,8 +425,29 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
 </template>
 
 <style scoped>
+ .finance-feedback,
+.finance-inline-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.finance-feedback-error { border-color: var(--color-danger, #ef4444); }
+.finance-feedback button,
+.finance-inline-warning button {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
 .finance-view {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 1.5rem;
   padding: 1.5rem;
