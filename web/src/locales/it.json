@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket disconnesso",
       "live": "In diretta",
       "offline": "Non in linea",
-      "logout": "Esci"
+      "logout": "Esci",
+      "moreActions": "Altre azioni"
     },
     "notificationsView": {
       "title": "Notifiche azionabili",
@@ -1569,7 +1570,24 @@
     "total": "Totale",
     "cost": "Costo",
     "enableAutoSchedule": "Attiva la programmazione automatica",
-    "disableAutoSchedule": "Disattiva la programmazione automatica"
+    "disableAutoSchedule": "Disattiva la programmazione automatica",
+    "liveFlowUnavailable": "Flussi energetici non disponibili: verifica il collegamento degli inverter e dei misuratori.",
+    "wallboxUnavailable": "Wallbox non collegata o telemetria non disponibile. I comandi sono disattivati.",
+    "tariffsUnavailable": "Tariffe non disponibili. Verifica la configurazione del provider.",
+    "someSourcesUnavailable": "Alcune fonti energetiche non sono disponibili:",
+    "sources": {
+      "multi-utility": "riepilogo utenze",
+      "utility-meters": "sottomisuratori",
+      "flexible-loads": "carichi flessibili",
+      "dynamic-tariffs": "tariffe dinamiche",
+      "tariff-optimization": "ottimizzazione tariffe",
+      "energy-flow": "flussi energetici",
+      "tariffs": "tariffe ARERA",
+      "entities": "sensori",
+      "wallbox": "wallbox",
+      "bess-schedule": "pianificazione batteria",
+      "bess-optimization": "ottimizzazione batteria"
+    }
   },
   "cameras": {
     "title": "Videosorveglianza & Visione AI (Local NVR)",
@@ -1699,7 +1717,33 @@
       "filterPackage": "Pacco",
       "aiOverviewDescription": "Riconoscimento facciale locale dei residenti tramite similarità coseno e lettura automatica delle targhe per il controllo degli accessi.",
       "subSecondDelay": "Latenza inferiore a un secondo",
-      "detectionTooltip": "Rilevamento {label} alle {time} — telecamera {camera}"
+      "detectionTooltip": "Rilevamento {label} alle {time} — telecamera {camera}",
+      "profileSavedTitle": "Profilo salvato",
+      "profileSavedMetadataOnly": "È stato salvato il profilo anagrafico. Non è stato acquisito un modello biometrico.",
+      "profileSaveFailedTitle": "Salvataggio profilo non riuscito",
+      "profileDeleteFailedTitle": "Eliminazione profilo non riuscita",
+      "plateSaveFailedTitle": "Salvataggio targa non riuscito",
+      "plateDeleteFailedTitle": "Eliminazione targa non riuscita",
+      "createFaceProfile": "Crea profilo",
+      "manualProfileOnly": "Questo modulo salva nome e ruolo. Non acquisisce immagini e non genera un vettore biometrico: il riconoscimento del volto resta inattivo per questo profilo.",
+      "biometricVectorAvailable": "Modello biometrico presente",
+      "biometricVectorMissing": "Modello biometrico non acquisito",
+      "biometricUnavailableNotice": "Il riconoscimento biometrico richiede un vettore acquisito da un motore di visione configurato.",
+      "authorizedPlateProfiles": "Profili targhe autorizzate",
+      "gateOptionNote": "Questa opzione viene salvata nel profilo. Non invia un comando al cancello: per l'apertura serve una specifica integrazione attuatore.",
+      "gateOptionConfigured": "Opzione auto-apertura selezionata",
+      "gateOptionDisabled": "Auto-apertura disattivata",
+      "cameraLoadFailed": "Non è stato possibile caricare le telecamere.",
+      "eventsLoadFailed": "Impossibile caricare gli eventi delle telecamere.",
+      "facesLoadFailed": "Impossibile caricare i profili.",
+      "platesLoadFailed": "Impossibile caricare le targhe autorizzate.",
+      "nvrStatusUnavailable": "Stato NVR non disponibile. Le metriche non sono mostrate.",
+      "streamNotVerified": "Flusso non verificato",
+      "snapshotUnavailable": "Anteprima non disponibile",
+      "metricUnavailable": "Dato non disponibile",
+      "storageUnavailable": "Storage non disponibile",
+      "hardwareUnavailable": "Non disponibile",
+      "inferenceNotConfigured": "Inference non configurata"
     }
   },
   "shopping": {
