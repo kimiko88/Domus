@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Zap,
@@ -66,7 +66,8 @@ const flow = ref<SankeyFlow>({
   solar_to_grid_watts: 0,
   battery_to_house_watts: 0,
   grid_to_house_watts: 0,
-  grid_to_battery_watts: 0
+  grid_to_battery_watts: 0,
+  available_fields: { solar: false, grid: false, battery: false, battery_soc: false }
 })
 
 const tariffsAvailable = ref(false)
