@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket disconnected",
       "live": "Live",
       "offline": "Offline",
-      "logout": "Log out"
+      "logout": "Log out",
+      "moreActions": "More actions"
     },
     "notificationsView": {
       "title": "Actionable notifications",
@@ -1569,7 +1570,24 @@
     "total": "Total",
     "cost": "Cost",
     "enableAutoSchedule": "Enable automatic scheduling",
-    "disableAutoSchedule": "Disable automatic scheduling"
+    "disableAutoSchedule": "Disable automatic scheduling",
+    "liveFlowUnavailable": "Energy flows are unavailable. Check the inverter and meter connections.",
+    "wallboxUnavailable": "Wallbox is not connected or telemetry is unavailable. Controls are disabled.",
+    "tariffsUnavailable": "Tariffs are unavailable. Check the provider configuration.",
+    "someSourcesUnavailable": "Some energy data sources are unavailable:",
+    "sources": {
+      "multi-utility": "utility summary",
+      "utility-meters": "sub-meters",
+      "flexible-loads": "flexible loads",
+      "dynamic-tariffs": "dynamic tariffs",
+      "tariff-optimization": "tariff optimization",
+      "energy-flow": "energy flows",
+      "tariffs": "time-of-use tariffs",
+      "entities": "sensors",
+      "wallbox": "wallbox",
+      "bess-schedule": "battery schedule",
+      "bess-optimization": "battery optimization"
+    }
   },
   "cameras": {
     "title": "Video Surveillance & Local AI Vision NVR",
@@ -1699,7 +1717,33 @@
       "filterPackage": "Package",
       "aiOverviewDescription": "Local resident facial recognition using cosine similarity and automatic license-plate reading for access control.",
       "subSecondDelay": "Sub-second latency",
-      "detectionTooltip": "{label} detected at {time} — camera {camera}"
+      "detectionTooltip": "{label} detected at {time} — camera {camera}",
+      "profileSavedTitle": "Profile saved",
+      "profileSavedMetadataOnly": "The profile details were saved. No biometric model was enrolled.",
+      "profileSaveFailedTitle": "Could not save profile",
+      "profileDeleteFailedTitle": "Could not delete profile",
+      "plateSaveFailedTitle": "Could not save plate",
+      "plateDeleteFailedTitle": "Could not delete plate",
+      "createFaceProfile": "Create profile",
+      "manualProfileOnly": "This form stores a name and role. It does not capture images or generate a biometric vector, so face recognition remains inactive for this profile.",
+      "biometricVectorAvailable": "Biometric model available",
+      "biometricVectorMissing": "Biometric model not enrolled",
+      "biometricUnavailableNotice": "Biometric recognition requires a vector captured by a configured vision engine.",
+      "authorizedPlateProfiles": "Authorized plate profiles",
+      "gateOptionNote": "This preference is saved to the profile. It does not send a gate command; opening requires a dedicated actuator integration.",
+      "gateOptionConfigured": "Automatic opening preference selected",
+      "gateOptionDisabled": "Automatic opening disabled",
+      "cameraLoadFailed": "Could not load cameras.",
+      "eventsLoadFailed": "Could not load camera events.",
+      "facesLoadFailed": "Could not load profiles.",
+      "platesLoadFailed": "Could not load authorized plates.",
+      "nvrStatusUnavailable": "NVR status is unavailable. Metrics are not shown.",
+      "streamNotVerified": "Stream not verified",
+      "snapshotUnavailable": "Preview unavailable",
+      "metricUnavailable": "Data unavailable",
+      "storageUnavailable": "Storage unavailable",
+      "hardwareUnavailable": "Unavailable",
+      "inferenceNotConfigured": "Inference not configured"
     }
   },
   "shopping": {
