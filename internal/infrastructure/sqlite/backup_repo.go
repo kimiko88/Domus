@@ -19,6 +19,7 @@ type RemoteBackupConfigModel struct {
 	Enabled           bool                      `json:"enabled"`
 	Destination       backup.OffsiteDestination `json:"destination"`
 	RetentionDays     int                       `json:"retention_days"`
+	IntervalMinutes   int                       `json:"interval_minutes"`
 	EncryptionEnabled bool                      `json:"encryption_enabled"`
 	Passphrase        string                    `json:"passphrase,omitempty"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
@@ -63,7 +64,7 @@ type backupSecrets struct {
 // GetConfig loads the offsite backup configuration from SQLite.
 func (r *BackupRepository) GetConfig(ctx context.Context) (*RemoteBackupConfigModel, error) {
 	query := `
-		SELECT id, enabled, destination_type, endpoint, path, bucket, retention_days, encryption_enabled, credentials_encrypted, updated_at
+		SELECT id, enabled, destination_type, endpoint, path, bucket, retention_days, interval_minutes, encryption_enabled, credentials_encrypted, updated_at
 		FROM remote_backup_configs
 		WHERE id = 'default';
 	`
@@ -79,7 +80,7 @@ func (r *BackupRepository) GetConfig(ctx context.Context) (*RemoteBackupConfigMo
 	)
 	if err := row.Scan(
 		&cfg.ID, &enabledInt, &destType, &cfg.Destination.Endpoint,
-		&cfg.Destination.Path, &cfg.Destination.Bucket, &cfg.RetentionDays,
+		&cfg.Destination.Path, &cfg.Destination.Bucket, &cfg.RetentionDays, &cfg.IntervalMinutes,
 		&encInt, &credentialsEncrypted, &updatedStr,
 	); err != nil {
 		if err == sql.ErrNoRows {
@@ -93,6 +94,7 @@ func (r *BackupRepository) GetConfig(ctx context.Context) (*RemoteBackupConfigMo
 					Path:     "/DomusBackups",
 				},
 				RetentionDays:     7,
+				IntervalMinutes:   1440,
 				EncryptionEnabled: true,
 				UpdatedAt:         time.Now().UTC(),
 			}, nil
@@ -170,7 +172,11 @@ func (r *BackupRepository) SaveConfig(ctx context.Context, cfg *RemoteBackupConf
 		if err != nil { return fmt.Errorf("sqlite: encrypt backup credentials: %w", err) }
 	}
 
+	if cfg.IntervalMinutes <= 0 { cfg.IntervalMinutes = 1440 }
 	if cfg.Enabled {
+		if cfg.IntervalMinutes < 5 || cfg.IntervalMinutes > 525600 {
+			return fmt.Errorf("sqlite: backup interval_minutes must be between 5 and 525600")
+		}
 		if cfg.RetentionDays < 1 || cfg.RetentionDays > 3650 {
 			return fmt.Errorf("sqlite: backup retention_days must be between 1 and 3650")
 		}
@@ -192,8 +198,8 @@ func (r *BackupRepository) SaveConfig(ctx context.Context, cfg *RemoteBackupConf
 	query := `
 		INSERT INTO remote_backup_configs (
 			id, enabled, destination_type, endpoint, path, bucket, retention_days,
-			encryption_enabled, credentials_encrypted, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			interval_minutes, encryption_enabled, credentials_encrypted, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			enabled = excluded.enabled,
 			destination_type = excluded.destination_type,
@@ -201,13 +207,14 @@ func (r *BackupRepository) SaveConfig(ctx context.Context, cfg *RemoteBackupConf
 			path = excluded.path,
 			bucket = excluded.bucket,
 			retention_days = excluded.retention_days,
+			interval_minutes = excluded.interval_minutes,
 			encryption_enabled = excluded.encryption_enabled,
 			credentials_encrypted = excluded.credentials_encrypted,
 			updated_at = excluded.updated_at;
 	`
 	_, err = r.db.ExecContext(ctx, query,
 		cfg.ID, enabledInt, string(cfg.Destination.Type), cfg.Destination.Endpoint,
-		cfg.Destination.Path, cfg.Destination.Bucket, cfg.RetentionDays, encInt,
+		cfg.Destination.Path, cfg.Destination.Bucket, cfg.RetentionDays, cfg.IntervalMinutes, encInt,
 		credentialsEncrypted, now.Format(time.RFC3339),
 	)
 	return err
