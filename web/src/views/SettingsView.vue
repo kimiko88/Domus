@@ -377,41 +377,105 @@ interface RFHealthNode {
   protocol: string
   lqi?: number
   battery?: number
+  rssi?: number
+  thread_link_quality?: number
+  role?: string
 }
 
 const rfNodes = ref<RFHealthNode[]>([])
 const isRFLoading = ref(true)
 const rfLoadFailed = ref(false)
+const rfUnavailableProtocols = ref<string[]>([])
 
 async function loadRFHealth() {
   isRFLoading.value = true
   rfLoadFailed.value = false
-  const protocols = ['zigbee', 'zwave', 'thread'] as const
-  const results = await Promise.allSettled(
-    protocols.map(protocol => apiClient.get<{ nodes?: Array<{
-      id: string
-      name: string
-      protocol?: string
-      lqi?: number
-      battery?: number
-    }> }>(`/api/v1/mesh/topology?protocol=${protocol}`))
-  )
+  rfUnavailableProtocols.value = []
+  const requests = [
+    { protocol: 'zigbee', request: () => apiClient.get<{ nodes?: Array<any> }>('/api/v1/mesh/topology?protocol=zigbee') },
+    { protocol: 'zwave', request: () => apiClient.get<{ nodes?: Array<any> }>('/api/v1/mesh/topology?protocol=zwave') },
+    { protocol: 'thread', request: () => apiClient.get<{
+      network_name?: string
+      local_role?: string
+      local_ext_addr?: string
+      neighbors?: Array<any>
+    }>('/api/v1/mesh/thread/topology') }
+  ] as const
+  const results = await Promise.allSettled(requests.map(item => item.request()))
   const nodes = new Map<string, RFHealthNode>()
   let successfulResponses = 0
+
   results.forEach((result, index) => {
-    if (result.status !== 'fulfilled') return
+    const protocol = requests[index].protocol
+    if (result.status !== 'fulfilled') {
+      rfUnavailableProtocols.value.push(protocol)
+      return
+    }
     successfulResponses++
-    for (const node of result.value?.nodes || []) {
-      const lqi = typeof node.lqi === 'number' && Number.isFinite(node.lqi) ? node.lqi : undefined
-      const battery = typeof node.battery === 'number' && Number.isFinite(node.battery) ? node.battery : undefined
-      if (lqi === undefined && battery === undefined) continue
-      const protocol = node.protocol || protocols[index]
-      nodes.set(`${protocol}:${node.id}`, {
-        id: `${protocol}:${node.id}`,
+
+    if (protocol === 'thread') {
+      const topology = result.value as {
+        network_name?: string
+        local_role?: string
+        local_ext_addr?: string
+        neighbors?: Array<any>
+      }
+      if (topology.local_ext_addr) {
+        const id = `thread:${topology.local_ext_addr}`
+        nodes.set(id, {
+          id,
+          name: topology.network_name || topology.local_ext_addr,
+          protocol: 'thread',
+          role: topology.local_role
+        })
+      }
+      for (const neighbor of topology.neighbors || []) {
+        const address = String(neighbor.ext_address || neighbor.rloc16 || '').trim()
+        if (!address) continue
+        const id = `thread:${address}`
+        const lqi = Number.isFinite(neighbor.lqi) && neighbor.lqi >= 0 && neighbor.lqi <= 255
+          ? neighbor.lqi
+          : undefined
+        const threadLinkQuality = Number.isFinite(neighbor.link_quality_in)
+          && neighbor.link_quality_in >= 0 && neighbor.link_quality_in <= 3
+          ? neighbor.link_quality_in
+          : undefined
+        const rssi = Number.isFinite(neighbor.average_rssi) && neighbor.average_rssi < 0
+          ? neighbor.average_rssi
+          : undefined
+        nodes.set(id, {
+          id,
+          name: neighbor.name || `Thread ${neighbor.role || address}`,
+          protocol: 'thread',
+          lqi,
+          thread_link_quality: threadLinkQuality,
+          rssi,
+          role: neighbor.role
+        })
+      }
+      return
+    }
+
+    const data = result.value as { nodes?: Array<any> }
+    for (const node of data?.nodes || []) {
+      if (!node?.id) continue
+      const lqi = node.lqi_available === false
+        ? undefined
+        : typeof node.lqi === 'number' && Number.isFinite(node.lqi) && node.lqi >= 0 && node.lqi <= 255
+          ? node.lqi
+          : undefined
+      const battery = typeof node.battery === 'number' && Number.isFinite(node.battery)
+        && node.battery >= 0 && node.battery <= 100
+        ? node.battery
+        : undefined
+      const nodeProtocol = node.protocol || protocol
+      nodes.set(`${nodeProtocol}:${node.id}`, {
+        id: `${nodeProtocol}:${node.id}`,
         name: node.name || node.id,
-        protocol,
+        protocol: nodeProtocol,
         lqi,
-        battery
+        battery,
+        role: node.type
       })
     }
   })
@@ -1209,8 +1273,11 @@ onMounted(() => {
           <p v-else-if="rfLoadFailed" class="theme-desc">
             {{ t('settings.rfUnavailable', 'Diagnostica radio non disponibile. Verifica l’integrazione mesh.') }}
           </p>
+          <p v-if="!isRFLoading && rfUnavailableProtocols.length > 0 && !rfLoadFailed" class="theme-desc">
+            {{ t('settings.rfProtocolUnavailable', 'Dati non disponibili per: {protocols}', { protocols: rfUnavailableProtocols.join(', ') }) }}
+          </p>
           <p v-else-if="rfNodes.length === 0" class="theme-desc">
-            {{ t('settings.rfNoData', 'Nessun dato LQI o batteria ricevuto dai dispositivi mesh.') }}
+            {{ t('settings.rfNoData', 'Nessun dispositivo mesh rilevato dalle integrazioni configurate.') }}
           </p>
           <div v-else class="rf-nodes-list">
             <div v-for="node in rfNodes" :key="node.id" class="rf-node-item">
@@ -1224,6 +1291,11 @@ onMounted(() => {
                 </span>
                 <span v-if="node.battery !== undefined" :class="['rf-battery-badge', node.battery < 15 ? 'bat-low' : 'bat-ok']">
                   <Battery :size="13" /><span>{{ node.battery }}%</span>
+                </span>
+                <span v-if="node.rssi !== undefined" class="rf-proto-tag">RSSI {{ node.rssi }} dBm</span>
+                <span v-if="node.thread_link_quality !== undefined" class="rf-proto-tag">Thread LQ {{ node.thread_link_quality }}/3</span>
+                <span v-if="node.lqi === undefined && node.battery === undefined && node.rssi === undefined && node.thread_link_quality === undefined" class="theme-desc">
+                  {{ t('settings.rfMetricsUnknown', 'Metriche radio non esposte dal dispositivo') }}
                 </span>
               </div>
             </div>
