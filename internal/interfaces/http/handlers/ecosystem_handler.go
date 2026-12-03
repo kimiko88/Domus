@@ -645,7 +645,13 @@ func (h *EcosystemHandler) GetMeshTopology(w http.ResponseWriter, r *http.Reques
 	proto := r.URL.Query().Get("protocol")
 	topo, err := h.meshSvc.GetTopology(r.Context(), proto)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "MESH_ERROR", err.Error())
+		status := http.StatusInternalServerError
+		code := "MESH_ERROR"
+		if errors.Is(err, appMesh.ErrDeviceRepositoryUnavailable) {
+			status = http.StatusServiceUnavailable
+			code = "MESH_NOT_CONFIGURED"
+		}
+		writeError(w, status, code, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, topo)
@@ -975,7 +981,7 @@ func (h *EcosystemHandler) GetThreadTopology(w http.ResponseWriter, r *http.Requ
 	}
 	topo, err := h.otbrCli.GetTopology(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "OTBR_ERROR", err.Error())
+		writeError(w, http.StatusServiceUnavailable, "OTBR_UNAVAILABLE", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, topo)
