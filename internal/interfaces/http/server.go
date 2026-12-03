@@ -71,6 +71,7 @@ import (
 	"github.com/domus-hub/domus/internal/plugins/xiaomi_home"
 	"github.com/domus-hub/domus/internal/plugins/midea"
 	appocpp "github.com/domus-hub/domus/internal/plugins/ocpp"
+	matterplugin "github.com/domus-hub/domus/internal/plugins/matter"
 	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/domus-hub/domus/internal/interfaces/http/swagger"
 	wstransport "github.com/domus-hub/domus/internal/interfaces/websocket"
@@ -199,6 +200,7 @@ type Server struct {
 	ocppCentral *appocpp.CentralSystem
 	ocppHTTPServer *http.Server
 	ocppListenAddr string
+	matterAdapter *matterplugin.Adapter
 }
 
 // NewServer builds and configures the HTTP server and router.
@@ -211,6 +213,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	for _, opt := range opts {
 		opt(srv)
 	}
+	srv.matterAdapter = matterplugin.NewAdapter("matter", srv.bus)
 
 	if srv.ocppController != nil {
 		password := strings.TrimSpace(os.Getenv("DOMUS_OCPP_PASSWORD"))
