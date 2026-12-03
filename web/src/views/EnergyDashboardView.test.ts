@@ -22,7 +22,8 @@ describe('EnergyDashboardView.vue', () => {
           solar_to_grid_watts: 1200,
           battery_to_house_watts: 0,
           grid_to_house_watts: 0,
-          grid_to_battery_watts: 0
+          grid_to_battery_watts: 0,
+          available_fields: { solar: true, grid: true, battery: true, battery_soc: true }
         } as any
       }
       if (url.includes('/api/v1/energy/tariffs')) {
@@ -36,7 +37,8 @@ describe('EnergyDashboardView.vue', () => {
             f3_price: 0.19,
             gas_smc_price: 0.95,
             water_m3_price: 1.80
-          }
+          },
+          source: 'default_reference'
         } as any
       }
       if (url.includes('/api/v1/energy/wallbox')) {
@@ -61,7 +63,8 @@ describe('EnergyDashboardView.vue', () => {
             home_grid_power_w: 800,
             reason: 'Solar optimized charging with 6A base + 10A solar surplus',
             timestamp: new Date().toISOString()
-          }
+          },
+          telemetry_stale: false
         } as any
       }
       return null as any
