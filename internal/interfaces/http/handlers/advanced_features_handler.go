@@ -319,6 +319,7 @@ func (h *AdvancedFeaturesHandler) GetTariffs(w http.ResponseWriter, r *http.Requ
 		"currency":      cfg.Currency,
 		"tariffs":       cfg,
 		"timestamp":     now,
+		"source":        "default_reference",
 	})
 }
 
