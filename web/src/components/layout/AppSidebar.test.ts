@@ -144,7 +144,6 @@ describe('AppSidebar.vue', () => {
     expect(activeMacro.exists()).toBe(true)
     expect(activeMacro.classes()).toContain('is-expanded')
   })
-})
 
   it('exposes the mobile navigation as a dialog and restores a close action', async () => {
     const wrapper = mount(AppSidebar, {
@@ -191,3 +190,5 @@ describe('AppSidebar.vue', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
   })
+
+})
