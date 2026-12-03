@@ -34,10 +34,13 @@ type Scheduler struct {
 	bus     events.Bus
 	logger  *slog.Logger
 
-	mu     sync.Mutex
-	cfgMu  sync.RWMutex
-	stopCh chan struct{}
-	wakeCh chan struct{}
+	mu        sync.Mutex
+	runMu     sync.Mutex
+	cfgMu     sync.RWMutex
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	stopping  bool
+	wakeCh    chan struct{}
 }
 
 // NewScheduler creates a backup Scheduler.
@@ -104,6 +107,8 @@ func (s *Scheduler) ReconfigureRemote(enabled bool, destination *OffsiteDestinat
 
 // RunOnce creates an encrypted archive and exports it to the configured offsite destination.
 func (s *Scheduler) RunOnce(ctx context.Context) (*CreateResult, error) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
 	cfg := s.configSnapshot()
 	if !cfg.Enabled {
 		return nil, fmt.Errorf("backup: remote backup is disabled")
@@ -155,16 +160,20 @@ func (s *Scheduler) Start(ctx context.Context) {
 		s.mu.Unlock()
 		return
 	}
-	s.stopCh = make(chan struct{})
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	s.stopCh = stopCh
+	s.doneCh = doneCh
+	s.stopping = false
 	s.mu.Unlock()
 
 	go func() {
+		defer close(doneCh)
 		ticker := time.NewTicker(s.configSnapshot().Interval)
 		defer ticker.Stop()
-
 		for {
 			select {
-			case <-s.stopCh:
+			case <-stopCh:
 				return
 			case <-ctx.Done():
 				return
@@ -179,14 +188,25 @@ func (s *Scheduler) Start(ctx context.Context) {
 	}()
 }
 
-// Stop stops the background scheduler.
+// Stop closes the scheduler loop and waits until any in-flight run has returned.
 func (s *Scheduler) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stopCh != nil {
-		close(s.stopCh)
-		s.stopCh = nil
+	stopCh, doneCh := s.stopCh, s.doneCh
+	if stopCh != nil && !s.stopping {
+		close(stopCh)
+		s.stopping = true
 	}
+	s.mu.Unlock()
+	if doneCh != nil {
+		<-doneCh
+	}
+	s.mu.Lock()
+	if s.doneCh == doneCh {
+		s.stopCh = nil
+		s.doneCh = nil
+		s.stopping = false
+	}
+	s.mu.Unlock()
 }
 
 func (s *Scheduler) pruneOldBackups(ctx context.Context, cfg SchedulerConfig) {
@@ -204,8 +224,13 @@ func (s *Scheduler) pruneOldBackups(ctx context.Context, cfg SchedulerConfig) {
 		if err != nil {
 			continue
 		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, "domus-backup-") ||
+			!(strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tar.gz.enc")) {
+			continue
+		}
 		if info.ModTime().Before(cutoff) {
-			path := filepath.Join(cfg.OutputDir, entry.Name())
+			path := filepath.Join(cfg.OutputDir, name)
 			_ = os.Remove(path)
 			s.logger.InfoContext(ctx, "pruned expired backup", "path", path)
 		}
