@@ -173,8 +173,8 @@ func (r *MedicineRepository) List(ctx context.Context, filter domain.Filter) ([]
 
 	sb.WriteString(`
 		SELECT id, name, active_ingredient, dosage, form,
-		       aic, barcode, lot_number, expiration_date, pao_days,
-		       opened_at, effective_expiration_date, location,
+		       aic, barcode, lot_number, package_group_id, package_number, package_total,
+		       expiration_date, pao_days, opened_at, effective_expiration_date, location,
 		       requires_cold_chain, quantity, unit, min_threshold,
 		       prescription_required, notes, created_at, updated_at
 		FROM medicines
