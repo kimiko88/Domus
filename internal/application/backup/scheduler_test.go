@@ -77,3 +77,31 @@ func TestScheduler_RunOnceAndSelectiveRestore(t *testing.T) {
 	require.NoError(t, restoredDB.QueryRow("SELECT value FROM backup_test_data WHERE id = 1").Scan(&value))
 	assert.Equal(t, "domus", value)
 }
+
+func TestScheduler_RunOnceReturnsOffsiteExportError(t *testing.T) {
+	tempDir := t.TempDir()
+	dbFile := makeTempDB(t)
+	configFile := filepath.Join(tempDir, "domus.toml")
+	require.NoError(t, os.WriteFile(configFile, []byte("port = 8080\nname = 'TestDomus'"), 0644))
+
+	backupDir := filepath.Join(tempDir, "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0755))
+	offsiteTarget := filepath.Join(tempDir, "not-a-directory")
+	require.NoError(t, os.WriteFile(offsiteTarget, []byte("occupied"), 0600))
+
+	scheduler := backup.NewScheduler(backup.NewService(), backup.SchedulerConfig{
+		Enabled:    true,
+		DBPath:     dbFile,
+		ConfigPath: configFile,
+		OutputDir:  backupDir,
+		Passphrase: "SecretMasterPassphrase123!",
+		Offsite: &backup.OffsiteDestination{
+			Type: backup.DestLocalPath,
+			Path: offsiteTarget,
+		},
+	}, nil, nil)
+
+	_, err := scheduler.RunOnce(context.Background())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "offsite backup export failed")
+}
