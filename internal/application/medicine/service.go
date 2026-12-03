@@ -203,10 +203,10 @@ func (s *Service) CreateMedicineBatch(ctx context.Context, req CreateMedicineReq
 		}
 	}
 
-	if req.PaoDays > 0 {
+	if req.PaoDaysExplicit || req.PaoDays > 0 {
 		if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
 			if err := defaults.SavePAODays(ctx, domain.MedicineNameKey(req.Name), req.Name, req.PaoDays); err != nil {
-				return items, fmt.Errorf("medicine service: packages saved but PAO default could not be remembered: %w", err)
+				return nil, fmt.Errorf("medicine service: PAO default could not be remembered: %w", err)
 			}
 		}
 	}
@@ -264,11 +264,9 @@ func (s *Service) UpdateMedicine(ctx context.Context, id string, req UpdateMedic
 	if err := s.repo.Update(ctx, med); err != nil {
 		return nil, err
 	}
-	if med.PaoDays > 0 {
-		if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
-			if err := defaults.SavePAODays(ctx, domain.MedicineNameKey(med.Name), med.Name, med.PaoDays); err != nil {
-				return med, fmt.Errorf("medicine: updated package but PAO default could not be remembered: %w", err)
-			}
+	if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
+		if err := defaults.SavePAODays(ctx, domain.MedicineNameKey(med.Name), med.Name, med.PaoDays); err != nil {
+			return med, fmt.Errorf("medicine: updated package but PAO default could not be remembered: %w", err)
 		}
 	}
 	return med, nil
