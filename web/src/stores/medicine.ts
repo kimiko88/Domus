@@ -121,6 +121,36 @@ export const useMedicineStore = defineStore('medicine', () => {
     }
   }
 
+  async function fetchPAODefault(name: string): Promise<{ found: boolean; pao_days: number }> {
+    const result = await apiClient.get<{ found: boolean; pao_days: number }>(
+      '/api/v1/medicines/pao-default',
+      { name }
+    )
+    return result || { found: false, pao_days: 0 }
+  }
+
+  async function createMedicineBatch(
+    data: Partial<Medicine> & { pao_days_explicit?: boolean },
+    packageCount: number
+  ): Promise<Medicine[]> {
+    loading.value = true
+    error.value = null
+    try {
+      const created = await apiClient.post<Medicine[]>('/api/v1/medicines/batch', {
+        medicine: data,
+        package_count: packageCount
+      })
+      const items = Array.isArray(created) ? created : []
+      medicines.value.unshift(...items)
+      return items
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.createFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function createMedicine(data: Partial<Medicine>): Promise<Medicine> {
     loading.value = true
     error.value = null
@@ -231,6 +261,8 @@ export const useMedicineStore = defineStore('medicine', () => {
     fetchMedicines,
     fetchAlerts,
     createMedicine,
+    createMedicineBatch,
+    fetchPAODefault,
     updateMedicine,
     deleteMedicine,
     openMedicine,
