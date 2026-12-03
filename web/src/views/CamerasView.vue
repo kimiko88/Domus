@@ -23,8 +23,6 @@ import {
   FastForward,
   Rewind,
   Pause,
-  Filter,
-  Volume2,
   Film,
   UserCheck,
   Trash2,
