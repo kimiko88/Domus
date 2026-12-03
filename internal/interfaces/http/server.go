@@ -201,6 +201,8 @@ type Server struct {
 	ocppHTTPServer *http.Server
 	ocppListenAddr string
 	matterAdapter *matterplugin.Adapter
+	waterMonitor *appanomaly.WaterMonitor
+	waterMonitorCancel context.CancelFunc
 }
 
 // NewServer builds and configures the HTTP server and router.
@@ -1549,7 +1551,20 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				// Household Predictive Anomaly Engine (Water Leaks, Appliance Health, Condensation Mold)
 				anomalySvc := appanomaly.NewService(srv.bus).WithRepository(srv.repos.Anomaly)
-				anomalyH := handlers.NewAnomalyHandler(anomalySvc)
+				waterFlowEntityKey := strings.TrimSpace(os.Getenv("DOMUS_WATER_FLOW_ENTITY"))
+				anomalyH := handlers.NewAnomalyHandler(anomalySvc).
+					WithWaterFlowEntity(srv.repos.Entities, waterFlowEntityKey)
+				if waterFlowEntityKey != "" && srv.repos.Entities != nil {
+					monitor, monitorErr := appanomaly.NewWaterMonitor(
+						anomalySvc, srv.repos.Entities, waterFlowEntityKey, 30*time.Second,
+						appanomaly.DefaultWaterFlowMaxAge,
+					)
+					if monitorErr != nil {
+						slog.Error("water leak monitor could not be initialized", "error", monitorErr)
+					} else {
+						srv.waterMonitor = monitor
+					}
+				}
 				domainRouter.Route("/anomalies", func(anRouter chi.Router) {
 					anRouter.Use(domusmw.RequireRole(user.RoleAdmin))
 					anomalyH.RegisterRoutes(anRouter)
@@ -1696,6 +1711,11 @@ func (s *Server) Start() error {
 		s.backupCancel = cancel
 		s.backupScheduler.Start(ctx)
 	}
+	if s.waterMonitor != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.waterMonitorCancel = cancel
+		go s.waterMonitor.Run(ctx)
+	}
 	s.startPredictiveClimateScheduler()
 	errCh := make(chan error, len(endpoints))
 	for _, ep := range endpoints {
@@ -1766,6 +1786,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.backupCancel = nil
 	}
 	if s.backupScheduler != nil { s.backupScheduler.Stop() }
+	if s.waterMonitorCancel != nil {
+		s.waterMonitorCancel()
+		s.waterMonitorCancel = nil
+	}
 	if s.ocppCentral != nil { s.ocppCentral.Close() }
 	if s.pluginRuntime != nil {
 		if err := s.pluginRuntime.Stop(ctx); err != nil {
