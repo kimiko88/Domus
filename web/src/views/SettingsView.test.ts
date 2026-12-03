@@ -153,7 +153,6 @@ describe('SettingsView.vue', () => {
     expect(wrapper.text()).toContain('SSH Disattivato')
     expect(wrapper.find('.btn-export-diag').exists()).toBe(true)
   })
-})
 
   it('does not present remote backup or single-node failover as operational', async () => {
     const systemStore = useSystemStore()
@@ -198,3 +197,5 @@ describe('SettingsView.vue', () => {
     expect((wrapper.find('.btn-backup-action').element as HTMLButtonElement).disabled).toBe(true)
     expect(wrapper.text()).not.toContain('In Sync')
   })
+
+})
