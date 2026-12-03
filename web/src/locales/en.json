@@ -181,7 +181,8 @@
       "fileReadFailed": "Unable to read the selected file."
     },
     "close": "Close",
-    "notificationRegion": "Notifications"
+    "notificationRegion": "Notifications",
+    "navigation": "Navigation"
   },
   "nav": {
     "sectionOverview": "Overview",
@@ -944,7 +945,11 @@
     "current": "Current Value",
     "logs": "Raw Log Entries",
     "recordedAt": "Date & Time",
-    "value": "Recorded Value"
+    "value": "Recorded Value",
+    "entitiesLoadFailed": "Could not load entities.",
+    "noEntities": "There are no entities available for history.",
+    "historyLoadFailed": "Could not load history for this entity.",
+    "noHistoryData": "No data was recorded in the selected time range."
   },
   "settings": {
     "title": "System Settings",
@@ -1587,7 +1592,8 @@
       "wallbox": "wallbox",
       "bess-schedule": "battery schedule",
       "bess-optimization": "battery optimization"
-    }
+    },
+    "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter."
   },
   "cameras": {
     "title": "Video Surveillance & Local AI Vision NVR",
