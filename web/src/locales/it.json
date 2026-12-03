@@ -1122,7 +1122,8 @@
     "rfNoData": "Nessun dato LQI o batteria ricevuto dai dispositivi mesh.",
     "waterServiceAvailable": "Servizio raggiungibile",
     "waterServiceUnavailable": "Servizio non disponibile",
-    "waterMonitoringNotConnected": "L'endpoint API è raggiungibile, ma non sono disponibili misure di flusso né comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite."
+    "waterMonitoringNotConnected": "L'endpoint API è raggiungibile, ma non sono disponibili misure di flusso né comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite.",
+    "missedHeartbeats": "heartbeat persi"
   },
   "automations": {
     "title": "Regole di Automazione",
