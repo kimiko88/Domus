@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import FinanceView from './FinanceView.vue'
 import { useFinanceStore } from '../stores/finance'
@@ -129,6 +129,7 @@ describe('FinanceView.vue', () => {
     vi.spyOn(store, 'fetchBudgets').mockResolvedValue([])
 
     const wrapper = mount(FinanceView)
+    await flushPromises()
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
 
@@ -137,6 +138,21 @@ describe('FinanceView.vue', () => {
     expect(wrapper.text()).toMatch(/1[.,]?431,00/) // remaining budget
     expect(wrapper.text()).toContain('Spesa Conad')
     expect(wrapper.text()).toContain('Bolletta Luce Ottobre')
+  })
+
+  it('shows retryable errors instead of zero-valued finance data when APIs fail', async () => {
+    const store = useFinanceStore()
+    vi.spyOn(store, 'fetchSummary').mockRejectedValue(new Error('summary offline'))
+    vi.spyOn(store, 'fetchExpenses').mockRejectedValue(new Error('expenses offline'))
+    vi.spyOn(store, 'fetchBudgets').mockRejectedValue(new Error('budgets offline'))
+
+    const wrapper = mount(FinanceView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Impossibile caricare il riepilogo finanziario.')
+    expect(wrapper.text()).toContain('Impossibile caricare le spese.')
+    expect(wrapper.findComponent({ name: 'FinanceKpiCards' }).exists()).toBe(false)
+    expect(wrapper.find('.no-expenses').exists()).toBe(false)
   })
 
   it('triggers fetchSummary with period when clicking period pill', async () => {

@@ -23,19 +23,18 @@ import {
   FastForward,
   Rewind,
   Pause,
-  Filter,
-  Volume2,
   Film,
-  CheckCircle,
   UserCheck,
   Trash2,
   ShieldCheck
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
 import { soundEffects } from '../utils/audioSynthesizer'
+import { useNotificationsStore } from '../stores/notifications'
 import type { FamilyFace, AuthorizedVehicle } from '../api/types'
 
 const { t, locale } = useI18n()
+const notificationsStore = useNotificationsStore()
 
 interface Camera {
   id: string
@@ -89,17 +88,22 @@ interface MotionZone {
 
 const cameras = ref<Camera[]>([])
 const events = ref<DetectionEvent[]>([])
-const nvrStatus = ref<NVRSystemStatus>({
-  engine: 'Domus Local AI Vision (ONNX)',
-  total_cameras: 0,
-  active_streams: 0,
-  detection_fps: 0,
-  average_latency_ms: 0,
-  hardware_accel: 'CPU AVX2 SIMD',
-  storage_used_gb: 0,
-  storage_limit_gb: 250.0,
-  cameras: []
-})
+const nvrStatus = ref<NVRSystemStatus | null>(null)
+const isCamerasLoading = ref(true)
+const camerasLoadError = ref(false)
+const isEventsLoading = ref(true)
+const eventsLoadError = ref(false)
+const isNvrLoading = ref(true)
+const nvrLoadError = ref(false)
+const isFacesLoading = ref(true)
+const facesLoadError = ref(false)
+const isPlatesLoading = ref(true)
+const platesLoadError = ref(false)
+const isSavingFace = ref(false)
+const isSavingPlate = ref(false)
+const activeFaceVectorsCount = computed(() => familyFaces.value.filter(
+  face => Array.isArray(face.embedding) && face.embedding.length >= 128
+).length)
 const motionZones = ref<MotionZone[]>([])
 
 const activeCamera = ref<Camera | null>(null)
@@ -168,40 +172,80 @@ const newFaceRole = ref<'resident' | 'administrator' | 'guest'>('resident')
 const newPlateNumber = ref('')
 const newPlateOwner = ref('')
 const newPlateModel = ref('')
-const newPlateAutoOpen = ref(true)
-
-const faceTestModal = ref<{ isOpen: boolean; face: FamilyFace | null; score: number | null }>({
-  isOpen: false,
-  face: null,
-  score: null
-})
+const newPlateAutoOpen = ref(false)
 
 async function loadFaces() {
+  isFacesLoading.value = true
+  facesLoadError.value = false
   try {
     const list = await apiClient.get<FamilyFace[]>('/api/v1/cameras/faces')
-    familyFaces.value = list || []
+    familyFaces.value = Array.isArray(list) ? list : []
   } catch {
-    familyFaces.value = []
+    facesLoadError.value = true
+  } finally {
+    isFacesLoading.value = false
   }
 }
 
 async function loadPlates() {
+  isPlatesLoading.value = true
+  platesLoadError.value = false
   try {
     const list = await apiClient.get<AuthorizedVehicle[]>('/api/v1/cameras/plates')
-    authorizedPlates.value = list || []
+    authorizedPlates.value = Array.isArray(list) ? list : []
   } catch {
-    authorizedPlates.value = []
+    platesLoadError.value = true
+  } finally {
+    isPlatesLoading.value = false
+  }
+}
+
+async function loadCameras() {
+  isCamerasLoading.value = true
+  camerasLoadError.value = false
+  try {
+    const list = await apiClient.get<Camera[]>('/api/v1/cameras')
+    cameras.value = Array.isArray(list) ? list : []
+  } catch {
+    camerasLoadError.value = true
+  } finally {
+    isCamerasLoading.value = false
+  }
+}
+
+async function loadCameraEvents() {
+  isEventsLoading.value = true
+  eventsLoadError.value = false
+  try {
+    const list = await apiClient.get<DetectionEvent[]>('/api/v1/cameras/events')
+    events.value = Array.isArray(list) ? list : []
+  } catch {
+    eventsLoadError.value = true
+  } finally {
+    isEventsLoading.value = false
+  }
+}
+
+async function loadNvrStatus() {
+  isNvrLoading.value = true
+  nvrLoadError.value = false
+  try {
+    const status = await apiClient.get<NVRSystemStatus>('/api/v1/nvr/status')
+    nvrStatus.value = status || null
+  } catch {
+    nvrLoadError.value = true
+  } finally {
+    isNvrLoading.value = false
   }
 }
 
 async function handleCreateFace() {
-  if (!newFaceName.value.trim()) return
+  if (!newFaceName.value.trim() || isSavingFace.value) return
+  isSavingFace.value = true
   try {
     const created = await apiClient.post<FamilyFace>('/api/v1/cameras/faces', {
       name: newFaceName.value.trim(),
-      role: newFaceRole.value,
-      photo_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(newFaceName.value.trim())}`,
-      embedding: [0.5, 0.5, 0.5, 0.5]
+      role: newFaceRole.value
     })
     if (created) {
       familyFaces.value.push(created)
@@ -209,9 +253,18 @@ async function handleCreateFace() {
       isFaceModalOpen.value = false
       newFaceName.value = ''
       newFaceRole.value = 'resident'
+      notificationsStore.success(
+        t('cameras.view.profileSavedTitle', 'Profilo salvato'),
+        t('cameras.view.profileSavedMetadataOnly', 'È stato salvato il profilo anagrafico. Non è stato acquisito un modello biometrico.')
+      )
     }
-  } catch (err) {
-    console.error('Failed to register face:', err)
+  } catch (err: any) {
+    notificationsStore.error(
+      t('cameras.view.profileSaveFailedTitle', 'Salvataggio non riuscito'),
+      err?.response?.data?.message || err?.message || t('common.errors.createFailed')
+    )
+  } finally {
+    isSavingFace.value = false
   }
 }
 
@@ -221,13 +274,17 @@ async function handleDeleteFace(face: FamilyFace) {
     await apiClient.delete(`/api/v1/cameras/faces/${face.id}`)
     familyFaces.value = familyFaces.value.filter(f => f.id !== face.id)
     soundEffects.playClick(400)
-  } catch (err) {
-    console.error('Failed to delete face:', err)
+  } catch (err: any) {
+    notificationsStore.error(
+      t('cameras.view.profileDeleteFailedTitle', 'Eliminazione non riuscita'),
+      err?.response?.data?.message || err?.message || t('common.errors.deleteFailed')
+    )
   }
 }
 
 async function handleCreatePlate() {
-  if (!newPlateNumber.value.trim()) return
+  if (!newPlateNumber.value.trim() || isSavingPlate.value) return
+  isSavingPlate.value = true
   try {
     const cleanPlate = newPlateNumber.value.trim().toUpperCase()
     const created = await apiClient.post<AuthorizedVehicle>('/api/v1/cameras/plates', {
@@ -245,8 +302,13 @@ async function handleCreatePlate() {
       newPlateModel.value = ''
       newPlateAutoOpen.value = true
     }
-  } catch (err) {
-    console.error('Failed to register plate:', err)
+  } catch (err: any) {
+    notificationsStore.error(
+      t('cameras.view.plateSaveFailedTitle', 'Salvataggio non riuscito'),
+      err?.response?.data?.message || err?.message || t('common.errors.createFailed')
+    )
+  } finally {
+    isSavingPlate.value = false
   }
 }
 
@@ -256,9 +318,16 @@ async function handleDeletePlate(veh: AuthorizedVehicle) {
     await apiClient.delete(`/api/v1/cameras/plates/${veh.plate_number}`)
     authorizedPlates.value = authorizedPlates.value.filter(v => v.plate_number !== veh.plate_number)
     soundEffects.playClick(400)
-  } catch (err) {
-    console.error('Failed to delete plate:', err)
+  } catch (err: any) {
+    notificationsStore.error(
+      t('cameras.view.plateDeleteFailedTitle', 'Eliminazione non riuscita'),
+      err?.response?.data?.message || err?.message || t('common.errors.deleteFailed')
+    )
   }
+}
+
+function getFaceInitials(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('')
 }
 
 function getFaceRoleLabel(role?: string): string {
@@ -284,15 +353,6 @@ function getDetectionLabel(label: string): string {
   return label
 }
 
-function testFaceMatch(face: FamilyFace) {
-  soundEffects.playClick()
-  faceTestModal.value = {
-    isOpen: true,
-    face,
-    score: 0.94
-  }
-}
-
 const maxWallCams = computed(() => (wallMatrix.value === '2x2' ? 4 : 9))
 
 const wallCameras = computed(() => {
@@ -306,36 +366,29 @@ const timelineFormattedTime = computed(() => {
   return `${hrs}:${mins}:00`
 })
 
-// Calculate percentage for timeline events across 24h
-function getEventMinute(timeStr: string): number {
-  if (!timeStr) return 0
-  const parts = timeStr.split(':')
-  if (parts.length >= 2) {
-    const h = parseInt(parts[0], 10) || 0
-    const m = parseInt(parts[1], 10) || 0
-    return h * 60 + m
+// Convert real ISO timestamps or explicit HH:mm values to the local day timeline.
+function getEventMinute(timeStr: string): number | null {
+  if (!timeStr) return null
+  const clockMatch = timeStr.match(/^(\d{1,2}):(\d{2})$/)
+  if (clockMatch) {
+    const hour = Number(clockMatch[1])
+    const minute = Number(clockMatch[2])
+    if (hour < 24 && minute < 60) return hour * 60 + minute
+    return null
   }
-  return 0
+
+  const timestamp = Date.parse(timeStr)
+  if (!Number.isFinite(timestamp)) return null
+  const date = new Date(timestamp)
+  return date.getHours() * 60 + date.getMinutes()
 }
 
 const timelineEvents = computed(() => {
-  return events.value.map((e, idx) => {
-    // If detected_at is e.g. "14:22" or ISO string
-    let minute = 0
-    if (e.detected_at.includes(':')) {
-      minute = getEventMinute(e.detected_at)
-    } else {
-      minute = 600 + (idx * 55) % 800
-    }
-    const percent = Math.min(100, Math.max(0, (minute / 1440) * 100))
-    return {
-      ...e,
-      minute,
-      percent
-    }
-  }).filter(e => {
-    if (selectedLabelFilter.value === 'all') return true
-    return e.label === selectedLabelFilter.value
+  return events.value.flatMap(event => {
+    const minute = getEventMinute(event.detected_at)
+    if (minute === null) return []
+    if (selectedLabelFilter.value !== 'all' && event.label !== selectedLabelFilter.value) return []
+    return [{ ...event, minute, percent: Math.min(100, Math.max(0, (minute / 1440) * 100)) }]
   })
 })
 
@@ -380,27 +433,13 @@ function cyclePlaybackSpeed() {
 }
 
 onMounted(async () => {
-  try {
-    const list = await apiClient.get<Camera[]>('/api/v1/cameras')
-    cameras.value = list || []
-  } catch {
-    cameras.value = []
-  }
-
-  try {
-    const evts = await apiClient.get<DetectionEvent[]>('/api/v1/cameras/events')
-    events.value = evts || []
-  } catch {
-    events.value = []
-  }
-
-  try {
-    const nvr = await apiClient.get<NVRSystemStatus>('/api/v1/nvr/status')
-    if (nvr && nvr.engine) nvrStatus.value = nvr
-  } catch {}
-
-  loadFaces()
-  loadPlates()
+  await Promise.all([
+    loadCameras(),
+    loadCameraEvents(),
+    loadNvrStatus(),
+    loadFaces(),
+    loadPlates()
+  ])
 })
 </script>
 
@@ -699,11 +738,11 @@ onMounted(async () => {
           <div class="ai-title-row">
             <div class="ai-engine-pill">
               <Cpu :size="16" class="text-primary" />
-              <span>{{ t('cameras.view.localVisionEngine') }}</span>
+              <span>{{ nvrStatus?.engine || t('cameras.view.nvrService', 'Servizio NVR') }}</span>
             </div>
             <div class="ai-secure-pill">
               <ShieldCheck :size="14" class="text-emerald" />
-              <span>{{ t('cameras.view.privacyGuarantee') }}</span>
+              <span>{{ t('cameras.view.biometricUnavailableNotice', 'Il riconoscimento biometrico richiede un vettore acquisito da un motore di visione configurato.') }}</span>
             </div>
           </div>
           <p class="ai-banner-desc">
@@ -715,12 +754,12 @@ onMounted(async () => {
           <div class="ai-stat-box">
             <span class="ai-stat-label">{{ t('cameras.view.registeredFamily') }}</span>
             <span class="ai-stat-number text-primary">{{ familyFaces.length }}</span>
-            <span class="ai-stat-sub">{{ t('cameras.view.biometricProfilesActive') }}</span>
+            <span class="ai-stat-sub">{{ t('cameras.view.biometricProfilesActive') }}: {{ activeFaceVectorsCount }}</span>
           </div>
           <div class="ai-stat-box">
             <span class="ai-stat-label">{{ t('cameras.view.authorizedPlates') }}</span>
             <span class="ai-stat-number text-emerald">{{ authorizedPlates.length }}</span>
-            <span class="ai-stat-sub">{{ t('cameras.view.automaticGate') }}</span>
+            <span class="ai-stat-sub">{{ t('cameras.view.authorizedPlateProfiles', 'Profili autorizzati') }}</span>
           </div>
           <div class="ai-stat-box">
             <span class="ai-stat-label">{{ t('cameras.view.similarityThreshold') }}</span>
@@ -729,8 +768,8 @@ onMounted(async () => {
           </div>
           <div class="ai-stat-box">
             <span class="ai-stat-label">{{ t('cameras.view.hardwareAcceleration') }}</span>
-            <span class="ai-stat-number text-info">{{ nvrStatus.hardware_accel || 'NPU / AVX2 SIMD' }}</span>
-            <span class="ai-stat-sub">{{ t('cameras.view.edgeInference') }}</span>
+            <span class="ai-stat-number text-info">{{ nvrStatus?.hardware_accel || t('cameras.view.hardwareUnavailable', 'Non disponibile') }}</span>
+            <span class="ai-stat-sub">{{ nvrStatus?.hardware_accel === 'Not configured' ? t('cameras.view.inferenceNotConfigured', 'Inference non configurata') : t('cameras.view.edgeInference') }}</span>
           </div>
         </div>
       </div>
@@ -751,7 +790,12 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div v-if="familyFaces.length === 0" class="empty-faces-box">
+        <div v-if="isFacesLoading" class="empty-faces-box" role="status">{{ t('common.loading') }}</div>
+        <div v-else-if="facesLoadError" class="empty-faces-box" role="alert">
+          <p>{{ t('cameras.view.facesLoadFailed', 'Impossibile caricare i profili.') }}</p>
+          <button type="button" class="btn-primary-action" @click="loadFaces">{{ t('common.retry', 'Riprova') }}</button>
+        </div>
+        <div v-else-if="familyFaces.length === 0" class="empty-faces-box">
           <User :size="36" style="opacity: 0.3; margin-bottom: 8px;" />
           <p>{{ t('cameras.view.noFamilyFaces') }}</p>
         </div>
@@ -759,8 +803,9 @@ onMounted(async () => {
         <div v-else class="faces-grid">
           <div v-for="face in familyFaces" :key="face.id" class="face-card glass-panel">
             <div class="face-avatar-container">
-              <img :src="face.photo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(face.name)}`" class="face-avatar-img" :alt="face.name" />
-              <span class="face-verified-badge" :title="t('cameras.view.embeddingActive')">
+              <img v-if="face.photo_url" :src="face.photo_url" class="face-avatar-img" :alt="face.name" />
+              <div v-else class="face-avatar-fallback" aria-hidden="true">{{ getFaceInitials(face.name) }}</div>
+              <span v-if="face.embedding && face.embedding.length >= 128" class="face-verified-badge" :title="t('cameras.view.embeddingActive')">
                 <ShieldCheck :size="12" />
               </span>
             </div>
@@ -771,19 +816,20 @@ onMounted(async () => {
               </div>
               <span class="face-id-sub font-mono">{{ face.id }}</span>
               <div class="face-vector-status">
-                <span class="status-dot green" />
-                <span class="text-xs">{{ t('cameras.view.embedding128') }}</span>
+                <span class="status-dot" :class="face.embedding && face.embedding.length >= 128 ? 'green' : 'amber'" />
+                <span class="text-xs">
+                  {{ face.embedding && face.embedding.length >= 128
+                    ? t('cameras.view.embedding128')
+                    : t('cameras.view.biometricVectorMissing', 'Modello biometrico non acquisito') }}
+                </span>
               </div>
             </div>
             <div class="face-card-actions">
-              <button
-                type="button"
-                class="btn-test-match"
-                :title="t('cameras.view.testSimilarity')"
-                @click="testFaceMatch(face)"
-              >
-                {{ t('cameras.view.testMatchButton') }}
-              </button>
+              <span class="text-xs text-dim" :class="{ 'text-emerald': face.embedding && face.embedding.length >= 128 }">
+                {{ face.embedding && face.embedding.length >= 128
+                  ? t('cameras.view.biometricVectorAvailable', 'Modello biometrico presente')
+                  : t('cameras.view.biometricVectorMissing', 'Modello biometrico non acquisito') }}
+              </span>
               <button
                 type="button"
                 class="btn-delete-card"
@@ -813,7 +859,12 @@ onMounted(async () => {
           </button>
         </div>
 
-        <div v-if="authorizedPlates.length === 0" class="empty-faces-box">
+        <div v-if="isPlatesLoading" class="empty-faces-box" role="status">{{ t('common.loading') }}</div>
+        <div v-else-if="platesLoadError" class="empty-faces-box" role="alert">
+          <p>{{ t('cameras.view.platesLoadFailed', 'Impossibile caricare le targhe autorizzate.') }}</p>
+          <button type="button" class="btn-primary-action" @click="loadPlates">{{ t('common.retry', 'Riprova') }}</button>
+        </div>
+        <div v-else-if="authorizedPlates.length === 0" class="empty-faces-box">
           <Car :size="36" style="opacity: 0.3; margin-bottom: 8px;" />
           <p>{{ t('cameras.view.noAuthorizedVehicles') }}</p>
         </div>
@@ -834,8 +885,8 @@ onMounted(async () => {
               <span class="plate-owner">{{ veh.owner_name }}</span>
               <span class="plate-model text-xs text-dim">{{ veh.vehicle_model || t('cameras.view.privateVehicle') }}</span>
               <div class="plate-gate-status">
-                <span class="status-dot green" />
-                <span class="text-xs text-emerald">{{ t('cameras.view.automaticGateOpen') }}</span>
+                <span class="status-dot" :class="veh.auto_open_gate ? 'amber' : 'green'" />
+                <span class="text-xs">{{ veh.auto_open_gate ? t('cameras.view.gateOptionConfigured', 'Opzione auto-apertura selezionata') : t('cameras.view.gateOptionDisabled', 'Auto-apertura disattivata') }}</span>
               </div>
             </div>
             <div class="plate-card-actions">
@@ -853,36 +904,44 @@ onMounted(async () => {
       </div>
     </section>
 
+    <div v-if="currentViewMode === 'grid' && isNvrLoading" class="camera-source-warning" role="status">
+      {{ t('common.loading') }}
+    </div>
+    <div v-else-if="currentViewMode === 'grid' && nvrLoadError" class="camera-source-warning" role="alert">
+      {{ t('cameras.view.nvrStatusUnavailable', 'Stato NVR non disponibile. Le metriche non sono mostrate.') }}
+      <button type="button" @click="loadNvrStatus">{{ t('common.retry', 'Riprova') }}</button>
+    </div>
+
     <!-- NVR System Status Banner -->
-    <section v-if="currentViewMode === 'grid'" class="nvr-banner glass-panel">
+    <section v-if="currentViewMode === 'grid' && nvrStatus" class="nvr-banner glass-panel">
       <div class="nvr-banner-top">
         <div class="nvr-title-group">
           <div class="nvr-badge">
             <Cpu :size="16" class="text-primary" />
             <span>{{ nvrStatus.engine }}</span>
           </div>
-          <div class="nvr-hw-badge">
-            <Activity :size="14" class="text-emerald" />
-            <span>{{ nvrStatus.hardware_accel }}</span>
+          <div class="nvr-hw-badge" :class="{ 'nvr-hw-unavailable': nvrStatus.hardware_accel === 'Not configured' }">
+            <Activity :size="14" />
+            <span>{{ nvrStatus.hardware_accel === 'Not configured' ? t('cameras.view.inferenceNotConfigured', 'Inference non configurata') : nvrStatus.hardware_accel }}</span>
           </div>
         </div>
 
         <div class="nvr-storage-pill">
           <HardDrive :size="14" />
-          <span>{{ t('cameras.view.storageNvr', { used: nvrStatus.storage_used_gb, total: nvrStatus.storage_limit_gb }) }}</span>
+          <span>{{ nvrStatus.storage_limit_gb > 0 ? t('cameras.view.storageNvr', { used: nvrStatus.storage_used_gb, total: nvrStatus.storage_limit_gb }) : t('cameras.view.storageUnavailable', 'Storage non disponibile') }}</span>
         </div>
       </div>
 
       <div class="nvr-stats-grid">
         <div class="nvr-stat-card">
           <span class="stat-lbl">{{ t('cameras.inferenceFps') }}</span>
-          <span class="stat-val text-primary">{{ nvrStatus.detection_fps }} FPS</span>
-          <span class="stat-desc">{{ t('cameras.view.zeroFrameDrops') }}</span>
+          <span class="stat-val text-primary">{{ nvrStatus.detection_fps > 0 ? `${nvrStatus.detection_fps} FPS` : '—' }}</span>
+          <span class="stat-desc">{{ nvrStatus.detection_fps > 0 ? t('cameras.view.zeroFrameDrops') : t('cameras.view.metricUnavailable', 'Dato non disponibile') }}</span>
         </div>
         <div class="nvr-stat-card">
           <span class="stat-lbl">{{ t('cameras.latency') }}</span>
-          <span class="stat-val text-emerald">{{ nvrStatus.average_latency_ms }} ms</span>
-          <span class="stat-desc">{{ t('cameras.view.realtimeInference') }}</span>
+          <span class="stat-val text-emerald">{{ nvrStatus.average_latency_ms > 0 ? `${nvrStatus.average_latency_ms} ms` : '—' }}</span>
+          <span class="stat-desc">{{ nvrStatus.average_latency_ms > 0 ? t('cameras.view.realtimeInference') : t('cameras.view.metricUnavailable', 'Dato non disponibile') }}</span>
         </div>
         <div class="nvr-stat-card">
           <span class="stat-lbl">{{ t('cameras.activeChannels') }}</span>
@@ -896,8 +955,18 @@ onMounted(async () => {
       </div>
     </section>
 
+    <div v-if="currentViewMode === 'grid' && isCamerasLoading" class="empty-state glass-panel" role="status">
+      <RefreshCw class="spin-anim" :size="28" />
+      <p>{{ t('common.loading') }}</p>
+    </div>
+    <div v-else-if="currentViewMode === 'grid' && camerasLoadError" class="empty-state glass-panel" role="alert">
+      <Video :size="40" />
+      <p>{{ t('cameras.view.cameraLoadFailed', 'Non è stato possibile caricare le telecamere.') }}</p>
+      <button type="button" class="btn-primary-action" @click="loadCameras">{{ t('common.retry', 'Riprova') }}</button>
+    </div>
+
     <!-- Empty State for Cameras -->
-    <div v-if="currentViewMode === 'grid' && cameras.length === 0" class="empty-state glass-panel" style="padding: 40px; text-align: center; margin-bottom: 24px;">
+    <div v-else-if="currentViewMode === 'grid' && cameras.length === 0" class="empty-state glass-panel" style="padding: 40px; text-align: center; margin-bottom: 24px;">
       <Video :size="48" style="opacity: 0.4; margin: 0 auto 12px; color: var(--text-muted);" />
       <p style="font-weight: 600; font-size: 1.1rem; margin: 0 0 6px;" >{{ t('cameras.noCameras') }}</p>
       <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0;">{{ t('cameras.view.connectCameras') }}</p>
@@ -907,10 +976,16 @@ onMounted(async () => {
     <div v-else-if="currentViewMode === 'grid'" class="cameras-grid">
       <div v-for="cam in cameras" :key="cam.id" class="camera-card glass-panel">
         <div class="cam-preview-wrapper" @click="openLiveStream(cam)">
-          <img :src="cam.snapshot_url" :alt="cam.name" class="cam-img" />
-          <div class="live-badge">
+          <img v-if="cam.snapshot_url" :src="cam.snapshot_url" :alt="cam.name" class="cam-img" />
+          <div v-else class="cam-img-placeholder" role="img" :aria-label="t('cameras.view.snapshotUnavailable', 'Anteprima non disponibile')">
+            <Video :size="32" />
+            <span>{{ t('cameras.view.snapshotUnavailable', 'Anteprima non disponibile') }}</span>
+          </div>
+          <div class="live-badge" :class="{ 'stream-not-verified': nvrStatus?.cameras?.find(item => item.camera_id === cam.id)?.stream_status !== 'online' }">
             <span class="pulsing-dot" />
-            <span>{{ t('cameras.live') }}</span>
+            <span>{{ nvrStatus?.cameras?.find(item => item.camera_id === cam.id)?.stream_status === 'online'
+              ? t('cameras.live')
+              : t('cameras.view.streamNotVerified', 'Flusso non verificato') }}</span>
           </div>
           <button class="expand-btn" :title="t('cameras.view.expandFullscreen')">
             <Maximize2 :size="16" />
@@ -1156,7 +1231,7 @@ onMounted(async () => {
             <UserCheck :size="18" class="text-primary" />
             <h3>{{ t('cameras.view.registerBiometricProfile') }}</h3>
           </div>
-          <button class="close-btn" :aria-label="t('common.close')" @click="isFaceModalOpen = false">✕</button>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="isFaceModalOpen = false">✕</button>
         </div>
         <form class="ai-modal-form" @submit.prevent="handleCreateFace">
           <div class="form-group">
@@ -1177,22 +1252,15 @@ onMounted(async () => {
               <option value="guest">{{ t('cameras.view.frequentGuest') }}</option>
             </select>
           </div>
-          <div class="biometric-scan-simulation">
-            <div class="scan-preview-circle">
-              <User :size="40" class="text-primary" />
-              <div class="scanner-sweep-line" />
-            </div>
-            <div class="scan-meta">
-              <strong>{{ t('cameras.view.vectorExtraction') }}</strong>
-              <p class="text-xs text-dim">{{ t('cameras.view.edgeLocalProcessing') }}</p>
-            </div>
-          </div>
+          <p class="profile-enrollment-note" role="note">
+            {{ t('cameras.view.manualProfileOnly', 'Questo modulo salva nome e ruolo. Non acquisisce immagini e non genera un vettore biometrico: il riconoscimento del volto resta inattivo per questo profilo.') }}
+          </p>
           <div class="modal-actions-row">
             <button type="button" class="btn-cancel" @click="isFaceModalOpen = false">
               {{ t('common.cancel') }}
             </button>
-            <button type="submit" class="btn-save-primary">
-              {{ t('cameras.view.saveProfile') }}
+            <button type="submit" class="btn-save-primary" :disabled="isSavingFace">
+              {{ isSavingFace ? t('common.saving', 'Salvataggio…') : t('cameras.view.createFaceProfile', 'Crea profilo') }}
             </button>
           </div>
         </form>
@@ -1207,7 +1275,7 @@ onMounted(async () => {
             <Car :size="18" class="text-primary" />
             <h3>{{ t('cameras.view.addAuthorizedPlate') }}</h3>
           </div>
-          <button class="close-btn" :aria-label="t('common.close')" @click="isPlateModalOpen = false">✕</button>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="isPlateModalOpen = false">✕</button>
         </div>
         <form class="ai-modal-form" @submit.prevent="handleCreatePlate">
           <div class="form-group">
@@ -1220,6 +1288,9 @@ onMounted(async () => {
               required
             />
           </div>
+          <p class="profile-enrollment-note" role="note">
+            {{ t('cameras.view.gateOptionNote', 'Questa opzione viene salvata nel profilo. Non invia un comando al cancello: per l’apertura serve una specifica integrazione attuatore.') }}
+          </p>
           <div class="form-group">
             <label class="form-label">{{ t('cameras.view.ownerReference') }}</label>
             <input
@@ -1261,40 +1332,6 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- Face Test Match Modal -->
-    <div v-if="faceTestModal.isOpen && faceTestModal.face" class="modal-backdrop" @click="faceTestModal.isOpen = false">
-      <div class="ai-modal-dialog glass-panel" @click.stop>
-        <div class="modal-top">
-          <div class="clip-title-row">
-            <ShieldCheck :size="18" class="text-emerald" />
-            <h3>{{ t('cameras.view.localBiometricMatch') }}</h3>
-          </div>
-          <button class="close-btn" :aria-label="t('common.close')" @click="faceTestModal.isOpen = false">✕</button>
-        </div>
-        <div class="test-match-body">
-          <div class="test-avatar-box">
-            <img :src="faceTestModal.face.photo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(faceTestModal.face.name)}`" class="test-avatar" />
-            <div class="test-pulse-ring" />
-          </div>
-          <h4 class="test-name">{{ faceTestModal.face.name }}</h4>
-          <span class="test-role">{{ getFaceRoleLabel(faceTestModal.face.role) }}</span>
-
-          <div class="match-score-pill">
-            <span>{{ t('cameras.view.cosineSimilarity') }}</span>
-            <strong class="text-emerald font-mono">{{ ((faceTestModal.score || 0.94) * 100).toFixed(1) }}%</strong>
-            <span class="score-pass-tag">&ge; 65% {{ t('cameras.view.thresholdPassed') }}</span>
-          </div>
-
-          <div class="match-verdict-box">
-            <CheckCircle :size="20" class="text-emerald" />
-            <div>
-              <strong>{{ t('cameras.view.accessConfirmed') }}</strong>
-              <p class="text-xs text-dim">{{ t('cameras.view.profileValidated') }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -1303,6 +1340,19 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 24px;
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .cameras-header { flex-direction: column; align-items: stretch; gap: 14px; }
+  .header-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 8px; }
+  .btn-view-toggle { min-height: 44px; }
+  .nvr-stats-grid,
+  .ai-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .camera-card,
+  .ai-sub-section,
+  .nvr-banner { min-width: 0; }
+  .cam-info-bar { flex-wrap: wrap; gap: 10px; }
 }
 
 .cameras-header {
@@ -1394,7 +1444,12 @@ onMounted(async () => {
   box-shadow: 0 0 8px #ef4444;
 }
 
-.expand-btn {
+ .expand-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   position: absolute;
   bottom: 12px;
   right: 12px;
@@ -1418,6 +1473,49 @@ onMounted(async () => {
   font-weight: 600;
   margin: 0;
 }
+
+.cam-img-placeholder {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  font-size: 0.875rem;
+}
+.face-avatar-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-weight: 700;
+}
+.profile-enrollment-note,
+.camera-source-warning {
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.camera-source-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.camera-source-warning button {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+.nvr-hw-unavailable { color: var(--text-muted); }
 
 .cam-protocol {
   font-size: 0.75rem;

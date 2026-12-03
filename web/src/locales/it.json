@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket disconnesso",
       "live": "In diretta",
       "offline": "Non in linea",
-      "logout": "Esci"
+      "logout": "Esci",
+      "moreActions": "Altre azioni"
     },
     "notificationsView": {
       "title": "Notifiche azionabili",
@@ -180,7 +181,8 @@
       "fileReadFailed": "Impossibile leggere il file selezionato."
     },
     "close": "Chiudi",
-    "notificationRegion": "Notifiche"
+    "notificationRegion": "Notifiche",
+    "navigation": "Navigazione"
   },
   "nav": {
     "sectionOverview": "Panoramica",
@@ -943,7 +945,11 @@
     "current": "Valore Attuale",
     "logs": "Registro Dati",
     "recordedAt": "Data & Ora",
-    "value": "Valore Registrato"
+    "value": "Valore Registrato",
+    "entitiesLoadFailed": "Impossibile caricare le entità.",
+    "noEntities": "Non ci sono entità disponibili per lo storico.",
+    "historyLoadFailed": "Impossibile caricare lo storico per questa entità.",
+    "noHistoryData": "Nessun dato registrato nell’intervallo selezionato."
   },
   "settings": {
     "title": "Impostazioni di Sistema",
@@ -1010,8 +1016,8 @@
     "tagScanned": "Tag \"{name}\" scansionato con successo. Azione eseguita.",
     "promoteLeaderSuccess": "Promozione a Leader eseguita con successo!",
     "promoteNodeSuccess": "Promozione del nodo eseguita con successo!",
-    "backupSuccess": "Backup cifrato generato con successo e salvato sul cloud/NAS locale.",
-    "backupError": "Errore durante la generazione del backup: {message}",
+    "backupSuccess": "Backup creato e sincronizzato correttamente sulla destinazione remota.",
+    "backupError": "Sincronizzazione del backup non riuscita: {message}",
     "confirmRestore": "Sei sicuro di voler avviare il ripristino di emergenza del sistema?",
     "restoreSuccess": "Ripristino del backup completato con successo. Il sistema è integro.",
     "restoreError": "Errore durante il ripristino: {message}",
@@ -1032,7 +1038,7 @@
     "upToDate": "Aggiornato",
     "nfcTitle": "Tag NFC & QR Code Fisici",
     "nfcDesc": "Scansiona adesivi NFC da smartphone per lanciare scene o automazioni istantanee.",
-    "backupTitle": "Disaster Recovery & Backup Cifrato",
+    "backupTitle": "Backup remoto",
     "backupPassphrase": "Passphrase di Cifratura (AES-256-GCM)",
     "backupPlaceholder": "Inserisci una passphrase sicura...",
     "lastSnapshots": "Ultimi snapshot salvati:",
@@ -1101,10 +1107,33 @@
     "otaEmpty": "Nessun dispositivo registrato per gli aggiornamenti OTA.",
     "nfcEmpty": "Nessun tag NFC registrato nel database.",
     "testNfcScan": "Prova la scansione",
-    "backupDescription": "Backup automatico locale o remoto su NAS/WebDAV, cifrato con AES-256-GCM. In caso di guasto hardware puoi ripristinare i dati con un solo clic.",
+    "backupDescription": "Stato del servizio di backup e storico delle sincronizzazioni. Il backup remoto richiede che il servizio e una destinazione siano configurati sull'hub.",
     "vacationLightingDescription": "Invece di accendere le luci a orari fissi, Domus replica le abitudini registrate negli ultimi 14 giorni, applicando una variazione casuale di ±{minutes} minuti.",
     "batteryDiagnosticsDescription": "Monitoraggio proattivo delle batterie con avviso sotto il 15% e diagnosi delle interferenze radio Zigbee/Thread, con suggerimenti per estendere la rete mesh.",
-    "waterLeakDescription": "Se il contatore rileva un flusso continuo per oltre 40 minuti durante la notte, Domus segnala il possibile rischio di perdita e può chiudere l'elettrovalvola principale."
+    "waterLeakDescription": "Se il contatore rileva un flusso continuo per oltre 40 minuti durante la notte, Domus segnala il possibile rischio di perdita e può chiudere l'elettrovalvola principale.",
+    "tagScanError": "Errore durante la lettura del tag: {message}",
+    "backupNotConfigured": "Destinazione di backup non configurata",
+    "backupConfigured": "Destinazione configurata",
+    "backupServiceUnavailable": "Il servizio di sincronizzazione remota non è configurato su questo hub. I backup remoti non sono disponibili.",
+    "backupServiceReady": "Servizio di backup disponibile",
+    "backupSyncAction": "Sincronizza backup remoto",
+    "backupRunning": "Sincronizzazione in corso…",
+    "noBackupRecords": "Nessuna sincronizzazione registrata.",
+    "vacationUnknown": "Stato non disponibile",
+    "vacationUpdateError": "Impossibile aggiornare la modalità vacanza: {message}",
+    "disableVacation": "Disattiva simulazione",
+    "enableVacation": "Attiva modalità vacanza",
+    "rfWarnings": "avvisi",
+    "rfUnavailable": "Diagnostica radio non disponibile. Verifica le integrazioni mesh.",
+    "rfNoData": "Nessun dato LQI o batteria ricevuto dai dispositivi mesh.",
+    "waterServiceAvailable": "Servizio raggiungibile",
+    "waterServiceUnavailable": "Servizio non disponibile",
+    "waterMonitoringNotConnected": "L'endpoint API è raggiungibile, ma non sono disponibili misure di flusso né comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite.",
+    "missedHeartbeats": "heartbeat persi",
+    "backupIntervalHours": "Intervallo tra i backup (ore)",
+    "backupIntervalHint": "La pianificazione viene aggiornata subito dopo il salvataggio.",
+    "rfProtocolUnavailable": "Dati non disponibili per: {protocols}",
+    "rfMetricsUnknown": "Metriche radio non esposte dal dispositivo"
   },
   "automations": {
     "title": "Regole di Automazione",
@@ -1550,7 +1579,28 @@
     "total": "Totale",
     "cost": "Costo",
     "enableAutoSchedule": "Attiva la programmazione automatica",
-    "disableAutoSchedule": "Disattiva la programmazione automatica"
+    "disableAutoSchedule": "Disattiva la programmazione automatica",
+    "liveFlowUnavailable": "Flussi energetici non disponibili: verifica il collegamento degli inverter e dei misuratori.",
+    "wallboxUnavailable": "Wallbox non collegata o telemetria non disponibile. I comandi sono disattivati.",
+    "tariffsUnavailable": "Tariffe non disponibili. Verifica la configurazione del provider.",
+    "someSourcesUnavailable": "Alcune fonti energetiche non sono disponibili:",
+    "sources": {
+      "multi-utility": "riepilogo utenze",
+      "utility-meters": "sottomisuratori",
+      "flexible-loads": "carichi flessibili",
+      "dynamic-tariffs": "tariffe dinamiche",
+      "tariff-optimization": "ottimizzazione tariffe",
+      "energy-flow": "flussi energetici",
+      "tariffs": "tariffe ARERA",
+      "entities": "sensori",
+      "wallbox": "wallbox",
+      "bess-schedule": "pianificazione batteria",
+      "bess-optimization": "ottimizzazione batteria"
+    },
+    "bessEstimatedOnly": "Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter.",
+    "wallboxTelemetryStale": "Telemetria Wallbox non aggiornata. I comandi restano disattivati finché non arriva un nuovo heartbeat.",
+    "referenceTariffsOnly": "Prezzi predefiniti di riferimento: non sono la tariffa del tuo contratto né una lettura in tempo reale del fornitore.",
+    "batteryTelemetryUnavailable": "Non è disponibile un sensore di potenza della batteria: i flussi mostrati non includono l’accumulo."
   },
   "cameras": {
     "title": "Videosorveglianza & Visione AI (Local NVR)",
@@ -1680,7 +1730,33 @@
       "filterPackage": "Pacco",
       "aiOverviewDescription": "Riconoscimento facciale locale dei residenti tramite similarità coseno e lettura automatica delle targhe per il controllo degli accessi.",
       "subSecondDelay": "Latenza inferiore a un secondo",
-      "detectionTooltip": "Rilevamento {label} alle {time} — telecamera {camera}"
+      "detectionTooltip": "Rilevamento {label} alle {time} — telecamera {camera}",
+      "profileSavedTitle": "Profilo salvato",
+      "profileSavedMetadataOnly": "È stato salvato il profilo anagrafico. Non è stato acquisito un modello biometrico.",
+      "profileSaveFailedTitle": "Salvataggio profilo non riuscito",
+      "profileDeleteFailedTitle": "Eliminazione profilo non riuscita",
+      "plateSaveFailedTitle": "Salvataggio targa non riuscito",
+      "plateDeleteFailedTitle": "Eliminazione targa non riuscita",
+      "createFaceProfile": "Crea profilo",
+      "manualProfileOnly": "Questo modulo salva nome e ruolo. Non acquisisce immagini e non genera un vettore biometrico: il riconoscimento del volto resta inattivo per questo profilo.",
+      "biometricVectorAvailable": "Modello biometrico presente",
+      "biometricVectorMissing": "Modello biometrico non acquisito",
+      "biometricUnavailableNotice": "Il riconoscimento biometrico richiede un vettore acquisito da un motore di visione configurato.",
+      "authorizedPlateProfiles": "Profili targhe autorizzate",
+      "gateOptionNote": "Questa opzione viene salvata nel profilo. Non invia un comando al cancello: per l'apertura serve una specifica integrazione attuatore.",
+      "gateOptionConfigured": "Opzione auto-apertura selezionata",
+      "gateOptionDisabled": "Auto-apertura disattivata",
+      "cameraLoadFailed": "Non è stato possibile caricare le telecamere.",
+      "eventsLoadFailed": "Impossibile caricare gli eventi delle telecamere.",
+      "facesLoadFailed": "Impossibile caricare i profili.",
+      "platesLoadFailed": "Impossibile caricare le targhe autorizzate.",
+      "nvrStatusUnavailable": "Stato NVR non disponibile. Le metriche non sono mostrate.",
+      "streamNotVerified": "Flusso non verificato",
+      "snapshotUnavailable": "Anteprima non disponibile",
+      "metricUnavailable": "Dato non disponibile",
+      "storageUnavailable": "Storage non disponibile",
+      "hardwareUnavailable": "Non disponibile",
+      "inferenceNotConfigured": "Inference non configurata"
     }
   },
   "shopping": {
@@ -2835,7 +2911,7 @@
   },
   "failover": {
     "title": "High Availability Failover Dual-Hub",
-    "desc": "Ridondanza hardware automatica a zero disservizi. Se il nodo primario non risponde per 2 secondi, il secondario acquisisce il Virtual IP e riprende le automazioni all'istante tramite SQLite WAL in replica.",
+    "desc": "Il peer è configurato. Questa schermata mostra i heartbeat e lo stato del nodo; la replica del database e l'acquisizione del Virtual IP devono essere predisposte e verificate separatamente.",
     "leader": "NODO ATTIVO (LEADER)",
     "standby": "NODO DI STANDBY",
     "localNode": "Nodo Locale",
@@ -2843,10 +2919,16 @@
     "virtualIp": "Virtual IP Cluster (VIP)",
     "walSync": "Replica SQLite WAL",
     "heartbeat": "Heartbeat & Salute",
-    "promoteBtn": "Simula Failover / Promuovi a Leader",
+    "promoteBtn": "Promuovi questo nodo a leader",
     "promoting": "Promozione in corso...",
     "inSync": "In Sync",
-    "active": "Attivo"
+    "active": "Attivo",
+    "noPeer": "Nessun peer configurato",
+    "clusterHealth": "Stato del cluster",
+    "singleNode": "Nodo singolo",
+    "singleNodeMode": "Modalità nodo singolo: non è configurato un peer HA. Replica e failover automatico non sono attivi.",
+    "promotionUnavailable": "La promozione è disponibile solo su un nodo di standby con peer configurato.",
+    "statusUnavailable": "Stato HA non disponibile. Riprova più tardi."
   },
   "tour": {
     "stepIndicator": "Passo {current} di {total}",
@@ -3342,7 +3424,7 @@
     "minimumAlert": "Scorta Minima di Allarme",
     "minimumPlaceholder": "Es. 2",
     "paoTitle": "Periodo Dopo Apertura (PAO)",
-    "paoDesc": "Per colliri, sciroppi o pomate che scadono N giorni dopo la prima apertura.",
+    "paoDesc": "Per colliri, sciroppi o pomate che scadono N giorni dopo la prima apertura. Il valore impostato viene ricordato per i futuri inserimenti con lo stesso nome.",
     "paoDays": "Giorni di validità dall'apertura (PAO)",
     "paoPlaceholder": "0 = non applicabile (es. 28)",
     "alreadyOpened": "Confezione già aperta",
@@ -3364,7 +3446,18 @@
       "fridge": "Frigorifero (2–8°C)",
       "other": "Altro"
     },
-    "aic": "Codice AIC"
+    "aic": "Codice AIC",
+    "openedDateOptional": "Data di apertura (facoltativa)",
+    "openedDateHint": "Lascia vuoto se la confezione è ancora sigillata. La data impostata vale solo per questa confezione.",
+    "openingDateNotSet": "Data di apertura non impostata",
+    "setOpeningDate": "Imposta data",
+    "packageCount": "Numero di confezioni",
+    "packageCountHint": "Ogni confezione sarà registrata separatamente e potrai impostare un'apertura diversa.",
+    "packageLabel": "Confezione {number} di {total}",
+    "paoRememberHint": "Il PAO inserito verrà ricordato per i prossimi inserimenti di questo medicinale.",
+    "paoRemembered": "PAO recuperato dai valori memorizzati per questo nome.",
+    "loadingPaoDefault": "Ricerca del PAO memorizzato…",
+    "saving": "Salvataggio…"
   },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",

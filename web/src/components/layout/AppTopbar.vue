@@ -7,7 +7,7 @@ import { useWsStore } from '../../stores/ws'
 import { useTheme } from '../../composables/useTheme'
 import { useNotificationsStore } from '../../stores/notifications'
 import { getCurrentLanguage, setLanguage, supportedLanguages, type SupportedLanguage } from '../../locales'
-import { Menu, LogOut, User as UserIcon, Sun, Moon, Sparkles, BookOpen, ChevronDown, Check, Bell, Video } from '@lucide/vue'
+import { Menu, LogOut, User as UserIcon, Sun, Moon, Sparkles, BookOpen, ChevronDown, Check, Bell, Video, MoreHorizontal } from '@lucide/vue'
 import VoiceAssistantModal from '../modals/VoiceAssistantModal.vue'
 import ActionableNotificationsModal from '../modals/ActionableNotificationsModal.vue'
 import IntercomCallModal from '../modals/IntercomCallModal.vue'
@@ -34,6 +34,8 @@ const isAssistantOpen = ref(false)
 const isNotifDrawerOpen = ref(false)
 const isIntercomOpen = ref(false)
 const isLangMenuOpen = ref(false)
+const isQuickActionsOpen = ref(false)
+const quickActionsRef = ref<HTMLElement | null>(null)
 const langDropdownRef = ref<HTMLElement | null>(null)
 
 const currentUser = computed(() => authStore.user)
@@ -51,14 +53,19 @@ function chooseLanguage(lang: SupportedLanguage) {
 }
 
 function handleDocumentClick(e: MouseEvent) {
-  if (langDropdownRef.value && !langDropdownRef.value.contains(e.target as Node)) {
+  const target = e.target as Node
+  if (langDropdownRef.value && !langDropdownRef.value.contains(target)) {
     isLangMenuOpen.value = false
+  }
+  if (quickActionsRef.value && !quickActionsRef.value.contains(target)) {
+    isQuickActionsOpen.value = false
   }
 }
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     isLangMenuOpen.value = false
+    isQuickActionsOpen.value = false
   }
 }
 
@@ -137,6 +144,44 @@ async function handleLogout() {
         <Video :size="16" />
         <span class="intercom-label">{{ t('common.appTopbar.intercom') }}</span>
       </button>
+
+      <!-- Compact action menu: keeps secondary actions reachable on narrow screens -->
+      <div ref="quickActionsRef" class="quick-actions-container">
+        <button
+          type="button"
+          class="quick-actions-toggle"
+          :title="t('common.appTopbar.moreActions', 'Altre azioni')"
+          :aria-label="t('common.appTopbar.moreActions', 'Altre azioni')"
+          aria-haspopup="menu"
+          aria-controls="topbar-quick-actions"
+          :aria-expanded="isQuickActionsOpen"
+          @click="isQuickActionsOpen = !isQuickActionsOpen"
+        >
+          <MoreHorizontal :size="18" />
+        </button>
+        <Transition name="fade-slide">
+          <div
+            v-if="isQuickActionsOpen"
+            id="topbar-quick-actions"
+            class="quick-actions-menu glass-panel"
+            role="menu"
+            :aria-label="t('common.appTopbar.moreActions', 'Altre azioni')"
+          >
+            <button type="button" class="quick-actions-item" role="menuitem" @click="goToGuide(); isQuickActionsOpen = false">
+              <BookOpen :size="17" />
+              <span>{{ t('nav.guide') }}</span>
+            </button>
+            <button type="button" class="quick-actions-item" role="menuitem" @click="isAssistantOpen = true; isQuickActionsOpen = false">
+              <Sparkles :size="17" />
+              <span>{{ t('common.appTopbar.assistant') }}</span>
+            </button>
+            <button type="button" class="quick-actions-item" role="menuitem" @click="isIntercomOpen = true; isQuickActionsOpen = false">
+              <Video :size="17" />
+              <span>{{ t('common.appTopbar.intercom') }}</span>
+            </button>
+          </div>
+        </Transition>
+      </div>
 
       <!-- Language Selector Dropdown -->
       <div ref="langDropdownRef" class="lang-dropdown-container">
@@ -291,6 +336,77 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+.btn-menu-toggle,
+.guide-toggle-btn,
+.notif-toggle-btn,
+.assistant-toggle-btn,
+.intercom-toggle-btn,
+.lang-dropdown-btn,
+.theme-toggle,
+.btn-logout,
+.quick-actions-toggle {
+  min-height: 44px;
+}
+
+.btn-menu-toggle,
+.notif-toggle-btn,
+.lang-dropdown-btn,
+.theme-toggle,
+.btn-logout,
+.quick-actions-toggle {
+  min-width: 44px;
+}
+
+.quick-actions-container {
+  position: relative;
+  display: none;
+}
+
+.quick-actions-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.quick-actions-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1100;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.quick-actions-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quick-actions-item:hover,
+.quick-actions-item:focus-visible {
+  background: var(--bg-surface-hover);
+  color: var(--primary);
 }
 
 .guide-toggle-btn {
@@ -666,15 +782,18 @@ async function handleLogout() {
 }
 
 @media (max-width: 480px) {
-  .app-topbar { padding: env(safe-area-inset-top, 0px) 8px 0; gap: 6px; }
-  .topbar-left { gap: 6px; }
+  .app-topbar { padding: env(safe-area-inset-top, 0px) 8px 0; gap: 4px; }
+  .topbar-left { gap: 4px; }
   .page-title { max-width: 16vw; font-size: 14px; }
-  .topbar-right { gap: 5px; }
-  .guide-toggle-btn { display: none; }
+  .topbar-right { gap: 3px; }
+  .guide-toggle-btn,
   .assistant-toggle-btn,
-  .intercom-toggle-btn {
-    width: 34px; height: 34px; min-width: 34px; padding: 0; justify-content: center;
-  }
+  .intercom-toggle-btn { display: none; }
+  .quick-actions-container { display: block; }
+  .quick-actions-toggle,
+  .notif-toggle-btn,
+  .theme-toggle,
+  .btn-logout { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; }
   .assistant-label,
   .intercom-label,
   .ws-status .status-text,
@@ -685,12 +804,12 @@ async function handleLogout() {
   .ws-status .status-indicator { width: 8px; height: 8px; }
   .user-profile { padding-left: 5px; gap: 4px; }
   .avatar-box { display: none; }
-  .btn-menu-toggle { width: 34px; height: 34px; padding: 6px; }
-  .notif-toggle-btn { width: 34px; height: 34px; flex: 0 0 34px; }
-  .lang-dropdown-btn { min-width: 34px; height: 34px; padding: 4px 6px; }
+  .btn-menu-toggle { width: 44px; height: 44px; min-width: 44px; padding: 8px; }
+  .notif-toggle-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  .lang-dropdown-btn { min-width: 44px; height: 44px; padding: 4px 6px; }
   .lang-chevron { display: none; }
-  .theme-toggle { width: 34px; height: 34px; flex: 0 0 34px; }
-  .btn-logout { width: 30px; height: 34px; padding: 5px; }
+  .theme-toggle { width: 44px; height: 44px; flex: 0 0 44px; }
+  .btn-logout { width: 44px; height: 44px; padding: 8px; }
 }
 
 @media (max-width: 360px) {

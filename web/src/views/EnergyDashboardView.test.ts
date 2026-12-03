@@ -22,7 +22,8 @@ describe('EnergyDashboardView.vue', () => {
           solar_to_grid_watts: 1200,
           battery_to_house_watts: 0,
           grid_to_house_watts: 0,
-          grid_to_battery_watts: 0
+          grid_to_battery_watts: 0,
+          available_fields: { solar: true, grid: true, battery: true, battery_soc: true }
         } as any
       }
       if (url.includes('/api/v1/energy/tariffs')) {
@@ -36,12 +37,22 @@ describe('EnergyDashboardView.vue', () => {
             f3_price: 0.19,
             gas_smc_price: 0.95,
             water_m3_price: 1.80
-          }
+          },
+          source: 'default_reference'
+        } as any
+      }
+      if (url.includes('/api/v1/energy/multi-utility-summary')) {
+        return {
+          electricity: { total_consumption: 240, cost_eur: 72 },
+          water: { total_consumption: 1234, cost_eur: 3.2 },
+          gas: { total_consumption: 95.5, cost_eur: 90.7 },
+          total_cost_eur: 165.9
         } as any
       }
       if (url.includes('/api/v1/energy/wallbox')) {
         return {
           charge_point_id: 'domus_wallbox_1',
+          connected: true,
           telemetry: {
             charge_point_id: 'domus_wallbox_1',
             status: 'Charging',
@@ -61,7 +72,8 @@ describe('EnergyDashboardView.vue', () => {
             home_grid_power_w: 800,
             reason: 'Solar optimized charging with 6A base + 10A solar surplus',
             timestamp: new Date().toISOString()
-          }
+          },
+          telemetry_stale: false
         } as any
       }
       return null as any
@@ -75,6 +87,19 @@ describe('EnergyDashboardView.vue', () => {
     expect(wrapper.text()).toContain('Monitoraggio Energetico & Flusso Solare')
     expect(wrapper.text()).toContain('5000 W')
     expect(wrapper.text()).toContain('1800 W')
+  })
+
+  it('shows unavailable states instead of fabricated energy values when APIs fail', async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error('energy provider unavailable'))
+
+    const wrapper = mount(EnergyDashboardView)
+    await flushPromises()
+
+    expect(wrapper.find('.sankey-svg-wrapper').exists()).toBe(false)
+    expect(wrapper.text()).toContain(i18n.global.t('energy.liveFlowUnavailable'))
+    expect(wrapper.text()).toContain(i18n.global.t('energy.tariffsUnavailable'))
+    expect(wrapper.text()).toContain(i18n.global.t('energy.wallboxUnavailable'))
+    expect(wrapper.findAll('.summary-card .meta-val').every(el => el.text() === '—')).toBe(true)
   })
 
   it('renders dynamic Italian tariff cards (F1, F2, F3)', async () => {

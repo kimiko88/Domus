@@ -91,8 +91,11 @@ func (s *Service) Create(opts CreateOptions) (CreateResult, error) {
 		return CreateResult{}, fmt.Errorf("backup: OutputDir is required")
 	}
 
+	if err := os.MkdirAll(opts.OutputDir, 0o700); err != nil {
+		return CreateResult{}, fmt.Errorf("backup: failed to create output directory: %w", err)
+	}
 	now := time.Now().UTC()
-	timestamp := now.Format("20060102-150405")
+	timestamp := now.Format("20060102-150405.000000000")
 
 	// Build the in-memory tar.gz
 	tarBytes, fileNames, err := buildTarGz(opts, now)

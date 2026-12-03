@@ -103,128 +103,76 @@ func (c *OTBRClient) GetState(ctx context.Context) (ThreadRole, error) {
 
 // GetTopology retrieves the full Thread topology including neighbors and leader data.
 func (c *OTBRClient) GetTopology(ctx context.Context) (*ThreadTopology, error) {
-	// Attempt real connection to otbr-agent REST server
 	state, err := c.GetState(ctx)
 	if err != nil {
-		// If otbr-agent is not physically running on developer machine, return baseline Thread topology
-		return c.fallbackTopology(), nil
+		return nil, fmt.Errorf("otbr: Thread state unavailable: %w", err)
 	}
 
-	rloc16 := c.getStringEndpoint(ctx, "/node/rloc16")
-	extAddr := c.getStringEndpoint(ctx, "/node/ext-address")
-	networkName := c.getStringEndpoint(ctx, "/node/network-name")
-	if networkName == "" {
-		networkName = "DomusThreadMesh"
-	}
+	rloc16, err := c.getStringEndpoint(ctx, "/node/rloc16")
+	if err != nil { return nil, fmt.Errorf("otbr: local RLOC16 unavailable: %w", err) }
+	extAddr, err := c.getStringEndpoint(ctx, "/node/ext-address")
+	if err != nil { return nil, fmt.Errorf("otbr: local extended address unavailable: %w", err) }
+	networkName, err := c.getStringEndpoint(ctx, "/node/network-name")
+	if err != nil { return nil, fmt.Errorf("otbr: network name unavailable: %w", err) }
+	neighbors, err := c.getNeighbors(ctx)
+	if err != nil { return nil, fmt.Errorf("otbr: neighbor table unavailable: %w", err) }
 
-	neighbors := c.getNeighbors(ctx)
+	// Radio topology and quality are sourced only from OTBR. Optional PAN/channel
+	// details remain blank when the deployed OTBR version does not expose them.
+	panID, _ := c.getStringEndpoint(ctx, "/node/panid")
+	extPANID, _ := c.getStringEndpoint(ctx, "/node/ext-panid")
+	channelText, _ := c.getStringEndpoint(ctx, "/node/channel")
+	var channel int
+	if channelText != "" { _, _ = fmt.Sscanf(channelText, "%d", &channel) }
 
 	var routersCount, childrenCount int
 	for _, n := range neighbors {
-		if n.IsChild {
-			childrenCount++
-		} else {
-			routersCount++
-		}
+		if n.IsChild { childrenCount++ } else { routersCount++ }
 	}
 
 	return &ThreadTopology{
-		NetworkName:   networkName,
-		PANID:         "0xface",
-		ExtPANID:      "1122334455667788",
-		Channel:       15,
-		LocalRole:     state,
-		LocalRloc16:   rloc16,
-		LocalExtAddr:  extAddr,
-		Neighbors:     neighbors,
-		NodesCount:    len(neighbors) + 1,
-		RoutersCount:  routersCount,
+		NetworkName: networkName,
+		PANID: panID,
+		ExtPANID: extPANID,
+		Channel: channel,
+		LocalRole: state,
+		LocalRloc16: rloc16,
+		LocalExtAddr: extAddr,
+		Neighbors: neighbors,
+		NodesCount: len(neighbors) + 1,
+		RoutersCount: routersCount,
 		ChildrenCount: childrenCount,
-		UpdatedAt:     time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
 	}, nil
 }
 
-func (c *OTBRClient) getStringEndpoint(ctx context.Context, path string) string {
+func (c *OTBRClient) getStringEndpoint(ctx context.Context, path string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+path, nil)
-	if err != nil {
-		return ""
-	}
+	if err != nil { return "", err }
 	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return ""
-	}
+	if err != nil { return "", err }
 	defer resp.Body.Close()
-
-	var val string
-	_ = json.NewDecoder(resp.Body).Decode(&val)
-	return strings.Trim(val, `"`)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s returned %d", path, resp.StatusCode)
+	}
+	var value string
+	if err := json.NewDecoder(resp.Body).Decode(&value); err != nil { return "", err }
+	value = strings.Trim(value, "\"")
+	if value == "" { return "", fmt.Errorf("%s returned an empty value", path) }
+	return value, nil
 }
 
-func (c *OTBRClient) getNeighbors(ctx context.Context) []ThreadNeighbor {
+func (c *OTBRClient) getNeighbors(ctx context.Context) ([]ThreadNeighbor, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"/node/neighbor-table", nil)
-	if err != nil {
-		return []ThreadNeighbor{}
-	}
+	if err != nil { return nil, err }
 	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return []ThreadNeighbor{}
-	}
+	if err != nil { return nil, err }
 	defer resp.Body.Close()
-
-	var list []ThreadNeighbor
-	_ = json.NewDecoder(resp.Body).Decode(&list)
-	return list
-}
-
-func (c *OTBRClient) fallbackTopology() *ThreadTopology {
-	return &ThreadTopology{
-		NetworkName:  "Domus-Matter-Thread",
-		PANID:        "0x378a",
-		ExtPANID:     "dead00beef00cafe",
-		Channel:      25,
-		LocalRole:    ThreadRoleLeader,
-		LocalRloc16:  "0x2800",
-		LocalExtAddr: "f4ce3685e19a421b",
-		LeaderData: ThreadLeaderData{
-			PartitionID:    1,
-			Weighting:      64,
-			LeaderRouterID: 10,
-		},
-		Neighbors: []ThreadNeighbor{
-			{
-				ExtAddress:    "00124b0024a18b90",
-				Rloc16:        "0x2801",
-				LinkQualityIn: 3,
-				AverageRssi:   -48,
-				Age:           12,
-				RxOnWhenIdle:  true,
-				IsChild:       false,
-				Role:          ThreadRoleRouter,
-			},
-			{
-				ExtAddress:    "00124b0024a19c11",
-				Rloc16:        "0x2802",
-				LinkQualityIn: 2,
-				AverageRssi:   -62,
-				Age:           45,
-				RxOnWhenIdle:  false,
-				IsChild:       true,
-				Role:          ThreadRoleChild,
-			},
-			{
-				ExtAddress:    "a4c13889fe1255bc",
-				Rloc16:        "0x2803",
-				LinkQualityIn: 3,
-				AverageRssi:   -53,
-				Age:           5,
-				RxOnWhenIdle:  true,
-				IsChild:       false,
-				Role:          ThreadRoleRouter,
-			},
-		},
-		NodesCount:    4,
-		RoutersCount:  2,
-		ChildrenCount: 1,
-		UpdatedAt:     time.Now().UTC(),
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("/node/neighbor-table returned %d", resp.StatusCode)
 	}
+	var neighbors []ThreadNeighbor
+	if err := json.NewDecoder(resp.Body).Decode(&neighbors); err != nil { return nil, err }
+	return neighbors, nil
 }
+

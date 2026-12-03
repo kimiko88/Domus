@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,6 +33,8 @@ type AdvancedFeaturesHandler struct {
 	entityRepo     entity.Repository
 	bessOpt        *energy.BESSArbitrageOptimizer
 	ocppCtrl       *ocpp.Controller
+	ocppCentral    *ocpp.CentralSystem
+	matterAdapter  *matter.Adapter
 	vacationSim    *presence.VacationSimulator
 	commuteTracker *presence.CommuteTracker
 	wallboxRepo    *sqlite.WallboxRepository
@@ -48,10 +51,40 @@ func NewAdvancedFeaturesHandler(energyCtrl *energy.Controller, presenceSvc *pres
 	}
 }
 
+// WithMatterAdapter attaches the real chip-tool commissioning and command adapter.
+func (h *AdvancedFeaturesHandler) WithMatterAdapter(adapter *matter.Adapter) *AdvancedFeaturesHandler {
+	h.matterAdapter = adapter
+	return h
+}
+
 // WithOCPPController attaches the OCPP EV smart charging controller.
 func (h *AdvancedFeaturesHandler) WithOCPPController(ctrl *ocpp.Controller) *AdvancedFeaturesHandler {
 	h.ocppCtrl = ctrl
 	return h
+}
+
+// WithOCPPCentralSystem exposes authenticated live station connections.
+func (h *AdvancedFeaturesHandler) WithOCPPCentralSystem(central *ocpp.CentralSystem) *AdvancedFeaturesHandler {
+	h.ocppCentral = central
+	return h
+}
+
+// GetOCPPStatus reports listener readiness and connected, enrolled charge points.
+func (h *AdvancedFeaturesHandler) GetOCPPStatus(w http.ResponseWriter, r *http.Request) {
+	if h.ocppCentral == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled": false, "status": "not_configured",
+			"connected_charge_points": []string{},
+		})
+		return
+	}
+	connected := h.ocppCentral.ConnectedChargePoints()
+	status := "listening"
+	if len(connected) > 0 { status = "connected" }
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled": true, "status": status,
+		"connected_charge_points": connected,
+	})
 }
 
 // WithVacationSimulator attaches the smart presence habit replay simulator.
@@ -242,40 +275,70 @@ func (h *AdvancedFeaturesHandler) GetSunPosition(w http.ResponseWriter, r *http.
 // GetEnergyFlow handles GET /api/v1/energy/flow.
 func (h *AdvancedFeaturesHandler) GetEnergyFlow(w http.ResponseWriter, r *http.Request) {
 	var solar, grid, battery, soc float64
-
+	available := map[string]bool{
+		"solar":      false,
+		"grid":       false,
+		"battery":    false,
+		"battery_soc": false,
+	}
 	if h.energyCtrl != nil {
 		st := h.energyCtrl.GetStatus()
-		if p, ok := st["current_power_watts"].(float64); ok {
+		if p, ok := st["current_power_watts"].(float64); ok && !math.IsNaN(p) && !math.IsInf(p, 0) {
 			grid = p
+			available["grid"] = true
 		}
 	}
 
 	if h.entityRepo != nil {
 		entities, err := h.entityRepo.List(r.Context(), entity.ListFilter{})
-		if err == nil {
-			for _, ent := range entities {
-				k := strings.ToLower(ent.EntityKey)
-				val, err := strconv.ParseFloat(ent.State, 64)
-				if err != nil {
-					continue
-				}
-				if strings.Contains(k, "solar") || strings.Contains(k, "pv_power") || strings.Contains(k, "photovoltaic") {
-					solar += val
-				} else if strings.Contains(k, "grid_power") || strings.Contains(k, "main_power") {
-					grid = val
-				} else if strings.Contains(k, "battery_power") {
-					battery = val
-				} else if strings.Contains(k, "battery_soc") || strings.Contains(k, "battery_level") {
-					soc = val
-				}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "ENERGY_FLOW_READ_FAILED", "could not read energy sensor states")
+			return
+		}
+		for _, ent := range entities {
+			k := strings.ToLower(ent.EntityKey)
+			val, err := strconv.ParseFloat(strings.TrimSpace(ent.State), 64)
+			if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
+				continue
+			}
+			switch {
+			case strings.Contains(k, "solar") || strings.Contains(k, "pv_power") || strings.Contains(k, "photovoltaic"):
+				solar += val
+				available["solar"] = true
+			case strings.Contains(k, "grid_power") || strings.Contains(k, "main_power"):
+				grid = val
+				available["grid"] = true
+			case strings.Contains(k, "battery_power"):
+				battery = val
+				available["battery"] = true
+			case strings.Contains(k, "battery_soc") || strings.Contains(k, "battery_level"):
+				soc = val
+				available["battery_soc"] = true
 			}
 		}
 	}
 
-	flow := energy.ComputeSankeyFlow(solar, grid, battery, soc)
-	writeJSON(w, http.StatusOK, flow)
-}
+	if !available["solar"] && !available["grid"] && !available["battery"] && !available["battery_soc"] {
+		writeError(w, http.StatusServiceUnavailable, "ENERGY_SENSORS_UNAVAILABLE", "no live energy sensor values are available")
+		return
+	}
 
+	flow := energy.ComputeSankeyFlow(solar, grid, battery, soc)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"solar_watts":              flow.SolarWatts,
+		"grid_watts":               flow.GridWatts,
+		"battery_watts":            flow.BatteryWatts,
+		"battery_soc":              flow.BatterySoC,
+		"house_consumption_watts":  flow.HouseConsumptionWatts,
+		"solar_to_house_watts":     flow.SolarToHouseWatts,
+		"solar_to_battery_watts":   flow.SolarToBatteryWatts,
+		"solar_to_grid_watts":      flow.SolarToGridWatts,
+		"battery_to_house_watts":   flow.BatteryToHouseWatts,
+		"grid_to_house_watts":      flow.GridToHouseWatts,
+		"grid_to_battery_watts":    flow.GridToBatteryWatts,
+		"available_fields":         available,
+	})
+}
 // GetTariffs handles GET /api/v1/energy/tariffs.
 func (h *AdvancedFeaturesHandler) GetTariffs(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
@@ -288,6 +351,7 @@ func (h *AdvancedFeaturesHandler) GetTariffs(w http.ResponseWriter, r *http.Requ
 		"currency":      cfg.Currency,
 		"tariffs":       cfg,
 		"timestamp":     now,
+		"source":        "default_reference",
 	})
 }
 
@@ -305,40 +369,38 @@ type CommissionMatterRequest struct {
 
 // CommissionMatter handles POST /api/v1/hardware/matter/commission.
 func (h *AdvancedFeaturesHandler) CommissionMatter(w http.ResponseWriter, r *http.Request) {
+	// Validate the request independently of infrastructure readiness. Invalid
+	// client input is always a 400, even when the Matter stack is unavailable.
 	var req CommissionMatterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
 		return
 	}
-
+	req.Code = strings.TrimSpace(req.Code)
 	if req.Code == "" {
 		writeError(w, http.StatusBadRequest, "MISSING_CODE", "qr or manual pairing code is required")
 		return
 	}
-
-	var payload *matter.CommissioningPayload
-	var err error
-	if strings.HasPrefix(req.Code, "MT:") {
-		payload, err = matter.ParseQRCode(req.Code)
-	} else {
-		payload, err = matter.ParseManualCode(req.Code)
+	if h.matterAdapter == nil {
+		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", matter.ErrMatterStackUnavailable.Error())
+		return
 	}
-
+	if err := h.matterAdapter.HealthCheck(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", err.Error())
+		return
+	}
+	node, err := h.matterAdapter.CommissionDevice(r.Context(), req.Code, "")
 	if err != nil {
 		if errors.Is(err, matter.ErrMatterStackUnavailable) {
 			writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", err.Error())
 			return
 		}
-		writeError(w, http.StatusBadRequest, "INVALID_CODE", err.Error())
+		writeError(w, http.StatusBadGateway, "MATTER_COMMISSIONING_FAILED", err.Error())
 		return
 	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":        "commissioning_started",
-		"discriminator": payload.Discriminator,
-		"passcode":      payload.SetupPasscode,
-		"vendor_id":     payload.VendorID,
-		"product_id":    payload.ProductID,
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"status": "commissioned",
+		"node": node.Snapshot(),
 	})
 }
 
@@ -402,18 +464,20 @@ func (h *AdvancedFeaturesHandler) OptimizeBESS(w http.ResponseWriter, r *http.Re
 	}
 
 	var req struct {
-		CurrentSoC float64 `json:"current_soc"`
+		CurrentSoC *float64 `json:"current_soc"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
-	soc := req.CurrentSoC
-	if soc <= 0 {
-		soc = 50.0
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
+		return
+	}
+	if req.CurrentSoC == nil || math.IsNaN(*req.CurrentSoC) || math.IsInf(*req.CurrentSoC, 0) || *req.CurrentSoC < 0 || *req.CurrentSoC > 100 {
+		writeError(w, http.StatusBadRequest, "INVALID_BATTERY_SOC", "current_soc must be provided as a live percentage between 0 and 100")
+		return
 	}
 
-	sched := h.bessOpt.ComputeSchedule(time.Now().UTC(), soc)
+	sched := h.bessOpt.ComputeSchedule(time.Now().UTC(), *req.CurrentSoC)
 	writeJSON(w, http.StatusOK, sched)
 }
-
 // UpdateBESSConfig handles PUT /api/v1/energy/bess/config.
 func (h *AdvancedFeaturesHandler) UpdateBESSConfig(w http.ResponseWriter, r *http.Request) {
 	if h.bessOpt == nil {
@@ -437,24 +501,32 @@ func (h *AdvancedFeaturesHandler) UpdateBESSConfig(w http.ResponseWriter, r *htt
 // --- OCPP Wallbox Smart Solar Charging ---
 
 // GetWallboxStatus handles GET /api/v1/energy/wallbox.
-func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *http.Request) {
-	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
-	}
+const wallboxTelemetryMaxAge = 90 * time.Second
 
-	cpID := r.URL.Query().Get("charge_point_id")
+func isWallboxTelemetryFresh(telem ocpp.WallboxTelemetry, now time.Time) bool {
+	return !telem.LastSeenAt.IsZero() && now.Sub(telem.LastSeenAt) >= 0 && now.Sub(telem.LastSeenAt) <= wallboxTelemetryMaxAge
+}
+
+func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *http.Request) {
+	cpID := strings.TrimSpace(r.URL.Query().Get("charge_point_id"))
 	if cpID == "" {
 		cpID = "domus_wallbox_1"
 	}
 
-	telem, result, exists := h.ocppCtrl.GetStatus(cpID)
+	var telem ocpp.WallboxTelemetry
+	var result ocpp.DynamicModulationResult
+	var exists bool
+
+	if h.ocppCtrl != nil {
+		telem, result, exists = h.ocppCtrl.GetStatus(cpID)
+	}
 	if !exists && h.wallboxRepo != nil {
 		storedTelem, storedMode, err := h.wallboxRepo.GetChargePoint(r.Context(), cpID)
-		if err == nil && storedTelem != nil {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusInternalServerError, "WALLBOX_STATUS_FAILED", "could not load stored wallbox telemetry")
+			return
+		}
+		if storedTelem != nil {
 			telem = *storedTelem
 			exists = true
 			result = ocpp.DynamicModulationResult{
@@ -467,79 +539,74 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 	}
 
 	if !exists {
-		// Provide default initialized telemetry for dashboard
-		telem = ocpp.WallboxTelemetry{
-			ChargePointID: cpID,
-			Status:        ocpp.StatusAvailable,
-			ActivePowerW:  0,
-			OfferedAmps:   16,
-			DeliveredAmps: 0,
-			VehicleSoC:    68,
-			EnergyWh:      14250,
-			LastSeenAt:    time.Now().UTC(),
-		}
-		result = ocpp.DynamicModulationResult{
-			ChargePointID:  cpID,
-			Mode:           ocpp.ModeSolarOptimized,
-			TargetAmps:     16,
-			ExpectedPowerW: 3680,
-			SolarSurplusW:  2400,
-			HomeGridPowerW: 850,
-			Reason:         "Solar optimized charging with 6A base + 10A solar surplus",
-			Timestamp:      time.Now().UTC(),
-		}
-		if h.wallboxRepo != nil {
-			_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, ocpp.ModeSolarOptimized)
-		}
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+		return
 	}
 
+	connected := h.ocppCentral != nil && h.ocppCentral.IsConnected(cpID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"charge_point_id": cpID,
-		"telemetry":       telem,
-		"modulation":      result,
+		"connected": connected,
+		"telemetry": telem,
+		"modulation": result,
+		"telemetry_stale": !isWallboxTelemetryFresh(telem, time.Now().UTC()),
 	})
 }
 
 // SetWallboxMode handles POST /api/v1/energy/wallbox/mode.
 func (h *AdvancedFeaturesHandler) SetWallboxMode(w http.ResponseWriter, r *http.Request) {
 	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONFIGURED", "OCPP wallbox controller is not configured")
+		return
 	}
 
 	var req struct {
-		Mode string `json:"mode"` // "solar_only", "solar_optimized", "fast_charging", "scheduled_night"
+		Mode          string `json:"mode"`
+		ChargePointID string `json:"charge_point_id,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Mode == "" {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "mode is required")
 		return
 	}
+	if req.ChargePointID == "" {
+		req.ChargePointID = "domus_wallbox_1"
+	}
 
-	chargingMode := ocpp.ChargingMode(req.Mode)
-	h.ocppCtrl.SetMode(chargingMode)
+	switch ocpp.ChargingMode(req.Mode) {
+	case ocpp.ModeSolarOnly, ocpp.ModeSolarOptimized, ocpp.ModeFastCharging, ocpp.ModeScheduledNight:
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_CHARGING_MODE", "unsupported wallbox charging mode")
+		return
+	}
+
+	if telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists || !isWallboxTelemetryFresh(telem, time.Now().UTC()) {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_TELEMETRY_STALE", "recent telemetry is required before changing wallbox mode")
+		return
+	}
+
+	h.ocppCtrl.SetMode(ocpp.ChargingMode(req.Mode))
 	if h.wallboxRepo != nil {
-		telem, _, _ := h.ocppCtrl.GetStatus("domus_wallbox_1")
-		telem.ChargePointID = "domus_wallbox_1"
-		_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, chargingMode)
+		telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID)
+		if exists {
+			if err := h.wallboxRepo.SaveChargePoint(r.Context(), telem, ocpp.ChargingMode(req.Mode)); err != nil {
+				writeError(w, http.StatusInternalServerError, "WALLBOX_MODE_SAVE_FAILED", "charging mode could not be persisted")
+				return
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "updated",
-		"mode":   req.Mode,
+		"status":          "updated",
+		"mode":            req.Mode,
+		"charge_point_id": req.ChargePointID,
 	})
 }
 
 // CalculateOptimalWallboxCurrent handles POST /api/v1/energy/wallbox/modulate.
 func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.ResponseWriter, r *http.Request) {
 	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONFIGURED", "OCPP wallbox controller is not configured")
+		return
 	}
 
 	var req struct {
@@ -547,9 +614,16 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 		SolarSurplusW float64 `json:"solar_surplus_w"`
 		HouseLoadW    float64 `json:"house_load_w"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
+		return
+	}
 	if req.ChargePointID == "" {
 		req.ChargePointID = "domus_wallbox_1"
+	}
+	if telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists || !isWallboxTelemetryFresh(telem, time.Now().UTC()) {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_TELEMETRY_STALE", "recent telemetry is required before wallbox modulation")
+		return
 	}
 
 	res, err := h.ocppCtrl.CalculateOptimalCurrent(r.Context(), req.ChargePointID, req.SolarSurplusW, req.HouseLoadW, time.Now().UTC())
@@ -559,12 +633,17 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 	}
 
 	if h.wallboxRepo != nil {
-		telem, _, _ := h.ocppCtrl.GetStatus(req.ChargePointID)
-		telem.ChargePointID = req.ChargePointID
-		telem.OfferedAmps = res.TargetAmps
-		telem.ActivePowerW = res.ExpectedPowerW
-		telem.LastSeenAt = res.Timestamp
-		_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, res.Mode)
+		telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID)
+		if exists {
+			telem.OfferedAmps = res.TargetAmps
+			if telem.LastSeenAt.IsZero() {
+				telem.LastSeenAt = res.Timestamp
+			}
+			if err := h.wallboxRepo.SaveChargePoint(r.Context(), telem, res.Mode); err != nil {
+				writeError(w, http.StatusInternalServerError, "WALLBOX_STATE_SAVE_FAILED", "calculated charging state could not be persisted")
+				return
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, res)

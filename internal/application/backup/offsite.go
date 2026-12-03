@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -43,17 +44,29 @@ func (s *Service) ExportOffsite(ctx context.Context, result CreateResult, dest O
 	switch dest.Type {
 	case DestLocalPath:
 		targetDir := dest.Path
-		if err := os.MkdirAll(targetDir, 0755); err != nil {
+		if !filepath.IsAbs(targetDir) {
+			return fmt.Errorf("offsite: local target directory must be an absolute path")
+		}
+		if err := os.MkdirAll(targetDir, 0700); err != nil {
 			return fmt.Errorf("offsite: cannot create local target dir %s: %w", targetDir, err)
 		}
 		targetPath := filepath.Join(targetDir, fileName)
-		return os.WriteFile(targetPath, fileData, 0644)
+		tmp, err := os.CreateTemp(targetDir, ".domus-backup-*.tmp")
+		if err != nil { return fmt.Errorf("offsite: create local temporary file: %w", err) }
+		tmpPath := tmp.Name()
+		cleanup := func() { _ = tmp.Close(); _ = os.Remove(tmpPath) }
+		if err := tmp.Chmod(0600); err != nil { cleanup(); return fmt.Errorf("offsite: secure local temporary backup: %w", err) }
+		if _, err := tmp.Write(fileData); err != nil { cleanup(); return fmt.Errorf("offsite: write local backup: %w", err) }
+		if err := tmp.Sync(); err != nil { cleanup(); return fmt.Errorf("offsite: sync local backup: %w", err) }
+		if err := tmp.Close(); err != nil { cleanup(); return fmt.Errorf("offsite: close local backup: %w", err) }
+		if err := os.Rename(tmpPath, targetPath); err != nil { _ = os.Remove(tmpPath); return fmt.Errorf("offsite: publish local backup: %w", err) }
+		return nil
 
 	case DestWebDAV:
 		url := strings.TrimRight(dest.Endpoint, "/") + "/" + strings.TrimPrefix(dest.Path, "/")
 		url = strings.TrimRight(url, "/") + "/" + fileName
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, strings.NewReader(string(fileData)))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(fileData))
 		if err != nil {
 			return fmt.Errorf("offsite: invalid webdav request: %w", err)
 		}
@@ -66,7 +79,16 @@ func (s *Service) ExportOffsite(ctx context.Context, result CreateResult, dest O
 		}
 		req.Header.Set("Content-Type", "application/octet-stream")
 
-		client := &http.Client{Timeout: 30 * time.Second}
+		client := &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if req.URL.Scheme != "https" || len(via) == 0 || !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+					return fmt.Errorf("offsite: refusing redirect outside the original HTTPS origin")
+				}
+				if len(via) >= 5 { return fmt.Errorf("offsite: too many redirects") }
+				return nil
+			},
+		}
 		resp, err := client.Do(req)
 		if err != nil {
 			return fmt.Errorf("offsite: webdav upload failed: %w", err)

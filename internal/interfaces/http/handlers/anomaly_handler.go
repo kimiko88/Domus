@@ -3,11 +3,14 @@ package handlers
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/domus-hub/domus/internal/application/anomaly"
+	"github.com/domus-hub/domus/internal/domain/entity"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -15,11 +18,20 @@ import (
 // water micro-leak monitoring, appliance predictive health, and condensation/mold analysis.
 type AnomalyHandler struct {
 	svc *anomaly.Service
+	entityRepo entity.Repository
+	waterFlowEntityKey string
 }
 
 // NewAnomalyHandler constructs a new AnomalyHandler.
 func NewAnomalyHandler(svc *anomaly.Service) *AnomalyHandler {
 	return &AnomalyHandler{svc: svc}
+}
+
+// WithWaterFlowEntity connects leak monitoring to an explicitly configured real flow sensor.
+func (h *AnomalyHandler) WithWaterFlowEntity(repo entity.Repository, entityKey string) *AnomalyHandler {
+	h.entityRepo = repo
+	h.waterFlowEntityKey = strings.TrimSpace(entityKey)
+	return h
 }
 
 // RegisterRoutes registers all anomaly endpoints on the provided router.
@@ -88,9 +100,34 @@ func (h *AnomalyHandler) AcknowledgeAlert(w http.ResponseWriter, r *http.Request
 
 // GetWaterStatus handles GET /api/v1/anomalies/water.
 func (h *AnomalyHandler) GetWaterStatus(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().UTC()
+	if h.entityRepo == nil || h.waterFlowEntityKey == "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status": "not_configured",
+			"message": "Configure DOMUS_WATER_FLOW_ENTITY with a sensor whose state is a live flow rate in L/min or m3/h.",
+			"timestamp": now,
+		})
+		return
+	}
+	reading, err := anomaly.ReadWaterFlowEntity(r.Context(), h.entityRepo, h.waterFlowEntityKey, now, anomaly.DefaultWaterFlowMaxAge)
+	if err != nil {
+		status := "unavailable"
+		if strings.Contains(err.Error(), "stale") { status = "stale" }
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status": status,
+			"entity_key": h.waterFlowEntityKey,
+			"message": err.Error(),
+			"timestamp": now,
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":    "active",
-		"timestamp": time.Now().UTC(),
+		"status": "active",
+		"entity_key": reading.EntityKey,
+		"flow_l_min": reading.FlowLMin,
+		"unit": reading.Unit,
+		"last_seen_at": reading.LastUpdated,
+		"timestamp": now,
 	})
 }
 
@@ -106,16 +143,20 @@ func (h *AnomalyHandler) IngestWaterFlow(w http.ResponseWriter, r *http.Request)
 		FlowLMin  float64 `json:"flow_l_min"`
 		Timestamp string  `json:"timestamp,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.MeterID == "" {
-		writeError(w, http.StatusBadRequest, "INVALID_JSON", "meter_id and flow_l_min are required")
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.MeterID) == "" ||
+		math.IsNaN(req.FlowLMin) || math.IsInf(req.FlowLMin, 0) || req.FlowLMin < 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "meter_id and a finite non-negative flow_l_min are required")
 		return
 	}
 
 	now := time.Now().UTC()
 	if req.Timestamp != "" {
-		if t, err := time.Parse(time.RFC3339, req.Timestamp); err == nil {
-			now = t
+		t, err := time.Parse(time.RFC3339, req.Timestamp)
+		if err != nil || t.After(now.Add(30*time.Second)) || now.Sub(t) > anomaly.DefaultWaterFlowMaxAge {
+			writeError(w, http.StatusBadRequest, "INVALID_TIMESTAMP", "timestamp must be recent RFC3339 telemetry")
+			return
 		}
+		now = t
 	}
 
 	alert := h.svc.CheckWaterFlow(req.MeterID, req.FlowLMin, now)

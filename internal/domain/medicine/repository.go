@@ -22,3 +22,15 @@ type Repository interface {
 	Delete(ctx context.Context, id string) error
 	List(ctx context.Context, filter Filter) ([]*Medicine, error)
 }
+
+ // PAODefaultRepository remembers the after-opening lifetime for future packages
+ // with the same normalized medicine name.
+ type PAODefaultRepository interface {
+ 	GetPAODays(ctx context.Context, nameKey string) (int, bool, error)
+ 	SavePAODays(ctx context.Context, nameKey, displayName string, days int) error
+ }
+
+ // BatchRepository stores multiple packages atomically.
+ type BatchRepository interface {
+ 	CreateMany(ctx context.Context, items []*Medicine) error
+ }

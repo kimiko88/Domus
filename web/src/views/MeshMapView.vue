@@ -20,6 +20,7 @@ interface MeshNode {
   protocol: string
   type: 'coordinator' | 'router' | 'end_device'
   lqi: number
+  lqi_available: boolean
   battery?: number
   parent_id?: string
 }
@@ -91,57 +92,95 @@ const nodePositions = computed(() => {
 })
 
 // Zigbee Direct Mesh Binding State
+const topologyLoading = ref(true)
+const topologyError = ref(false)
 const bindings = ref<any[]>([])
+const bindingsLoading = ref(true)
+const bindingsError = ref(false)
+const bindingActionError = ref('')
+const isBindingSaving = ref(false)
+const deletingBindingId = ref<string | null>(null)
 const isBindingModalOpen = ref(false)
 const sourceDeviceID = ref('')
 const sourceDeviceName = ref('')
 const targetDeviceID = ref('')
 const targetDeviceName = ref('')
 const selectedClusters = ref<string[]>(['genOnOff'])
+let topologyRequestId = 0
 
 async function loadBindings() {
+  bindingsLoading.value = true
+  bindingsError.value = false
   try {
     const list = await apiClient.get<any[]>('/api/v1/devices/bindings')
-    bindings.value = list || []
+    bindings.value = Array.isArray(list) ? list : []
   } catch {
-    bindings.value = []
+    bindingsError.value = true
+  } finally {
+    bindingsLoading.value = false
   }
 }
 
 async function handleCreateBinding() {
-  if (!sourceDeviceID.value.trim() || !targetDeviceID.value.trim()) return
+  if (!sourceDeviceID.value.trim() || !targetDeviceID.value.trim() || isBindingSaving.value) return
+  isBindingSaving.value = true
+  bindingActionError.value = ''
   try {
-    const b = await apiClient.post<any>('/api/v1/devices/bindings', {
+    const binding = await apiClient.post<any>('/api/v1/devices/bindings', {
       source_device_id: sourceDeviceID.value.trim(),
       source_device_name: sourceDeviceName.value.trim() || sourceDeviceID.value.trim(),
       target_device_id: targetDeviceID.value.trim(),
       target_device_name: targetDeviceName.value.trim() || targetDeviceID.value.trim(),
       clusters: selectedClusters.value
     })
-    if (b) bindings.value.push(b)
+    if (binding) bindings.value.push(binding)
     isBindingModalOpen.value = false
     sourceDeviceID.value = ''
     sourceDeviceName.value = ''
     targetDeviceID.value = ''
     targetDeviceName.value = ''
-  } catch {}
+  } catch (error: any) {
+    bindingActionError.value = error?.response?.data?.message || error?.message || t('common.errors.actionFailed')
+  } finally {
+    isBindingSaving.value = false
+  }
 }
 
 async function handleDeleteBinding(id: string) {
+  if (deletingBindingId.value) return
+  deletingBindingId.value = id
+  bindingActionError.value = ''
   try {
     await apiClient.delete(`/api/v1/devices/bindings/${id}`)
-    bindings.value = bindings.value.filter(b => b.id !== id)
-  } catch {}
+    bindings.value = bindings.value.filter(binding => binding.id !== id)
+  } catch (error: any) {
+    bindingActionError.value = error?.response?.data?.message || error?.message || t('common.errors.deleteFailed')
+  } finally {
+    deletingBindingId.value = null
+  }
 }
 
 async function loadTopology(proto: 'zigbee' | 'zwave' | 'thread') {
   currentProtocol.value = proto
   selectedNode.value = null
+  const requestId = ++topologyRequestId
+  topologyLoading.value = true
+  topologyError.value = false
+  topology.value = { protocol: proto, nodes: [], links: [] }
+
   try {
     const data = await apiClient.get<MeshTopology>(`/api/v1/mesh/topology?protocol=${proto}`)
-    topology.value = data || { protocol: proto, nodes: [], links: [] }
+    if (requestId !== topologyRequestId) return
+    if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.links)) {
+      throw new Error('Invalid mesh topology response')
+    }
+    topology.value = { ...data, protocol: proto }
   } catch {
-    topology.value = { protocol: proto, nodes: [], links: [] }
+    if (requestId === topologyRequestId) {
+      topologyError.value = true
+    }
+  } finally {
+    if (requestId === topologyRequestId) topologyLoading.value = false
   }
 }
 
@@ -167,18 +206,24 @@ onMounted(() => {
       <div class="protocol-pills">
         <button
           :class="['proto-btn', { active: currentProtocol === 'zigbee' }]"
+          :aria-pressed="currentProtocol === 'zigbee'"
+          type="button"
           @click="loadTopology('zigbee')"
         >
           Zigbee 3.0
         </button>
         <button
           :class="['proto-btn', { active: currentProtocol === 'zwave' }]"
+          :aria-pressed="currentProtocol === 'zwave'"
+          type="button"
           @click="loadTopology('zwave')"
         >
           Z-Wave JS
         </button>
         <button
           :class="['proto-btn', { active: currentProtocol === 'thread' }]"
+          :aria-pressed="currentProtocol === 'thread'"
+          type="button"
           @click="loadTopology('thread')"
         >
           Matter / Thread
@@ -192,17 +237,30 @@ onMounted(() => {
         <div class="legend-item"><span class="dot coordinator" /> {{ t('mesh.view.coordinator') }}</div>
         <div class="legend-item"><span class="dot router" /> {{ t('mesh.view.router') }}</div>
         <div class="legend-item"><span class="dot end-device" /> {{ t('mesh.view.endDevice') }}</div>
-        <div class="legend-separator" />
-        <div class="legend-item"><span class="link-line excellent" /> LQI &gt; 180 ({{ t('mesh.view.excellent') }})</div>
-        <div class="legend-item"><span class="link-line good" /> LQI 100-180 ({{ t('mesh.view.good') }})</div>
-        <div class="legend-item"><span class="link-line weak" /> LQI &lt; 100 ({{ t('mesh.view.weak') }})</div>
+        <template v-if="topology.links.length > 0">
+          <div class="legend-separator" />
+          <div class="legend-item"><span class="link-line excellent" /> LQI &gt; 180 ({{ t('mesh.view.excellent') }})</div>
+          <div class="legend-item"><span class="link-line good" /> LQI 100-180 ({{ t('mesh.view.good') }})</div>
+          <div class="legend-item"><span class="link-line weak" /> LQI &lt; 100 ({{ t('mesh.view.weak') }})</div>
+        </template>
       </div>
 
-      <!-- Empty State when no nodes exist -->
-      <div v-if="topology.nodes.length === 0" class="svg-graph-container" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 380px; gap: 12px;">
-        <Network :size="48" style="opacity: 0.4; color: var(--text-muted);" />
-        <p style="font-weight: 600; font-size: 1.05rem; margin: 0;">{{ t('mesh.view.noDevicesDetected', { protocol: currentProtocol.toUpperCase() }) }}</p>
-        <p style="font-size: 0.875rem; color: var(--text-muted); margin: 0;">{{ t('mesh.view.devicesProtocolHint') }}</p>
+      <div v-if="topologyLoading" class="mesh-feedback" role="status" aria-live="polite">
+        <Activity :size="28" class="mesh-loading-icon" />
+        <p>{{ t('common.loading') }}</p>
+      </div>
+      <div v-else-if="topologyError" class="mesh-feedback mesh-feedback-error" role="alert">
+        <Network :size="36" />
+        <p>{{ t('mesh.view.loadError', 'Impossibile caricare la topologia radio.') }}</p>
+        <button type="button" class="proto-btn" @click="loadTopology(currentProtocol)">
+          {{ t('common.retry', 'Riprova') }}
+        </button>
+      </div>
+      <!-- Empty State only after a successful response -->
+      <div v-else-if="topology.nodes.length === 0" class="mesh-feedback" role="status">
+        <Network :size="48" />
+        <p>{{ t('mesh.view.noDevicesDetected', { protocol: currentProtocol.toUpperCase() }) }}</p>
+        <p>{{ t('mesh.view.devicesProtocolHint') }}</p>
       </div>
 
       <!-- Graph Diagram SVG -->
@@ -239,7 +297,12 @@ onMounted(() => {
             :key="node.id"
             class="node-group"
             :class="node.type"
+            role="button"
+            tabindex="0"
+            :aria-label="`${node.name}, ${t('mesh.view.nodeType')}: ${t(`mesh.view.nodeTypes.${node.type}`)}`"
             @click="selectedNode = node"
+            @keydown.enter.prevent="selectedNode = node"
+            @keydown.space.prevent="selectedNode = node"
             :transform="`translate(${nodePositions.get(node.id)?.x || 400}, ${nodePositions.get(node.id)?.y || 200})`"
             style="cursor: pointer;"
           >
@@ -264,7 +327,7 @@ onMounted(() => {
       <div v-if="selectedNode" class="node-inspector">
         <div class="inspector-header">
           <h3>{{ selectedNode.name }}</h3>
-          <button class="close-btn" @click="selectedNode = null">✕</button>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="selectedNode = null">✕</button>
         </div>
         <div class="inspector-props">
           <div class="prop-row">
@@ -273,9 +336,10 @@ onMounted(() => {
           </div>
           <div class="prop-row">
             <span>{{ t('mesh.view.linkQuality') }}:</span>
-            <strong :class="selectedNode.lqi > 150 ? 'text-success' : 'text-warning'">{{ selectedNode.lqi }} / 255</strong>
+            <strong v-if="selectedNode.lqi_available" :class="selectedNode.lqi > 150 ? 'text-success' : 'text-warning'">{{ selectedNode.lqi }} / 255</strong>
+            <strong v-else>{{ t('mesh.view.metricUnavailable', 'Non disponibile') }}</strong>
           </div>
-          <div v-if="selectedNode.battery" class="prop-row">
+          <div v-if="selectedNode.battery !== undefined" class="prop-row">
             <span>{{ t('mesh.view.remainingBattery') }}:</span>
             <strong>{{ selectedNode.battery }}%</strong>
           </div>
@@ -300,7 +364,13 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="bindings.length === 0" class="binding-empty">
+      <div v-if="bindingActionError" class="binding-error" role="alert">{{ bindingActionError }}</div>
+      <div v-if="bindingsLoading" class="binding-empty" role="status">{{ t('common.loading') }}</div>
+      <div v-else-if="bindingsError" class="binding-empty" role="alert">
+        <p>{{ t('mesh.view.bindingsLoadError', 'Impossibile caricare i collegamenti diretti.') }}</p>
+        <button type="button" class="proto-btn" @click="loadBindings">{{ t('common.retry', 'Riprova') }}</button>
+      </div>
+      <div v-else-if="bindings.length === 0" class="binding-empty">
         <Radio :size="32" class="empty-icon" />
         <p>{{ t('mesh.view.noBindings') }}</p>
       </div>
@@ -314,8 +384,15 @@ onMounted(() => {
           </div>
           <div class="binding-card-body">
             <span>{{ t('mesh.view.clusterPrefix') }}: <code>{{ b.clusters?.join(', ') || 'genOnOff' }}</code></span>
-            <button class="unbind-btn" :title="t('mesh.view.removeBinding')" @click="handleDeleteBinding(b.id)">
-              {{ t('common.delete') }}
+            <button
+              type="button"
+              class="unbind-btn"
+              :title="t('mesh.view.removeBinding')"
+              :aria-label="`${t('mesh.view.removeBinding')}: ${b.source_device_name} → ${b.target_device_name}`"
+              :disabled="deletingBindingId !== null"
+              @click="handleDeleteBinding(b.id)"
+            >
+              {{ deletingBindingId === b.id ? t('common.loading') : t('common.delete') }}
             </button>
           </div>
         </div>
@@ -324,22 +401,25 @@ onMounted(() => {
 
     <!-- Binding Modal -->
     <div v-if="isBindingModalOpen" class="modal-backdrop" @click.self="isBindingModalOpen = false">
-      <div class="modal-card glass-panel">
+      <div class="modal-card glass-panel" role="dialog" aria-modal="true" aria-labelledby="mesh-binding-dialog-title">
         <div class="modal-header">
-          <h3>{{ t('mesh.view.newBindingTitle') }}</h3>
-          <button class="close-btn" @click="isBindingModalOpen = false">✕</button>
+          <h3 id="mesh-binding-dialog-title">{{ t('mesh.view.newBindingTitle') }}</h3>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="isBindingModalOpen = false">✕</button>
         </div>
         <div class="modal-body">
+          <div v-if="bindingActionError" class="binding-error" role="alert">{{ bindingActionError }}</div>
           <div class="form-group">
-            <label>{{ t('mesh.view.sourceDevice') }}</label>
-            <input v-model="sourceDeviceName" type="text" :placeholder="t('mesh.view.sourceNamePlaceholder')" class="form-input" />
-            <input v-model="sourceDeviceID" type="text" :placeholder="t('mesh.view.deviceIdPlaceholder')" class="form-input" style="margin-top: 6px;" />
+            <label for="mesh-source-name">{{ t('mesh.view.sourceDevice') }}</label>
+            <input id="mesh-source-name" v-model="sourceDeviceName" type="text" :placeholder="t('mesh.view.sourceNamePlaceholder')" class="form-input" />
+            <label for="mesh-source-id" class="sr-only">{{ t('mesh.view.deviceIdPlaceholder') }}</label>
+            <input id="mesh-source-id" v-model="sourceDeviceID" type="text" :placeholder="t('mesh.view.deviceIdPlaceholder')" class="form-input" style="margin-top: 6px;" />
           </div>
 
           <div class="form-group">
-            <label>{{ t('mesh.view.destinationDevice') }}</label>
-            <input v-model="targetDeviceName" type="text" :placeholder="t('mesh.view.destinationNamePlaceholder')" class="form-input" />
-            <input v-model="targetDeviceID" type="text"  :placeholder="t('mesh.view.deviceIdPlaceholder')" class="form-input" style="margin-top: 6px;" />
+            <label for="mesh-target-name">{{ t('mesh.view.destinationDevice') }}</label>
+            <input id="mesh-target-name" v-model="targetDeviceName" type="text" :placeholder="t('mesh.view.destinationNamePlaceholder')" class="form-input" />
+            <label for="mesh-target-id" class="sr-only">{{ t('mesh.view.deviceIdPlaceholder') }}</label>
+            <input id="mesh-target-id" v-model="targetDeviceID" type="text" :placeholder="t('mesh.view.deviceIdPlaceholder')" class="form-input" style="margin-top: 6px;" />
           </div>
 
           <div class="form-group">
@@ -352,8 +432,10 @@ onMounted(() => {
           </div>
         </div>
         <div class="modal-footer">
-          <button class="cancel-btn" @click="isBindingModalOpen = false">{{ t('common.cancel') }}</button>
-          <button class="submit-btn" @click="handleCreateBinding">{{ t('mesh.view.createBinding') }}</button>
+          <button type="button" class="cancel-btn" :disabled="isBindingSaving" @click="isBindingModalOpen = false">{{ t('common.cancel') }}</button>
+          <button type="button" class="submit-btn" :disabled="isBindingSaving || !sourceDeviceID.trim() || !targetDeviceID.trim()" @click="handleCreateBinding">
+            {{ isBindingSaving ? t('common.loading') : t('mesh.view.createBinding') }}
+          </button>
         </div>
       </div>
     </div>
@@ -365,6 +447,54 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+@media (max-width: 760px) {
+  .mesh-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .protocol-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .proto-btn {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mesh-canvas-card {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  .mesh-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .binding-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .bindings-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  }
+
+  .binding-card-header {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .mesh-header {
@@ -414,7 +544,8 @@ onMounted(() => {
   border-radius: 10px;
 }
 
-.proto-btn {
+ .proto-btn {
+  min-height: 44px;
   padding: 8px 16px;
   border-radius: 8px;
   border: none;
@@ -423,6 +554,16 @@ onMounted(() => {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+}
+.proto-btn:focus-visible,
+.unbind-btn:focus-visible,
+.close-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.node-group:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 6px;
 }
 
 .proto-btn.active {
@@ -494,6 +635,30 @@ onMounted(() => {
   height: auto;
 }
 
+ .mesh-feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 380px;
+  padding: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.mesh-feedback p { margin: 0; }
+.mesh-loading-icon { animation: mesh-pulse 1.2s ease-in-out infinite; }
+@keyframes mesh-pulse { 50% { opacity: 0.35; } }
+.mesh-feedback-error { color: var(--text-main); }
+.mesh-feedback-error p { color: var(--text-main); }
+.binding-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-danger, #ef4444);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 9%, transparent);
+}
 .node-group {
   cursor: pointer;
   transition: transform 0.2s;

@@ -29,6 +29,9 @@ const timeRanges: RangeOption[] = [
 
 const selectedRange = ref<TimeRangeKey>('24h')
 const selectedEntityId = ref<string>('')
+const entitiesLoading = ref(true)
+const entitiesLoadError = ref(false)
+const historyLoadError = ref(false)
 
 // Available entities (prioritizing sensors)
 const availableEntities = computed(() => {
@@ -57,8 +60,8 @@ const statistics = computed(() => {
     let num: number | null = null
     if (typeof entry.state === 'number') num = entry.state
     else if (typeof entry.state === 'string') {
-      const parsed = parseFloat(entry.state)
-      if (!isNaN(parsed)) num = parsed
+      const parsed = Number(entry.state.trim())
+      if (entry.state.trim() !== '' && Number.isFinite(parsed)) num = parsed
     }
     if (num !== null) numbers.push(num)
   }
@@ -83,6 +86,7 @@ async function loadHistory() {
   const to = new Date()
   const from = new Date(to.getTime() - hours * 3600 * 1000)
 
+  historyLoadError.value = false
   try {
     await historyStore.fetchHistory(selectedEntityId.value, {
       from: from.toISOString(),
@@ -90,7 +94,7 @@ async function loadHistory() {
       limit: 300
     })
   } catch {
-    // handled in store
+    historyLoadError.value = true
   }
 }
 
@@ -102,23 +106,27 @@ watch(selectedRange, () => {
   loadHistory()
 })
 
-onMounted(async () => {
-  if (entitiesStore.allEntities.length === 0) {
-    try {
-      await entitiesStore.fetchEntities()
-    } catch {
-      // ignore
-    }
-  }
+async function loadEntities() {
+  entitiesLoading.value = true
+  entitiesLoadError.value = false
+  try {
+    if (entitiesStore.allEntities.length === 0) await entitiesStore.fetchEntities()
 
-  // Pre-select entity from query param or first available entity
-  const queryId = route?.query?.entity_id as string | undefined
-  if (queryId) {
-    selectedEntityId.value = queryId
-  } else if (availableEntities.value.length > 0) {
-    selectedEntityId.value = availableEntities.value[0].id
+    // Pre-select entity from query param or first available entity.
+    const queryId = route?.query?.entity_id as string | undefined
+    if (queryId && entitiesStore.byId(queryId)) {
+      selectedEntityId.value = queryId
+    } else if (availableEntities.value.length > 0) {
+      selectedEntityId.value = availableEntities.value[0].id
+    }
+  } catch {
+    entitiesLoadError.value = true
+  } finally {
+    entitiesLoading.value = false
   }
-})
+}
+
+onMounted(loadEntities)
 </script>
 
 <template>
@@ -149,6 +157,8 @@ onMounted(async () => {
           <button
             v-for="range in timeRanges"
             :key="range.key"
+            type="button"
+            :aria-pressed="selectedRange === range.key"
             class="range-btn"
             :class="{ active: selectedRange === range.key }"
             @click="selectedRange = range.key"
@@ -159,8 +169,17 @@ onMounted(async () => {
       </div>
     </header>
 
+    <div v-if="entitiesLoading" class="history-feedback" role="status">{{ t('common.loading') }}</div>
+    <div v-else-if="entitiesLoadError" class="history-feedback history-feedback-error" role="alert">
+      <span>{{ t('history.entitiesLoadFailed', 'Impossibile caricare le entità.') }}</span>
+      <button type="button" class="history-retry" @click="loadEntities">{{ t('common.retry', 'Riprova') }}</button>
+    </div>
+    <div v-else-if="availableEntities.length === 0" class="history-feedback">
+      {{ t('history.noEntities', 'Non ci sono entità disponibili per lo storico.') }}
+    </div>
+
     <!-- Metrics Stat Cards -->
-    <div v-if="statistics" class="stats-grid">
+    <div v-if="statistics && !historyLoadError" class="stats-grid">
       <div class="stat-card">
         <span class="stat-label">{{ t('history.current') }}</span>
         <div class="stat-value text-accent">
@@ -195,13 +214,21 @@ onMounted(async () => {
     </div>
 
     <!-- Main Chart Section -->
-    <section class="chart-section">
+    <section v-if="!entitiesLoading && !entitiesLoadError && selectedEntityId" class="chart-section">
+      <div v-if="historyLoadError" class="history-feedback history-feedback-error" role="alert">
+        <span>{{ t('history.historyLoadFailed', 'Impossibile caricare lo storico per questa entità.') }}</span>
+        <button type="button" class="history-retry" @click="loadHistory">{{ t('common.retry', 'Riprova') }}</button>
+      </div>
       <SensorHistoryChart
+        v-else
         :history="currentHistory"
         :unit="currentEntity?.attributes?.unit_of_measurement"
         :label="currentEntity?.name"
         :loading="historyStore.loading"
       />
+      <div v-if="!historyStore.loading && !historyLoadError && currentHistory.length === 0" class="history-feedback">
+        {{ t('history.noHistoryData', 'Nessun dato registrato nell’intervallo selezionato.') }}
+      </div>
     </section>
 
     <!-- Long Term Aggregated Statistics -->
@@ -244,8 +271,30 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+ .history-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+.history-feedback-error { border-color: var(--color-danger, #ef4444); }
+.history-retry {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
 .history-view {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 1.5rem;
   padding: 1.5rem 0;

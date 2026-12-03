@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	appMed "github.com/domus-hub/domus/internal/application/medicine"
@@ -163,4 +164,65 @@ func TestMedicineHandler_Flow(t *testing.T) {
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestMedicineHandler_BatchPackagesAndRememberedPAO(t *testing.T) {
+	router, _ := setupMedicineHandlerTest(t)
+	payload := map[string]any{
+		"medicine": map[string]any{
+			"name": "Tobral Collirio 5ml",
+			"expiration_date": "2027-12-31",
+			"pao_days": 28,
+			"pao_days_explicit": true,
+			"quantity": 1,
+			"unit": "ml",
+			"location": "frigo",
+		},
+		"package_count": 2,
+	}
+	body, err := json.Marshal(payload)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/medicines/batch", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var packages []domainMed.Medicine
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &packages))
+	require.Len(t, packages, 2)
+	require.NotEqual(t, packages[0].ID, packages[1].ID)
+	assert.Equal(t, packages[0].PackageGroupID, packages[1].PackageGroupID)
+	assert.NotEmpty(t, packages[0].PackageGroupID)
+	assert.Equal(t, 1, packages[0].PackageNumber)
+	assert.Equal(t, 2, packages[1].PackageNumber)
+	assert.Nil(t, packages[0].OpenedAt)
+	assert.Nil(t, packages[1].OpenedAt)
+
+	req = httptest.NewRequest(http.MethodGet, "/medicines/pao-default?name=" + url.QueryEscape("  TOBRAL  Collirio 5ml "), nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var saved map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &saved))
+	assert.Equal(t, true, saved["found"])
+	assert.Equal(t, float64(28), saved["pao_days"])
+
+	// A later single-package insert inherits the remembered value.
+	later := appMed.CreateMedicineRequest{
+		Name: "tobral collirio 5ML",
+		ExpirationDate: "2028-01-31",
+		Quantity: 1,
+		Unit: domainMed.UnitMl,
+	}
+	body, err = json.Marshal(later)
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPost, "/medicines", bytes.NewReader(body))
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var future domainMed.Medicine
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &future))
+	assert.Equal(t, 28, future.PaoDays)
+	assert.Nil(t, future.OpenedAt)
+	assert.Equal(t, "2028-01-31", future.EffectiveExpirationDate)
 }

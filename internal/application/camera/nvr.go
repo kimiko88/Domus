@@ -182,9 +182,9 @@ func (n *LocalNVR) RegisterFamilyFace(face FamilyFace) {
 	if face.EnrolledAt.IsZero() {
 		face.EnrolledAt = time.Now().UTC()
 	}
-	if len(face.Embedding) == 0 {
-		face.Embedding = []float32{0.5, 0.5, 0.5, 0.5}
-	}
+	// Do not invent a biometric template for manually-created profiles.
+	// An empty embedding remains ineligible for face matching until a real
+	// inference pipeline supplies a candidate vector.
 	n.familyFaces[face.ID] = face
 	repo := n.repo
 	n.mu.Unlock()
@@ -339,14 +339,9 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 		st, ok := n.stats[c.ID]
 		if !ok {
 			st = &NVRCameraStats{
-				CameraID:       c.ID,
-				CameraName:     c.Name,
-				StreamStatus:   "online",
-				CurrentFPS:     25.0,
-				BitrateKbps:    2048,
-				DetectionMs:    18,
-				TotalEvents24h: 3,
-				LastDetection:  time.Now().Add(-15 * time.Minute),
+				CameraID:     c.ID,
+				CameraName:   c.Name,
+				StreamStatus: "unknown",
 			}
 		}
 		camStats = append(camStats, *st)
@@ -355,20 +350,20 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 		}
 	}
 
-	hwAccel := "CPU / SIMD AVX2 & Apple Accelerate"
+	hwAccel := "Not configured"
 	if n.backend != nil {
 		hwAccel = n.backend.Name()
 	}
 
 	return NVRSystemStatus{
-		Engine:           "Domus Local AI Vision (Pure Go + Simd)",
+		Engine:           "Domus NVR",
 		TotalCameras:     len(cams),
 		ActiveStreams:    activeCount,
-		DetectionFPS:     25.0,
-		AverageLatencyMs: 18,
+		DetectionFPS:     0,
+		AverageLatencyMs: 0,
 		HardwareAccel:    hwAccel,
-		StorageUsedGB:    1.45,
-		StorageLimitGB:   20.0,
+		StorageUsedGB:    0,
+		StorageLimitGB:   0,
 		Cameras:          camStats,
 	}
 }

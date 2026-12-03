@@ -58,3 +58,35 @@ func TestFailoverService_HeartbeatAndPromotion(t *testing.T) {
 		t.Errorf("expected promotion to leader after 2 missed ticks, got %s", standby.GetStatus().Role)
 	}
 }
+
+func TestFailoverStatusDoesNotInventPeerHealthOrReplication(t *testing.T) {
+	svc := NewService("hub_primary", RoleLeader, "192.168.1.101:8080", nil)
+	status := svc.GetStatus()
+
+	if status.Health != HealthDegraded {
+		t.Fatalf("expected degraded status until first peer heartbeat, got %s", status.Health)
+	}
+	if !status.LastHeartbeat.IsZero() {
+		t.Fatalf("expected no heartbeat timestamp before a packet arrives, got %s", status.LastHeartbeat)
+	}
+	if status.VirtualIP != "" {
+		t.Fatalf("expected no virtual IP to be reported before takeover, got %q", status.VirtualIP)
+	}
+	if status.ReplicationLagMs != 0 || status.WALSequenceNumber != 0 {
+		t.Fatalf("expected unknown replication metrics to remain zero, got lag=%d WAL=%d", status.ReplicationLagMs, status.WALSequenceNumber)
+	}
+
+	svc.ReceiveHeartbeat(HeartbeatPacket{
+		SenderNodeID:      "hub_secondary",
+		SenderRole:        RoleStandby,
+		WALSequenceNumber: 2000000,
+		SentAt:            time.Now().UTC(),
+	})
+	status = svc.GetStatus()
+	if status.Health != HealthSynced {
+		t.Fatalf("expected a fresh real heartbeat to mark peer as synced, got %s", status.Health)
+	}
+	if status.LastHeartbeat.IsZero() {
+		t.Fatal("expected received heartbeat timestamp to be populated")
+	}
+}

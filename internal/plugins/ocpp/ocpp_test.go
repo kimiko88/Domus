@@ -53,6 +53,20 @@ func TestOCPP_ParseRawCallAndFormatResult(t *testing.T) {
 	}
 }
 
+func TestOCPP_ParseRawCallResultPayload(t *testing.T) {
+	raw := []byte(`[3,"profile-42",{"status":"Accepted"}]`)
+	msgType, id, action, payload, err := ocpp.ParseRawCall(raw)
+	if err != nil { t.Fatalf("ParseRawCall CALLRESULT failed: %v", err) }
+	if msgType != ocpp.MessageTypeResult || id != "profile-42" || action != "" {
+		t.Fatalf("unexpected CALLRESULT envelope: type=%d id=%q action=%q", msgType, id, action)
+	}
+	var result struct { Status string `json:"status"` }
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("CALLRESULT payload was not returned: %v", err)
+	}
+	if result.Status != "Accepted" { t.Fatalf("expected Accepted payload, got %q", result.Status) }
+}
+
 func TestController_SolarSurplusModulationAndGridProtection(t *testing.T) {
 	cfg := ocpp.ControllerConfig{
 		MaxContractWatts: 3300.0, // 3.3 kW home contract
@@ -109,8 +123,11 @@ func TestController_SolarSurplusModulationAndGridProtection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CalculateOptimalCurrent failed: %v", err)
 	}
-	if res.TargetAmps > 6.0 {
-		t.Errorf("expected current to be throttled to safe minimum (6A), got %.1fA", res.TargetAmps)
+	if res.TargetAmps != 0.0 {
+		t.Errorf("expected charging to pause when grid headroom is below 6A, got %.1fA", res.TargetAmps)
+	}
+	if sentAmps != 0.0 {
+		t.Errorf("expected a 0A pause profile to be sent, got %.1fA", sentAmps)
 	}
 
 	// 5. Update telemetry and check GetStatus
@@ -127,5 +144,45 @@ func TestController_SolarSurplusModulationAndGridProtection(t *testing.T) {
 	}
 	if lastRes.ChargePointID != "cp-garage" {
 		t.Errorf("unexpected last result: %+v", lastRes)
+	}
+}
+
+func TestController_PausesWhenContractHeadroomIsBelowSixAmpsInEveryMode(t *testing.T) {
+	var sent []float64
+	controller := ocpp.NewController(nil, ocpp.ControllerConfig{
+		GridVoltage: 230,
+		MaxContractWatts: 3300,
+		MinCurrentAmps: 6,
+		MaxCurrentAmps: 32,
+		DefaultMode: ocpp.ModeSolarOnly,
+	}).WithProfileSender(func(_ context.Context, _ string, amps float64) error {
+		sent = append(sent, amps)
+		return nil
+	})
+
+	for _, mode := range []ocpp.ChargingMode{
+		ocpp.ModeSolarOnly,
+		ocpp.ModeSolarOptimized,
+		ocpp.ModeFastCharging,
+		ocpp.ModeScheduledNight,
+	} {
+		controller.SetMode(mode)
+		result, err := controller.CalculateOptimalCurrent(
+			context.Background(), "cp-safe", 5000, 2800, time.Now().UTC(),
+		)
+		if err != nil { t.Fatalf("%s: unexpected calculation error: %v", mode, err) }
+		if result.TargetAmps != 0 {
+			t.Errorf("%s: expected pause at 0A with only 500W grid headroom, got %.1fA", mode, result.TargetAmps)
+		}
+	}
+	if len(sent) != 4 {
+		t.Fatalf("expected one profile per charging mode, got %d", len(sent))
+	}
+	for i, amps := range sent {
+		if amps != 0 { t.Errorf("profile %d should be 0A pause, got %.1fA", i, amps) }
+	}
+
+	if _, err := controller.CalculateOptimalCurrent(context.Background(), "cp-safe", -1, 100, time.Now()); err == nil {
+		t.Fatal("negative solar surplus must be rejected")
 	}
 }

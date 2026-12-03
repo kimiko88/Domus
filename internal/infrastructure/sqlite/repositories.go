@@ -235,6 +235,9 @@ func (r *Repositories) WithCipher(c *crypto.EnvelopeCipher) *Repositories {
 	if r.Cameras != nil {
 		r.Cameras.WithCipher(c)
 	}
+	if r.Backup != nil {
+		r.Backup.WithCipher(c)
+	}
 	return r
 }
 

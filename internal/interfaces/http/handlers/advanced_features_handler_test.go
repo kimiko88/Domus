@@ -172,17 +172,15 @@ func (m *mockEntityRepo) UpdateState(ctx context.Context, id string, stateJSON, 
 func (m *mockEntityRepo) Delete(ctx context.Context, id string) error { return nil }
 
 func TestAdvancedFeaturesHandler_EnergyFlow(t *testing.T) {
-	t.Run("nil entity repo returns zeroed flow", func(t *testing.T) {
+	t.Run("nil entity repo reports unavailable flow", func(t *testing.T) {
 		h := NewAdvancedFeaturesHandler(nil, nil, nil)
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/flow", nil)
 		rr := httptest.NewRecorder()
 		h.GetEnergyFlow(rr, req)
-		assert.Equal(t, http.StatusOK, rr.Code)
-
-		var flow energy.SankeyFlow
-		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &flow))
-		assert.Equal(t, 0.0, flow.SolarWatts)
-		assert.Equal(t, 0.0, flow.GridWatts)
+		assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+		var resp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+		assert.Equal(t, "ENERGY_SENSORS_UNAVAILABLE", resp["code"])
 	})
 
 	t.Run("computes flow from registered database entities", func(t *testing.T) {
@@ -225,6 +223,24 @@ func TestAdvancedFeaturesHandler_EnergyFlow(t *testing.T) {
 		assert.Equal(t, 85.0, flow.BatterySoC)
 		assert.Equal(t, 1500.0, flow.HouseConsumptionWatts)
 		assert.Equal(t, 500.0, flow.SolarToGridWatts)
+		var flowResp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &flowResp))
+		available := flowResp["available_fields"].(map[string]any)
+		assert.Equal(t, true, available["solar"])
+		assert.Equal(t, true, available["grid"])
+		assert.Equal(t, true, available["battery"])
+		assert.Equal(t, true, available["battery_soc"])
+	})
+
+	t.Run("malformed numeric states do not create a zeroed flow", func(t *testing.T) {
+		repo := &mockEntityRepo{entities: []*entity.Entity{
+			{ID: "ent_bad", EntityKey: "sensor.solar_power", State: "NaN"},
+		}}
+		h := NewAdvancedFeaturesHandler(nil, nil, nil).WithEntityRepository(repo)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/flow", nil)
+		rr := httptest.NewRecorder()
+		h.GetEnergyFlow(rr, req)
+		assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
 	})
 }
 
@@ -341,6 +357,23 @@ func TestAdvancedFeaturesHandler_BESSArbitrage(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &optSched))
 	assert.Equal(t, 72.5, optSched.CurrentSoC)
 
+	// A fully discharged battery is valid; omitted/out-of-range states are not.
+	body, _ = json.Marshal(map[string]float64{"current_soc": 0})
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader(body))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader([]byte(`{}`)))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader([]byte(`{"current_soc":101}`)))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+
 	// 3. Update BESS Config
 	cfgBody, _ := json.Marshal(energy.BESSConfig{
 		CapacityKWh:         15.0,
@@ -365,10 +398,12 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 		MaxContractWatts: 6000,
 		DefaultMode:      ocpp.ModeSolarOptimized,
 	})
+	now := time.Now().UTC()
+	ocppCtrl.UpdateWallboxTelemetry("domus_wb_test", ocpp.StatusAvailable, 0, 0, 72.5, 12000, now)
 
 	h := NewAdvancedFeaturesHandler(nil, nil, nil).WithOCPPController(ocppCtrl)
 
-	// 1. Get Status
+	// 1. Get status only after a real telemetry update.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox?charge_point_id=domus_wb_test", nil)
 	rr := httptest.NewRecorder()
 	h.GetWallboxStatus(rr, req)
@@ -378,14 +413,17 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &statusResp))
 	assert.Equal(t, "domus_wb_test", statusResp["charge_point_id"])
 
-	// 2. Set Charging Mode
-	modeBody, _ := json.Marshal(map[string]string{"mode": "solar_only"})
+	// 2. Set a supported charging mode on the enrolled charge point.
+	modeBody, _ := json.Marshal(map[string]string{
+		"mode": "solar_only",
+		"charge_point_id": "domus_wb_test",
+	})
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewReader(modeBody))
 	rr = httptest.NewRecorder()
 	h.SetWallboxMode(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
-	// 3. Modulate Current dynamically
+	// 3. Modulate current only for the registered charge point.
 	modBody, _ := json.Marshal(map[string]any{
 		"charge_point_id": "domus_wb_test",
 		"solar_surplus_w": 2800.0,
@@ -400,6 +438,40 @@ func TestAdvancedFeaturesHandler_WallboxOCPP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &modResp))
 	assert.Equal(t, ocpp.ModeSolarOnly, modResp.Mode)
 	assert.Greater(t, modResp.TargetAmps, 0.0)
+}
+
+func TestAdvancedFeaturesHandler_WallboxRequiresRealControllerAndTelemetry(t *testing.T) {
+	h := NewAdvancedFeaturesHandler(nil, nil, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox", nil)
+	rr := httptest.NewRecorder()
+	h.GetWallboxStatus(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewBufferString(`{"mode":"solar_only"}`))
+	rr = httptest.NewRecorder()
+	h.SetWallboxMode(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/modulate", bytes.NewBufferString(`{"charge_point_id":"domus_wb_test","solar_surplus_w":2800,"house_load_w":650}`))
+	rr = httptest.NewRecorder()
+	h.CalculateOptimalWallboxCurrent(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	controller := ocpp.NewController(nil, ocpp.ControllerConfig{
+		GridVoltage: 230, MaxContractWatts: 6000, DefaultMode: ocpp.ModeSolarOptimized,
+	})
+	h = NewAdvancedFeaturesHandler(nil, nil, nil).WithOCPPController(controller)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/energy/wallbox?charge_point_id=domus_wb_test", nil)
+	rr = httptest.NewRecorder()
+	h.GetWallboxStatus(rr, req)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/wallbox/mode", bytes.NewBufferString(`{"mode":"invalid","charge_point_id":"domus_wb_test"}`))
+	rr = httptest.NewRecorder()
+	h.SetWallboxMode(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
 
 func TestAdvancedFeaturesHandler_VacationPresenceSimulator(t *testing.T) {

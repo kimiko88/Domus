@@ -22,57 +22,57 @@ func NewMedicineRepository(db *sql.DB) *MedicineRepository {
 	return &MedicineRepository{db: db}
 }
 
+type medicineExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
 func (r *MedicineRepository) Create(ctx context.Context, item *domain.Medicine) error {
-	if item.ID == "" {
-		item.ID = "med_" + uuid.New().String()
+	return insertMedicine(ctx, r.db, item)
+}
+
+// CreateMany inserts an entire set of bottles/packages atomically.
+func (r *MedicineRepository) CreateMany(ctx context.Context, items []*domain.Medicine) error {
+	if len(items) == 0 { return nil }
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return fmt.Errorf("sqlite: begin medicine package batch: %w", err) }
+	for _, item := range items {
+		if err := insertMedicine(ctx, tx, item); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("sqlite: insert medicine package: %w", err)
+		}
 	}
+	if err := tx.Commit(); err != nil { return fmt.Errorf("sqlite: commit medicine package batch: %w", err) }
+	return nil
+}
+
+func insertMedicine(ctx context.Context, exec medicineExecer, item *domain.Medicine) error {
+	if item.ID == "" { item.ID = "med_" + uuid.New().String() }
 	now := time.Now().UTC()
-	if item.CreatedAt.IsZero() {
-		item.CreatedAt = now
-	}
+	if item.CreatedAt.IsZero() { item.CreatedAt = now }
 	item.UpdatedAt = now
+	if item.PackageNumber <= 0 { item.PackageNumber = 1 }
+	if item.PackageTotal <= 0 { item.PackageTotal = 1 }
 
 	coldChainInt := 0
-	if item.RequiresColdChain {
-		coldChainInt = 1
-	}
+	if item.RequiresColdChain { coldChainInt = 1 }
 	rxInt := 0
-	if item.PrescriptionRequired {
-		rxInt = 1
-	}
+	if item.PrescriptionRequired { rxInt = 1 }
 
 	query := `
 		INSERT INTO medicines (
 			id, name, active_ingredient, dosage, form,
-			aic, barcode, lot_number, expiration_date, pao_days,
-			opened_at, effective_expiration_date, location,
+			aic, barcode, lot_number, package_group_id, package_number, package_total,
+			expiration_date, pao_days, opened_at, effective_expiration_date, location,
 			requires_cold_chain, quantity, unit, min_threshold,
 			prescription_required, notes, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
-
-	_, err := r.db.ExecContext(ctx, query,
-		item.ID,
-		item.Name,
-		item.ActiveIngredient,
-		item.Dosage,
-		item.Form,
-		item.AIC,
-		item.Barcode,
-		item.LotNumber,
-		item.ExpirationDate,
-		item.PaoDays,
-		item.OpenedAt,
-		item.EffectiveExpirationDate,
-		string(item.Location),
-		coldChainInt,
-		item.Quantity,
-		string(item.Unit),
-		item.MinThreshold,
-		rxInt,
-		item.Notes,
-		item.CreatedAt.Format(time.RFC3339),
-		item.UpdatedAt.Format(time.RFC3339),
+	_, err := exec.ExecContext(ctx, query,
+		item.ID, item.Name, item.ActiveIngredient, item.Dosage, item.Form,
+		item.AIC, item.Barcode, item.LotNumber, item.PackageGroupID, item.PackageNumber, item.PackageTotal,
+		item.ExpirationDate, item.PaoDays, item.OpenedAt, item.EffectiveExpirationDate, string(item.Location),
+		coldChainInt, item.Quantity, string(item.Unit), item.MinThreshold,
+		rxInt, item.Notes, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339),
 	)
 	return err
 }
@@ -80,8 +80,8 @@ func (r *MedicineRepository) Create(ctx context.Context, item *domain.Medicine) 
 func (r *MedicineRepository) GetByID(ctx context.Context, id string) (*domain.Medicine, error) {
 	query := `
 		SELECT id, name, active_ingredient, dosage, form,
-		       aic, barcode, lot_number, expiration_date, pao_days,
-		       opened_at, effective_expiration_date, location,
+		       aic, barcode, lot_number, package_group_id, package_number, package_total,
+		       expiration_date, pao_days, opened_at, effective_expiration_date, location,
 		       requires_cold_chain, quantity, unit, min_threshold,
 		       prescription_required, notes, created_at, updated_at
 		FROM medicines
@@ -106,8 +106,8 @@ func (r *MedicineRepository) Update(ctx context.Context, item *domain.Medicine) 
 	query := `
 		UPDATE medicines SET
 			name = ?, active_ingredient = ?, dosage = ?, form = ?,
-			aic = ?, barcode = ?, lot_number = ?, expiration_date = ?, pao_days = ?,
-			opened_at = ?, effective_expiration_date = ?, location = ?,
+			aic = ?, barcode = ?, lot_number = ?, package_group_id = ?, package_number = ?, package_total = ?,
+			expiration_date = ?, pao_days = ?, opened_at = ?, effective_expiration_date = ?, location = ?,
 			requires_cold_chain = ?, quantity = ?, unit = ?, min_threshold = ?,
 			prescription_required = ?, notes = ?, updated_at = ?
 		WHERE id = ?
@@ -121,6 +121,9 @@ func (r *MedicineRepository) Update(ctx context.Context, item *domain.Medicine) 
 		item.AIC,
 		item.Barcode,
 		item.LotNumber,
+		item.PackageGroupID,
+		item.PackageNumber,
+		item.PackageTotal,
 		item.ExpirationDate,
 		item.PaoDays,
 		item.OpenedAt,
@@ -170,8 +173,8 @@ func (r *MedicineRepository) List(ctx context.Context, filter domain.Filter) ([]
 
 	sb.WriteString(`
 		SELECT id, name, active_ingredient, dosage, form,
-		       aic, barcode, lot_number, expiration_date, pao_days,
-		       opened_at, effective_expiration_date, location,
+		       aic, barcode, lot_number, package_group_id, package_number, package_total,
+		       expiration_date, pao_days, opened_at, effective_expiration_date, location,
 		       requires_cold_chain, quantity, unit, min_threshold,
 		       prescription_required, notes, created_at, updated_at
 		FROM medicines
@@ -242,7 +245,8 @@ func (r *MedicineRepository) scanMedicine(s scanner) (*domain.Medicine, error) {
 func (r *MedicineRepository) scanMedicineRow(s scanner) (*domain.Medicine, error) {
 	var m domain.Medicine
 	var activeIngredient, dosage, form, aic, barcode, lotNumber, openedAt, notes sql.NullString
-	var coldChainInt, rxInt int
+	var packageGroupID string
+	var packageNumber, packageTotal, coldChainInt, rxInt int
 	var locStr, unitStr string
 	var createdAtStr, updatedAtStr string
 
@@ -255,6 +259,9 @@ func (r *MedicineRepository) scanMedicineRow(s scanner) (*domain.Medicine, error
 		&aic,
 		&barcode,
 		&lotNumber,
+		&packageGroupID,
+		&packageNumber,
+		&packageTotal,
 		&m.ExpirationDate,
 		&m.PaoDays,
 		&openedAt,
@@ -282,6 +289,9 @@ func (r *MedicineRepository) scanMedicineRow(s scanner) (*domain.Medicine, error
 	m.AIC = aic.String
 	m.Barcode = barcode.String
 	m.LotNumber = lotNumber.String
+	m.PackageGroupID = packageGroupID
+	m.PackageNumber = packageNumber
+	m.PackageTotal = packageTotal
 	if openedAt.Valid && openedAt.String != "" {
 		val := openedAt.String
 		m.OpenedAt = &val
@@ -304,4 +314,31 @@ func (r *MedicineRepository) scanMedicineRow(s scanner) (*domain.Medicine, error
 	}
 
 	return &m, nil
+}
+
+
+// GetPAODays returns a remembered after-opening lifetime for a normalized medicine name.
+func (r *MedicineRepository) GetPAODays(ctx context.Context, nameKey string) (int, bool, error) {
+	var days int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT pao_days FROM medicine_pao_defaults WHERE name_key = ?`, nameKey,
+	).Scan(&days)
+	if errors.Is(err, sql.ErrNoRows) { return 0, false, nil }
+	if err != nil { return 0, false, fmt.Errorf("sqlite: load medicine PAO default: %w", err) }
+	return days, true, nil
+}
+
+// SavePAODays remembers an explicitly selected PAO duration for future packages.
+func (r *MedicineRepository) SavePAODays(ctx context.Context, nameKey, displayName string, days int) error {
+	if nameKey == "" || days < 0 { return fmt.Errorf("sqlite: invalid medicine PAO default") }
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO medicine_pao_defaults (name_key, display_name, pao_days, updated_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(name_key) DO UPDATE SET
+			display_name = excluded.display_name,
+			pao_days = excluded.pao_days,
+			updated_at = excluded.updated_at
+	`, nameKey, strings.TrimSpace(displayName), days, time.Now().UTC().Format(time.RFC3339))
+	if err != nil { return fmt.Errorf("sqlite: save medicine PAO default: %w", err) }
+	return nil
 }

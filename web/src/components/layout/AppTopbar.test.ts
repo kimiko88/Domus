@@ -11,6 +11,7 @@ describe('AppTopbar.vue', () => {
   let wsStore: ReturnType<typeof useWsStore>
 
   beforeEach(() => {
+    setLanguage('it')
     setActivePinia(createPinia())
     authStore = useAuthStore()
     wsStore = useWsStore()
@@ -93,4 +94,24 @@ describe('AppTopbar.vue', () => {
     await enOption!.trigger('click')
     expect(langBtn.text()).toContain('EN')
   })
+
+  it('provides a compact secondary-actions menu for narrow screens', async () => {
+    const wrapper = mount(AppTopbar, {
+      global: { plugins: [i18n] }
+    })
+
+    const toggle = wrapper.find('.quick-actions-toggle')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+
+    await toggle.trigger('click')
+
+    const menu = wrapper.find('[role="menu"]')
+    expect(menu.exists()).toBe(true)
+    expect(menu.text()).toContain(i18n.global.t('nav.guide'))
+    expect(menu.text()).toContain(i18n.global.t('common.appTopbar.assistant'))
+    expect(menu.text()).toContain(i18n.global.t('common.appTopbar.intercom'))
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+  })
+
 })

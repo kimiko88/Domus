@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket desconectado",
       "live": "En directo",
       "offline": "Sin conexión",
-      "logout": "Cerrar sesión"
+      "logout": "Cerrar sesión",
+      "moreActions": "Más acciones"
     },
     "notificationsView": {
       "title": "Notificaciones accionables",
@@ -180,7 +181,8 @@
       "fileReadFailed": "No se ha podido leer el archivo seleccionado."
     },
     "close": "Cerrar",
-    "notificationRegion": "Notificaciones"
+    "notificationRegion": "Notificaciones",
+    "navigation": "Navegación"
   },
   "nav": {
     "sectionOverview": "Resumen",
@@ -943,7 +945,11 @@
     "current": "Valor Actual",
     "logs": "Registro de Datos",
     "recordedAt": "Fecha y Hora",
-    "value": "Valor Registrado"
+    "value": "Valor Registrado",
+    "entitiesLoadFailed": "Could not load entities.",
+    "noEntities": "There are no entities available for history.",
+    "historyLoadFailed": "Could not load history for this entity.",
+    "noHistoryData": "No data was recorded in the selected time range."
   },
   "settings": {
     "title": "Ajustes del Sistema",
@@ -1104,7 +1110,30 @@
     "backupDescription": "Copia de seguridad automática local o remota en NAS/WebDAV, cifrada con AES-256-GCM. En caso de fallo del hardware, restaura los datos con un solo clic.",
     "vacationLightingDescription": "En lugar de encender las luces a horas fijas, Domus imita los hábitos registrados en los últimos 14 días con una variación aleatoria de ±{minutes} minutos.",
     "batteryDiagnosticsDescription": "Supervisión proactiva de baterías con aviso por debajo del 15 % y diagnóstico de interferencias de radio Zigbee/Thread, con sugerencias para ampliar la red mesh.",
-    "waterLeakDescription": "Si el contador detecta un flujo continuo durante más de 40 minutos por la noche, Domus avisa del posible riesgo de fuga y puede cerrar la electroválvula principal."
+    "waterLeakDescription": "Si el contador detecta un flujo continuo durante más de 40 minutos por la noche, Domus avisa del posible riesgo de fuga y puede cerrar la electroválvula principal.",
+    "backupIntervalHours": "Intervalo entre copias de seguridad (horas)",
+    "backupIntervalHint": "La programación se actualiza inmediatamente después de guardar.",
+    "rfProtocolUnavailable": "Datos no disponibles para: {protocols}",
+    "rfMetricsUnknown": "Este dispositivo no proporciona métricas de radio",
+    "tagScanError": "Unable to scan the tag: {message}",
+    "backupNotConfigured": "Backup destination not configured",
+    "backupConfigured": "Destination configured",
+    "backupServiceUnavailable": "The remote synchronization service is not configured on this hub. Remote backups are unavailable.",
+    "backupServiceReady": "Backup service available",
+    "backupSyncAction": "Synchronize remote backup",
+    "backupRunning": "Synchronizing…",
+    "noBackupRecords": "No backup synchronizations recorded.",
+    "vacationUnknown": "Status unavailable",
+    "vacationUpdateError": "Unable to update vacation mode: {message}",
+    "disableVacation": "Disable simulation",
+    "enableVacation": "Enable vacation mode",
+    "rfWarnings": "warnings",
+    "rfUnavailable": "Radio diagnostics are unavailable. Check the mesh integrations.",
+    "rfNoData": "No LQI or battery data has been received from mesh devices.",
+    "waterServiceAvailable": "Service reachable",
+    "waterServiceUnavailable": "Service unavailable",
+    "waterMonitoringNotConnected": "The API endpoint is reachable, but no flow measurements or valve commands are available. Connect a compatible water meter before treating leak monitoring as active.",
+    "missedHeartbeats": "missed heartbeats"
   },
   "automations": {
     "title": "Reglas de Automatización",
@@ -1550,7 +1579,28 @@
     "total": "Total",
     "cost": "Coste",
     "enableAutoSchedule": "Activar programación automática",
-    "disableAutoSchedule": "Desactivar programación automática"
+    "disableAutoSchedule": "Desactivar programación automática",
+    "liveFlowUnavailable": "Energy flows are unavailable. Check the inverter and meter connections.",
+    "wallboxUnavailable": "Wallbox is not connected or telemetry is unavailable. Controls are disabled.",
+    "tariffsUnavailable": "Tariffs are unavailable. Check the provider configuration.",
+    "someSourcesUnavailable": "Some energy data sources are unavailable:",
+    "sources": {
+      "multi-utility": "utility summary",
+      "utility-meters": "sub-meters",
+      "flexible-loads": "flexible loads",
+      "dynamic-tariffs": "dynamic tariffs",
+      "tariff-optimization": "tariff optimization",
+      "energy-flow": "energy flows",
+      "tariffs": "time-of-use tariffs",
+      "entities": "sensors",
+      "wallbox": "wallbox",
+      "bess-schedule": "battery schedule",
+      "bess-optimization": "battery optimization"
+    },
+    "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter.",
+    "wallboxTelemetryStale": "Wallbox telemetry is stale. Charging controls stay disabled until a fresh heartbeat arrives.",
+    "referenceTariffsOnly": "Built-in reference prices: these are not your contract tariff or live prices from an energy provider.",
+    "batteryTelemetryUnavailable": "No battery power sensor is available. The displayed flows do not include battery storage."
   },
   "cameras": {
     "title": "Videovigilancia y NVR con IA Local",
@@ -1680,7 +1730,33 @@
       "filterPackage": "Paquete",
       "aiOverviewDescription": "Reconocimiento facial local de residentes mediante similitud coseno y lectura automática de matrículas para el control de acceso.",
       "subSecondDelay": "Latencia inferior a un segundo",
-      "detectionTooltip": "{label} detectado a las {time} — cámara {camera}"
+      "detectionTooltip": "{label} detectado a las {time} — cámara {camera}",
+      "profileSavedTitle": "Profile saved",
+      "profileSavedMetadataOnly": "The profile details were saved. No biometric model was enrolled.",
+      "profileSaveFailedTitle": "Could not save profile",
+      "profileDeleteFailedTitle": "Could not delete profile",
+      "plateSaveFailedTitle": "Could not save plate",
+      "plateDeleteFailedTitle": "Could not delete plate",
+      "createFaceProfile": "Create profile",
+      "manualProfileOnly": "This form stores a name and role. It does not capture images or generate a biometric vector, so face recognition remains inactive for this profile.",
+      "biometricVectorAvailable": "Biometric model available",
+      "biometricVectorMissing": "Biometric model not enrolled",
+      "biometricUnavailableNotice": "Biometric recognition requires a vector captured by a configured vision engine.",
+      "authorizedPlateProfiles": "Authorized plate profiles",
+      "gateOptionNote": "This preference is saved to the profile. It does not send a gate command; opening requires a dedicated actuator integration.",
+      "gateOptionConfigured": "Automatic opening preference selected",
+      "gateOptionDisabled": "Automatic opening disabled",
+      "cameraLoadFailed": "Could not load cameras.",
+      "eventsLoadFailed": "Could not load camera events.",
+      "facesLoadFailed": "Could not load profiles.",
+      "platesLoadFailed": "Could not load authorized plates.",
+      "nvrStatusUnavailable": "NVR status is unavailable. Metrics are not shown.",
+      "streamNotVerified": "Stream not verified",
+      "snapshotUnavailable": "Preview unavailable",
+      "metricUnavailable": "Data unavailable",
+      "storageUnavailable": "Storage unavailable",
+      "hardwareUnavailable": "Unavailable",
+      "inferenceNotConfigured": "Inference not configured"
     }
   },
   "shopping": {
@@ -2846,7 +2922,13 @@
     "promoteBtn": "Simular Conmutación / Promover a Líder",
     "promoting": "Promoviendo nodo...",
     "inSync": "Sincronizado",
-    "active": "Activo"
+    "active": "Activo",
+    "noPeer": "No peer configured",
+    "clusterHealth": "Cluster health",
+    "singleNode": "Single node",
+    "singleNodeMode": "Single-node mode: no HA peer is configured. Replication and automatic failover are not active.",
+    "promotionUnavailable": "Promotion is available only on a standby node with a configured peer.",
+    "statusUnavailable": "HA status is unavailable. Try again later."
   },
   "tour": {
     "stepIndicator": "Paso {current} de {total}",
@@ -3342,7 +3424,7 @@
     "minimumAlert": "Aviso de existencias mínimas",
     "minimumPlaceholder": "p. ej. 2",
     "paoTitle": "Período después de la apertura (PAO)",
-    "paoDesc": "Para colirios, jarabes o pomadas que caducan N días después de abrirse.",
+    "paoDesc": "Para colirios, jarabes o pomadas que caducan N días después de abrirse. El valor se recuerda para futuras altas con el mismo nombre.",
     "paoDays": "Validez tras la apertura (días)",
     "paoPlaceholder": "0 = no aplicable (p. ej. 28)",
     "alreadyOpened": "Envase ya abierto",
@@ -3364,7 +3446,18 @@
       "fridge": "Frigorífico (2–8°C)",
       "other": "Otro"
     },
-    "aic": "Código AIC"
+    "aic": "Código AIC",
+    "openedDateOptional": "Fecha de apertura (opcional)",
+    "openedDateHint": "Déjalo vacío si el envase sigue sellado. La fecha solo se aplica a este envase.",
+    "openingDateNotSet": "Fecha de apertura no establecida",
+    "setOpeningDate": "Establecer fecha",
+    "packageCount": "Número de envases",
+    "packageCountHint": "Cada envase se guarda por separado y puede tener su propia fecha de apertura.",
+    "packageLabel": "Envase {number} de {total}",
+    "paoRememberHint": "El PAO introducido se recordará para futuras altas de este medicamento.",
+    "paoRemembered": "PAO recuperado de la regla guardada para este nombre.",
+    "loadingPaoDefault": "Buscando PAO guardado…",
+    "saving": "Guardando…"
   },
   "pantry": {
     "title": "Despensa y recetario inteligente",

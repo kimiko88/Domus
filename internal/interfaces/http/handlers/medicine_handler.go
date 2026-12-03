@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	appMed "github.com/domus-hub/domus/internal/application/medicine"
@@ -27,6 +28,9 @@ func (h *MedicineHandler) RegisterRoutes(r chi.Router) {
 		mr.Get("/alerts", h.GetAlerts)
 		mr.Post("/parse-code", h.ParseCode)
 		mr.Get("/lookup", h.LookupAIFA)
+		mr.Get("/pao-default", h.GetPAODefault)
+		mr.Put("/pao-default", h.SavePAODefault)
+		mr.Post("/batch", h.CreateBatch)
 
 		mr.Route("/{id}", func(idR chi.Router) {
 			idR.Get("/", h.Get)
@@ -84,7 +88,11 @@ func (h *MedicineHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, domainMed.ErrInvalidMedicineName) ||
 			errors.Is(err, domainMed.ErrInvalidExpiration) ||
-			errors.Is(err, domainMed.ErrInvalidQuantity) {
+			errors.Is(err, domainMed.ErrInvalidQuantity) ||
+			errors.Is(err, domainMed.ErrInvalidPaoDays) ||
+			errors.Is(err, domainMed.ErrInvalidOpenedAt) ||
+			errors.Is(err, domainMed.ErrInvalidPackageNumber) ||
+			errors.Is(err, domainMed.ErrInvalidThreshold) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -124,7 +132,11 @@ func (h *MedicineHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, domainMed.ErrInvalidMedicineName) ||
 			errors.Is(err, domainMed.ErrInvalidExpiration) ||
-			errors.Is(err, domainMed.ErrInvalidQuantity) {
+			errors.Is(err, domainMed.ErrInvalidQuantity) ||
+			errors.Is(err, domainMed.ErrInvalidPaoDays) ||
+			errors.Is(err, domainMed.ErrInvalidOpenedAt) ||
+			errors.Is(err, domainMed.ErrInvalidPackageNumber) ||
+			errors.Is(err, domainMed.ErrInvalidThreshold) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -156,9 +168,12 @@ func (h *MedicineHandler) Open(w http.ResponseWriter, r *http.Request) {
 
 	var openedTime *time.Time
 	if req.OpenedAt != nil && *req.OpenedAt != "" {
-		if t, err := time.Parse("2006-01-02", *req.OpenedAt); err == nil {
-			openedTime = &t
+		t, err := time.Parse("2006-01-02", *req.OpenedAt)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "opened_at must use YYYY-MM-DD")
+			return
 		}
+		openedTime = &t
 	}
 
 	med, err := h.svc.OpenMedicine(r.Context(), id, openedTime)
@@ -234,4 +249,74 @@ func (h *MedicineHandler) LookupAIFA(w http.ResponseWriter, r *http.Request) {
 
 	results := h.svc.LookupAIFA(query, aic)
 	writeJSON(w, http.StatusOK, results)
+}
+
+
+// GetPAODefault returns the remembered after-opening lifetime for a product name.
+func (h *MedicineHandler) GetPAODefault(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	if strings.TrimSpace(name) == "" {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "medicine name is required")
+		return
+	}
+	days, found, err := h.svc.GetPAODefault(r.Context(), name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PAO_DEFAULT_READ_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": name, "pao_days": days, "found": found,
+	})
+}
+
+// SavePAODefault stores a PAO value for future packages with the same normalized name.
+func (h *MedicineHandler) SavePAODefault(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name    string `json:"name"`
+		PaoDays int    `json:"pao_days"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "invalid PAO default payload")
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" || req.PaoDays < 0 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "medicine name is required and pao_days cannot be negative")
+		return
+	}
+	if err := h.svc.SavePAODefault(r.Context(), req.Name, req.PaoDays); err != nil {
+		writeError(w, http.StatusInternalServerError, "PAO_DEFAULT_SAVE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": req.Name, "pao_days": req.PaoDays, "saved": true,
+	})
+}
+
+// CreateBatch registers multiple independent packages of the same product.
+func (h *MedicineHandler) CreateBatch(w http.ResponseWriter, r *http.Request) {
+	var req appMed.CreateMedicineBatchRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "invalid medicine package batch")
+		return
+	}
+	if req.PackageCount < 1 || req.PackageCount > 30 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "package_count must be between 1 and 30")
+		return
+	}
+	items, err := h.svc.CreateMedicineBatch(r.Context(), req.Medicine, req.PackageCount)
+	if err != nil {
+		if errors.Is(err, domainMed.ErrInvalidMedicineName) ||
+			errors.Is(err, domainMed.ErrInvalidExpiration) ||
+			errors.Is(err, domainMed.ErrInvalidQuantity) ||
+			errors.Is(err, domainMed.ErrInvalidPaoDays) ||
+			errors.Is(err, domainMed.ErrInvalidOpenedAt) ||
+			errors.Is(err, domainMed.ErrInvalidPackageNumber) ||
+			errors.Is(err, domainMed.ErrInvalidThreshold) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "PACKAGE_BATCH_CREATE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, items)
 }

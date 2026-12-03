@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import DevicesView from './DevicesView.vue'
 import { apiClient } from '../api/client'
@@ -7,6 +7,7 @@ import { useDevicesStore } from '../stores/devices'
 import { useEntitiesStore } from '../stores/entities'
 import { useAreasStore } from '../stores/areas'
 import { useAuthStore } from '../stores/auth'
+import { useNotificationsStore } from '../stores/notifications'
 import type { Entity } from '../api/types'
 import { i18n } from '../locales'
 
@@ -461,4 +462,29 @@ describe('DevicesView.vue', () => {
 
     expect(wrapper.find('.empty-state').exists()).toBe(true)
   })
+
+  it('does not report Matter as paired when the commissioning service is unavailable', async () => {
+    vi.spyOn(devicesStore, 'fetchDevices').mockResolvedValue([])
+    const notifications = useNotificationsStore()
+    const notificationError = vi.spyOn(notifications, 'error')
+    const postSpy = vi.spyOn(apiClient, 'post').mockRejectedValue({
+      response: { data: { message: 'Matter stack unavailable' } }
+    })
+
+    const wrapper = mount(DevicesView, { global: { plugins: [i18n] } })
+    await wrapper.vm.$nextTick()
+
+    await wrapper.find('.header-actions .btn-action-primary').trigger('click')
+    const pairingInput = wrapper.find('input[maxlength="25"]')
+    await pairingInput.setValue('3497012345')
+    await wrapper.find('.modal-footer .btn-primary').trigger('click')
+
+    await flushPromises()
+
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/hardware/matter/commission', { code: '3497012345' })
+    expect(notificationError).toHaveBeenCalled()
+    expect(wrapper.find('input[maxlength="25"]').exists()).toBe(true)
+    expect(wrapper.find('.matter-step.step-center').exists()).toBe(false)
+  })
+
 })

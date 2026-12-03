@@ -154,11 +154,15 @@ func TestEcosystemHandler_WeatherAndMesh(t *testing.T) {
 	r.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
 
-	// Mesh
+	// Mesh topology requires a configured device repository; an empty test
+	// handler must not claim that a real RF mesh has been discovered.
 	req = httptest.NewRequest(http.MethodGet, "/mesh/topology?protocol=zigbee", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+	var meshError map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &meshError))
+	assert.Equal(t, "MESH_NOT_CONFIGURED", meshError["code"])
 }
 
 func TestEcosystemHandler_OTAAndStore(t *testing.T) {
@@ -226,16 +230,15 @@ func TestEcosystemHandler_OTAAndStore(t *testing.T) {
 func TestEcosystemHandler_ThreadAndRemoteAccessAndVoice(t *testing.T) {
 	r, _ := setupEcosystemRouter()
 
-	// 1. Thread Topology
+	// 1. Thread topology must report an unavailable OTBR service rather than
+	// return a fabricated leader, network name or neighbor list.
 	req := httptest.NewRequest(http.MethodGet, "/mesh/thread/topology", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
-
-	var threadTopo map[string]any
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &threadTopo))
-	assert.NotEmpty(t, threadTopo["network_name"])
-	assert.Equal(t, "leader", threadTopo["local_role"])
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+	var threadError map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &threadError))
+	assert.Equal(t, "OTBR_UNAVAILABLE", threadError["code"])
 
 	// 2. WireGuard Server Config
 	req = httptest.NewRequest(http.MethodGet, "/system/remote-access/wireguard/server", nil)
@@ -288,7 +291,10 @@ func TestEcosystemHandler_ThreadAndRemoteAccessAndVoice(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/system/backup/remote/sync", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+	var backupResp map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &backupResp))
+	assert.Equal(t, "BACKUP_SCHEDULER_UNAVAILABLE", backupResp["code"])
 
 	// 7. Voice gateway must fail closed when no pipeline is attached. Production
 	// server wiring attaches a real Whisper/Assistant/Piper pipeline; tests that

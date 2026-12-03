@@ -1010,6 +1010,9 @@ export interface Medicine {
   aic?: string
   barcode?: string
   lot_number?: string
+  package_group_id?: string
+  package_number: number
+  package_total: number
   expiration_date: string
   pao_days: number
   opened_at?: string
@@ -1241,6 +1244,7 @@ export interface WallboxStatusResponse {
   charge_point_id: string
   telemetry: WallboxTelemetry
   modulation: WallboxModulationResult
+  telemetry_stale?: boolean
 }
 
 // 28. Vacation Presence Simulator & Commute Tracking

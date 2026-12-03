@@ -144,4 +144,51 @@ describe('AppSidebar.vue', () => {
     expect(activeMacro.exists()).toBe(true)
     expect(activeMacro.classes()).toContain('is-expanded')
   })
+
+  it('exposes the mobile navigation as a dialog and restores a close action', async () => {
+    const wrapper = mount(AppSidebar, {
+      props: { isOpen: true, currentPath: '/' },
+      global: {
+        plugins: [i18n],
+        stubs: {
+          RouterLink: {
+            template: '<a :href="to"><slot /></a>',
+            props: ['to']
+          }
+        }
+      }
+    })
+
+    await wrapper.vm.$nextTick()
+
+    const dialog = wrapper.find('aside[role="dialog"]')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.attributes('aria-modal')).toBe('true')
+    expect(wrapper.find('.sidebar-close-btn').attributes('aria-label')).toBeTruthy()
+
+    await wrapper.find('.sidebar-close-btn').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
+  it('closes the mobile navigation with Escape', async () => {
+    const wrapper = mount(AppSidebar, {
+      props: { isOpen: true, currentPath: '/' },
+      global: {
+        plugins: [i18n],
+        stubs: {
+          RouterLink: {
+            template: '<a :href="to"><slot /></a>',
+            props: ['to']
+          }
+        }
+      }
+    })
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
 })

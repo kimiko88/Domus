@@ -81,11 +81,13 @@ func NewService(nodeID string, role NodeRole, peerAddress string, bus events.Bus
 		nodeID:            nodeID,
 		role:              role,
 		peerAddress:       peerAddress,
-		virtualIP:         "192.168.1.200",
-		lastHeartbeat:     time.Now().UTC(),
+		// A virtual IP and peer heartbeat must never be shown as active until
+		// an actual peer has been configured and a heartbeat received.
+		virtualIP:         "",
+		lastHeartbeat:     time.Time{},
 		heartbeatInterval: 1000 * time.Millisecond,
 		failoverThreshold: 2, // 2 seconds total before subentry
-		walSeq:            1048576,
+		walSeq:            0,
 		startedAt:         time.Now().UTC(),
 		bus:               bus,
 		stopCh:            make(chan struct{}),
@@ -97,7 +99,10 @@ func (s *Service) GetStatus() ClusterStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	health := HealthSynced
+	health := HealthDegraded
+	if s.peerAddress != "" && !s.lastHeartbeat.IsZero() && time.Since(s.lastHeartbeat) <= s.heartbeatInterval*time.Duration(s.failoverThreshold) {
+		health = HealthSynced
+	}
 	if s.missedHeartbeats > 0 && s.missedHeartbeats < s.failoverThreshold {
 		health = HealthDegraded
 	} else if s.missedHeartbeats >= s.failoverThreshold {
@@ -114,7 +119,7 @@ func (s *Service) GetStatus() ClusterStatus {
 		HeartbeatIntervalMs: int(s.heartbeatInterval.Milliseconds()),
 		FailoverTimeoutMs:   int((s.heartbeatInterval * time.Duration(s.failoverThreshold)).Milliseconds()),
 		MissedHeartbeats:    s.missedHeartbeats,
-		ReplicationLagMs:    12,
+		ReplicationLagMs:    0,
 		WALSequenceNumber:   s.walSeq,
 		UptimeSec:           int64(time.Since(s.startedAt).Seconds()),
 	}

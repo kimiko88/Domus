@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket getrennt",
       "live": "Live",
       "offline": "Nicht verbunden",
-      "logout": "Abmelden"
+      "logout": "Abmelden",
+      "moreActions": "Weitere Aktionen"
     },
     "notificationsView": {
       "title": "Interaktive Benachrichtigungen",
@@ -180,7 +181,8 @@
       "fileReadFailed": "Die ausgewählte Datei konnte nicht gelesen werden."
     },
     "close": "Schließen",
-    "notificationRegion": "Benachrichtigungen"
+    "notificationRegion": "Benachrichtigungen",
+    "navigation": "Navigation"
   },
   "nav": {
     "sectionOverview": "Übersicht",
@@ -943,7 +945,11 @@
     "current": "Aktueller Wert",
     "logs": "Rohdaten-Protokoll",
     "recordedAt": "Datum & Uhrzeit",
-    "value": "Erfasster Wert"
+    "value": "Erfasster Wert",
+    "entitiesLoadFailed": "Could not load entities.",
+    "noEntities": "There are no entities available for history.",
+    "historyLoadFailed": "Could not load history for this entity.",
+    "noHistoryData": "No data was recorded in the selected time range."
   },
   "settings": {
     "title": "Systemeinstellungen",
@@ -1104,7 +1110,30 @@
     "backupDescription": "Automatische lokale oder entfernte Sicherung auf NAS/WebDAV, verschlüsselt mit AES-256-GCM. Bei einem Hardwaredefekt können Sie Daten mit einem Klick wiederherstellen.",
     "vacationLightingDescription": "Anstatt das Licht zu festen Zeiten einzuschalten, bildet Domus die in den letzten 14 Tagen erfassten Gewohnheiten mit einer zufälligen Abweichung von ±{minutes} Minuten nach.",
     "batteryDiagnosticsDescription": "Proaktive Batterieüberwachung mit Warnung unter 15 % und Diagnose von Zigbee-/Thread-Funkstörungen samt Vorschlägen zur Erweiterung des Mesh-Netzwerks.",
-    "waterLeakDescription": "Wenn der Zähler nachts länger als 40 Minuten einen kontinuierlichen Durchfluss erkennt, warnt Domus vor einem möglichen Leck und kann das Hauptmagnetventil schließen."
+    "waterLeakDescription": "Wenn der Zähler nachts länger als 40 Minuten einen kontinuierlichen Durchfluss erkennt, warnt Domus vor einem möglichen Leck und kann das Hauptmagnetventil schließen.",
+    "backupIntervalHours": "Zeit zwischen Sicherungen (Stunden)",
+    "backupIntervalHint": "Der Zeitplan wird unmittelbar nach dem Speichern aktualisiert.",
+    "rfProtocolUnavailable": "Daten nicht verfügbar für: {protocols}",
+    "rfMetricsUnknown": "Dieses Gerät stellt keine Funkmetriken bereit",
+    "tagScanError": "Unable to scan the tag: {message}",
+    "backupNotConfigured": "Backup destination not configured",
+    "backupConfigured": "Destination configured",
+    "backupServiceUnavailable": "The remote synchronization service is not configured on this hub. Remote backups are unavailable.",
+    "backupServiceReady": "Backup service available",
+    "backupSyncAction": "Synchronize remote backup",
+    "backupRunning": "Synchronizing…",
+    "noBackupRecords": "No backup synchronizations recorded.",
+    "vacationUnknown": "Status unavailable",
+    "vacationUpdateError": "Unable to update vacation mode: {message}",
+    "disableVacation": "Disable simulation",
+    "enableVacation": "Enable vacation mode",
+    "rfWarnings": "warnings",
+    "rfUnavailable": "Radio diagnostics are unavailable. Check the mesh integrations.",
+    "rfNoData": "No LQI or battery data has been received from mesh devices.",
+    "waterServiceAvailable": "Service reachable",
+    "waterServiceUnavailable": "Service unavailable",
+    "waterMonitoringNotConnected": "The API endpoint is reachable, but no flow measurements or valve commands are available. Connect a compatible water meter before treating leak monitoring as active.",
+    "missedHeartbeats": "missed heartbeats"
   },
   "automations": {
     "title": "Automatisierungsregeln",
@@ -1550,7 +1579,28 @@
     "total": "Gesamt",
     "cost": "Kosten",
     "enableAutoSchedule": "Automatische Planung aktivieren",
-    "disableAutoSchedule": "Automatische Planung deaktivieren"
+    "disableAutoSchedule": "Automatische Planung deaktivieren",
+    "liveFlowUnavailable": "Energy flows are unavailable. Check the inverter and meter connections.",
+    "wallboxUnavailable": "Wallbox is not connected or telemetry is unavailable. Controls are disabled.",
+    "tariffsUnavailable": "Tariffs are unavailable. Check the provider configuration.",
+    "someSourcesUnavailable": "Some energy data sources are unavailable:",
+    "sources": {
+      "multi-utility": "utility summary",
+      "utility-meters": "sub-meters",
+      "flexible-loads": "flexible loads",
+      "dynamic-tariffs": "dynamic tariffs",
+      "tariff-optimization": "tariff optimization",
+      "energy-flow": "energy flows",
+      "tariffs": "time-of-use tariffs",
+      "entities": "sensors",
+      "wallbox": "wallbox",
+      "bess-schedule": "battery schedule",
+      "bess-optimization": "battery optimization"
+    },
+    "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter.",
+    "wallboxTelemetryStale": "Wallbox telemetry is stale. Charging controls stay disabled until a fresh heartbeat arrives.",
+    "referenceTariffsOnly": "Built-in reference prices: these are not your contract tariff or live prices from an energy provider.",
+    "batteryTelemetryUnavailable": "No battery power sensor is available. The displayed flows do not include battery storage."
   },
   "cameras": {
     "title": "Videoüberwachung & Lokaler KI-Vision NVR",
@@ -1680,7 +1730,33 @@
       "filterPackage": "Paket",
       "aiOverviewDescription": "Lokale Gesichtserkennung von Bewohnern mittels Kosinusähnlichkeit und automatische Kennzeichenerkennung zur Zugangskontrolle.",
       "subSecondDelay": "Latenz unter einer Sekunde",
-      "detectionTooltip": "{label} erkannt um {time} — Kamera {camera}"
+      "detectionTooltip": "{label} erkannt um {time} — Kamera {camera}",
+      "profileSavedTitle": "Profile saved",
+      "profileSavedMetadataOnly": "The profile details were saved. No biometric model was enrolled.",
+      "profileSaveFailedTitle": "Could not save profile",
+      "profileDeleteFailedTitle": "Could not delete profile",
+      "plateSaveFailedTitle": "Could not save plate",
+      "plateDeleteFailedTitle": "Could not delete plate",
+      "createFaceProfile": "Create profile",
+      "manualProfileOnly": "This form stores a name and role. It does not capture images or generate a biometric vector, so face recognition remains inactive for this profile.",
+      "biometricVectorAvailable": "Biometric model available",
+      "biometricVectorMissing": "Biometric model not enrolled",
+      "biometricUnavailableNotice": "Biometric recognition requires a vector captured by a configured vision engine.",
+      "authorizedPlateProfiles": "Authorized plate profiles",
+      "gateOptionNote": "This preference is saved to the profile. It does not send a gate command; opening requires a dedicated actuator integration.",
+      "gateOptionConfigured": "Automatic opening preference selected",
+      "gateOptionDisabled": "Automatic opening disabled",
+      "cameraLoadFailed": "Could not load cameras.",
+      "eventsLoadFailed": "Could not load camera events.",
+      "facesLoadFailed": "Could not load profiles.",
+      "platesLoadFailed": "Could not load authorized plates.",
+      "nvrStatusUnavailable": "NVR status is unavailable. Metrics are not shown.",
+      "streamNotVerified": "Stream not verified",
+      "snapshotUnavailable": "Preview unavailable",
+      "metricUnavailable": "Data unavailable",
+      "storageUnavailable": "Storage unavailable",
+      "hardwareUnavailable": "Unavailable",
+      "inferenceNotConfigured": "Inference not configured"
     }
   },
   "shopping": {
@@ -2846,7 +2922,13 @@
     "promoteBtn": "Failover simulieren / Zum Leader befördern",
     "promoting": "Beförderung läuft...",
     "inSync": "Synchronisiert",
-    "active": "Aktiv"
+    "active": "Aktiv",
+    "noPeer": "No peer configured",
+    "clusterHealth": "Cluster health",
+    "singleNode": "Single node",
+    "singleNodeMode": "Single-node mode: no HA peer is configured. Replication and automatic failover are not active.",
+    "promotionUnavailable": "Promotion is available only on a standby node with a configured peer.",
+    "statusUnavailable": "HA status is unavailable. Try again later."
   },
   "tour": {
     "stepIndicator": "Schritt {current} von {total}",
@@ -3342,7 +3424,7 @@
     "minimumAlert": "Mindestbestandswarnung",
     "minimumPlaceholder": "z. B. 2",
     "paoTitle": "Haltbarkeit nach Anbruch (PAO)",
-    "paoDesc": "Für Augentropfen, Sirupe oder Salben, die N Tage nach dem ersten Öffnen ablaufen.",
+    "paoDesc": "Für Augentropfen, Säfte oder Salben mit begrenzter Haltbarkeit nach dem Öffnen. Der Wert wird für künftige Einträge mit demselben Namen gespeichert.",
     "paoDays": "Haltbarkeit nach Öffnung (Tage)",
     "paoPlaceholder": "0 = nicht anwendbar (z. B. 28)",
     "alreadyOpened": "Packung bereits geöffnet",
@@ -3364,7 +3446,18 @@
       "fridge": "Kühlschrank (2–8°C)",
       "other": "Sonstiges"
     },
-    "aic": "AIC-Code"
+    "aic": "AIC-Code",
+    "openedDateOptional": "Öffnungsdatum (optional)",
+    "openedDateHint": "Leer lassen, solange die Packung versiegelt ist. Das Datum gilt nur für diese Packung.",
+    "openingDateNotSet": "Öffnungsdatum nicht festgelegt",
+    "setOpeningDate": "Datum festlegen",
+    "packageCount": "Anzahl der Packungen",
+    "packageCountHint": "Jede Packung wird separat gespeichert und kann ein eigenes Öffnungsdatum erhalten.",
+    "packageLabel": "Packung {number} von {total}",
+    "paoRememberHint": "Die eingegebene PAO-Dauer wird für künftige Einträge dieses Arzneimittels gespeichert.",
+    "paoRemembered": "PAO aus der gespeicherten Regel für diesen Namen geladen.",
+    "loadingPaoDefault": "Gespeicherte PAO wird gesucht…",
+    "saving": "Wird gespeichert…"
   },
   "pantry": {
     "title": "Intelligenter Vorratsschrank und Rezeptbuch",

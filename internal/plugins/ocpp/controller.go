@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,7 @@ type WallboxTelemetry struct {
 	VehicleSoC    float64           `json:"vehicle_soc_pct"`
 	EnergyWh      float64           `json:"energy_wh"`
 	LastSeenAt    time.Time         `json:"last_seen_at"`
+	LastHeartbeatAt time.Time       `json:"last_heartbeat_at,omitempty"`
 }
 
 // ControllerConfig configures smart EV modulation parameters.
@@ -63,6 +65,7 @@ type Controller struct {
 	wallboxes   map[string]*WallboxTelemetry
 	lastResults map[string]DynamicModulationResult
 	sendProfile func(ctx context.Context, chargePointID string, amps float64) error
+	telemetryObserver func(context.Context, WallboxTelemetry, ChargingMode) error
 }
 
 // NewController instantiates the smart charging optimizer.
@@ -98,6 +101,24 @@ func (c *Controller) WithProfileSender(sender func(ctx context.Context, chargePo
 	return c
 }
 
+// WithTelemetryObserver attaches the persistence callback for actual wallbox readings.
+// The callback is invoked after releasing the controller lock.
+func (c *Controller) WithTelemetryObserver(observer func(context.Context, WallboxTelemetry, ChargingMode) error) *Controller {
+	c.mu.Lock()
+	c.telemetryObserver = observer
+	c.mu.Unlock()
+	return c
+}
+
+func (c *Controller) notifyTelemetry(telem WallboxTelemetry, mode ChargingMode, observer func(context.Context, WallboxTelemetry, ChargingMode) error) {
+	if observer == nil { return }
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := observer(ctx, telem, mode); err != nil {
+		slog.ErrorContext(ctx, "OCPP telemetry persistence failed", "charge_point", telem.ChargePointID, "error", err)
+	}
+}
+
 // SetMode updates the global charging strategy.
 func (c *Controller) SetMode(m ChargingMode) {
 	c.mu.Lock()
@@ -125,18 +146,87 @@ func (c *Controller) UpdateWallboxTelemetry(cpID string, status ChargePointStatu
 	wb.VehicleSoC = soc
 	wb.EnergyWh = energyWh
 	wb.LastSeenAt = now
+	wb.LastHeartbeatAt = now
+}
+
+// EnsureChargePoint registers a newly authenticated station without inventing
+// electrical measurements or marking telemetry as fresh.
+func (c *Controller) EnsureChargePoint(cpID string) {
+	cpID = strings.TrimSpace(cpID)
+	if cpID == "" { return }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.wallboxes[cpID]; !ok {
+		c.wallboxes[cpID] = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+	}
+}
+
+// UpdateHeartbeat refreshes the station heartbeat timestamp only. It never
+// refreshes the meter-reading timestamp used to determine live power telemetry.
+func (c *Controller) UpdateHeartbeat(cpID string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
+	}
+	wb.LastHeartbeatAt = now
+}
+
+// UpdateStatusNotification records an OCPP status notification without making
+// old meter readings appear fresh.
+func (c *Controller) UpdateStatusNotification(cpID string, status ChargePointStatus, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
+	}
+	wb.Status = status
+	wb.LastHeartbeatAt = now
+}
+
+// UpdateMeterValues updates only values actually supplied by a MeterValues
+// message. A zero value is not inferred for a missing measurand.
+func (c *Controller) UpdateMeterValues(cpID string, status ChargePointStatus, powerW, deliveredA, socPct, energyWh *float64, now time.Time) {
+	c.mu.Lock()
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
+	}
+	if status != "" { wb.Status = status }
+	if powerW != nil { wb.ActivePowerW = *powerW }
+	if deliveredA != nil { wb.DeliveredAmps = *deliveredA }
+	if socPct != nil { wb.VehicleSoC = *socPct }
+	if energyWh != nil { wb.EnergyWh = *energyWh }
+	wb.LastSeenAt = now
+	wb.LastHeartbeatAt = now
+	snapshot := *wb
+	mode, observer := c.mode, c.telemetryObserver
+	c.mu.Unlock()
+	c.notifyTelemetry(snapshot, mode, observer)
 }
 
 // CalculateOptimalCurrent computes the exact current limit (6A - 32A) based on solar surplus and house load.
 func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, solarSurplusW, totalHouseLoadW float64, now time.Time) (DynamicModulationResult, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
+	if strings.TrimSpace(cpID) == "" {
+		return DynamicModulationResult{}, fmt.Errorf("ocpp: charge point ID is required")
+	}
+	if math.IsNaN(solarSurplusW) || math.IsInf(solarSurplusW, 0) || solarSurplusW < 0 ||
+		math.IsNaN(totalHouseLoadW) || math.IsInf(totalHouseLoadW, 0) || totalHouseLoadW < 0 {
+		return DynamicModulationResult{}, fmt.Errorf("ocpp: power sensor values must be finite and non-negative")
+	}
+	c.mu.RLock()
 	mode := c.mode
 	voltage := c.cfg.GridVoltage
 	minA := c.cfg.MinCurrentAmps
 	maxA := c.cfg.MaxCurrentAmps
 	contractW := c.cfg.MaxContractWatts
+	sendProfile := c.sendProfile
+	c.mu.RUnlock()
 
 	var targetAmps float64
 	var reason string
@@ -180,12 +270,24 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		reason = "Fallback minimum current"
 	}
 
-	// Clamp to 0 or [6A, 32A]
-	if targetAmps > 0 && targetAmps < minA {
-		targetAmps = minA
-	}
-	if targetAmps > maxA {
-		targetAmps = maxA
+	// The IEC 61851 lower bound is 6A. If the contracted grid headroom
+	// cannot sustain that minimum, pause charging rather than rounding up and
+	// potentially tripping the main breaker. Apply this guard to every mode.
+	if maxAllowableFromGridA < minA {
+		targetAmps = 0
+		reason = "Charging paused: remaining grid-contract headroom is below the 6A minimum"
+	} else {
+		if targetAmps > maxAllowableFromGridA {
+			targetAmps = math.Floor(maxAllowableFromGridA)
+			reason = "Charging current capped by grid-contract headroom"
+		}
+		if targetAmps > maxA {
+			targetAmps = maxA
+		}
+		if targetAmps > 0 && targetAmps < minA {
+			targetAmps = 0
+			reason = "Charging paused: safe current is below the 6A minimum"
+		}
 	}
 
 	expectedPowerW := targetAmps * voltage
@@ -201,11 +303,6 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		Timestamp:      now,
 	}
 
-	c.lastResults[cpID] = res
-	if wb, ok := c.wallboxes[cpID]; ok {
-		wb.OfferedAmps = targetAmps
-	}
-
 	slog.Info("OCPP dynamic modulation calculated",
 		"charge_point", cpID,
 		"target_amps", targetAmps,
@@ -213,11 +310,26 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		"reason", reason,
 	)
 
-	// Send to hardware wallbox if sender attached
-	if c.sendProfile != nil {
-		_ = c.sendProfile(ctx, cpID, targetAmps)
+	// Send to hardware wallbox if sender attached. A calculated value must not
+	// be reported as applied when the charge point did not accept the profile.
+	if sendProfile != nil {
+		if err := sendProfile(ctx, cpID, targetAmps); err != nil {
+			return res, fmt.Errorf("ocpp: failed to apply charging profile to %s: %w", cpID, err)
+		}
 	}
 
+	// Persist the calculated limit only after the station accepted the profile.
+	c.mu.Lock()
+	c.lastResults[cpID] = res
+	var snapshot WallboxTelemetry
+	var exists bool
+	if wb, ok := c.wallboxes[cpID]; ok {
+		wb.OfferedAmps = targetAmps
+		snapshot, exists = *wb, true
+	}
+	observer := c.telemetryObserver
+	c.mu.Unlock()
+	if exists { c.notifyTelemetry(snapshot, mode, observer) }
 	return res, nil
 }
 
