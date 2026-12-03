@@ -117,6 +117,7 @@ function resetForm() {
   formOpenedAt.value = ''
   formPackageCount.value = 1
   rememberedPaoFound.value = false
+  paoDefaultLoading.value = false
   paoLookupSequence.value++
   formLocation.value = 'armadietto_bagno'
   formRequiresColdChain.value = false
@@ -181,10 +182,10 @@ async function applyAifaRecord(rec: any) {
   // A remembered household rule takes precedence over the AIFA catalogue.
   try {
     const remembered = await medicineStore.fetchPAODefault(rec.name)
-    if (remembered.found) {
+    if (formPaoDays.value.trim() === '' && remembered.found) {
       formPaoDays.value = String(remembered.pao_days)
       rememberedPaoFound.value = true
-    } else if (rec.default_pao_days > 0) {
+    } else if (formPaoDays.value.trim() === '' && rec.default_pao_days > 0) {
       formPaoDays.value = String(rec.default_pao_days)
     }
   } catch {
@@ -281,7 +282,7 @@ watch(formName, async (name) => {
   try {
     const remembered = await medicineStore.fetchPAODefault(name)
     if (sequence !== paoLookupSequence.value || editingId.value) return
-    if (remembered.found) {
+    if (formPaoDays.value.trim() === '' && remembered.found) {
       formPaoDays.value = String(remembered.pao_days)
       rememberedPaoFound.value = true
     }
