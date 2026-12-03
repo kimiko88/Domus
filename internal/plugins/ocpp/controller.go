@@ -212,6 +212,13 @@ func (c *Controller) UpdateMeterValues(cpID string, status ChargePointStatus, po
 
 // CalculateOptimalCurrent computes the exact current limit (6A - 32A) based on solar surplus and house load.
 func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, solarSurplusW, totalHouseLoadW float64, now time.Time) (DynamicModulationResult, error) {
+	if strings.TrimSpace(cpID) == "" {
+		return DynamicModulationResult{}, fmt.Errorf("ocpp: charge point ID is required")
+	}
+	if math.IsNaN(solarSurplusW) || math.IsInf(solarSurplusW, 0) || solarSurplusW < 0 ||
+		math.IsNaN(totalHouseLoadW) || math.IsInf(totalHouseLoadW, 0) || totalHouseLoadW < 0 {
+		return DynamicModulationResult{}, fmt.Errorf("ocpp: power sensor values must be finite and non-negative")
+	}
 	c.mu.RLock()
 	mode := c.mode
 	voltage := c.cfg.GridVoltage
@@ -263,12 +270,24 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		reason = "Fallback minimum current"
 	}
 
-	// Clamp to 0 or [6A, 32A]
-	if targetAmps > 0 && targetAmps < minA {
-		targetAmps = minA
-	}
-	if targetAmps > maxA {
-		targetAmps = maxA
+	// The IEC 61851 lower bound is 6A. If the contracted grid headroom
+	// cannot sustain that minimum, pause charging rather than rounding up and
+	// potentially tripping the main breaker. Apply this guard to every mode.
+	if maxAllowableFromGridA < minA {
+		targetAmps = 0
+		reason = "Charging paused: remaining grid-contract headroom is below the 6A minimum"
+	} else {
+		if targetAmps > maxAllowableFromGridA {
+			targetAmps = math.Floor(maxAllowableFromGridA)
+			reason = "Charging current capped by grid-contract headroom"
+		}
+		if targetAmps > maxA {
+			targetAmps = maxA
+		}
+		if targetAmps > 0 && targetAmps < minA {
+			targetAmps = 0
+			reason = "Charging paused: safe current is below the 6A minimum"
+		}
 	}
 
 	expectedPowerW := targetAmps * voltage
