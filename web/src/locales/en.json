@@ -1593,7 +1593,8 @@
       "bess-schedule": "battery schedule",
       "bess-optimization": "battery optimization"
     },
-    "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter."
+    "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter.",
+    "wallboxTelemetryStale": "Wallbox telemetry is stale. Charging controls stay disabled until a fresh heartbeat arrives."
   },
   "cameras": {
     "title": "Video Surveillance & Local AI Vision NVR",
