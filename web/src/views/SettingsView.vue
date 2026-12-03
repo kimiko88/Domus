@@ -231,6 +231,7 @@ interface RemoteBackupConfig {
   credentials_configured?: boolean
   passphrase_configured?: boolean
   retention_days?: number
+  interval_minutes?: number
   encryption_enabled?: boolean
   destination?: { type?: string; endpoint?: string; path?: string; bucket?: string }
 }
@@ -249,7 +250,8 @@ const backupForm = ref({
   password: '',
   token: '',
   passphrase: '',
-  retention_days: 7
+  retention_days: 7,
+  interval_hours: 24
 })
 
 async function loadRemoteBackupConfig() {
@@ -263,6 +265,7 @@ async function loadRemoteBackupConfig() {
     backupForm.value.path = config.destination?.path || (backupForm.value.destination_type === 'local_path' ? '/mnt/domus-backups' : '/DomusBackups')
     backupForm.value.bucket = config.destination?.bucket || ''
     backupForm.value.retention_days = config.retention_days || 7
+    backupForm.value.interval_hours = Math.max(1, Math.round((config.interval_minutes || 1440) / 60))
     // Secret values are intentionally never returned by the API.
     backupForm.value.username = ''
     backupForm.value.password = ''
@@ -294,6 +297,7 @@ async function saveRemoteBackupConfig() {
         token: backupForm.value.token || undefined
       },
       retention_days: Number(backupForm.value.retention_days),
+      interval_minutes: Math.round(Number(backupForm.value.interval_hours) * 60),
       encryption_enabled: true,
       passphrase: backupForm.value.passphrase || undefined
     })
@@ -1096,6 +1100,11 @@ onMounted(() => {
             <div class="form-group">
               <label class="form-label" for="backup-retention">{{ t('settings.backupRetention', 'Giorni di conservazione') }}</label>
               <input id="backup-retention" v-model.number="backupForm.retention_days" type="number" min="1" max="3650" class="maint-input" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="backup-interval">{{ t('settings.backupIntervalHours', 'Intervallo tra i backup (ore)') }}</label>
+              <input id="backup-interval" v-model.number="backupForm.interval_hours" type="number" min="1" max="8760" step="1" class="maint-input" />
+              <span class="theme-desc">{{ t('settings.backupIntervalHint', 'La pianificazione viene aggiornata subito dopo il salvataggio.') }}</span>
             </div>
           </div>
           <p v-if="backupConfigError" class="backup-config-error" role="alert">{{ backupConfigError }}</p>
