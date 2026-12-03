@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"crypto/subtle"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -1205,11 +1207,24 @@ func (h *EcosystemHandler) TriggerRemoteBackupSync(w http.ResponseWriter, r *htt
 		if filename == "" || filename == "." {
 			filename = "domus_backup.tar.gz"
 		}
+		backupFile, err := os.Open(res.FilePath)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "BACKUP_CHECKSUM_FAILED", "backup succeeded remotely but the local archive could not be opened for verification")
+			return
+		}
+		hash := sha256.New()
+		_, copyErr := io.Copy(hash, backupFile)
+		closeErr := backupFile.Close()
+		if copyErr != nil || closeErr != nil {
+			writeError(w, http.StatusInternalServerError, "BACKUP_CHECKSUM_FAILED", "backup succeeded remotely but its checksum could not be calculated")
+			return
+		}
+		checksum := "sha256:" + hex.EncodeToString(hash.Sum(nil))
 		if err := h.backupRepo.SaveRecord(r.Context(), &sqlite.BackupRecordModel{
 			ID:          "bk_" + strconv.FormatInt(now.UnixNano(), 10),
 			Filename:    filename,
 			SizeBytes:   res.SizeBytes,
-			Checksum:    "sha256:verified",
+			Checksum:    checksum,
 			Destination: "remote",
 			Status:      "completed",
 			CreatedAt:   now,
