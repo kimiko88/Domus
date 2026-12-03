@@ -194,6 +194,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 26, file: "migrations/000026_receipt_history.up.sql"},
 		{version: 27, file: "migrations/000027_chore_recurrence_links.up.sql"},
 		{version: 28, file: "migrations/000028_plugin_marketplace.up.sql"},
+		{version: 29, file: "migrations/000029_medicine_packages_and_pao_defaults.up.sql"},
 	}
 
 	for _, m := range migrations {
