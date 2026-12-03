@@ -31,7 +31,10 @@ func TestMatter_TLVEncoding(t *testing.T) {
 }
 
 func TestMatterAdapterFailsClosedWithoutController(t *testing.T) {
-	adapter := NewAdapter("matter", nil)
+	adapter := NewAdapter("matter", nil).WithCommandRunner(
+		func(string) (string, error) { return "", errors.New("chip-tool is not installed in this test") },
+		nil,
+	)
 	ctx := context.Background()
 	require.ErrorIs(t, adapter.Start(ctx), ErrMatterStackUnavailable)
 	require.ErrorIs(t, adapter.HealthCheck(ctx), ErrMatterStackUnavailable)
