@@ -180,7 +180,8 @@
       "fileReadFailed": "Impossible de lire le fichier sélectionné."
     },
     "close": "Fermer",
-    "notificationRegion": "Zone des notifications"
+    "notificationRegion": "Zone des notifications",
+    "navigation": "Navigation"
   },
   "nav": {
     "sectionOverview": "Vue d'ensemble",
