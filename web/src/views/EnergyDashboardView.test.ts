@@ -41,6 +41,13 @@ describe('EnergyDashboardView.vue', () => {
           source: 'default_reference'
         } as any
       }
+      if (url.includes('/api/v1/energy/multi-utility-summary')) {
+        return {
+          electricity: { total_consumption: 240, cost_eur: 72 },
+          water: { total_consumption: 1234, cost_eur: 3.2 },
+          gas: { total_consumption: 95.5, cost_eur: 90.7 }
+        } as any
+      }
       if (url.includes('/api/v1/energy/wallbox')) {
         return {
           charge_point_id: 'domus_wallbox_1',
