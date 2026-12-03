@@ -222,6 +222,29 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 		);
 	`)
 	require.NoError(t, err)
+	// Seed the tables expected in a valid v27 database; migrations 29 and 30
+	// alter these existing tables in-place.
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE medicines (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL, active_ingredient TEXT, dosage TEXT, form TEXT,
+			aic TEXT, barcode TEXT, lot_number TEXT, expiration_date TEXT NOT NULL,
+			pao_days INTEGER NOT NULL DEFAULT 0, opened_at TEXT,
+			effective_expiration_date TEXT NOT NULL, location TEXT NOT NULL DEFAULT 'armadietto_bagno',
+			requires_cold_chain INTEGER NOT NULL DEFAULT 0, quantity REAL NOT NULL DEFAULT 1.0,
+			unit TEXT NOT NULL DEFAULT 'compresse', min_threshold REAL NOT NULL DEFAULT 0.0,
+			prescription_required INTEGER NOT NULL DEFAULT 0, notes TEXT,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE remote_backup_configs (
+			id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0,
+			destination_type TEXT NOT NULL DEFAULT 'webdav', endpoint TEXT NOT NULL DEFAULT '',
+			path TEXT NOT NULL DEFAULT '/DomusBackups', bucket TEXT NOT NULL DEFAULT '',
+			retention_days INTEGER NOT NULL DEFAULT 7, encryption_enabled INTEGER NOT NULL DEFAULT 1,
+			updated_at DATETIME NOT NULL
+		);
+	`)
+	require.NoError(t, err)
 	for version := 1; version <= 27; version++ {
 		_, err = db.ExecContext(ctx, "INSERT INTO schema_version(version) VALUES (?)", version)
 		require.NoError(t, err)
