@@ -39,54 +39,30 @@ func (m *mockDeviceRepo) SetOnline(ctx context.Context, id string, online bool) 
 }
 func (m *mockDeviceRepo) Delete(ctx context.Context, id string) error { return nil }
 
-func TestMeshService_GetTopology(t *testing.T) {
+func TestMeshService_GetTopology_UsesOnlyReportedRFMetadata(t *testing.T) {
 	ctx := context.Background()
-
-	// 1. Empty devices
-	emptySvc := mesh.NewService()
-	emptyTopo, err := emptySvc.GetTopology(ctx, "zigbee")
+	repo := &mockDeviceRepo{devices: []*device.Device{
+		{ID: "dev_a", Name: "Presa A", IntegrationID: "zigbee2mqtt", Model: "router plug", Online: true,
+			Metadata: `{"lqi": 214, "battery": 87, "parent_id":"dev_coord", "node_type":"router"}`},
+		{ID: "dev_b", Name: "Sensore B", IntegrationID: "zigbee2mqtt", Model: "sensor", Online: true,
+			Metadata: `{"battery": 42}`},
+		{ID: "dev_c", Name: "Sensore C", IntegrationID: "zigbee2mqtt", Model: "sensor", Online: false,
+			Metadata: `{}`},
+	}}
+	topo, err := mesh.NewService(repo).GetTopology(ctx, "zigbee")
 	require.NoError(t, err)
-	assert.Equal(t, "zigbee", emptyTopo.Protocol)
-	assert.Empty(t, emptyTopo.Nodes)
-	assert.Empty(t, emptyTopo.Links)
+	require.Len(t, topo.Nodes, 3)
+	assert.Empty(t, topo.Links, "a link must not be drawn to an invented coordinator")
+	assert.True(t, topo.Nodes[0].LQIAvailable)
+	assert.Equal(t, 214, topo.Nodes[0].LQI)
+	assert.NotNil(t, topo.Nodes[0].Battery)
+	assert.Equal(t, 87, *topo.Nodes[0].Battery)
+	assert.False(t, topo.Nodes[1].LQIAvailable)
+	assert.Equal(t, 0, topo.Nodes[1].LQI, "missing LQI remains an unavailable field, not a synthetic zero")
+	assert.False(t, topo.Nodes[2].LQIAvailable)
+}
 
-	// 2. With real devices in repo
-	mockRepo := &mockDeviceRepo{
-		devices: []*device.Device{
-			{
-				ID:            "dev_zigbee_1",
-				Name:          "Presa Smart Salotto",
-				IntegrationID: "zigbee2mqtt",
-				Model:         "TS011F Router Plug",
-				Online:        true,
-				CreatedAt:     time.Now().UTC(),
-				UpdatedAt:     time.Now().UTC(),
-			},
-		},
-	}
-	svc := mesh.NewService(mockRepo)
-
-	topo, err := svc.GetTopology(ctx, "zigbee")
-	require.NoError(t, err)
-	assert.Equal(t, "zigbee", topo.Protocol)
-	assert.Len(t, topo.Nodes, 2) // Coordinator + 1 device
-	assert.Len(t, topo.Links, 1)
-
-	// Verify Coordinator presence
-	foundCoord := false
-	for _, n := range topo.Nodes {
-		if n.Type == mesh.NodeCoordinator {
-			foundCoord = true
-			break
-		}
-	}
-	assert.True(t, foundCoord)
-
-	// Verify links have valid LQI and Quality
-	for _, l := range topo.Links {
-		assert.NotEmpty(t, l.Source)
-		assert.NotEmpty(t, l.Target)
-		assert.True(t, l.LQI >= 0)
-		assert.NotEmpty(t, l.Quality)
-	}
+func TestMeshService_RejectsUnsupportedProtocol(t *testing.T) {
+	_, err := mesh.NewService(&mockDeviceRepo{}).GetTopology(context.Background(), "wifi")
+	require.Error(t, err)
 }
