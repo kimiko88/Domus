@@ -198,3 +198,43 @@ func TestComputeAlerts(t *testing.T) {
 		t.Errorf("expected cold chain alert when fridge temp is 9.5C")
 	}
 }
+
+func TestMedicine_OpeningDateOptionalAndPackageDefaults(t *testing.T) {
+	med := &medicine.Medicine{
+		Name:           "  Tobral Collirio 5 ml ",
+		ExpirationDate: "2027-12-31",
+		PaoDays:        28,
+		Quantity:       1,
+		Unit:           medicine.UnitMl,
+	}
+	if err := med.Validate(); err != nil {
+		t.Fatalf("opening date must be optional: %v", err)
+	}
+	if med.OpenedAt != nil {
+		t.Fatalf("expected unopened package to keep a blank opening date, got %v", *med.OpenedAt)
+	}
+	if med.EffectiveExpirationDate != "2027-12-31" {
+		t.Fatalf("unopened package must use printed expiry, got %s", med.EffectiveExpirationDate)
+	}
+	if med.PackageNumber != 1 || med.PackageTotal != 1 {
+		t.Fatalf("expected default package numbering 1/1, got %d/%d", med.PackageNumber, med.PackageTotal)
+	}
+	if got := medicine.MedicineNameKey("  TOBRAL   Collirio 5 ML "); got != "tobral collirio 5 ml" {
+		t.Fatalf("name key must normalize case and whitespace, got %q", got)
+	}
+}
+
+func TestMedicine_RejectsInvalidOpeningDateAndPackageNumber(t *testing.T) {
+	opened := "yesterday"
+	med := &medicine.Medicine{Name: "Test", ExpirationDate: "2027-12-31", OpenedAt: &opened, Quantity: 1}
+	if err := med.Validate(); err != medicine.ErrInvalidOpenedAt {
+		t.Fatalf("expected invalid opening date error, got %v", err)
+	}
+
+	opened = "2026-10-01"
+	med.PackageNumber = 3
+	med.PackageTotal = 2
+	if err := med.Validate(); err != medicine.ErrInvalidPackageNumber {
+		t.Fatalf("expected invalid package numbering error, got %v", err)
+	}
+}
