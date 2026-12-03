@@ -369,17 +369,20 @@ type CommissionMatterRequest struct {
 
 // CommissionMatter handles POST /api/v1/hardware/matter/commission.
 func (h *AdvancedFeaturesHandler) CommissionMatter(w http.ResponseWriter, r *http.Request) {
-	if h.matterAdapter == nil {
-		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", matter.ErrMatterStackUnavailable.Error())
-		return
-	}
+	// Validate the request independently of infrastructure readiness. Invalid
+	// client input is always a 400, even when the Matter stack is unavailable.
 	var req CommissionMatterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
 		return
 	}
-	if strings.TrimSpace(req.Code) == "" {
+	req.Code = strings.TrimSpace(req.Code)
+	if req.Code == "" {
 		writeError(w, http.StatusBadRequest, "MISSING_CODE", "qr or manual pairing code is required")
+		return
+	}
+	if h.matterAdapter == nil {
+		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", matter.ErrMatterStackUnavailable.Error())
 		return
 	}
 	if err := h.matterAdapter.HealthCheck(r.Context()); err != nil {
