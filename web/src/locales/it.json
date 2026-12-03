@@ -1129,7 +1129,11 @@
     "waterServiceAvailable": "Servizio raggiungibile",
     "waterServiceUnavailable": "Servizio non disponibile",
     "waterMonitoringNotConnected": "L'endpoint API è raggiungibile, ma non sono disponibili misure di flusso né comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite.",
-    "missedHeartbeats": "heartbeat persi"
+    "missedHeartbeats": "heartbeat persi",
+    "backupIntervalHours": "Intervallo tra i backup (ore)",
+    "backupIntervalHint": "La pianificazione viene aggiornata subito dopo il salvataggio.",
+    "rfProtocolUnavailable": "Dati non disponibili per: {protocols}",
+    "rfMetricsUnknown": "Metriche radio non esposte dal dispositivo"
   },
   "automations": {
     "title": "Regole di Automazione",
