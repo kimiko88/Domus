@@ -987,6 +987,8 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				// Advanced Features: Energy Load Shedding & Multi-tier Presence
 				advH := handlers.NewAdvancedFeaturesHandler(srv.energyCtrl, srv.presenceSvc, srv.sunEngine).
 					WithCommuteTracker(srv.commuteTracker).
+					WithOCPPController(srv.ocppController).
+					WithMatterAdapter(srv.matterAdapter).
 					WithEntityRepository(srv.repos.Entities).
 					WithWallboxRepository(srv.repos.Wallbox).
 					WithVacationRepository(srv.repos.Vacation).
