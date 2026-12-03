@@ -26,7 +26,6 @@ import {
   Filter,
   Volume2,
   Film,
-  CheckCircle,
   UserCheck,
   Trash2,
   ShieldCheck
@@ -175,7 +174,7 @@ const newFaceRole = ref<'resident' | 'administrator' | 'guest'>('resident')
 const newPlateNumber = ref('')
 const newPlateOwner = ref('')
 const newPlateModel = ref('')
-const newPlateAutoOpen = ref(true)
+const newPlateAutoOpen = ref(false)
 
 async function loadFaces() {
   isFacesLoading.value = true
@@ -327,6 +326,10 @@ async function handleDeletePlate(veh: AuthorizedVehicle) {
       err?.response?.data?.message || err?.message || t('common.errors.deleteFailed')
     )
   }
+}
+
+function getFaceInitials(name: string): string {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('')
 }
 
 function getFaceRoleLabel(role?: string): string {
@@ -737,11 +740,11 @@ onMounted(async () => {
           <div class="ai-title-row">
             <div class="ai-engine-pill">
               <Cpu :size="16" class="text-primary" />
-              <span>{{ t('cameras.view.localVisionEngine') }}</span>
+              <span>{{ nvrStatus?.engine || t('cameras.view.nvrService', 'Servizio NVR') }}</span>
             </div>
             <div class="ai-secure-pill">
               <ShieldCheck :size="14" class="text-emerald" />
-              <span>{{ t('cameras.view.localProcessing') }}</span>
+              <span>{{ t('cameras.view.biometricUnavailableNotice', 'Il riconoscimento biometrico richiede un vettore acquisito da un motore di visione configurato.') }}</span>
             </div>
           </div>
           <p class="ai-banner-desc">
@@ -768,7 +771,7 @@ onMounted(async () => {
           <div class="ai-stat-box">
             <span class="ai-stat-label">{{ t('cameras.view.hardwareAcceleration') }}</span>
             <span class="ai-stat-number text-info">{{ nvrStatus?.hardware_accel || t('cameras.view.hardwareUnavailable', 'Non disponibile') }}</span>
-            <span class="ai-stat-sub">{{ t('cameras.view.edgeInference') }}</span>
+            <span class="ai-stat-sub">{{ nvrStatus?.hardware_accel === 'Not configured' ? t('cameras.view.inferenceNotConfigured', 'Inference non configurata') : t('cameras.view.edgeInference') }}</span>
           </div>
         </div>
       </div>
@@ -802,7 +805,8 @@ onMounted(async () => {
         <div v-else class="faces-grid">
           <div v-for="face in familyFaces" :key="face.id" class="face-card glass-panel">
             <div class="face-avatar-container">
-              <img :src="face.photo_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(face.name)}`" class="face-avatar-img" :alt="face.name" />
+              <img v-if="face.photo_url" :src="face.photo_url" class="face-avatar-img" :alt="face.name" />
+              <div v-else class="face-avatar-fallback" aria-hidden="true">{{ getFaceInitials(face.name) }}</div>
               <span v-if="face.embedding && face.embedding.length >= 128" class="face-verified-badge" :title="t('cameras.view.embeddingActive')">
                 <ShieldCheck :size="12" />
               </span>
@@ -902,7 +906,10 @@ onMounted(async () => {
       </div>
     </section>
 
-    <div v-if="currentViewMode === 'grid' && nvrLoadError" class="camera-source-warning" role="alert">
+    <div v-if="currentViewMode === 'grid' && isNvrLoading" class="camera-source-warning" role="status">
+      {{ t('common.loading') }}
+    </div>
+    <div v-else-if="currentViewMode === 'grid' && nvrLoadError" class="camera-source-warning" role="alert">
       {{ t('cameras.view.nvrStatusUnavailable', 'Stato NVR non disponibile. Le metriche non sono mostrate.') }}
       <button type="button" @click="loadNvrStatus">{{ t('common.retry', 'Riprova') }}</button>
     </div>
@@ -915,9 +922,9 @@ onMounted(async () => {
             <Cpu :size="16" class="text-primary" />
             <span>{{ nvrStatus.engine }}</span>
           </div>
-          <div class="nvr-hw-badge">
-            <Activity :size="14" class="text-emerald" />
-            <span>{{ nvrStatus.hardware_accel }}</span>
+          <div class="nvr-hw-badge" :class="{ 'nvr-hw-unavailable': nvrStatus.hardware_accel === 'Not configured' }">
+            <Activity :size="14" />
+            <span>{{ nvrStatus.hardware_accel === 'Not configured' ? t('cameras.view.inferenceNotConfigured', 'Inference non configurata') : nvrStatus.hardware_accel }}</span>
           </div>
         </div>
 
@@ -1226,7 +1233,7 @@ onMounted(async () => {
             <UserCheck :size="18" class="text-primary" />
             <h3>{{ t('cameras.view.registerBiometricProfile') }}</h3>
           </div>
-          <button class="close-btn" :aria-label="t('common.close')" @click="isFaceModalOpen = false">✕</button>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="isFaceModalOpen = false">✕</button>
         </div>
         <form class="ai-modal-form" @submit.prevent="handleCreateFace">
           <div class="form-group">
@@ -1254,8 +1261,8 @@ onMounted(async () => {
             <button type="button" class="btn-cancel" @click="isFaceModalOpen = false">
               {{ t('common.cancel') }}
             </button>
-            <button type="submit" class="btn-save-primary">
-              {{ t('cameras.view.saveProfile') }}
+            <button type="submit" class="btn-save-primary" :disabled="isSavingFace">
+              {{ isSavingFace ? t('common.saving', 'Salvataggio…') : t('cameras.view.createFaceProfile', 'Crea profilo') }}
             </button>
           </div>
         </form>
@@ -1270,7 +1277,7 @@ onMounted(async () => {
             <Car :size="18" class="text-primary" />
             <h3>{{ t('cameras.view.addAuthorizedPlate') }}</h3>
           </div>
-          <button class="close-btn" :aria-label="t('common.close')" @click="isPlateModalOpen = false">✕</button>
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="isPlateModalOpen = false">✕</button>
         </div>
         <form class="ai-modal-form" @submit.prevent="handleCreatePlate">
           <div class="form-group">
@@ -1283,6 +1290,9 @@ onMounted(async () => {
               required
             />
           </div>
+          <p class="profile-enrollment-note" role="note">
+            {{ t('cameras.view.gateOptionNote', 'Questa opzione viene salvata nel profilo. Non invia un comando al cancello: per l’apertura serve una specifica integrazione attuatore.') }}
+          </p>
           <div class="form-group">
             <label class="form-label">{{ t('cameras.view.ownerReference') }}</label>
             <input
@@ -1332,6 +1342,19 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 24px;
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .cameras-header { flex-direction: column; align-items: stretch; gap: 14px; }
+  .header-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 8px; }
+  .btn-view-toggle { min-height: 44px; }
+  .nvr-stats-grid,
+  .ai-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .camera-card,
+  .ai-sub-section,
+  .nvr-banner { min-width: 0; }
+  .cam-info-bar { flex-wrap: wrap; gap: 10px; }
 }
 
 .cameras-header {
@@ -1452,6 +1475,49 @@ onMounted(async () => {
   font-weight: 600;
   margin: 0;
 }
+
+.cam-img-placeholder {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  font-size: 0.875rem;
+}
+.face-avatar-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-weight: 700;
+}
+.profile-enrollment-note,
+.camera-source-warning {
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.camera-source-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.camera-source-warning button {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+.nvr-hw-unavailable { color: var(--text-muted); }
 
 .cam-protocol {
   font-size: 0.75rem;
