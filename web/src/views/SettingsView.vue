@@ -1113,6 +1113,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="profile-details">
+          <p v-if="remoteBackupConfig && !remoteBackupConfig.scheduler_available" class="theme-desc" role="status">{{ t('settings.backupServiceUnavailable', 'Il servizio di sincronizzazione remota non è configurato su questo hub. Le sincronizzazioni remote non sono disponibili.') }}</p>
           <p class="theme-desc">{{ t('settings.backupDescription') }}</p>
           <div v-if="remoteBackupConfig" class="backup-config-readiness">
             <span>{{ remoteBackupConfig.credentials_configured ? t('settings.backupCredentialsSaved', 'Credenziali salvate') : t('settings.backupCredentialsMissing', 'Credenziali non impostate') }}</span>
