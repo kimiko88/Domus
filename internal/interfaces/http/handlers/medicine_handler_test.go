@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	appMed "github.com/domus-hub/domus/internal/application/medicine"
@@ -197,7 +198,7 @@ func TestMedicineHandler_BatchPackagesAndRememberedPAO(t *testing.T) {
 	assert.Nil(t, packages[0].OpenedAt)
 	assert.Nil(t, packages[1].OpenedAt)
 
-	req = httptest.NewRequest(http.MethodGet, "/medicines/pao-default?name=  TOBRAL%20%20Collirio%205ml%20", nil)
+	req = httptest.NewRequest(http.MethodGet, "/medicines/pao-default?name=" + url.QueryEscape("  TOBRAL  Collirio 5ml "), nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
