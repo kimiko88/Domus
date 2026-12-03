@@ -16,6 +16,7 @@ import (
 	"time"
 
 	appalarm "github.com/domus-hub/domus/internal/application/alarm"
+	appbackup "github.com/domus-hub/domus/internal/application/backup"
 	appanomaly "github.com/domus-hub/domus/internal/application/anomaly"
 	appassistant "github.com/domus-hub/domus/internal/application/assistant"
 	"github.com/domus-hub/domus/internal/application/auth"
@@ -69,6 +70,7 @@ import (
 	"github.com/domus-hub/domus/internal/plugins/open_display"
 	"github.com/domus-hub/domus/internal/plugins/xiaomi_home"
 	"github.com/domus-hub/domus/internal/plugins/midea"
+	appocpp "github.com/domus-hub/domus/internal/plugins/ocpp"
 	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/domus-hub/domus/internal/interfaces/http/swagger"
 	wstransport "github.com/domus-hub/domus/internal/interfaces/websocket"
@@ -112,6 +114,20 @@ func WithAdvancedFeatures(energyCtrl *energy.Controller, presenceSvc *presence.S
 		if len(commute) > 0 {
 			s.commuteTracker = commute[0]
 		}
+	}
+}
+
+// WithBackupScheduler attaches the encrypted remote backup scheduler.
+func WithBackupScheduler(scheduler *appbackup.Scheduler) ServerOption {
+	return func(s *Server) { s.backupScheduler = scheduler }
+}
+
+// WithOCPPController attaches the OCPP controller and dedicated station listener.
+func WithOCPPController(controller *appocpp.Controller, listenAddr string) ServerOption {
+	return func(s *Server) {
+		s.ocppController = controller
+		s.ocppListenAddr = strings.TrimSpace(listenAddr)
+		if s.ocppListenAddr == "" { s.ocppListenAddr = ":9000" }
 	}
 }
 
@@ -177,6 +193,12 @@ type Server struct {
 	pluginRuntime *apppluginruntime.Manager
 	predictiveCancel context.CancelFunc
 	predictiveDone chan struct{}
+	backupScheduler *appbackup.Scheduler
+	backupCancel context.CancelFunc
+	ocppController *appocpp.Controller
+	ocppCentral *appocpp.CentralSystem
+	ocppHTTPServer *http.Server
+	ocppListenAddr string
 }
 
 // NewServer builds and configures the HTTP server and router.
@@ -188,6 +210,32 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	for _, opt := range opts {
 		opt(srv)
+	}
+
+	if srv.ocppController != nil {
+		password := strings.TrimSpace(os.Getenv("DOMUS_OCPP_PASSWORD"))
+		if password == "" {
+			slog.Warn("OCPP listener disabled: DOMUS_OCPP_PASSWORD is not configured")
+		} else {
+			allowed := make([]string, 0)
+			for _, id := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
+				if id = strings.TrimSpace(id); id != "" { allowed = append(allowed, id) }
+			}
+			central, err := appocpp.NewCentralSystem(srv.ocppController, appocpp.CentralSystemConfig{
+				Password: password, AllowedChargePointIDs: allowed,
+			})
+			if err != nil {
+				slog.Error("OCPP listener disabled: invalid central system configuration", "error", err)
+			} else {
+				srv.ocppCentral = central
+				srv.ocppHTTPServer = &http.Server{
+					Addr: srv.ocppListenAddr,
+					Handler: central,
+					ReadHeaderTimeout: 5 * time.Second,
+					MaxHeaderBytes: 1 << 20,
+				}
+			}
+		}
 	}
 
 	// Tuya Cloud & Smart Life direct integration (grant_type=1 + QR Code UID Link)
@@ -1135,6 +1183,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				ecoH := handlers.NewEcosystemHandler(camSvc, tagSvc, notifMgr, calSvc, mediaSvc, weatherCli, meshSvc, otaSvc, storeSvc).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
+					WithBackupService(appbackup.NewService(), srv.backupScheduler).
 					WithVoicePipeline(voicePipeline).
 					WithBus(srv.bus)
 
@@ -1595,6 +1644,42 @@ func (s *Server) Start() error {
 		tlsListener := tls.NewListener(lan, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 		endpoints = append(endpoints, endpoint{name: "LAN HTTPS", server: s.lanHTTPServer, listener: tlsListener})
 	}
+	if s.ocppHTTPServer != nil {
+		listener, listenErr := net.Listen("tcp", s.ocppHTTPServer.Addr)
+		if listenErr != nil {
+			_ = primary.Close()
+			if s.lanListener != nil { _ = s.lanListener.Close() }
+			return fmt.Errorf("OCPP listener failed to listen on %s: %w", s.ocppHTTPServer.Addr, listenErr)
+		}
+		var ocppListener net.Listener = listener
+		certPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_CERT"))
+		keyPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_KEY"))
+		if certPath != "" || keyPath != "" {
+			if certPath == "" || keyPath == "" {
+				_ = listener.Close()
+				_ = primary.Close()
+				if s.lanListener != nil { _ = s.lanListener.Close() }
+				return fmt.Errorf("both DOMUS_OCPP_TLS_CERT and DOMUS_OCPP_TLS_KEY are required for WSS")
+			}
+			certificate, certErr := tls.LoadX509KeyPair(certPath, keyPath)
+			if certErr != nil {
+				_ = listener.Close()
+				_ = primary.Close()
+				if s.lanListener != nil { _ = s.lanListener.Close() }
+				return fmt.Errorf("load OCPP TLS certificate: %w", certErr)
+			}
+			ocppListener = tls.NewListener(listener, &tls.Config{
+				Certificates: []tls.Certificate{certificate},
+				MinVersion: tls.VersionTLS12,
+			})
+		}
+		endpoints = append(endpoints, endpoint{name: "OCPP 1.6J", server: s.ocppHTTPServer, listener: ocppListener})
+	}
+	if s.backupScheduler != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.backupCancel = cancel
+		s.backupScheduler.Start(ctx)
+	}
 	s.startPredictiveClimateScheduler()
 	errCh := make(chan error, len(endpoints))
 	for _, ep := range endpoints {
@@ -1660,6 +1745,12 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopPredictiveClimateScheduler(ctx)
+	if s.backupCancel != nil {
+		s.backupCancel()
+		s.backupCancel = nil
+	}
+	if s.backupScheduler != nil { s.backupScheduler.Stop() }
+	if s.ocppCentral != nil { s.ocppCentral.Close() }
 	if s.pluginRuntime != nil {
 		if err := s.pluginRuntime.Stop(ctx); err != nil {
 			slog.WarnContext(ctx, "plugin runtime did not stop cleanly", "error", err)
@@ -1674,6 +1765,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 	}
 	var shutdownErr error
+	if s.ocppHTTPServer != nil {
+		if err := s.ocppHTTPServer.Shutdown(ctx); err != nil { shutdownErr = err }
+	}
 	if s.lanHTTPServer != nil {
 		if err := s.lanHTTPServer.Shutdown(ctx); err != nil {
 			shutdownErr = err
