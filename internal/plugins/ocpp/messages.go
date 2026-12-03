@@ -95,6 +95,7 @@ type ChargingSchedulePeriod struct {
 
 // ChargingSchedule contains current limits.
 type ChargingSchedule struct {
+	StartSchedule          time.Time                `json:"startSchedule,omitempty"`
 	ChargingRateUnit       string                   `json:"chargingRateUnit"` // "A" (Amperes) or "W" (Watts)
 	ChargingSchedulePeriod []ChargingSchedulePeriod `json:"chargingSchedulePeriod"`
 }
@@ -105,7 +106,6 @@ type ChargingProfile struct {
 	StackLevel             int              `json:"stackLevel"`
 	ChargingProfilePurpose string           `json:"chargingProfilePurpose"` // "TxDefaultProfile", "ChargePointMaxProfile"
 	ChargingProfileKind    string           `json:"chargingProfileKind"`    // "Relative", "Absolute"
-	StartSchedule          time.Time        `json:"startSchedule,omitempty"`
 	ChargingSchedule       ChargingSchedule `json:"chargingSchedule"`
 }
 
