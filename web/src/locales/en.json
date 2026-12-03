@@ -1594,7 +1594,9 @@
       "bess-optimization": "battery optimization"
     },
     "bessEstimatedOnly": "Forecast based on standard solar production and household load profiles. This is not live telemetry and no command is sent to the inverter.",
-    "wallboxTelemetryStale": "Wallbox telemetry is stale. Charging controls stay disabled until a fresh heartbeat arrives."
+    "wallboxTelemetryStale": "Wallbox telemetry is stale. Charging controls stay disabled until a fresh heartbeat arrives.",
+    "referenceTariffsOnly": "Built-in reference prices: these are not your contract tariff or live prices from an energy provider.",
+    "batteryTelemetryUnavailable": "No battery power sensor is available. The displayed flows do not include battery storage."
   },
   "cameras": {
     "title": "Video Surveillance & Local AI Vision NVR",
