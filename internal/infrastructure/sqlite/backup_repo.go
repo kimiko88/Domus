@@ -134,7 +134,10 @@ func (r *BackupRepository) SaveConfig(ctx context.Context, cfg *RemoteBackupConf
 
 	// Empty fields in the settings form mean "keep the saved secret".
 	previous, err := r.GetConfig(ctx)
-	if err == nil && previous != nil {
+	if err != nil {
+		return fmt.Errorf("sqlite: load existing backup credentials before update: %w", err)
+	}
+	if previous != nil {
 		if cfg.Destination.Username == "" { cfg.Destination.Username = previous.Destination.Username }
 		if cfg.Destination.Password == "" { cfg.Destination.Password = previous.Destination.Password }
 		if cfg.Destination.Token == "" { cfg.Destination.Token = previous.Destination.Token }
