@@ -132,7 +132,11 @@ func (h *MedicineHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, domainMed.ErrInvalidMedicineName) ||
 			errors.Is(err, domainMed.ErrInvalidExpiration) ||
-			errors.Is(err, domainMed.ErrInvalidQuantity) {
+			errors.Is(err, domainMed.ErrInvalidQuantity) ||
+			errors.Is(err, domainMed.ErrInvalidPaoDays) ||
+			errors.Is(err, domainMed.ErrInvalidOpenedAt) ||
+			errors.Is(err, domainMed.ErrInvalidPackageNumber) ||
+			errors.Is(err, domainMed.ErrInvalidThreshold) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -164,9 +168,12 @@ func (h *MedicineHandler) Open(w http.ResponseWriter, r *http.Request) {
 
 	var openedTime *time.Time
 	if req.OpenedAt != nil && *req.OpenedAt != "" {
-		if t, err := time.Parse("2006-01-02", *req.OpenedAt); err == nil {
-			openedTime = &t
+		t, err := time.Parse("2006-01-02", *req.OpenedAt)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "opened_at must use YYYY-MM-DD")
+			return
 		}
+		openedTime = &t
 	}
 
 	med, err := h.svc.OpenMedicine(r.Context(), id, openedTime)
