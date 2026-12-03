@@ -651,8 +651,8 @@ onMounted(async () => {
           <form class="med-form" @submit.prevent="submitMedicineForm">
             <div class="form-grid">
               <div class="form-group span-2">
-                <label class="form-label">{{ t('medicines.medicineName') }}</label>
-                <input v-model="formName" type="text" class="form-input" required  :placeholder="t('medicines.medicineNamePlaceholder')" />
+                <label class="form-label" for="medicine-name">{{ t('medicines.medicineName') }}</label>
+                <input id="medicine-name" v-model="formName" type="text" class="form-input" required  :placeholder="t('medicines.medicineNamePlaceholder')" />
               </div>
 
               <div class="form-group">
@@ -666,8 +666,8 @@ onMounted(async () => {
               </div>
 
               <div class="form-group">
-                <label class="form-label">{{ t('medicines.packageExpiry') }}</label>
-                <input v-model="formExpirationDate" type="date" class="form-input" required />
+                <label class="form-label" for="medicine-expiration-date">{{ t('medicines.packageExpiry') }}</label>
+                <input id="medicine-expiration-date" v-model="formExpirationDate" type="date" class="form-input" required />
               </div>
 
               <div class="form-group">
@@ -706,8 +706,9 @@ onMounted(async () => {
               <p class="pao-desc">{{ t('medicines.paoDesc') }}</p>
               <div class="form-grid">
                 <div class="form-group">
-                  <label class="form-label">{{ t('medicines.paoDays') }}</label>
+                  <label class="form-label" for="medicine-pao-days">{{ t('medicines.paoDays') }}</label>
                   <input
+                    id="medicine-pao-days"
                     v-model="formPaoDays"
                     type="number"
                     min="0"
@@ -720,8 +721,9 @@ onMounted(async () => {
                   <span v-else class="pao-hint">{{ t('medicines.paoRememberHint') }}</span>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">{{ t('medicines.openedDateOptional') }}</label>
+                  <label class="form-label" for="medicine-opening-date">{{ t('medicines.openedDateOptional') }}</label>
                   <input
+                    id="medicine-opening-date"
                     v-model="formOpenedAt"
                     type="date"
                     class="form-input"
@@ -730,8 +732,9 @@ onMounted(async () => {
                   <span class="pao-hint">{{ t('medicines.openedDateHint') }}</span>
                 </div>
                 <div v-if="!editingId" class="form-group">
-                  <label class="form-label">{{ t('medicines.packageCount') }}</label>
+                  <label class="form-label" for="medicine-package-count">{{ t('medicines.packageCount') }}</label>
                   <input
+                    id="medicine-package-count"
                     v-model.number="formPackageCount"
                     type="number"
                     min="1"
