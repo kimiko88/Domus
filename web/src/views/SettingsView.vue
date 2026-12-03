@@ -357,16 +357,25 @@ const weakNodesCount = computed(() => rfNodes.value.filter(
   node => (node.lqi !== undefined && node.lqi < 50) || (node.battery !== undefined && node.battery < 15)
 ).length)
 
-// --- Water Anomaly Service Status ---
-const waterServiceReachable = ref<boolean | null>(null)
+// --- Live Water Meter Status ---
+interface WaterMonitorStatus {
+  status: 'active' | 'not_configured' | 'stale' | 'unavailable'
+  entity_key?: string
+  flow_l_min?: number
+  unit?: string
+  last_seen_at?: string
+  message?: string
+}
+
+const waterMonitorStatus = ref<WaterMonitorStatus>({ status: 'not_configured' })
 const isWaterStatusLoading = ref(true)
 
 async function loadWaterStatus() {
+  isWaterStatusLoading.value = true
   try {
-    const res = await apiClient.get<{ status?: string }>('/api/v1/anomalies/water')
-    waterServiceReachable.value = res?.status === 'active'
+    waterMonitorStatus.value = await apiClient.get<WaterMonitorStatus>('/api/v1/anomalies/water')
   } catch {
-    waterServiceReachable.value = false
+    waterMonitorStatus.value = { status: 'unavailable' }
   } finally {
     isWaterStatusLoading.value = false
   }
@@ -1096,7 +1105,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Water Anomaly Service Status -->
+      <!-- Live Water Meter and Leak Monitoring -->
       <div class="settings-card glass-card">
         <div class="card-header">
           <div class="icon-box text-cyan"><Droplet :size="20" /></div>
@@ -1104,23 +1113,46 @@ onMounted(() => {
             <h3 class="card-title">{{ t('settings.waterAnomalyTitle') }}</h3>
             <span
               class="status-indicator-badge"
-              :class="waterServiceReachable === true ? 'badge-online' : 'badge-warning'"
+              :class="waterMonitorStatus.status === 'active' ? 'badge-online' : 'badge-warning'"
             >
               {{ isWaterStatusLoading
                 ? t('common.loading')
-                : waterServiceReachable === true
-                  ? t('settings.waterServiceAvailable', 'Servizio raggiungibile')
-                  : t('settings.waterServiceUnavailable', 'Servizio non disponibile') }}
+                : waterMonitorStatus.status === 'active'
+                  ? t('settings.waterMonitoringActive', 'Monitoraggio attivo')
+                  : waterMonitorStatus.status === 'not_configured'
+                    ? t('settings.waterNotConfigured', 'Sensore non configurato')
+                    : waterMonitorStatus.status === 'stale'
+                      ? t('settings.waterSensorStale', 'Dato non aggiornato')
+                      : t('settings.waterSensorUnavailable', 'Sensore non disponibile') }}
             </span>
           </div>
         </div>
         <div class="profile-details">
           <p class="theme-desc">
-            {{ t('settings.waterMonitoringNotConnected', 'Il servizio API è raggiungibile, ma non sono disponibili misure di flusso o comandi per una valvola. Collega un contatore idrico compatibile prima di considerare attivo il monitoraggio delle perdite.') }}
+            {{ waterMonitorStatus.status === 'active'
+              ? t('settings.waterFlowLive', 'Portata rilevata dal sensore configurato.')
+              : waterMonitorStatus.status === 'not_configured'
+                ? t('settings.waterSetupHint', 'Configura DOMUS_WATER_FLOW_ENTITY con una entity la cui misura sia una portata in L/min o m³/h. I contatori cumulativi non sono sufficienti per rilevare il flusso continuo.')
+                : waterMonitorStatus.status === 'stale'
+                  ? t('settings.waterStaleHint', 'L’ultima misura del contatore è più vecchia di due minuti. Il rilevamento perdite è in pausa finché non arrivano nuovi dati.')
+                  : t('settings.waterUnavailableHint', 'La entity del contatore non è disponibile o non contiene una portata numerica valida.') }}
           </p>
-          <p class="detail-value text-dim">
-            {{ isWaterStatusLoading ? t('common.loading') : waterServiceReachable === true ? t('settings.waterServiceAvailable', 'Endpoint API attivo') : t('settings.waterServiceUnavailable', 'Endpoint API non raggiungibile') }}
-          </p>
+          <div v-if="waterMonitorStatus.status === 'active'" class="detail-row">
+            <span class="detail-label">{{ t('settings.waterMeterEntity', 'Sensore') }}</span>
+            <span class="detail-value font-mono">{{ waterMonitorStatus.entity_key }}</span>
+          </div>
+          <div v-if="waterMonitorStatus.status === 'active'" class="detail-row">
+            <span class="detail-label">{{ t('settings.currentWaterFlow', 'Portata attuale') }}</span>
+            <span class="detail-value text-cyan font-semibold">{{ waterMonitorStatus.flow_l_min?.toFixed(2) }} L/min</span>
+          </div>
+          <div v-if="waterMonitorStatus.status === 'active' && waterMonitorStatus.last_seen_at" class="detail-row">
+            <span class="detail-label">{{ t('settings.lastWaterReading', 'Ultima misura') }}</span>
+            <span class="detail-value">{{ new Date(waterMonitorStatus.last_seen_at).toLocaleString() }}</span>
+          </div>
+          <button type="button" class="refresh-icon-btn" :disabled="isWaterStatusLoading" @click="loadWaterStatus">
+            <RefreshCw :size="15" :class="{ spinning: isWaterStatusLoading }" />
+            {{ t('common.refresh') }}
+          </button>
         </div>
       </div>
     </div>
