@@ -200,6 +200,8 @@ type Server struct {
 	ocppCentral *appocpp.CentralSystem
 	ocppHTTPServer *http.Server
 	ocppListenAddr string
+	ocppModulationMonitors []*energy.OCPPModulationMonitor
+	ocppModulationCancels []context.CancelFunc
 	matterAdapter *matterplugin.Adapter
 	waterMonitor *appanomaly.WaterMonitor
 	waterMonitorCancel context.CancelFunc
@@ -222,20 +224,26 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 		certPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_CERT"))
 		keyPath := strings.TrimSpace(os.Getenv("DOMUS_OCPP_TLS_KEY"))
 		allowInsecure := strings.EqualFold(strings.TrimSpace(os.Getenv("DOMUS_OCPP_ALLOW_INSECURE_LAN")), "true")
-		if password == "" {
+		allowed := make([]string, 0)
+		for _, id := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				allowed = append(allowed, id)
+			}
+		}
+		switch {
+		case password == "":
 			slog.Warn("OCPP listener disabled: DOMUS_OCPP_PASSWORD is not configured")
 			srv.ocppController = nil
-		} else if (certPath == "") != (keyPath == "") {
+		case len(allowed) == 0:
+			slog.Warn("OCPP listener disabled: DOMUS_OCPP_CHARGE_POINTS must list the enrolled charge point IDs")
+			srv.ocppController = nil
+		case (certPath == "") != (keyPath == ""):
 			slog.Warn("OCPP listener disabled: both TLS certificate and key must be configured")
 			srv.ocppController = nil
-		} else if certPath == "" && !allowInsecure {
+		case certPath == "" && !allowInsecure:
 			slog.Warn("OCPP listener disabled: WSS certificate/key are required; set DOMUS_OCPP_ALLOW_INSECURE_LAN=true only for an isolated development LAN")
 			srv.ocppController = nil
-		} else {
-			allowed := make([]string, 0)
-			for _, id := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
-				if id = strings.TrimSpace(id); id != "" { allowed = append(allowed, id) }
-			}
+		default:
 			central, err := appocpp.NewCentralSystem(srv.ocppController, appocpp.CentralSystemConfig{
 				Password: password, AllowedChargePointIDs: allowed,
 			})
@@ -245,11 +253,38 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			} else {
 				srv.ocppCentral = central
 				srv.ocppHTTPServer = &http.Server{
-					Addr: srv.ocppListenAddr,
-					Handler: central,
-					ReadHeaderTimeout: 5 * time.Second,
-					MaxHeaderBytes: 1 << 20,
+					Addr: srv.ocppListenAddr, Handler: central,
+					ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 1 << 20,
 				}
+			}
+		}
+	}
+
+	// Automatic OCPP modulation is only enabled when both required live power
+	// entities are configured. Missing/stale sensor values skip the command.
+	if srv.ocppCentral != nil && srv.ocppController != nil && srv.repos != nil && srv.repos.Entities != nil {
+		solarEntity := strings.TrimSpace(os.Getenv("DOMUS_OCPP_SOLAR_SURPLUS_ENTITY"))
+		houseLoadEntity := strings.TrimSpace(os.Getenv("DOMUS_OCPP_HOUSE_LOAD_ENTITY"))
+		if solarEntity == "" || houseLoadEntity == "" {
+			slog.Warn("OCPP automatic modulation disabled: DOMUS_OCPP_SOLAR_SURPLUS_ENTITY and DOMUS_OCPP_HOUSE_LOAD_ENTITY must identify live W/kW sensors")
+		} else {
+			for _, cpID := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
+				cpID = strings.TrimSpace(cpID)
+				if cpID == "" { continue }
+				monitor, err := energy.NewOCPPModulationMonitor(
+					srv.ocppController, srv.repos.Entities, cpID, solarEntity, houseLoadEntity,
+					10*time.Second, 45*time.Second,
+				)
+				if err != nil {
+					slog.Error("OCPP energy monitor could not be initialized", "charge_point", cpID, "error", err)
+					continue
+				}
+				if srv.repos.Wallbox != nil {
+					monitor.WithPersistence(func(ctx context.Context, telem appocpp.WallboxTelemetry, mode appocpp.ChargingMode) error {
+						return srv.repos.Wallbox.SaveChargePoint(ctx, telem, mode)
+					})
+				}
+				srv.ocppModulationMonitors = append(srv.ocppModulationMonitors, monitor)
 			}
 		}
 	}
@@ -990,6 +1025,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				advH := handlers.NewAdvancedFeaturesHandler(srv.energyCtrl, srv.presenceSvc, srv.sunEngine).
 					WithCommuteTracker(srv.commuteTracker).
 					WithOCPPController(srv.ocppController).
+					WithOCPPCentralSystem(srv.ocppCentral).
 					WithMatterAdapter(srv.matterAdapter).
 					WithEntityRepository(srv.repos.Entities).
 					WithWallboxRepository(srv.repos.Wallbox).
@@ -1006,6 +1042,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					eRouter.Post("/bess/optimize", advH.OptimizeBESS)
 					eRouter.With(domusmw.RequireSettingsPermission()).Put("/bess/config", advH.UpdateBESSConfig)
 					eRouter.Get("/wallbox", advH.GetWallboxStatus)
+					eRouter.Get("/wallbox/ocpp", advH.GetOCPPStatus)
 					eRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/wallbox/mode", advH.SetWallboxMode)
 					eRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/wallbox/modulate", advH.CalculateOptimalWallboxCurrent)
 					if srv.authService != nil {
@@ -1716,6 +1753,11 @@ func (s *Server) Start() error {
 		s.waterMonitorCancel = cancel
 		go s.waterMonitor.Run(ctx)
 	}
+	for _, monitor := range s.ocppModulationMonitors {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.ocppModulationCancels = append(s.ocppModulationCancels, cancel)
+		go monitor.Run(ctx)
+	}
 	s.startPredictiveClimateScheduler()
 	errCh := make(chan error, len(endpoints))
 	for _, ep := range endpoints {
@@ -1790,6 +1832,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.waterMonitorCancel()
 		s.waterMonitorCancel = nil
 	}
+	for _, cancel := range s.ocppModulationCancels { cancel() }
+	s.ocppModulationCancels = nil
 	if s.ocppCentral != nil { s.ocppCentral.Close() }
 	if s.pluginRuntime != nil {
 		if err := s.pluginRuntime.Stop(ctx); err != nil {
