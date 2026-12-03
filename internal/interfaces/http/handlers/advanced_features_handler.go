@@ -33,6 +33,7 @@ type AdvancedFeaturesHandler struct {
 	entityRepo     entity.Repository
 	bessOpt        *energy.BESSArbitrageOptimizer
 	ocppCtrl       *ocpp.Controller
+	matterAdapter  *matter.Adapter
 	vacationSim    *presence.VacationSimulator
 	commuteTracker *presence.CommuteTracker
 	wallboxRepo    *sqlite.WallboxRepository
@@ -47,6 +48,12 @@ func NewAdvancedFeaturesHandler(energyCtrl *energy.Controller, presenceSvc *pres
 		presence:   presenceSvc,
 		sun:        sunEngine,
 	}
+}
+
+// WithMatterAdapter attaches the real chip-tool commissioning and command adapter.
+func (h *AdvancedFeaturesHandler) WithMatterAdapter(adapter *matter.Adapter) *AdvancedFeaturesHandler {
+	h.matterAdapter = adapter
+	return h
 }
 
 // WithOCPPController attaches the OCPP EV smart charging controller.
@@ -337,40 +344,35 @@ type CommissionMatterRequest struct {
 
 // CommissionMatter handles POST /api/v1/hardware/matter/commission.
 func (h *AdvancedFeaturesHandler) CommissionMatter(w http.ResponseWriter, r *http.Request) {
+	if h.matterAdapter == nil {
+		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", matter.ErrMatterStackUnavailable.Error())
+		return
+	}
 	var req CommissionMatterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
 		return
 	}
-
-	if req.Code == "" {
+	if strings.TrimSpace(req.Code) == "" {
 		writeError(w, http.StatusBadRequest, "MISSING_CODE", "qr or manual pairing code is required")
 		return
 	}
-
-	var payload *matter.CommissioningPayload
-	var err error
-	if strings.HasPrefix(req.Code, "MT:") {
-		payload, err = matter.ParseQRCode(req.Code)
-	} else {
-		payload, err = matter.ParseManualCode(req.Code)
+	if err := h.matterAdapter.HealthCheck(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", err.Error())
+		return
 	}
-
+	node, err := h.matterAdapter.CommissionDevice(r.Context(), req.Code, "")
 	if err != nil {
 		if errors.Is(err, matter.ErrMatterStackUnavailable) {
 			writeError(w, http.StatusServiceUnavailable, "MATTER_UNAVAILABLE", err.Error())
 			return
 		}
-		writeError(w, http.StatusBadRequest, "INVALID_CODE", err.Error())
+		writeError(w, http.StatusBadGateway, "MATTER_COMMISSIONING_FAILED", err.Error())
 		return
 	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":        "commissioning_started",
-		"discriminator": payload.Discriminator,
-		"passcode":      payload.SetupPasscode,
-		"vendor_id":     payload.VendorID,
-		"product_id":    payload.ProductID,
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"status": "commissioned",
+		"node": node.Snapshot(),
 	})
 }
 
