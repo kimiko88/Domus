@@ -72,6 +72,7 @@ const flow = ref<SankeyFlow>({
 
 const tariffsAvailable = ref(false)
 const tariffData = ref({
+  source: '' as string,
   current_slot: 'F1',
   current_price: 0,
   currency: 'EUR',
