@@ -580,6 +580,9 @@ async function handleOptimizeBESS() {
 
       <!-- BESS Arbitrage Live Card -->
       <div v-if="bessSchedule" class="bess-arbitrage-card">
+        <p class="energy-estimate-note" role="note">
+          {{ t('energy.bessEstimatedOnly', 'Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter.') }}
+        </p>
         <div class="bess-summary">
           <div class="bess-stat">
             <span class="label">{{ t('energy.inverterStatus') }}</span>
@@ -598,7 +601,7 @@ async function handleOptimizeBESS() {
             <span class="value">{{ bessSchedule.peak_discharged_kwh }} kWh</span>
           </div>
         </div>
-        <button class="bess-action-btn" :disabled="isOptimizingBESS" @click="handleOptimizeBESS">
+        <button type="button" class="bess-action-btn" :disabled="isOptimizingBESS || !flowAvailable" @click="handleOptimizeBESS">
           <Sparkles :size="16" />
           <span>{{ isOptimizingBESS ? t('energy.optimizing') : t('energy.recalculateArbitrage') }}</span>
         </button>
@@ -642,7 +645,7 @@ async function handleOptimizeBESS() {
         </button>
       </div>
 
-      <div v-if="wallboxLoadFailed || !wallboxData" class="energy-data-placeholder" role="status">
+      <div v-if="wallboxLoadFailed || !wallboxData?.telemetry" class="energy-data-placeholder" role="status">
         {{ t('energy.wallboxUnavailable', 'Wallbox non collegata o telemetria non disponibile.') }}
       </div>
       <!-- Live Telemetry Badges -->
@@ -709,6 +712,7 @@ async function handleOptimizeBESS() {
         <div class="wb-modes-grid">
           <button
             type="button"
+            :disabled="isUpdatingWallbox || !wallboxData"
             class="wb-mode-card"
             :class="{ active: selectedWallboxMode === 'solar_only' }"
             @click="setWallboxMode('solar_only')"
@@ -1018,7 +1022,7 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.electricity') }}</span>
-              <span class="u-val">{{ multiUtility?.electricity ? multiUtility.electricity.total_consumption.toFixed(1) : flowAvailable ? (flow.house_consumption_watts / 1000).toFixed(1) : '—' }}<span v-if="multiUtility?.electricity || flowAvailable"> kWh</span></span>
+              <span class="u-val">{{ multiUtility?.electricity ? multiUtility.electricity.total_consumption.toFixed(1) : '—' }}<span v-if="multiUtility?.electricity"> kWh</span></span>
               <span class="u-cost">{{ multiUtility?.electricity ? `${t('energy.cost')}: ${multiUtility.electricity.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
@@ -1058,6 +1062,15 @@ async function handleOptimizeBESS() {
 </template>
 
 <style scoped>
+ .energy-estimate-note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--text-muted);
+  background: var(--surface-card);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
 .energy-source-warning,
 .energy-data-placeholder {
   min-width: 0;
