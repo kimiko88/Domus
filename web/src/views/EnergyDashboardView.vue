@@ -302,6 +302,7 @@ async function setWallboxMode(mode: WallboxChargingMode) {
   try {
     await apiClient.post('/api/v1/energy/wallbox/mode', { mode })
     await fetchWallboxStatus()
+    if (wallboxLoadFailed.value) throw new Error('Wallbox status refresh failed')
     audioSynthesizer.playSuccessChime()
   } catch {
     selectedWallboxMode.value = previousMode
@@ -322,6 +323,7 @@ async function recalculateModulation() {
       house_load_w: flow.value.house_consumption_watts
     })
     await fetchWallboxStatus()
+    if (wallboxLoadFailed.value) throw new Error('Wallbox status refresh failed')
     audioSynthesizer.playSuccessChime()
   } catch {
     setEnergyLoadError('wallbox')
@@ -386,7 +388,7 @@ async function handleOptimizeBESS() {
   <div class="energy-view-container">
     <div v-if="energyLoadErrors.length > 0" class="energy-source-warning" role="status" aria-live="polite">
       {{ t('energy.someSourcesUnavailable', 'Alcune fonti energetiche non sono disponibili:') }}
-      <strong>{{ energyLoadErrors.join(', ') }}</strong>
+      <strong>{{ energyLoadErrors.map(source => t(`energy.sources.${source}`, source)).join(', ') }}</strong>
     </div>
 
     <header class="energy-header glass-panel">
@@ -982,6 +984,9 @@ async function handleOptimizeBESS() {
           </div>
         </div>
 
+        <div v-if="!tariffsAvailable" class="energy-data-placeholder" role="status">
+          {{ t('energy.tariffsUnavailable', 'Tariffe non disponibili. Verifica la configurazione del provider.') }}
+        </div>
         <div v-if="tariffsAvailable" class="tariff-table">
           <div :class="['tariff-row', { current: tariffData.current_slot === 'F1' }]">
             <span>{{ t('energy.tariffF1') }}</span>
@@ -1053,7 +1058,25 @@ async function handleOptimizeBESS() {
 </template>
 
 <style scoped>
+.energy-source-warning,
+.energy-data-placeholder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-card);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.energy-source-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .energy-view-container {
+  min-width: 0;
   padding: 1.5rem;
   max-width: 1400px;
   margin: 0 auto;
@@ -1348,7 +1371,7 @@ async function handleOptimizeBESS() {
 /* Bottom Grid */
 .bottom-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 1.5rem;
 }
 
