@@ -1094,37 +1094,51 @@ func (h *EcosystemHandler) ProcessVoiceSpeech(w http.ResponseWriter, r *http.Req
 }
 
 // --- Remote Backup Management ---
+func remoteBackupConfigResponse(cfg *sqlite.RemoteBackupConfigModel, schedulerAvailable bool) map[string]any {
+	destination := cfg.Destination
+	credentialsConfigured := destination.Username != "" || destination.Password != "" || destination.Token != ""
+	passphraseConfigured := cfg.Passphrase != ""
+	// Never return authentication secrets or the archive encryption passphrase.
+	destination.Username = ""
+	destination.Password = ""
+	destination.Token = ""
+
+	status := "disabled"
+	if !schedulerAvailable {
+		status = "service_unavailable"
+	} else if cfg.Enabled {
+		status = "ready"
+	}
+	return map[string]any{
+		"id": cfg.ID,
+		"enabled": cfg.Enabled,
+		"destination": destination,
+		"retention_days": cfg.RetentionDays,
+		"encryption_enabled": cfg.EncryptionEnabled,
+		"credentials_configured": credentialsConfigured,
+		"passphrase_configured": passphraseConfigured,
+		"scheduler_available": schedulerAvailable,
+		"status": status,
+		"updated_at": cfg.UpdatedAt,
+	}
+}
+
+// GetRemoteBackupConfig returns non-secret remote backup settings and readiness.
 func (h *EcosystemHandler) GetRemoteBackupConfig(w http.ResponseWriter, r *http.Request) {
 	if h.backupRepo == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"enabled":             false,
+			"enabled": false,
 			"scheduler_available": h.backupScheduler != nil,
-			"status":              "not_configured",
+			"status": "not_configured",
 		})
 		return
 	}
-
 	cfg, err := h.backupRepo.GetConfig(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DB_ERROR", "could not load remote backup configuration")
 		return
 	}
-
-	status := "disabled"
-	if h.backupScheduler == nil {
-		status = "service_unavailable"
-	} else if cfg.Enabled {
-		status = "ready"
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":             cfg.Enabled,
-		"destination":         cfg.Destination,
-		"retention_days":      cfg.RetentionDays,
-		"encryption_enabled":  cfg.EncryptionEnabled,
-		"scheduler_available": h.backupScheduler != nil,
-		"status":              status,
-		"updated_at":          cfg.UpdatedAt,
-	})
+	writeJSON(w, http.StatusOK, remoteBackupConfigResponse(cfg, h.backupScheduler != nil))
 }
 
 func (h *EcosystemHandler) UpdateRemoteBackupConfig(w http.ResponseWriter, r *http.Request) {
@@ -1137,15 +1151,28 @@ func (h *EcosystemHandler) UpdateRemoteBackupConfig(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-
-	if h.backupRepo != nil {
-		if err := h.backupRepo.SaveConfig(r.Context(), &cfg); err != nil {
-			writeError(w, http.StatusInternalServerError, "DB_ERROR", err.Error())
+	if cfg.Enabled && h.backupScheduler == nil {
+		writeError(w, http.StatusServiceUnavailable, "BACKUP_SCHEDULER_UNAVAILABLE", "remote backup scheduler is not configured on this Domus hub")
+		return
+	}
+	if err := h.backupRepo.SaveConfig(r.Context(), &cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "BACKUP_CONFIGURATION_INVALID", err.Error())
+		return
+	}
+	persisted, err := h.backupRepo.GetConfig(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "BACKUP_CONFIGURATION_READ_FAILED", "configuration was saved but could not be reloaded")
+		return
+	}
+	if h.backupScheduler != nil {
+		if err := h.backupScheduler.ReconfigureRemote(
+			persisted.Enabled, &persisted.Destination, persisted.Passphrase, persisted.RetentionDays,
+		); err != nil {
+			writeError(w, http.StatusBadRequest, "BACKUP_SCHEDULER_RECONFIGURE_FAILED", err.Error())
 			return
 		}
 	}
-
-	writeJSON(w, http.StatusOK, cfg)
+	writeJSON(w, http.StatusOK, remoteBackupConfigResponse(persisted, h.backupScheduler != nil))
 }
 
 func (h *EcosystemHandler) TriggerRemoteBackupSync(w http.ResponseWriter, r *http.Request) {
