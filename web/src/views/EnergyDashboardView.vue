@@ -41,6 +41,15 @@ interface SankeyFlow {
   grid_to_battery_watts: number
 }
 
+const flowAvailable = ref(false)
+const energyLoadErrors = ref<string[]>([])
+function setEnergyLoadError(source: string) {
+  if (!energyLoadErrors.value.includes(source)) energyLoadErrors.value.push(source)
+}
+function clearEnergyLoadError(source: string) {
+  energyLoadErrors.value = energyLoadErrors.value.filter(item => item !== source)
+}
+
 const flow = ref<SankeyFlow>({
   solar_watts: 0,
   grid_watts: 0,
@@ -55,6 +64,7 @@ const flow = ref<SankeyFlow>({
   grid_to_battery_watts: 0
 })
 
+const tariffsAvailable = ref(false)
 const tariffData = ref({
   current_slot: 'F1',
   current_price: 0,
@@ -71,29 +81,42 @@ const tariffData = ref({
 // Utilities Telemetry (fetched from registered sensors)
 const waterVolumeM3 = ref(0)
 const gasVolumeSmc = ref(0)
+const waterReadingAvailable = ref(false)
+const gasReadingAvailable = ref(false)
 const multiUtility = ref<MultiUtilitySummary | null>(null)
 const utilityMeters = ref<UtilityMeter[]>([])
+const utilityMetersLoadError = ref(false)
 
 async function fetchMultiUtility() {
   try {
     const summary = await apiClient.get<MultiUtilitySummary>('/api/v1/energy/multi-utility-summary')
     if (summary) {
       multiUtility.value = summary
-      if (summary.water?.total_consumption) {
+      clearEnergyLoadError('multi-utility')
+      if (typeof summary.water?.total_consumption === 'number') {
         waterVolumeM3.value = summary.water.total_consumption / 1000
+        waterReadingAvailable.value = true
       }
-      if (summary.gas?.total_consumption) {
+      if (typeof summary.gas?.total_consumption === 'number') {
         gasVolumeSmc.value = summary.gas.total_consumption
+        gasReadingAvailable.value = true
       }
     }
-  } catch {}
+  } catch {
+    setEnergyLoadError('multi-utility')
+  }
 
   try {
     const res = await apiClient.get<{ meters: UtilityMeter[] }>('/api/v1/energy/utility-meters')
-    if (res && res.meters) {
+    if (res && Array.isArray(res.meters)) {
       utilityMeters.value = res.meters
+      utilityMetersLoadError.value = false
+      clearEnergyLoadError('utility-meters')
     }
-  } catch {}
+  } catch {
+    utilityMetersLoadError.value = true
+    setEnergyLoadError('utility-meters')
+  }
 }
 
 interface HourlyTariff {
@@ -164,6 +187,7 @@ async function updateLoadPower(load: FlexibleLoad, event: Event) {
     if (response?.flexible_loads) flexibleLoads.value = response.flexible_loads
     else await fetchDynamicTariffs()
   } catch {
+    setEnergyLoadError('flexible-loads')
     await fetchDynamicTariffs()
   }
 }
@@ -171,11 +195,14 @@ async function updateLoadPower(load: FlexibleLoad, event: Event) {
 async function fetchDynamicTariffs() {
   try {
     const res = await apiClient.get<any>('/api/v1/energy/dynamic-tariffs')
+    clearEnergyLoadError('dynamic-tariffs')
     if (res) {
       if (res.schedule && res.schedule.hourly_prices?.length) dynamicTariffSchedule.value = res.schedule
       if (res.flexible_loads && res.flexible_loads.length) flexibleLoads.value = res.flexible_loads
     }
-  } catch {}
+  } catch {
+    setEnergyLoadError('dynamic-tariffs')
+  }
 }
 
 async function triggerOptimize() {
@@ -183,7 +210,9 @@ async function triggerOptimize() {
   try {
     await apiClient.post('/api/v1/energy/evaluate-tariffs', {})
     await fetchDynamicTariffs()
-  } catch {} finally {
+  } catch {
+    setEnergyLoadError('tariff-optimization')
+  } finally {
     evaluating.value = false
   }
 }
@@ -191,13 +220,25 @@ async function triggerOptimize() {
 onMounted(async () => {
   try {
     const f = await apiClient.get<SankeyFlow>('/api/v1/energy/flow')
-    if (f) flow.value = f
-  } catch {}
+    if (f) {
+      flow.value = f
+      flowAvailable.value = true
+      clearEnergyLoadError('energy-flow')
+    }
+  } catch {
+    setEnergyLoadError('energy-flow')
+  }
 
   try {
     const t = await apiClient.get<any>('/api/v1/energy/tariffs')
-    if (t) tariffData.value = t
-  } catch {}
+    if (t) {
+      tariffData.value = t
+      tariffsAvailable.value = true
+      clearEnergyLoadError('tariffs')
+    }
+  } catch {
+    setEnergyLoadError('tariffs')
+  }
 
   // Fetch real entity values for gas and water if available
   try {
@@ -209,13 +250,17 @@ onMounted(async () => {
         if (!isNaN(val)) {
           if (id.includes('water') || id.includes('acqua')) {
             waterVolumeM3.value = val
+            waterReadingAvailable.value = true
           } else if (id.includes('gas')) {
             gasVolumeSmc.value = val
+            gasReadingAvailable.value = true
           }
         }
       }
     }
-  } catch {}
+  } catch {
+    setEnergyLoadError('entities')
+  }
 
   await fetchDynamicTariffs()
   await fetchMultiUtility()
@@ -224,6 +269,7 @@ onMounted(async () => {
 })
 
 const wallboxData = ref<WallboxStatusResponse | null>(null)
+const wallboxLoadFailed = ref(false)
 const isUpdatingWallbox = ref(false)
 const selectedWallboxMode = ref<WallboxChargingMode>('solar_optimized')
 
@@ -232,15 +278,25 @@ async function fetchWallboxStatus() {
     const res = await apiClient.get<WallboxStatusResponse>('/api/v1/energy/wallbox')
     if (res) {
       wallboxData.value = res
-      if (res.modulation?.mode) {
-        selectedWallboxMode.value = res.modulation.mode
-      }
+      if (res.modulation?.mode) selectedWallboxMode.value = res.modulation.mode
+      wallboxLoadFailed.value = false
+      clearEnergyLoadError('wallbox')
+    } else {
+      wallboxData.value = null
+      wallboxLoadFailed.value = true
+      setEnergyLoadError('wallbox')
     }
-  } catch {}
+  } catch {
+    wallboxData.value = null
+    wallboxLoadFailed.value = true
+    setEnergyLoadError('wallbox')
+  }
 }
 
 async function setWallboxMode(mode: WallboxChargingMode) {
+  if (!wallboxData.value || isUpdatingWallbox.value) return
   audioSynthesizer.playClick()
+  const previousMode = selectedWallboxMode.value
   selectedWallboxMode.value = mode
   isUpdatingWallbox.value = true
   try {
@@ -248,23 +304,27 @@ async function setWallboxMode(mode: WallboxChargingMode) {
     await fetchWallboxStatus()
     audioSynthesizer.playSuccessChime()
   } catch {
+    selectedWallboxMode.value = previousMode
+    setEnergyLoadError('wallbox')
   } finally {
     isUpdatingWallbox.value = false
   }
 }
 
 async function recalculateModulation() {
+  if (!wallboxData.value || !flowAvailable.value || isUpdatingWallbox.value) return
   audioSynthesizer.playClick()
   isUpdatingWallbox.value = true
   try {
     await apiClient.post('/api/v1/energy/wallbox/modulate', {
-      charge_point_id: wallboxData.value?.charge_point_id || 'domus_wallbox_1',
+      charge_point_id: wallboxData.value.charge_point_id,
       solar_surplus_w: Math.max(0, flow.value.solar_watts - flow.value.house_consumption_watts),
       house_load_w: flow.value.house_consumption_watts
     })
     await fetchWallboxStatus()
     audioSynthesizer.playSuccessChime()
   } catch {
+    setEnergyLoadError('wallbox')
   } finally {
     isUpdatingWallbox.value = false
   }
@@ -297,21 +357,26 @@ async function fetchBESSSchedule() {
   try {
     const s = await apiClient.get<BESSSchedule>('/api/v1/energy/bess/schedule')
     if (s) bessSchedule.value = s
-  } catch {}
+  } catch {
+    setEnergyLoadError('bess-schedule')
+  }
 }
 
 async function handleOptimizeBESS() {
+  if (!flowAvailable.value || isOptimizingBESS.value) return
   audioSynthesizer.playClick()
   isOptimizingBESS.value = true
   try {
     const s = await apiClient.post<BESSSchedule>('/api/v1/energy/bess/optimize', {
-      current_soc: flow.value.battery_soc || 50
+      current_soc: flow.value.battery_soc
     })
     if (s) {
       bessSchedule.value = s
       audioSynthesizer.playSuccessChime()
     }
-  } catch {} finally {
+  } catch {
+    setEnergyLoadError('bess-optimization')
+  } finally {
     isOptimizingBESS.value = false
   }
 }
@@ -319,6 +384,11 @@ async function handleOptimizeBESS() {
 
 <template>
   <div class="energy-view-container">
+    <div v-if="energyLoadErrors.length > 0" class="energy-source-warning" role="status" aria-live="polite">
+      {{ t('energy.someSourcesUnavailable', 'Alcune fonti energetiche non sono disponibili:') }}
+      <strong>{{ energyLoadErrors.join(', ') }}</strong>
+    </div>
+
     <header class="energy-header glass-panel">
       <div class="header-title-box">
         <div class="icon-circle">
@@ -337,15 +407,15 @@ async function handleOptimizeBESS() {
         <Sun :size="24" class="text-warning" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.solar') }}</span>
-          <span class="meta-val">{{ flow.solar_watts }} W</span>
+          <span class="meta-val">{{ flowAvailable ? `${flow.solar_watts} W` : '—' }}</span>
         </div>
       </div>
 
       <div class="summary-card battery">
         <Battery :size="24" class="text-info" />
         <div class="card-meta">
-          <span class="meta-label">{{ t('energy.battery') }} ({{ flow.battery_soc }}%)</span>
-          <span class="meta-val">{{ Math.abs(flow.battery_watts) }} W {{ flow.battery_watts < 0 ? t('energy.charge') : t('energy.discharge') }}</span>
+          <span class="meta-label">{{ t('energy.battery') }} {{ flowAvailable ? `(${flow.battery_soc}%)` : '' }}</span>
+          <span class="meta-val">{{ flowAvailable ? `${Math.abs(flow.battery_watts)} W ${flow.battery_watts < 0 ? t('energy.charge') : t('energy.discharge')}` : '—' }}</span>
         </div>
       </div>
 
@@ -353,7 +423,7 @@ async function handleOptimizeBESS() {
         <Zap :size="24" class="text-primary" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.grid') }}</span>
-          <span class="meta-val">{{ flow.grid_watts < 0 ? t('energy.export') + ' ' + Math.abs(flow.grid_watts) + ' W' : t('energy.import') + ' ' + flow.grid_watts + ' W' }}</span>
+          <span class="meta-val">{{ flowAvailable ? (flow.grid_watts < 0 ? t('energy.export') + ' ' + Math.abs(flow.grid_watts) + ' W' : t('energy.import') + ' ' + flow.grid_watts + ' W') : '—' }}</span>
         </div>
       </div>
 
@@ -361,7 +431,7 @@ async function handleOptimizeBESS() {
         <Home :size="24" class="text-success" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.house') }}</span>
-          <span class="meta-val">{{ flow.house_consumption_watts }} W</span>
+          <span class="meta-val">{{ flowAvailable ? `${flow.house_consumption_watts} W` : '—' }}</span>
         </div>
       </div>
     </section>
@@ -379,7 +449,7 @@ async function handleOptimizeBESS() {
         </div>
       </div>
 
-      <div class="sankey-svg-wrapper">
+      <div v-if="flowAvailable" class="sankey-svg-wrapper">
         <svg viewBox="0 0 800 400" class="sankey-svg">
           <defs>
             <linearGradient id="solarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -497,10 +567,13 @@ async function handleOptimizeBESS() {
             <rect width="140" height="58" rx="10" class="sankey-node-box" />
             <text x="70" y="24" class="sankey-node-title">🚗 {{ t('energy.nodeWallbox') }}</text>
             <text x="70" y="44" class="sankey-node-val">
-              {{ (wallboxData?.telemetry?.active_power_w ?? 0) > 0 ? (wallboxData?.telemetry?.active_power_w + ' W') : (flow.house_consumption_watts > 1500 ? '1800 W' : t('energy.standby')) }}
+              {{ wallboxData?.telemetry ? (wallboxData.telemetry.active_power_w > 0 ? `${wallboxData.telemetry.active_power_w} W` : t('energy.standby')) : '—' }}
             </text>
           </g>
         </svg>
+      </div>
+      <div v-else class="energy-data-placeholder" role="status">
+        {{ t('energy.liveFlowUnavailable', 'Flussi energetici non disponibili: verifica il collegamento degli inverter e dei misuratori.') }}
       </div>
 
       <!-- BESS Arbitrage Live Card -->
@@ -558,7 +631,7 @@ async function handleOptimizeBESS() {
         <button
           type="button"
           class="wb-recalc-btn"
-          :disabled="isUpdatingWallbox"
+          :disabled="isUpdatingWallbox || !wallboxData || !flowAvailable"
           @click="recalculateModulation"
            :title="t('energy.recalculateSolarModulation')"
         >
@@ -567,18 +640,21 @@ async function handleOptimizeBESS() {
         </button>
       </div>
 
+      <div v-if="wallboxLoadFailed || !wallboxData" class="energy-data-placeholder" role="status">
+        {{ t('energy.wallboxUnavailable', 'Wallbox non collegata o telemetria non disponibile.') }}
+      </div>
       <!-- Live Telemetry Badges -->
-      <div class="wb-telemetry-grid">
+      <div v-if="wallboxData?.telemetry" class="wb-telemetry-grid">
         <div class="wb-stat-card">
           <div class="wb-stat-top">
             <span class="wb-stat-label">{{ t('energy.activePower') }}</span>
             <PlugZap :size="18" class="text-purple" />
           </div>
           <div class="wb-stat-val">
-            {{ wallboxData?.telemetry?.active_power_w ?? 0 }} <span class="unit">W</span>
+            {{ wallboxData.telemetry.active_power_w }} <span class="unit">W</span>
           </div>
           <div class="wb-stat-sub">
-            {{ t('energy.target') }}: <strong>{{ wallboxData?.modulation?.target_amps ?? 16 }}A</strong> ({{ (((wallboxData?.modulation?.expected_power_w ?? 3680)) / 1000).toFixed(1) }} kW)
+            {{ t('energy.target') }}: <strong>{{ wallboxData.modulation?.target_amps ?? '—' }}{{ wallboxData.modulation?.target_amps != null ? 'A' : '' }}</strong>
           </div>
         </div>
 
@@ -588,10 +664,10 @@ async function handleOptimizeBESS() {
             <Gauge :size="18" class="text-info" />
           </div>
           <div class="wb-stat-val">
-            {{ wallboxData?.telemetry?.delivered_amps ?? 0 }} <span class="unit">A</span>
+            {{ wallboxData.telemetry.delivered_amps }} <span class="unit">A</span>
           </div>
           <div class="wb-stat-sub">
-            {{ t('energy.pwmAvailableCurrent') }}: {{ wallboxData?.telemetry?.offered_amps ?? 16 }} A
+            {{ t('energy.pwmAvailableCurrent') }}: {{ wallboxData.telemetry.offered_amps }} A
           </div>
         </div>
 
@@ -601,12 +677,12 @@ async function handleOptimizeBESS() {
             <Battery :size="18" class="text-success" />
           </div>
           <div class="wb-stat-val">
-            {{ wallboxData?.telemetry?.vehicle_soc_pct ?? 68 }} <span class="unit">%</span>
+            {{ wallboxData.telemetry.vehicle_soc_pct ?? '—' }}<span v-if="wallboxData.telemetry.vehicle_soc_pct != null" class="unit">%</span>
           </div>
           <div class="wb-soc-track">
             <div
               class="wb-soc-fill"
-              :style="{ width: (wallboxData?.telemetry?.vehicle_soc_pct ?? 68) + '%' }"
+              :style="{ width: (wallboxData.telemetry.vehicle_soc_pct ?? 0) + '%' }"
             ></div>
           </div>
         </div>
@@ -617,16 +693,16 @@ async function handleOptimizeBESS() {
             <Zap :size="18" class="text-warning" />
           </div>
           <div class="wb-stat-val">
-            {{ (((wallboxData?.telemetry?.energy_wh ?? 14200)) / 1000).toFixed(2) }} <span class="unit">kWh</span>
+            {{ wallboxData.telemetry.energy_wh != null ? (wallboxData.telemetry.energy_wh / 1000).toFixed(2) : '—' }}<span v-if="wallboxData.telemetry.energy_wh != null" class="unit">kWh</span>
           </div>
           <div class="wb-stat-sub">
-            {{ t('energy.station') }}: {{ wallboxData?.charge_point_id ?? 'domus_wallbox_1' }}
+            {{ t('energy.station') }}: {{ wallboxData.charge_point_id || '—' }}
           </div>
         </div>
       </div>
 
       <!-- Charging Mode Selectors -->
-      <div class="wb-modes-section">
+      <div v-if="wallboxData" class="wb-modes-section">
         <h3 class="wb-modes-title">{{ t('energy.chargingMode') }}</h3>
         <div class="wb-modes-grid">
           <button
@@ -899,14 +975,14 @@ async function handleOptimizeBESS() {
           <h3 class="card-title">{{ t('energy.areraTitle') }}</h3>
         </div>
 
-        <div class="tariff-status-row">
+        <div v-if="tariffsAvailable" class="tariff-status-row">
           <div class="slot-pill active">
             <span class="slot-name">{{ t('energy.currentSlot') }}: {{ tariffData.current_slot }}</span>
             <span class="slot-price">{{ tariffData.current_price }} €/kWh</span>
           </div>
         </div>
 
-        <div class="tariff-table">
+        <div v-if="tariffsAvailable" class="tariff-table">
           <div :class="['tariff-row', { current: tariffData.current_slot === 'F1' }]">
             <span>{{ t('energy.tariffF1') }}</span>
             <span class="price-col">{{ tariffData.tariffs.f1_price }} €/kWh</span>
@@ -937,8 +1013,8 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.electricity') }}</span>
-              <span class="u-val">{{ (multiUtility?.electricity.total_consumption ?? (flow.house_consumption_watts / 1000)).toFixed(1) }} kWh</span>
-              <span class="u-cost">{{ t('energy.cost') }}: {{ (multiUtility?.electricity.cost_eur ?? 0).toFixed(2) }} €</span>
+              <span class="u-val">{{ multiUtility?.electricity ? multiUtility.electricity.total_consumption.toFixed(1) : flowAvailable ? (flow.house_consumption_watts / 1000).toFixed(1) : '—' }}<span v-if="multiUtility?.electricity || flowAvailable"> kWh</span></span>
+              <span class="u-cost">{{ multiUtility?.electricity ? `${t('energy.cost')}: ${multiUtility.electricity.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
 
@@ -948,8 +1024,8 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.waterMeter') }}</span>
-              <span class="u-val">{{ (multiUtility?.water.total_consumption ?? (waterVolumeM3 * 1000)).toFixed(0) }} L ({{ waterVolumeM3.toFixed(2) }} m³)</span>
-              <span class="u-cost">{{ t('energy.cost') }}: {{ (multiUtility?.water.cost_eur ?? (waterVolumeM3 * tariffData.tariffs.water_m3_price)).toFixed(2) }} €</span>
+              <span class="u-val">{{ waterReadingAvailable ? `${(multiUtility?.water?.total_consumption ?? (waterVolumeM3 * 1000)).toFixed(0)} L (${waterVolumeM3.toFixed(2)} m³)` : '—' }}</span>
+              <span class="u-cost">{{ multiUtility?.water ? `${t('energy.cost')}: ${multiUtility.water.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
 
@@ -959,8 +1035,8 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.gasMeter') }}</span>
-              <span class="u-val">{{ (multiUtility?.gas.total_consumption ?? gasVolumeSmc).toFixed(2) }} Smc</span>
-              <span class="u-cost">{{ t('energy.cost') }}: {{ (multiUtility?.gas.cost_eur ?? (gasVolumeSmc * tariffData.tariffs.gas_smc_price)).toFixed(2) }} €</span>
+              <span class="u-val">{{ gasReadingAvailable ? `${(multiUtility?.gas?.total_consumption ?? gasVolumeSmc).toFixed(2)} Smc` : '—' }}</span>
+              <span class="u-cost">{{ multiUtility?.gas ? `${t('energy.cost')}: ${multiUtility.gas.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
         </div>
