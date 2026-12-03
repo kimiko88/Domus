@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -242,40 +243,70 @@ func (h *AdvancedFeaturesHandler) GetSunPosition(w http.ResponseWriter, r *http.
 // GetEnergyFlow handles GET /api/v1/energy/flow.
 func (h *AdvancedFeaturesHandler) GetEnergyFlow(w http.ResponseWriter, r *http.Request) {
 	var solar, grid, battery, soc float64
-
+	available := map[string]bool{
+		"solar":      false,
+		"grid":       false,
+		"battery":    false,
+		"battery_soc": false,
+	}
 	if h.energyCtrl != nil {
 		st := h.energyCtrl.GetStatus()
-		if p, ok := st["current_power_watts"].(float64); ok {
+		if p, ok := st["current_power_watts"].(float64); ok && !math.IsNaN(p) && !math.IsInf(p, 0) {
 			grid = p
+			available["grid"] = true
 		}
 	}
 
 	if h.entityRepo != nil {
 		entities, err := h.entityRepo.List(r.Context(), entity.ListFilter{})
-		if err == nil {
-			for _, ent := range entities {
-				k := strings.ToLower(ent.EntityKey)
-				val, err := strconv.ParseFloat(ent.State, 64)
-				if err != nil {
-					continue
-				}
-				if strings.Contains(k, "solar") || strings.Contains(k, "pv_power") || strings.Contains(k, "photovoltaic") {
-					solar += val
-				} else if strings.Contains(k, "grid_power") || strings.Contains(k, "main_power") {
-					grid = val
-				} else if strings.Contains(k, "battery_power") {
-					battery = val
-				} else if strings.Contains(k, "battery_soc") || strings.Contains(k, "battery_level") {
-					soc = val
-				}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "ENERGY_FLOW_READ_FAILED", "could not read energy sensor states")
+			return
+		}
+		for _, ent := range entities {
+			k := strings.ToLower(ent.EntityKey)
+			val, err := strconv.ParseFloat(strings.TrimSpace(ent.State), 64)
+			if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
+				continue
+			}
+			switch {
+			case strings.Contains(k, "solar") || strings.Contains(k, "pv_power") || strings.Contains(k, "photovoltaic"):
+				solar += val
+				available["solar"] = true
+			case strings.Contains(k, "grid_power") || strings.Contains(k, "main_power"):
+				grid = val
+				available["grid"] = true
+			case strings.Contains(k, "battery_power"):
+				battery = val
+				available["battery"] = true
+			case strings.Contains(k, "battery_soc") || strings.Contains(k, "battery_level"):
+				soc = val
+				available["battery_soc"] = true
 			}
 		}
 	}
 
-	flow := energy.ComputeSankeyFlow(solar, grid, battery, soc)
-	writeJSON(w, http.StatusOK, flow)
-}
+	if !available["solar"] && !available["grid"] && !available["battery"] && !available["battery_soc"] {
+		writeError(w, http.StatusServiceUnavailable, "ENERGY_SENSORS_UNAVAILABLE", "no live energy sensor values are available")
+		return
+	}
 
+	flow := energy.ComputeSankeyFlow(solar, grid, battery, soc)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"solar_watts":              flow.SolarWatts,
+		"grid_watts":               flow.GridWatts,
+		"battery_watts":            flow.BatteryWatts,
+		"battery_soc":              flow.BatterySoC,
+		"house_consumption_watts":  flow.HouseConsumptionWatts,
+		"solar_to_house_watts":     flow.SolarToHouseWatts,
+		"solar_to_battery_watts":   flow.SolarToBatteryWatts,
+		"solar_to_grid_watts":      flow.SolarToGridWatts,
+		"battery_to_house_watts":   flow.BatteryToHouseWatts,
+		"grid_to_house_watts":      flow.GridToHouseWatts,
+		"grid_to_battery_watts":    flow.GridToBatteryWatts,
+		"available_fields":         available,
+	})
+}
 // GetTariffs handles GET /api/v1/energy/tariffs.
 func (h *AdvancedFeaturesHandler) GetTariffs(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
@@ -402,18 +433,20 @@ func (h *AdvancedFeaturesHandler) OptimizeBESS(w http.ResponseWriter, r *http.Re
 	}
 
 	var req struct {
-		CurrentSoC float64 `json:"current_soc"`
+		CurrentSoC *float64 `json:"current_soc"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
-	soc := req.CurrentSoC
-	if soc <= 0 {
-		soc = 50.0
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
+		return
+	}
+	if req.CurrentSoC == nil || math.IsNaN(*req.CurrentSoC) || math.IsInf(*req.CurrentSoC, 0) || *req.CurrentSoC < 0 || *req.CurrentSoC > 100 {
+		writeError(w, http.StatusBadRequest, "INVALID_BATTERY_SOC", "current_soc must be provided as a live percentage between 0 and 100")
+		return
 	}
 
-	sched := h.bessOpt.ComputeSchedule(time.Now().UTC(), soc)
+	sched := h.bessOpt.ComputeSchedule(time.Now().UTC(), *req.CurrentSoC)
 	writeJSON(w, http.StatusOK, sched)
 }
-
 // UpdateBESSConfig handles PUT /api/v1/energy/bess/config.
 func (h *AdvancedFeaturesHandler) UpdateBESSConfig(w http.ResponseWriter, r *http.Request) {
 	if h.bessOpt == nil {
