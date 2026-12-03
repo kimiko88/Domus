@@ -92,12 +92,13 @@ func (s *Scheduler) Reconfigure(cfg SchedulerConfig) error {
 
 // ReconfigureRemote updates only user-controlled remote settings while preserving
 // the database and configuration paths supplied by the process entrypoint.
-func (s *Scheduler) ReconfigureRemote(enabled bool, destination *OffsiteDestination, passphrase string, retentionDays int) error {
+func (s *Scheduler) ReconfigureRemote(enabled bool, destination *OffsiteDestination, passphrase string, retentionDays int, interval time.Duration) error {
 	cfg := s.configSnapshot()
 	cfg.Enabled = enabled
 	cfg.Offsite = destination
 	cfg.Passphrase = passphrase
 	cfg.RetentionDays = retentionDays
+	cfg.Interval = interval
 	return s.Reconfigure(cfg)
 }
 
