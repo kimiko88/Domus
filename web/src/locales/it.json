@@ -1593,7 +1593,8 @@
       "bess-schedule": "pianificazione batteria",
       "bess-optimization": "ottimizzazione batteria"
     },
-    "bessEstimatedOnly": "Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter."
+    "bessEstimatedOnly": "Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter.",
+    "wallboxTelemetryStale": "Telemetria Wallbox non aggiornata. I comandi restano disattivati finché non arriva un nuovo heartbeat."
   },
   "cameras": {
     "title": "Videosorveglianza & Visione AI (Local NVR)",
