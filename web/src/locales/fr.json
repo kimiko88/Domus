@@ -3344,7 +3344,7 @@
     "minimumAlert": "Seuil de stock minimum",
     "minimumPlaceholder": "ex. 2",
     "paoTitle": "Délai après ouverture (PAO)",
-    "paoDesc": "Pour les collyres, sirops ou pommades qui expirent N jours après ouverture.",
+    "paoDesc": "Pour les collyres, sirops ou pommades dont la durée après ouverture est limitée. La valeur est mémorisée pour les prochaines saisies portant le même nom.",
     "paoDays": "Validité après ouverture (jours)",
     "paoPlaceholder": "0 = non applicable (ex. 28)",
     "alreadyOpened": "Emballage déjà ouvert",
@@ -3366,7 +3366,18 @@
       "fridge": "Réfrigérateur (2–8°C)",
       "other": "Autre"
     },
-    "aic": "Code AIC"
+    "aic": "Code AIC",
+    "openedDateOptional": "Date d’ouverture (facultative)",
+    "openedDateHint": "Laissez vide si le conditionnement est encore scellé. La date ne concerne que ce conditionnement.",
+    "openingDateNotSet": "Date d’ouverture non définie",
+    "setOpeningDate": "Définir la date",
+    "packageCount": "Nombre de conditionnements",
+    "packageCountHint": "Chaque conditionnement est enregistré séparément et peut avoir sa propre date d’ouverture.",
+    "packageLabel": "Conditionnement {number} sur {total}",
+    "paoRememberHint": "La durée PAO saisie sera mémorisée pour les prochaines saisies de ce médicament.",
+    "paoRemembered": "PAO récupéré depuis la règle mémorisée pour ce nom.",
+    "loadingPaoDefault": "Recherche du PAO mémorisé…",
+    "saving": "Enregistrement…"
   },
   "pantry": {
     "title": "Garde-manger et livre de recettes intelligent",
