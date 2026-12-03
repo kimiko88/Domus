@@ -403,8 +403,8 @@ func (c *CentralSystem) SetChargingProfile(ctx context.Context, chargePointID st
 			StackLevel: 0,
 			ChargingProfilePurpose: "TxDefaultProfile",
 			ChargingProfileKind: "Absolute",
-			StartSchedule: time.Now().UTC(),
 			ChargingSchedule: ChargingSchedule{
+				StartSchedule: time.Now().UTC(),
 				ChargingRateUnit: "A",
 				ChargingSchedulePeriod: []ChargingSchedulePeriod{{StartPeriod: 0, Limit: amps}},
 			},
