@@ -33,6 +33,7 @@ type AdvancedFeaturesHandler struct {
 	entityRepo     entity.Repository
 	bessOpt        *energy.BESSArbitrageOptimizer
 	ocppCtrl       *ocpp.Controller
+	ocppCentral    *ocpp.CentralSystem
 	matterAdapter  *matter.Adapter
 	vacationSim    *presence.VacationSimulator
 	commuteTracker *presence.CommuteTracker
@@ -60,6 +61,30 @@ func (h *AdvancedFeaturesHandler) WithMatterAdapter(adapter *matter.Adapter) *Ad
 func (h *AdvancedFeaturesHandler) WithOCPPController(ctrl *ocpp.Controller) *AdvancedFeaturesHandler {
 	h.ocppCtrl = ctrl
 	return h
+}
+
+// WithOCPPCentralSystem exposes authenticated live station connections.
+func (h *AdvancedFeaturesHandler) WithOCPPCentralSystem(central *ocpp.CentralSystem) *AdvancedFeaturesHandler {
+	h.ocppCentral = central
+	return h
+}
+
+// GetOCPPStatus reports listener readiness and connected, enrolled charge points.
+func (h *AdvancedFeaturesHandler) GetOCPPStatus(w http.ResponseWriter, r *http.Request) {
+	if h.ocppCentral == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled": false, "status": "not_configured",
+			"connected_charge_points": []string{},
+		})
+		return
+	}
+	connected := h.ocppCentral.ConnectedChargePoints()
+	status := "listening"
+	if len(connected) > 0 { status = "connected" }
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled": true, "status": status,
+		"connected_charge_points": connected,
+	})
 }
 
 // WithVacationSimulator attaches the smart presence habit replay simulator.
@@ -515,11 +540,13 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 		return
 	}
 
+	connected := h.ocppCentral != nil && h.ocppCentral.IsConnected(cpID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"charge_point_id":  cpID,
-		"telemetry":        telem,
-		"modulation":       result,
-		"telemetry_stale":  !isWallboxTelemetryFresh(telem, time.Now().UTC()),
+		"charge_point_id": cpID,
+		"connected": connected,
+		"telemetry": telem,
+		"modulation": result,
+		"telemetry_stale": !isWallboxTelemetryFresh(telem, time.Now().UTC()),
 	})
 }
 
