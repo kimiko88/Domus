@@ -138,9 +138,18 @@ func (r *BackupRepository) SaveConfig(ctx context.Context, cfg *RemoteBackupConf
 		return fmt.Errorf("sqlite: load existing backup credentials before update: %w", err)
 	}
 	if previous != nil {
-		if cfg.Destination.Username == "" { cfg.Destination.Username = previous.Destination.Username }
-		if cfg.Destination.Password == "" { cfg.Destination.Password = previous.Destination.Password }
-		if cfg.Destination.Token == "" { cfg.Destination.Token = previous.Destination.Token }
+		sameDestination := cfg.Destination.Type == previous.Destination.Type &&
+			strings.EqualFold(strings.TrimRight(strings.TrimSpace(cfg.Destination.Endpoint), "/"),
+				strings.TrimRight(strings.TrimSpace(previous.Destination.Endpoint), "/")) &&
+			strings.TrimRight(strings.TrimSpace(cfg.Destination.Path), "/") ==
+				strings.TrimRight(strings.TrimSpace(previous.Destination.Path), "/") &&
+				cfg.Destination.Bucket == previous.Destination.Bucket
+		if sameDestination {
+			if cfg.Destination.Username == "" { cfg.Destination.Username = previous.Destination.Username }
+			if cfg.Destination.Password == "" { cfg.Destination.Password = previous.Destination.Password }
+			if cfg.Destination.Token == "" { cfg.Destination.Token = previous.Destination.Token }
+		}
+		// The archive encryption passphrase is independent from the destination.
 		if cfg.Passphrase == "" { cfg.Passphrase = previous.Passphrase }
 	}
 
