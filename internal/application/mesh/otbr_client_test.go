@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOTBRClient_GetTopology_WithMockServer(t *testing.T) {
@@ -56,14 +59,9 @@ func TestOTBRClient_GetTopology_WithMockServer(t *testing.T) {
 	}
 }
 
-func TestOTBRClient_Fallback(t *testing.T) {
-	// Point to unreachable server to test fallback
+func TestOTBRClient_UnavailableDoesNotReturnSyntheticTopology(t *testing.T) {
 	client := NewOTBRClient("http://127.0.0.1:59999")
 	topo, err := client.GetTopology(context.Background())
-	if err != nil {
-		t.Fatalf("expected fallback topology without error, got %v", err)
-	}
-	if topo.NetworkName == "" || len(topo.Neighbors) == 0 {
-		t.Errorf("expected non-empty fallback topology, got %+v", topo)
-	}
+	require.Error(t, err)
+	assert.Nil(t, topo)
 }
