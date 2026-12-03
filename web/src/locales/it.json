@@ -181,7 +181,8 @@
       "fileReadFailed": "Impossibile leggere il file selezionato."
     },
     "close": "Chiudi",
-    "notificationRegion": "Notifiche"
+    "notificationRegion": "Notifiche",
+    "navigation": "Navigazione"
   },
   "nav": {
     "sectionOverview": "Panoramica",
@@ -944,7 +945,11 @@
     "current": "Valore Attuale",
     "logs": "Registro Dati",
     "recordedAt": "Data & Ora",
-    "value": "Valore Registrato"
+    "value": "Valore Registrato",
+    "entitiesLoadFailed": "Impossibile caricare le entità.",
+    "noEntities": "Non ci sono entità disponibili per lo storico.",
+    "historyLoadFailed": "Impossibile caricare lo storico per questa entità.",
+    "noHistoryData": "Nessun dato registrato nell’intervallo selezionato."
   },
   "settings": {
     "title": "Impostazioni di Sistema",
@@ -1587,7 +1592,8 @@
       "wallbox": "wallbox",
       "bess-schedule": "pianificazione batteria",
       "bess-optimization": "ottimizzazione batteria"
-    }
+    },
+    "bessEstimatedOnly": "Stima previsionale basata su profili standard di produzione e carico. Non è telemetria reale né un comando inviato all’inverter."
   },
   "cameras": {
     "title": "Videosorveglianza & Visione AI (Local NVR)",
