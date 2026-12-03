@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Pill,
@@ -46,9 +46,13 @@ const formAIC = ref('')
 const formBarcode = ref('')
 const formLotNumber = ref('')
 const formExpirationDate = ref('')
-const formPaoDays = ref(0)
-const formIsOpened = ref(false)
+const formPaoDays = ref('')
 const formOpenedAt = ref('')
+const formPackageCount = ref(1)
+const rememberedPaoFound = ref(false)
+const paoDefaultLoading = ref(false)
+const paoLookupSequence = ref(0)
+const isSubmitting = ref(false)
 const formLocation = ref<MedicineLocation>('armadietto_bagno')
 const formRequiresColdChain = ref(false)
 const formQuantity = ref(1)
@@ -109,9 +113,11 @@ function resetForm() {
   formBarcode.value = ''
   formLotNumber.value = ''
   formExpirationDate.value = ''
-  formPaoDays.value = 0
-  formIsOpened.value = false
+  formPaoDays.value = ''
   formOpenedAt.value = ''
+  formPackageCount.value = 1
+  rememberedPaoFound.value = false
+  paoLookupSequence.value++
   formLocation.value = 'armadietto_bagno'
   formRequiresColdChain.value = false
   formQuantity.value = 1
@@ -159,7 +165,7 @@ async function onAifaInput() {
   }
 }
 
-function applyAifaRecord(rec: any) {
+async function applyAifaRecord(rec: any) {
   formName.value = rec.name
   formActiveIngredient.value = rec.active_ingredient
   formDosage.value = rec.dosage
@@ -171,14 +177,28 @@ function applyAifaRecord(rec: any) {
     formRequiresColdChain.value = true
     formLocation.value = 'frigo'
   }
-  if (rec.default_pao_days) formPaoDays.value = rec.default_pao_days
+
+  // A remembered household rule takes precedence over the AIFA catalogue.
+  try {
+    const remembered = await medicineStore.fetchPAODefault(rec.name)
+    if (remembered.found) {
+      formPaoDays.value = String(remembered.pao_days)
+      rememberedPaoFound.value = true
+    } else if (rec.default_pao_days > 0) {
+      formPaoDays.value = String(rec.default_pao_days)
+    }
+  } catch {
+    if (rec.default_pao_days > 0) formPaoDays.value = String(rec.default_pao_days)
+  }
   formPrescriptionRequired.value = rec.prescription_required || false
   showAifaSuggestions.value = false
   aifaSearchInput.value = rec.name
 }
 
 async function submitMedicineForm() {
-  const payload: Partial<Medicine> = {
+  if (isSubmitting.value) return
+  isSubmitting.value = true
+  const payload: Partial<Medicine> & { pao_days_explicit: boolean } = {
     name: formName.value.trim(),
     active_ingredient: formActiveIngredient.value.trim(),
     dosage: formDosage.value.trim(),
@@ -187,8 +207,10 @@ async function submitMedicineForm() {
     barcode: formBarcode.value.trim() || rawDatamatrixCode.value.trim(),
     lot_number: formLotNumber.value.trim(),
     expiration_date: formExpirationDate.value,
-    pao_days: formPaoDays.value || 0,
-    opened_at: formIsOpened.value ? (formOpenedAt.value || new Date().toISOString().slice(0, 10)) : undefined,
+    pao_days: formPaoDays.value.trim() === '' ? 0 : Number(formPaoDays.value),
+    pao_days_explicit: formPaoDays.value.trim() !== '',
+    // A package remains unopened unless the user enters an opening date.
+    opened_at: formOpenedAt.value || undefined,
     location: formLocation.value,
     requires_cold_chain: formRequiresColdChain.value,
     quantity: formQuantity.value,
@@ -198,14 +220,18 @@ async function submitMedicineForm() {
     notes: formNotes.value.trim()
   }
 
-  if (editingId.value) {
-    await medicineStore.updateMedicine(editingId.value, payload)
-    showEditModal.value = false
-  } else {
-    await medicineStore.createMedicine(payload)
-    showAddModal.value = false
+  try {
+    if (editingId.value) {
+      await medicineStore.updateMedicine(editingId.value, payload)
+      showEditModal.value = false
+    } else {
+      await medicineStore.createMedicineBatch(payload, formPackageCount.value)
+      showAddModal.value = false
+    }
+    resetForm()
+  } finally {
+    isSubmitting.value = false
   }
-  resetForm()
 }
 
 function openEditModal(med: Medicine) {
@@ -219,9 +245,9 @@ function openEditModal(med: Medicine) {
   formBarcode.value = med.barcode || ''
   formLotNumber.value = med.lot_number || ''
   formExpirationDate.value = med.expiration_date
-  formPaoDays.value = med.pao_days
-  formIsOpened.value = !!med.opened_at
+  formPaoDays.value = med.pao_days > 0 ? String(med.pao_days) : ''
   formOpenedAt.value = med.opened_at || ''
+  formPackageCount.value = 1
   formLocation.value = med.location
   formRequiresColdChain.value = med.requires_cold_chain
   formQuantity.value = med.quantity
@@ -246,6 +272,25 @@ async function handleOpenBottle(med: Medicine) {
 async function handleConsume(med: Medicine) {
   await medicineStore.consumeDose(med.id, 1)
 }
+
+
+watch(formName, async (name) => {
+  if (editingId.value || !name.trim() || formPaoDays.value.trim() !== '') return
+  const sequence = ++paoLookupSequence.value
+  paoDefaultLoading.value = true
+  try {
+    const remembered = await medicineStore.fetchPAODefault(name)
+    if (sequence !== paoLookupSequence.value || editingId.value) return
+    if (remembered.found) {
+      formPaoDays.value = String(remembered.pao_days)
+      rememberedPaoFound.value = true
+    }
+  } catch {
+    // PAO lookup is a convenience; the medicine can still be entered manually.
+  } finally {
+    if (sequence === paoLookupSequence.value) paoDefaultLoading.value = false
+  }
+})
 
 function getExpirationStatus(med: Medicine): { label: string; class: string; isUrgent: boolean } {
   const today = new Date().toISOString().slice(0, 10)
@@ -429,6 +474,9 @@ onMounted(async () => {
         <header class="med-card-header">
           <div class="med-card-title-box">
             <h3 class="med-name">{{ med.name }}</h3>
+            <span v-if="med.package_total > 1" class="package-number-badge">
+              {{ t('medicines.packageLabel', { number: med.package_number, total: med.package_total }) }}
+            </span>
             <span v-if="med.active_ingredient" class="med-active-ingredient">
               {{ med.active_ingredient }}
             </span>
@@ -463,16 +511,20 @@ onMounted(async () => {
           </div>
 
           <!-- PAO Section -->
-          <div v-if="med.pao_days > 0" class="pao-card-section">
+          <div v-if="med.pao_days > 0 || med.opened_at" class="pao-card-section">
             <div v-if="med.opened_at" class="pao-opened">
               <span class="text-xs text-muted">{{ t('medicines.openedOn', { date: med.opened_at, days: med.pao_days }) }}</span>
-              <span class="pao-effective">{{ t('medicines.effectiveExpiry') }} <strong>{{ med.effective_expiration_date }}</strong></span>
+              <span v-if="med.pao_days > 0" class="pao-effective">{{ t('medicines.effectiveExpiry') }} <strong>{{ med.effective_expiration_date }}</strong></span>
             </div>
             <div v-else class="pao-unopened">
-              <span class="text-xs text-muted">{{ t('medicines.sealed', { days: med.pao_days }) }}</span>
-              <button class="btn-open-bottle" @click="handleOpenBottle(med)"  :title="t('medicines.openToday')">
+              <span class="text-xs text-muted">{{ med.pao_days > 0 ? t('medicines.sealed', { days: med.pao_days }) : t('medicines.openingDateNotSet') }}</span>
+              <button v-if="med.pao_days > 0" type="button" class="btn-open-bottle" @click="handleOpenBottle(med)" :title="t('medicines.openToday')">
                 <CheckCircle2 :size="14" />
                 <span>{{ t('medicines.openToday') }}</span>
+              </button>
+              <button v-else type="button" class="btn-open-bottle" @click="openEditModal(med)">
+                <Calendar :size="14" />
+                <span>{{ t('medicines.setOpeningDate') }}</span>
               </button>
             </div>
           </div>
@@ -647,27 +699,47 @@ onMounted(async () => {
               </div>
             </div>
 
-            <!-- PAO Config Section -->
+            <!-- PAO and opening date are tracked independently for each bottle/package. -->
             <div class="pao-config-box">
               <h4 class="pao-title">{{ t('medicines.paoTitle') }}</h4>
               <p class="pao-desc">{{ t('medicines.paoDesc') }}</p>
               <div class="form-grid">
                 <div class="form-group">
                   <label class="form-label">{{ t('medicines.paoDays') }}</label>
-                  <input v-model.number="formPaoDays" type="number" class="form-input"  :placeholder="t('medicines.paoPlaceholder')" />
-                </div>
-                <div class="form-group flex-col justify-end">
-                  <label class="checkbox-label">
-                    <input type="checkbox" v-model="formIsOpened" />
-                    <span>{{ t('medicines.alreadyOpened') }}</span>
-                  </label>
                   <input
-                    v-if="formIsOpened"
+                    v-model="formPaoDays"
+                    type="number"
+                    min="0"
+                    max="3650"
+                    class="form-input"
+                    :placeholder="t('medicines.paoPlaceholder')"
+                  />
+                  <span v-if="paoDefaultLoading" class="pao-hint">{{ t('medicines.loadingPaoDefault') }}</span>
+                  <span v-else-if="rememberedPaoFound" class="pao-remembered-hint">{{ t('medicines.paoRemembered') }}</span>
+                  <span v-else class="pao-hint">{{ t('medicines.paoRememberHint') }}</span>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">{{ t('medicines.openedDateOptional') }}</label>
+                  <input
                     v-model="formOpenedAt"
                     type="date"
-                    class="form-input mt-2"
-                     :placeholder="t('medicines.openedDate')"
+                    class="form-input"
+                    :aria-label="t('medicines.openedDateOptional')"
                   />
+                  <span class="pao-hint">{{ t('medicines.openedDateHint') }}</span>
+                </div>
+                <div v-if="!editingId" class="form-group">
+                  <label class="form-label">{{ t('medicines.packageCount') }}</label>
+                  <input
+                    v-model.number="formPackageCount"
+                    type="number"
+                    min="1"
+                    max="30"
+                    step="1"
+                    class="form-input"
+                    required
+                  />
+                  <span class="pao-hint">{{ t('medicines.packageCountHint') }}</span>
                 </div>
               </div>
             </div>
@@ -689,12 +761,12 @@ onMounted(async () => {
             </div>
 
             <div class="modal-footer">
-              <button type="button" class="btn-cancel" @click="showAddModal = false; showEditModal = false">
+              <button type="button" class="btn-cancel" :disabled="isSubmitting" @click="showAddModal = false; showEditModal = false">
                 {{ t('medicines.cancel') }}
               </button>
-              <button type="submit" class="btn-save">
+              <button type="submit" class="btn-save" :disabled="isSubmitting">
                 <Check :size="16" />
-                <span>{{ editingId ? t('medicines.saveChanges') : t('medicines.register') }}</span>
+                <span>{{ isSubmitting ? t('medicines.saving') : editingId ? t('medicines.saveChanges') : t('medicines.register') }}</span>
               </button>
             </div>
           </form>
@@ -948,7 +1020,7 @@ onMounted(async () => {
 /* Medicines Grid */
 .medicines-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
