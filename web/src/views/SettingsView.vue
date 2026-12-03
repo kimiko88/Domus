@@ -1274,7 +1274,7 @@ onMounted(() => {
             {{ t('settings.rfUnavailable', 'Diagnostica radio non disponibile. Verifica l’integrazione mesh.') }}
           </p>
           <p v-if="!isRFLoading && rfUnavailableProtocols.length > 0 && !rfLoadFailed" class="theme-desc">
-            {{ t('settings.rfProtocolUnavailable', 'Dati non disponibili per: {protocols}', { protocols: rfUnavailableProtocols.join(', ') }) }}
+            {{ t('settings.rfProtocolUnavailable', { protocols: rfUnavailableProtocols.join(', ') }) }}
           </p>
           <p v-else-if="rfNodes.length === 0" class="theme-desc">
             {{ t('settings.rfNoData', 'Nessun dispositivo mesh rilevato dalle integrazioni configurate.') }}
