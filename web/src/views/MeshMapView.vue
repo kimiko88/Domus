@@ -445,6 +445,54 @@ onMounted(() => {
   gap: 24px;
 }
 
+@media (max-width: 760px) {
+  .mesh-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .protocol-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .proto-btn {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mesh-canvas-card {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  .mesh-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .binding-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .bindings-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  }
+
+  .binding-card-header {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
 .mesh-header {
   display: flex;
   justify-content: space-between;
@@ -492,7 +540,8 @@ onMounted(() => {
   border-radius: 10px;
 }
 
-.proto-btn {
+ .proto-btn {
+  min-height: 44px;
   padding: 8px 16px;
   border-radius: 8px;
   border: none;
@@ -501,6 +550,12 @@ onMounted(() => {
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+}
+.proto-btn:focus-visible,
+.unbind-btn:focus-visible,
+.close-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .node-group:focus-visible {
   outline: 3px solid var(--primary);
