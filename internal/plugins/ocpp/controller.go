@@ -31,6 +31,7 @@ type WallboxTelemetry struct {
 	VehicleSoC    float64           `json:"vehicle_soc_pct"`
 	EnergyWh      float64           `json:"energy_wh"`
 	LastSeenAt    time.Time         `json:"last_seen_at"`
+	LastHeartbeatAt time.Time       `json:"last_heartbeat_at,omitempty"`
 }
 
 // ControllerConfig configures smart EV modulation parameters.
@@ -125,6 +126,41 @@ func (c *Controller) UpdateWallboxTelemetry(cpID string, status ChargePointStatu
 	wb.VehicleSoC = soc
 	wb.EnergyWh = energyWh
 	wb.LastSeenAt = now
+	wb.LastHeartbeatAt = now
+}
+
+// UpdateStatusNotification records an OCPP status notification without making
+// old meter readings appear fresh.
+func (c *Controller) UpdateStatusNotification(cpID string, status ChargePointStatus, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		return
+	}
+	wb.Status = status
+	wb.LastHeartbeatAt = now
+}
+
+// UpdateMeterValues updates only values actually supplied by a MeterValues
+// message. A zero value is not inferred for a missing measurand.
+func (c *Controller) UpdateMeterValues(cpID string, status ChargePointStatus, powerW, deliveredA, socPct, energyWh *float64, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
+	}
+	if status != "" {
+		wb.Status = status
+	}
+	if powerW != nil { wb.ActivePowerW = *powerW }
+	if deliveredA != nil { wb.DeliveredAmps = *deliveredA }
+	if socPct != nil { wb.VehicleSoC = *socPct }
+	if energyWh != nil { wb.EnergyWh = *energyWh }
+	wb.LastSeenAt = now
+	wb.LastHeartbeatAt = now
 }
 
 // CalculateOptimalCurrent computes the exact current limit (6A - 32A) based on solar surplus and house load.
@@ -213,9 +249,12 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		"reason", reason,
 	)
 
-	// Send to hardware wallbox if sender attached
+	// Send to hardware wallbox if sender attached. A calculated value must not
+	// be reported as applied when the charge point did not accept the profile.
 	if c.sendProfile != nil {
-		_ = c.sendProfile(ctx, cpID, targetAmps)
+		if err := c.sendProfile(ctx, cpID, targetAmps); err != nil {
+			return res, fmt.Errorf("ocpp: failed to apply charging profile to %s: %w", cpID, err)
+		}
 	}
 
 	return res, nil
