@@ -76,6 +76,7 @@ func (s *Scheduler) RunOnce(ctx context.Context) (*CreateResult, error) {
 			"type", s.cfg.Offsite.Type, "endpoint", s.cfg.Offsite.Endpoint)
 		if err := s.service.ExportOffsite(ctx, res, *s.cfg.Offsite); err != nil {
 			s.logger.ErrorContext(ctx, "offsite backup export failed", "error", err)
+			return nil, fmt.Errorf("offsite backup export failed: %w", err)
 		}
 	}
 
