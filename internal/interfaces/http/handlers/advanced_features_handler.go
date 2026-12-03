@@ -438,23 +438,25 @@ func (h *AdvancedFeaturesHandler) UpdateBESSConfig(w http.ResponseWriter, r *htt
 
 // GetWallboxStatus handles GET /api/v1/energy/wallbox.
 func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *http.Request) {
-	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
-	}
-
-	cpID := r.URL.Query().Get("charge_point_id")
+	cpID := strings.TrimSpace(r.URL.Query().Get("charge_point_id"))
 	if cpID == "" {
 		cpID = "domus_wallbox_1"
 	}
 
-	telem, result, exists := h.ocppCtrl.GetStatus(cpID)
+	var telem ocpp.WallboxTelemetry
+	var result ocpp.DynamicModulationResult
+	var exists bool
+
+	if h.ocppCtrl != nil {
+		telem, result, exists = h.ocppCtrl.GetStatus(cpID)
+	}
 	if !exists && h.wallboxRepo != nil {
 		storedTelem, storedMode, err := h.wallboxRepo.GetChargePoint(r.Context(), cpID)
-		if err == nil && storedTelem != nil {
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "WALLBOX_STATUS_FAILED", "could not load stored wallbox telemetry")
+			return
+		}
+		if storedTelem != nil {
 			telem = *storedTelem
 			exists = true
 			result = ocpp.DynamicModulationResult{
@@ -467,30 +469,8 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 	}
 
 	if !exists {
-		// Provide default initialized telemetry for dashboard
-		telem = ocpp.WallboxTelemetry{
-			ChargePointID: cpID,
-			Status:        ocpp.StatusAvailable,
-			ActivePowerW:  0,
-			OfferedAmps:   16,
-			DeliveredAmps: 0,
-			VehicleSoC:    68,
-			EnergyWh:      14250,
-			LastSeenAt:    time.Now().UTC(),
-		}
-		result = ocpp.DynamicModulationResult{
-			ChargePointID:  cpID,
-			Mode:           ocpp.ModeSolarOptimized,
-			TargetAmps:     16,
-			ExpectedPowerW: 3680,
-			SolarSurplusW:  2400,
-			HomeGridPowerW: 850,
-			Reason:         "Solar optimized charging with 6A base + 10A solar surplus",
-			Timestamp:      time.Now().UTC(),
-		}
-		if h.wallboxRepo != nil {
-			_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, ocpp.ModeSolarOptimized)
-		}
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -503,43 +483,57 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 // SetWallboxMode handles POST /api/v1/energy/wallbox/mode.
 func (h *AdvancedFeaturesHandler) SetWallboxMode(w http.ResponseWriter, r *http.Request) {
 	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONFIGURED", "OCPP wallbox controller is not configured")
+		return
 	}
 
 	var req struct {
-		Mode string `json:"mode"` // "solar_only", "solar_optimized", "fast_charging", "scheduled_night"
+		Mode          string `json:"mode"`
+		ChargePointID string `json:"charge_point_id,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Mode == "" {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "mode is required")
 		return
 	}
+	if req.ChargePointID == "" {
+		req.ChargePointID = "domus_wallbox_1"
+	}
 
-	chargingMode := ocpp.ChargingMode(req.Mode)
-	h.ocppCtrl.SetMode(chargingMode)
+	switch ocpp.ChargingMode(req.Mode) {
+	case ocpp.ModeSolarOnly, ocpp.ModeSolarOptimized, ocpp.ModeFastCharging, ocpp.ModeScheduledNight:
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_CHARGING_MODE", "unsupported wallbox charging mode")
+		return
+	}
+
+	if _, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+		return
+	}
+
+	h.ocppCtrl.SetMode(ocpp.ChargingMode(req.Mode))
 	if h.wallboxRepo != nil {
-		telem, _, _ := h.ocppCtrl.GetStatus("domus_wallbox_1")
-		telem.ChargePointID = "domus_wallbox_1"
-		_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, chargingMode)
+		telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID)
+		if exists {
+			if err := h.wallboxRepo.SaveChargePoint(r.Context(), telem, ocpp.ChargingMode(req.Mode)); err != nil {
+				writeError(w, http.StatusInternalServerError, "WALLBOX_MODE_SAVE_FAILED", "charging mode could not be persisted")
+				return
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "updated",
-		"mode":   req.Mode,
+		"status":          "updated",
+		"mode":            req.Mode,
+		"charge_point_id": req.ChargePointID,
 	})
 }
 
 // CalculateOptimalWallboxCurrent handles POST /api/v1/energy/wallbox/modulate.
 func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.ResponseWriter, r *http.Request) {
 	if h.ocppCtrl == nil {
-		h.ocppCtrl = ocpp.NewController(nil, ocpp.ControllerConfig{
-			GridVoltage:      230,
-			MaxContractWatts: 6000,
-			DefaultMode:      ocpp.ModeSolarOptimized,
-		})
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONFIGURED", "OCPP wallbox controller is not configured")
+		return
 	}
 
 	var req struct {
@@ -547,9 +541,16 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 		SolarSurplusW float64 `json:"solar_surplus_w"`
 		HouseLoadW    float64 `json:"house_load_w"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
+		return
+	}
 	if req.ChargePointID == "" {
 		req.ChargePointID = "domus_wallbox_1"
+	}
+	if _, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+		return
 	}
 
 	res, err := h.ocppCtrl.CalculateOptimalCurrent(r.Context(), req.ChargePointID, req.SolarSurplusW, req.HouseLoadW, time.Now().UTC())
@@ -559,12 +560,17 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 	}
 
 	if h.wallboxRepo != nil {
-		telem, _, _ := h.ocppCtrl.GetStatus(req.ChargePointID)
-		telem.ChargePointID = req.ChargePointID
-		telem.OfferedAmps = res.TargetAmps
-		telem.ActivePowerW = res.ExpectedPowerW
-		telem.LastSeenAt = res.Timestamp
-		_ = h.wallboxRepo.SaveChargePoint(r.Context(), telem, res.Mode)
+		telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID)
+		if exists {
+			telem.OfferedAmps = res.TargetAmps
+			if telem.LastSeenAt.IsZero() {
+				telem.LastSeenAt = res.Timestamp
+			}
+			if err := h.wallboxRepo.SaveChargePoint(r.Context(), telem, res.Mode); err != nil {
+				writeError(w, http.StatusInternalServerError, "WALLBOX_STATE_SAVE_FAILED", "calculated charging state could not be persisted")
+				return
+			}
+		}
 	}
 
 	writeJSON(w, http.StatusOK, res)
