@@ -1010,6 +1010,9 @@ export interface Medicine {
   aic?: string
   barcode?: string
   lot_number?: string
+  package_group_id?: string
+  package_number: number
+  package_total: number
   expiration_date: string
   pao_days: number
   opened_at?: string
