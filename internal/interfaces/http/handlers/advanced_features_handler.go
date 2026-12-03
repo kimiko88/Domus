@@ -437,6 +437,12 @@ func (h *AdvancedFeaturesHandler) UpdateBESSConfig(w http.ResponseWriter, r *htt
 // --- OCPP Wallbox Smart Solar Charging ---
 
 // GetWallboxStatus handles GET /api/v1/energy/wallbox.
+const wallboxTelemetryMaxAge = 90 * time.Second
+
+func isWallboxTelemetryFresh(telem ocpp.WallboxTelemetry, now time.Time) bool {
+	return !telem.LastSeenAt.IsZero() && now.Sub(telem.LastSeenAt) >= 0 && now.Sub(telem.LastSeenAt) <= wallboxTelemetryMaxAge
+}
+
 func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *http.Request) {
 	cpID := strings.TrimSpace(r.URL.Query().Get("charge_point_id"))
 	if cpID == "" {
@@ -452,7 +458,7 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 	}
 	if !exists && h.wallboxRepo != nil {
 		storedTelem, storedMode, err := h.wallboxRepo.GetChargePoint(r.Context(), cpID)
-		if err != nil {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			writeError(w, http.StatusInternalServerError, "WALLBOX_STATUS_FAILED", "could not load stored wallbox telemetry")
 			return
 		}
@@ -474,9 +480,10 @@ func (h *AdvancedFeaturesHandler) GetWallboxStatus(w http.ResponseWriter, r *htt
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"charge_point_id": cpID,
-		"telemetry":       telem,
-		"modulation":      result,
+		"charge_point_id":  cpID,
+		"telemetry":        telem,
+		"modulation":       result,
+		"telemetry_stale":  !isWallboxTelemetryFresh(telem, time.Now().UTC()),
 	})
 }
 
@@ -506,8 +513,8 @@ func (h *AdvancedFeaturesHandler) SetWallboxMode(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if _, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists {
-		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+	if telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists || !isWallboxTelemetryFresh(telem, time.Now().UTC()) {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_TELEMETRY_STALE", "recent telemetry is required before changing wallbox mode")
 		return
 	}
 
@@ -548,8 +555,8 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 	if req.ChargePointID == "" {
 		req.ChargePointID = "domus_wallbox_1"
 	}
-	if _, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists {
-		writeError(w, http.StatusServiceUnavailable, "WALLBOX_NOT_CONNECTED", "no telemetry has been received from this charge point")
+	if telem, _, exists := h.ocppCtrl.GetStatus(req.ChargePointID); !exists || !isWallboxTelemetryFresh(telem, time.Now().UTC()) {
+		writeError(w, http.StatusServiceUnavailable, "WALLBOX_TELEMETRY_STALE", "recent telemetry is required before wallbox modulation")
 		return
 	}
 
