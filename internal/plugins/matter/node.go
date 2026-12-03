@@ -37,6 +37,38 @@ type MatterNode struct {
 	PowerWatts  float64 `json:"power_watts"`
 }
 
+// MatterNodeSnapshot is a read-only copy of mutable node state.
+type MatterNodeSnapshot struct {
+	NodeID uint64
+	Name string
+	IPAddress string
+	Port int
+	DeviceType uint32
+	Online bool
+	LastSeenAt time.Time
+	OnOff bool
+	Level uint8
+	Temperature float64
+	Humidity float64
+	TargetTemp float64
+	HVACMode string
+	Occupancy bool
+	PowerWatts float64
+}
+
+// Snapshot returns a race-safe copy of node state.
+func (n *MatterNode) Snapshot() MatterNodeSnapshot {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return MatterNodeSnapshot{
+		NodeID: n.NodeID, Name: n.Name, IPAddress: n.IPAddress, Port: n.Port,
+		DeviceType: n.DeviceType, Online: n.Online, LastSeenAt: n.LastSeenAt,
+		OnOff: n.OnOff, Level: n.Level, Temperature: n.Temperature,
+		Humidity: n.Humidity, TargetTemp: n.TargetTemp, HVACMode: n.HVACMode,
+		Occupancy: n.Occupancy, PowerWatts: n.PowerWatts,
+	}
+}
+
 // NewMatterNode constructs a new operational Matter node.
 func NewMatterNode(nodeID uint64, name string, ip string, port int, devType uint32) *MatterNode {
 	if port <= 0 {
