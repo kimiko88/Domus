@@ -175,14 +175,14 @@ func (c *Controller) UpdateMeterValues(cpID string, status ChargePointStatus, po
 
 // CalculateOptimalCurrent computes the exact current limit (6A - 32A) based on solar surplus and house load.
 func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, solarSurplusW, totalHouseLoadW float64, now time.Time) (DynamicModulationResult, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
+	c.mu.RLock()
 	mode := c.mode
 	voltage := c.cfg.GridVoltage
 	minA := c.cfg.MinCurrentAmps
 	maxA := c.cfg.MaxCurrentAmps
 	contractW := c.cfg.MaxContractWatts
+	sendProfile := c.sendProfile
+	c.mu.RUnlock()
 
 	var targetAmps float64
 	var reason string
@@ -247,11 +247,6 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 		Timestamp:      now,
 	}
 
-	c.lastResults[cpID] = res
-	if wb, ok := c.wallboxes[cpID]; ok {
-		wb.OfferedAmps = targetAmps
-	}
-
 	slog.Info("OCPP dynamic modulation calculated",
 		"charge_point", cpID,
 		"target_amps", targetAmps,
@@ -261,12 +256,19 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 
 	// Send to hardware wallbox if sender attached. A calculated value must not
 	// be reported as applied when the charge point did not accept the profile.
-	if c.sendProfile != nil {
-		if err := c.sendProfile(ctx, cpID, targetAmps); err != nil {
+	if sendProfile != nil {
+		if err := sendProfile(ctx, cpID, targetAmps); err != nil {
 			return res, fmt.Errorf("ocpp: failed to apply charging profile to %s: %w", cpID, err)
 		}
 	}
 
+	// Persist the calculated limit only after the station accepted the profile.
+	c.mu.Lock()
+	c.lastResults[cpID] = res
+	if wb, ok := c.wallboxes[cpID]; ok {
+		wb.OfferedAmps = targetAmps
+	}
+	c.mu.Unlock()
 	return res, nil
 }
 
