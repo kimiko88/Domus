@@ -20,6 +20,7 @@ interface MeshNode {
   protocol: string
   type: 'coordinator' | 'router' | 'end_device'
   lqi: number
+  lqi_available: boolean
   battery?: number
   parent_id?: string
 }
@@ -236,10 +237,12 @@ onMounted(() => {
         <div class="legend-item"><span class="dot coordinator" /> {{ t('mesh.view.coordinator') }}</div>
         <div class="legend-item"><span class="dot router" /> {{ t('mesh.view.router') }}</div>
         <div class="legend-item"><span class="dot end-device" /> {{ t('mesh.view.endDevice') }}</div>
-        <div class="legend-separator" />
-        <div class="legend-item"><span class="link-line excellent" /> LQI &gt; 180 ({{ t('mesh.view.excellent') }})</div>
-        <div class="legend-item"><span class="link-line good" /> LQI 100-180 ({{ t('mesh.view.good') }})</div>
-        <div class="legend-item"><span class="link-line weak" /> LQI &lt; 100 ({{ t('mesh.view.weak') }})</div>
+        <template v-if="topology.links.length > 0">
+          <div class="legend-separator" />
+          <div class="legend-item"><span class="link-line excellent" /> LQI &gt; 180 ({{ t('mesh.view.excellent') }})</div>
+          <div class="legend-item"><span class="link-line good" /> LQI 100-180 ({{ t('mesh.view.good') }})</div>
+          <div class="legend-item"><span class="link-line weak" /> LQI &lt; 100 ({{ t('mesh.view.weak') }})</div>
+        </template>
       </div>
 
       <div v-if="topologyLoading" class="mesh-feedback" role="status" aria-live="polite">
@@ -333,9 +336,10 @@ onMounted(() => {
           </div>
           <div class="prop-row">
             <span>{{ t('mesh.view.linkQuality') }}:</span>
-            <strong :class="selectedNode.lqi > 150 ? 'text-success' : 'text-warning'">{{ selectedNode.lqi }} / 255</strong>
+            <strong v-if="selectedNode.lqi_available" :class="selectedNode.lqi > 150 ? 'text-success' : 'text-warning'">{{ selectedNode.lqi }} / 255</strong>
+            <strong v-else>{{ t('mesh.view.metricUnavailable', 'Non disponibile') }}</strong>
           </div>
-          <div v-if="selectedNode.battery" class="prop-row">
+          <div v-if="selectedNode.battery !== undefined" class="prop-row">
             <span>{{ t('mesh.view.remainingBattery') }}:</span>
             <strong>{{ selectedNode.battery }}%</strong>
           </div>
