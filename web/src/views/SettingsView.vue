@@ -14,7 +14,7 @@ import { apiClient } from '../api/client'
 import {
   User, HardDrive, Moon, Sun, Monitor, Smartphone, Palette, Check, LogOut, Globe, Activity, RefreshCw,
   Cpu, Thermometer, Terminal, Download, Key, ShieldCheck, ShieldAlert,
-  Radio, Zap, CheckCircle, BookOpen, Sparkles, Upload, Battery, BatteryCharging, Droplet, AlertTriangle, Plane, Wifi
+  Radio, Zap, CheckCircle, BookOpen, Sparkles, Battery, Droplet, Plane, Wifi
 } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -225,6 +225,7 @@ const backupRecords = ref<any[]>([])
 
 interface RemoteBackupConfig {
   enabled: boolean
+  scheduler_available: boolean
   status?: string
   destination?: { type?: string; endpoint?: string; path?: string }
 }
@@ -252,7 +253,7 @@ async function loadBackupRecords() {
 }
 
 async function triggerCreateBackup() {
-  if (!remoteBackupConfig.value?.enabled) {
+  if (!remoteBackupConfig.value?.enabled || !remoteBackupConfig.value.scheduler_available) {
     alert(t('settings.backupNotConfigured', 'Configura prima una destinazione di backup remota.'))
     return
   }
@@ -927,16 +928,12 @@ onMounted(() => {
               </span>
             </div>
             <div class="ha-detail-item">
-              <span class="ha-lbl">{{ t('failover.walSync') }}:</span>
-              <span class="ha-val font-mono">
-                {{ failoverStatus.peer_address ? `${failoverStatus.replication_lag_ms} ms` : '—' }} · WAL #{{ failoverStatus.wal_sequence_number }}
-              </span>
-            </div>
-            <div class="ha-detail-item">
               <span class="ha-lbl">{{ t('failover.heartbeat') }}:</span>
               <span class="ha-val">
-                {{ failoverStatus.peer_address ? new Date(failoverStatus.last_heartbeat).toLocaleString() : t('failover.noPeer', 'Nessun peer') }}
-                <template v-if="failoverStatus.peer_address"> · {{ failoverStatus.heartbeat_interval_ms }} ms</template>
+                {{ failoverStatus.peer_address && failoverStatus.last_heartbeat && new Date(failoverStatus.last_heartbeat).getUTCFullYear() > 2000
+                  ? new Date(failoverStatus.last_heartbeat).toLocaleString()
+                  : t('failover.noPeer', 'Nessun heartbeat ricevuto') }}
+                <template v-if="failoverStatus.peer_address"> · {{ failoverStatus.heartbeat_interval_ms }} ms · {{ failoverStatus.missed_heartbeats }} {{ t('settings.missedHeartbeats', 'heartbeat persi') }}</template>
               </span>
             </div>
           </div>
@@ -964,25 +961,27 @@ onMounted(() => {
           <div class="icon-box text-cyan"><HardDrive :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.backupTitle') }}</h3>
-            <span class="status-indicator-badge" :class="remoteBackupConfig?.enabled ? 'badge-online' : 'badge-warning'">
+            <span class="status-indicator-badge" :class="remoteBackupConfig?.enabled && remoteBackupConfig.scheduler_available ? 'badge-online' : 'badge-warning'">
               {{ isBackupConfigLoading
                 ? t('common.loading')
                 : remoteBackupConfig?.enabled
                   ? t('settings.backupConfigured', 'Destinazione configurata')
-                  : t('settings.backupNotConfigured', 'Destinazione non configurata') }}
+                  : remoteBackupConfig?.scheduler_available
+                  ? t('settings.backupNotConfigured', 'Destinazione non configurata')
+                  : t('settings.backupServiceUnavailable', 'Servizio di backup non configurato') }}
             </span>
           </div>
         </div>
         <div class="profile-details">
-          <p class="theme-desc">{{ t('settings.backupDescription') }}</p>
+          <p class="theme-desc">{{ remoteBackupConfig?.scheduler_available ? t('settings.backupDescription') : t('settings.backupServiceUnavailable') }}</p>
           <p v-if="remoteBackupConfig?.destination?.endpoint" class="detail-value text-dim">
-            {{ remoteBackupConfig.destination.type || 'Remote' }} · {{ remoteBackupConfig.destination.endpoint }}
+            {{ remoteBackupConfig.destination.type || 'Remote' }} · {{ remoteBackupConfig.destination.path || '' }}
           </p>
           <div class="action-buttons-pair mt-2">
             <button
               type="button"
               class="btn-backup-action primary"
-              :disabled="isBackingUp || isBackupConfigLoading || !remoteBackupConfig?.enabled"
+               :disabled="isBackingUp || isBackupConfigLoading || !remoteBackupConfig?.enabled || !remoteBackupConfig?.scheduler_available"
               @click="triggerCreateBackup"
             >
               <Download :size="15" :class="{ 'spin-anim': isBackingUp }" />
@@ -1125,8 +1124,6 @@ onMounted(() => {
         </div>
       </div>
     </div>
-
-    <!-- 2FA Setup Modal -->    </div>
 
     <!-- 2FA Setup Modal -->
     <TwoFactorModal
