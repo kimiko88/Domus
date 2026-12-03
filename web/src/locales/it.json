@@ -3420,7 +3420,7 @@
     "minimumAlert": "Scorta Minima di Allarme",
     "minimumPlaceholder": "Es. 2",
     "paoTitle": "Periodo Dopo Apertura (PAO)",
-    "paoDesc": "Per colliri, sciroppi o pomate che scadono N giorni dopo la prima apertura.",
+    "paoDesc": "Per colliri, sciroppi o pomate che scadono N giorni dopo la prima apertura. Il valore impostato viene ricordato per i futuri inserimenti con lo stesso nome.",
     "paoDays": "Giorni di validità dall'apertura (PAO)",
     "paoPlaceholder": "0 = non applicabile (es. 28)",
     "alreadyOpened": "Confezione già aperta",
@@ -3442,7 +3442,18 @@
       "fridge": "Frigorifero (2–8°C)",
       "other": "Altro"
     },
-    "aic": "Codice AIC"
+    "aic": "Codice AIC",
+    "openedDateOptional": "Data di apertura (facoltativa)",
+    "openedDateHint": "Lascia vuoto se la confezione è ancora sigillata. La data impostata vale solo per questa confezione.",
+    "openingDateNotSet": "Data di apertura non impostata",
+    "setOpeningDate": "Imposta data",
+    "packageCount": "Numero di confezioni",
+    "packageCountHint": "Ogni confezione sarà registrata separatamente e potrai impostare un'apertura diversa.",
+    "packageLabel": "Confezione {number} di {total}",
+    "paoRememberHint": "Il PAO inserito verrà ricordato per i prossimi inserimenti di questo medicinale.",
+    "paoRemembered": "PAO recuperato dai valori memorizzati per questo nome.",
+    "loadingPaoDefault": "Ricerca del PAO memorizzato…",
+    "saving": "Salvataggio…"
   },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",
