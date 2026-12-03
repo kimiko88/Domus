@@ -1122,7 +1122,8 @@
     "rfNoData": "No LQI or battery data has been received from mesh devices.",
     "waterServiceAvailable": "Service reachable",
     "waterServiceUnavailable": "Service unavailable",
-    "waterMonitoringNotConnected": "The API endpoint is reachable, but no flow measurements or valve commands are available. Connect a compatible water meter before treating leak monitoring as active."
+    "waterMonitoringNotConnected": "The API endpoint is reachable, but no flow measurements or valve commands are available. Connect a compatible water meter before treating leak monitoring as active.",
+    "missedHeartbeats": "missed heartbeats"
   },
   "automations": {
     "title": "Automation Rules",
