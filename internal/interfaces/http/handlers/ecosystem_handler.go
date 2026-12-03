@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"crypto/subtle"
 	"crypto/sha256"
 	"encoding/base64"
