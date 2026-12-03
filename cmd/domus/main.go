@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/domus-hub/domus/internal/application/auth"
 	appauto "github.com/domus-hub/domus/internal/application/automation"
+	appbackup "github.com/domus-hub/domus/internal/application/backup"
 	appchore "github.com/domus-hub/domus/internal/application/chore"
 	appenergy "github.com/domus-hub/domus/internal/application/energy"
 	apphistory "github.com/domus-hub/domus/internal/application/history"
@@ -32,6 +34,7 @@ import (
 	wsinfra "github.com/domus-hub/domus/internal/infrastructure/websocket"
 	serverpkg "github.com/domus-hub/domus/internal/interfaces/http"
 	"github.com/domus-hub/domus/internal/plugins"
+	appocpp "github.com/domus-hub/domus/internal/plugins/ocpp"
 	"github.com/google/uuid"
 )
 
@@ -146,6 +149,44 @@ func run() int {
 		Workers:    4,
 	})
 	defer bus.Close()
+
+	// Initialize the remote backup scheduler with the real database/config paths.
+	var backupScheduler *appbackup.Scheduler
+	if repos.Backup != nil {
+		backupConfig, backupConfigErr := repos.Backup.GetConfig(context.Background())
+		if backupConfigErr != nil {
+			slog.Error("remote backup scheduler disabled: cannot read persisted configuration", "error", backupConfigErr)
+		} else {
+			backupPassphrase := backupConfig.Passphrase
+			if backupPassphrase == "" {
+				backupPassphrase = os.Getenv("DOMUS_BACKUP_PASSPHRASE")
+			}
+			backupOutputDir := filepath.Join(filepath.Dir(cfg.Database.Path), "backups")
+			backupScheduler = appbackup.NewScheduler(appbackup.NewService(), appbackup.SchedulerConfig{
+				Enabled: backupConfig.Enabled,
+				Interval: 24 * time.Hour,
+				DBPath: cfg.Database.Path,
+				ConfigPath: *configPath,
+				OutputDir: backupOutputDir,
+				Passphrase: backupPassphrase,
+				RetentionDays: backupConfig.RetentionDays,
+				Offsite: &backupConfig.Destination,
+			}, bus, slog.Default())
+		}
+	}
+
+	// OCPP is constructed only when a dedicated charge-point secret is present.
+	// Server startup still requires TLS unless isolated-LAN development mode is explicit.
+	var ocppController *appocpp.Controller
+	if strings.TrimSpace(os.Getenv("DOMUS_OCPP_PASSWORD")) != "" {
+		ocppController = appocpp.NewController(bus, appocpp.ControllerConfig{
+			GridVoltage: 230,
+			MaxContractWatts: 6000,
+			MaxCurrentAmps: 32,
+			MinCurrentAmps: 6,
+			DefaultMode: appocpp.ModeSolarOptimized,
+		})
+	}
 
 	// 5.1 Initialize Plugin Supervision Tree & Circuit Breaker
 	pluginSupervisor := plugins.NewSupervisor(bus)
@@ -306,6 +347,8 @@ func run() int {
 		serverpkg.WithClimateHistory(climateHistoryService),
 		serverpkg.WithAutomation(autoEngine, sceneService),
 		serverpkg.WithAdvancedFeatures(energyCtrl, presenceSvc, sunEngine, commuteTracker),
+		serverpkg.WithBackupScheduler(backupScheduler),
+		serverpkg.WithOCPPController(ocppController, os.Getenv("DOMUS_OCPP_LISTEN_ADDR")),
 		serverpkg.WithWebSocket(wsHub),
 		serverpkg.WithWebPushService(webPushService),
 	)
