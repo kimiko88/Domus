@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import DevicesView from './DevicesView.vue'
 import { apiClient } from '../api/client'
@@ -479,7 +479,7 @@ describe('DevicesView.vue', () => {
     await pairingInput.setValue('3497012345')
     await wrapper.find('.modal-footer .btn-primary').trigger('click')
 
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await flushPromises()
 
     expect(postSpy).toHaveBeenCalledWith('/api/v1/hardware/matter/commission', { code: '3497012345' })
     expect(notificationError).toHaveBeenCalled()
