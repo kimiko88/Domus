@@ -64,7 +64,7 @@ describe('MeshMapView.vue', () => {
     await flushPromises()
 
     expect(wrapper.find('.mesh-feedback-error').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Nessun dispositivo Zigbee rilevato')
+    expect(wrapper.text()).not.toContain('Nessun dispositivo ZIGBEE rilevato')
 
     await wrapper.find('.mesh-feedback-error button').trigger('click')
     await flushPromises()
