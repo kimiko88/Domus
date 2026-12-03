@@ -5,7 +5,10 @@ package medicine
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/domus-hub/domus/internal/domain/events"
 	domain "github.com/domus-hub/domus/internal/domain/medicine"
@@ -36,6 +39,10 @@ type CreateMedicineRequest struct {
 	LotNumber            string          `json:"lot_number,omitempty"`
 	ExpirationDate       string          `json:"expiration_date"`
 	PaoDays              int             `json:"pao_days"`
+	PaoDaysExplicit      bool            `json:"pao_days_explicit,omitempty"`
+	PackageGroupID       string          `json:"package_group_id,omitempty"`
+	PackageNumber        int             `json:"package_number,omitempty"`
+	PackageTotal         int             `json:"package_total,omitempty"`
 	OpenedAt             *string         `json:"opened_at,omitempty"`
 	Location             domain.Location `json:"location"`
 	RequiresColdChain    bool            `json:"requires_cold_chain"`
@@ -67,40 +74,64 @@ type UpdateMedicineRequest struct {
 	Notes                string          `json:"notes,omitempty"`
 }
 
-func (s *Service) CreateMedicine(ctx context.Context, req CreateMedicineRequest) (*domain.Medicine, error) {
-	// Se fornito AIC o Barcode, ma mancanti campi descrittivi, arricchimento automatico tramite catalogo AIFA
-	if req.AIC != "" && req.ActiveIngredient == "" {
-		if rec, found := domain.LookupByAIC(req.AIC); found {
-			if req.Name == "" {
-				req.Name = rec.Name
-			}
-			req.ActiveIngredient = rec.ActiveIngredient
-			if req.Dosage == "" {
-				req.Dosage = rec.Dosage
-			}
-			if req.Form == "" {
-				req.Form = rec.Form
-			}
-			if req.Unit == "" {
-				req.Unit = rec.Unit
-			}
-			if req.Quantity <= 0 && rec.DefaultQuantity > 0 {
-				req.Quantity = rec.DefaultQuantity
-			}
-			if rec.RequiresColdChain {
-				req.RequiresColdChain = true
-				if req.Location == "" || req.Location == domain.LocationBathroomCabinet {
-					req.Location = domain.LocationFridge
-				}
-			}
-			if rec.DefaultPaoDays > 0 && req.PaoDays == 0 {
-				req.PaoDays = rec.DefaultPaoDays
-			}
-			req.PrescriptionRequired = rec.PrescriptionReq
+// CreateMedicineRequest payload for registering one bottle or package.
+type CreateMedicineBatchRequest struct {
+	Medicine     CreateMedicineRequest `json:"medicine"`
+	PackageCount int                   `json:"package_count"`
+}
+
+func normalizeCreateRequest(req CreateMedicineRequest) CreateMedicineRequest {
+	req.Name = strings.TrimSpace(req.Name)
+	if req.OpenedAt != nil && strings.TrimSpace(*req.OpenedAt) == "" {
+		req.OpenedAt = nil
+	}
+	return req
+}
+
+func (s *Service) enrichMedicineRequest(req CreateMedicineRequest) CreateMedicineRequest {
+	if req.AIC == "" || req.ActiveIngredient != "" { return req }
+	rec, found := domain.LookupByAIC(req.AIC)
+	if !found { return req }
+	if req.Name == "" { req.Name = rec.Name }
+	req.ActiveIngredient = rec.ActiveIngredient
+	if req.Dosage == "" { req.Dosage = rec.Dosage }
+	if req.Form == "" { req.Form = rec.Form }
+	if req.Unit == "" { req.Unit = rec.Unit }
+	if req.Quantity <= 0 && rec.DefaultQuantity > 0 { req.Quantity = rec.DefaultQuantity }
+	if rec.RequiresColdChain {
+		req.RequiresColdChain = true
+		if req.Location == "" || req.Location == domain.LocationBathroomCabinet { req.Location = domain.LocationFridge }
+	}
+	if rec.PrescriptionReq { req.PrescriptionRequired = true }
+	return req
+}
+
+func (s *Service) resolvePAODays(ctx context.Context, req CreateMedicineRequest) (CreateMedicineRequest, error) {
+	req = s.enrichMedicineRequest(req)
+	if req.PaoDaysExplicit {
+		return req, nil
+	}
+	if req.PaoDays > 0 {
+		return req, nil
+	}
+	if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
+		days, found, err := defaults.GetPAODays(ctx, domain.MedicineNameKey(req.Name))
+		if err != nil { return req, fmt.Errorf("medicine service: load remembered PAO: %w", err) }
+		if found {
+			req.PaoDays = days
+			return req, nil
 		}
 	}
+	if req.AIC != "" {
+		if rec, found := domain.LookupByAIC(req.AIC); found && rec.DefaultPaoDays > 0 {
+			req.PaoDays = rec.DefaultPaoDays
+		}
+	}
+	return req, nil
+}
 
-	med := &domain.Medicine{
+func medicineFromRequest(req CreateMedicineRequest) *domain.Medicine {
+	return &domain.Medicine{
 		Name:                 req.Name,
 		ActiveIngredient:     req.ActiveIngredient,
 		Dosage:               req.Dosage,
@@ -108,6 +139,9 @@ func (s *Service) CreateMedicine(ctx context.Context, req CreateMedicineRequest)
 		AIC:                  req.AIC,
 		Barcode:              req.Barcode,
 		LotNumber:            req.LotNumber,
+		PackageGroupID:       req.PackageGroupID,
+		PackageNumber:        req.PackageNumber,
+		PackageTotal:         req.PackageTotal,
 		ExpirationDate:       req.ExpirationDate,
 		PaoDays:              req.PaoDays,
 		OpenedAt:             req.OpenedAt,
@@ -119,16 +153,84 @@ func (s *Service) CreateMedicine(ctx context.Context, req CreateMedicineRequest)
 		PrescriptionRequired: req.PrescriptionRequired,
 		Notes:                req.Notes,
 	}
+}
 
-	if err := med.Validate(); err != nil {
-		return nil, err
+// CreateMedicine stores one medicine package. The opened date is deliberately
+// left empty unless the caller supplied it.
+func (s *Service) CreateMedicine(ctx context.Context, req CreateMedicineRequest) (*domain.Medicine, error) {
+	items, err := s.CreateMedicineBatch(ctx, req, 1)
+	if err != nil { return nil, err }
+	return items[0], nil
+}
+
+// CreateMedicineBatch creates independent bottle/package records in one
+// transaction when the repository supports atomic batch inserts.
+func (s *Service) CreateMedicineBatch(ctx context.Context, req CreateMedicineRequest, packageCount int) ([]*domain.Medicine, error) {
+	if packageCount < 1 || packageCount > 30 {
+		return nil, fmt.Errorf("medicine: package count must be between 1 and 30")
+	}
+	req = normalizeCreateRequest(req)
+	if req.OpenedAt != nil && *req.OpenedAt != "" {
+		opened := domain.NormalizeDate(*req.OpenedAt)
+		req.OpenedAt = &opened
+	}
+	var err error
+	req, err = s.resolvePAODays(ctx, req)
+	if err != nil { return nil, err }
+
+	groupID := req.PackageGroupID
+	if packageCount > 1 && groupID == "" { groupID = "medpkg_" + uuid.NewString() }
+	items := make([]*domain.Medicine, 0, packageCount)
+	for i := 1; i <= packageCount; i++ {
+		itemReq := req
+		itemReq.PackageGroupID = groupID
+		itemReq.PackageNumber = i
+		itemReq.PackageTotal = packageCount
+		med := medicineFromRequest(itemReq)
+		if err := med.Validate(); err != nil { return nil, err }
+		items = append(items, med)
 	}
 
-	if err := s.repo.Create(ctx, med); err != nil {
-		return nil, fmt.Errorf("medicine service: failed to create: %w", err)
+	if batchRepo, ok := s.repo.(domain.BatchRepository); ok {
+		if err := batchRepo.CreateMany(ctx, items); err != nil {
+			return nil, fmt.Errorf("medicine service: failed to create package batch: %w", err)
+		}
+	} else {
+		for _, med := range items {
+			if err := s.repo.Create(ctx, med); err != nil {
+				return nil, fmt.Errorf("medicine service: failed to create package: %w", err)
+			}
+		}
 	}
 
-	return med, nil
+	if req.PaoDays > 0 {
+		if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
+			if err := defaults.SavePAODays(ctx, domain.MedicineNameKey(req.Name), req.Name, req.PaoDays); err != nil {
+				return items, fmt.Errorf("medicine service: packages saved but PAO default could not be remembered: %w", err)
+			}
+		}
+	}
+	return items, nil
+}
+
+// GetPAODefault retrieves the remembered after-opening lifetime for a product name.
+func (s *Service) GetPAODefault(ctx context.Context, name string) (int, bool, error) {
+	repo, ok := s.repo.(domain.PAODefaultRepository)
+	if !ok { return 0, false, nil }
+	nameKey := domain.MedicineNameKey(name)
+	if nameKey == "" { return 0, false, fmt.Errorf("medicine: name is required") }
+	return repo.GetPAODays(ctx, nameKey)
+}
+
+// SavePAODefault remembers the PAO duration for the normalized product name.
+func (s *Service) SavePAODefault(ctx context.Context, name string, days int) error {
+	if days < 0 { return domain.ErrInvalidPaoDays }
+	name = strings.TrimSpace(name)
+	nameKey := domain.MedicineNameKey(name)
+	if nameKey == "" { return domain.ErrInvalidMedicineName }
+	repo, ok := s.repo.(domain.PAODefaultRepository)
+	if !ok { return fmt.Errorf("medicine: PAO defaults are not supported by this repository") }
+	return repo.SavePAODays(ctx, nameKey, name, days)
 }
 
 func (s *Service) UpdateMedicine(ctx context.Context, id string, req UpdateMedicineRequest) (*domain.Medicine, error) {
@@ -161,6 +263,13 @@ func (s *Service) UpdateMedicine(ctx context.Context, id string, req UpdateMedic
 
 	if err := s.repo.Update(ctx, med); err != nil {
 		return nil, err
+	}
+	if med.PaoDays > 0 {
+		if defaults, ok := s.repo.(domain.PAODefaultRepository); ok {
+			if err := defaults.SavePAODays(ctx, domain.MedicineNameKey(med.Name), med.Name, med.PaoDays); err != nil {
+				return med, fmt.Errorf("medicine: updated package but PAO default could not be remembered: %w", err)
+			}
+		}
 	}
 	return med, nil
 }
