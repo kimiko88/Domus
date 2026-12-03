@@ -224,22 +224,85 @@ const isBackingUp = ref(false)
 const backupRecords = ref<any[]>([])
 
 interface RemoteBackupConfig {
+  id?: string
   enabled: boolean
   scheduler_available: boolean
   status?: string
-  destination?: { type?: string; endpoint?: string; path?: string }
+  credentials_configured?: boolean
+  passphrase_configured?: boolean
+  retention_days?: number
+  encryption_enabled?: boolean
+  destination?: { type?: string; endpoint?: string; path?: string; bucket?: string }
 }
 
 const remoteBackupConfig = ref<RemoteBackupConfig | null>(null)
 const isBackupConfigLoading = ref(true)
+const isSavingBackupConfig = ref(false)
+const backupConfigError = ref('')
+const backupForm = ref({
+  enabled: false,
+  destination_type: 'webdav' as 'webdav' | 's3' | 'local_path',
+  endpoint: '',
+  path: '/DomusBackups',
+  bucket: '',
+  username: '',
+  password: '',
+  token: '',
+  passphrase: '',
+  retention_days: 7
+})
 
 async function loadRemoteBackupConfig() {
+  isBackupConfigLoading.value = true
   try {
-    remoteBackupConfig.value = await apiClient.get<RemoteBackupConfig>('/api/v1/system/backup/remote/config')
-  } catch {
+    const config = await apiClient.get<RemoteBackupConfig>('/api/v1/system/backup/remote/config')
+    remoteBackupConfig.value = config
+    backupForm.value.enabled = config.enabled
+    backupForm.value.destination_type = (config.destination?.type as 'webdav' | 's3' | 'local_path') || 'webdav'
+    backupForm.value.endpoint = config.destination?.endpoint || ''
+    backupForm.value.path = config.destination?.path || (backupForm.value.destination_type === 'local_path' ? '/mnt/domus-backups' : '/DomusBackups')
+    backupForm.value.bucket = config.destination?.bucket || ''
+    backupForm.value.retention_days = config.retention_days || 7
+    // Secret values are intentionally never returned by the API.
+    backupForm.value.username = ''
+    backupForm.value.password = ''
+    backupForm.value.token = ''
+    backupForm.value.passphrase = ''
+    backupConfigError.value = ''
+  } catch (err: any) {
     remoteBackupConfig.value = null
+    backupConfigError.value = err?.message || t('settings.backupConfigLoadError', 'Impossibile caricare la configurazione backup.')
   } finally {
     isBackupConfigLoading.value = false
+  }
+}
+
+async function saveRemoteBackupConfig() {
+  if (isSavingBackupConfig.value) return
+  isSavingBackupConfig.value = true
+  backupConfigError.value = ''
+  try {
+    await apiClient.put('/api/v1/system/backup/remote/config', {
+      enabled: backupForm.value.enabled,
+      destination: {
+        type: backupForm.value.destination_type,
+        endpoint: backupForm.value.endpoint.trim(),
+        path: backupForm.value.path.trim(),
+        bucket: backupForm.value.bucket.trim(),
+        username: backupForm.value.username.trim() || undefined,
+        password: backupForm.value.password || undefined,
+        token: backupForm.value.token || undefined
+      },
+      retention_days: Number(backupForm.value.retention_days),
+      encryption_enabled: true,
+      passphrase: backupForm.value.passphrase || undefined
+    })
+    await loadRemoteBackupConfig()
+    alert(t('settings.backupConfigSaved', 'Configurazione backup salvata.'))
+  } catch (err: any) {
+    backupConfigError.value = err?.response?.data?.message || err?.message || t('settings.backupConfigSaveError', 'Impossibile salvare la configurazione backup.')
+  } finally {
+    isSavingBackupConfig.value = false
   }
 }
 
@@ -970,31 +1033,85 @@ onMounted(() => {
           <div class="icon-box text-cyan"><HardDrive :size="20" /></div>
           <div class="title-with-refresh">
             <h3 class="card-title">{{ t('settings.backupTitle') }}</h3>
-            <span class="status-indicator-badge" :class="remoteBackupConfig?.enabled && remoteBackupConfig.scheduler_available ? 'badge-online' : 'badge-warning'">
+            <span class="status-indicator-badge" :class="remoteBackupConfig?.enabled ? 'badge-online' : 'badge-warning'">
               {{ isBackupConfigLoading
                 ? t('common.loading')
-                : remoteBackupConfig?.enabled
-                  ? t('settings.backupConfigured', 'Destinazione configurata')
-                  : remoteBackupConfig?.scheduler_available
-                  ? t('settings.backupNotConfigured', 'Destinazione non configurata')
-                  : t('settings.backupServiceUnavailable', 'Servizio di backup non configurato') }}
+                : !remoteBackupConfig?.scheduler_available
+                  ? t('settings.backupServiceUnavailable', 'Servizio di backup non disponibile')
+                  : remoteBackupConfig?.enabled
+                    ? t('settings.backupEnabled', 'Backup attivo')
+                    : t('settings.backupDisabled', 'Backup disattivato') }}
             </span>
           </div>
         </div>
         <div class="profile-details">
-          <p class="theme-desc">{{ remoteBackupConfig?.scheduler_available ? t('settings.backupDescription') : t('settings.backupServiceUnavailable') }}</p>
-          <p v-if="remoteBackupConfig?.destination?.endpoint" class="detail-value text-dim">
-            {{ remoteBackupConfig.destination.type || 'Remote' }} · {{ remoteBackupConfig.destination.path || '' }}
-          </p>
+          <p class="theme-desc">{{ t('settings.backupDescription') }}</p>
+          <div v-if="remoteBackupConfig" class="backup-config-readiness">
+            <span>{{ remoteBackupConfig.credentials_configured ? t('settings.backupCredentialsSaved', 'Credenziali salvate') : t('settings.backupCredentialsMissing', 'Credenziali non impostate') }}</span>
+            <span>{{ remoteBackupConfig.passphrase_configured ? t('settings.backupPassphraseSaved', 'Passphrase salvata') : t('settings.backupPassphraseMissing', 'Passphrase non impostata') }}</span>
+          </div>
+          <div class="backup-config-grid">
+            <div class="form-group">
+              <label class="form-label" for="backup-enabled">{{ t('settings.backupEnable', 'Abilita backup remoto') }}</label>
+              <input id="backup-enabled" v-model="backupForm.enabled" type="checkbox" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="backup-destination-type">{{ t('settings.backupDestinationType', 'Tipo di destinazione') }}</label>
+              <select id="backup-destination-type" v-model="backupForm.destination_type" class="maint-input">
+                <option value="webdav">WebDAV / Nextcloud</option>
+                <option value="s3">S3-compatible (Bearer token)</option>
+                <option value="local_path">{{ t('settings.backupLocalPath', 'Percorso locale / NAS montato') }}</option>
+              </select>
+            </div>
+            <div v-if="backupForm.destination_type !== 'local_path'" class="form-group">
+              <label class="form-label" for="backup-endpoint">{{ t('settings.backupEndpoint', 'Endpoint HTTPS') }}</label>
+              <input id="backup-endpoint" v-model="backupForm.endpoint" type="url" class="maint-input" placeholder="https://cloud.example.com/remote.php/dav/files/user" />
+            </div>
+            <div v-if="backupForm.destination_type === 's3'" class="form-group">
+              <label class="form-label" for="backup-bucket">{{ t('settings.backupBucket', 'Bucket') }}</label>
+              <input id="backup-bucket" v-model="backupForm.bucket" type="text" class="maint-input" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="backup-path">{{ backupForm.destination_type === 'local_path' ? t('settings.backupLocalPath', 'Percorso locale assoluto') : t('settings.backupRemotePath', 'Cartella remota') }}</label>
+              <input id="backup-path" v-model="backupForm.path" type="text" class="maint-input" :placeholder="backupForm.destination_type === 'local_path' ? '/mnt/domus-backups' : '/DomusBackups'" />
+            </div>
+            <template v-if="backupForm.destination_type === 'webdav'">
+              <div class="form-group">
+                <label class="form-label" for="backup-username">{{ t('settings.backupUsername', 'Nome utente') }}</label>
+                <input id="backup-username" v-model="backupForm.username" type="text" autocomplete="username" class="maint-input" placeholder="Username salvato: lascia vuoto per mantenerlo" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="backup-password">{{ t('settings.backupPassword', 'Password WebDAV') }}</label>
+                <input id="backup-password" v-model="backupForm.password" type="password" autocomplete="new-password" class="maint-input" :placeholder="remoteBackupConfig?.credentials_configured ? t('settings.backupSecretKeep', 'Segreto già salvato: lascia vuoto per mantenerlo') : t('settings.backupPassword', 'Password WebDAV')" />
+              </div>
+            </template>
+            <div v-if="backupForm.destination_type === 'webdav' || backupForm.destination_type === 's3'" class="form-group">
+              <label class="form-label" for="backup-token">{{ t('settings.backupBearerToken', 'Bearer token (opzionale per WebDAV; richiesto per S3-compatible)') }}</label>
+              <input id="backup-token" v-model="backupForm.token" type="password" autocomplete="new-password" class="maint-input" :placeholder="remoteBackupConfig?.credentials_configured ? t('settings.backupSecretKeep', 'Segreto già salvato: lascia vuoto per mantenerlo') : t('settings.backupBearerToken', 'Bearer token')" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="backup-passphrase">{{ t('settings.backupPassphrase', 'Passphrase di cifratura archivio') }}</label>
+              <input id="backup-passphrase" v-model="backupForm.passphrase" type="password" autocomplete="new-password" class="maint-input" :placeholder="remoteBackupConfig?.passphrase_configured ? t('settings.backupSecretKeep', 'Segreto già salvato: lascia vuoto per mantenerlo') : t('settings.backupPassphrase', 'Passphrase di cifratura')" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="backup-retention">{{ t('settings.backupRetention', 'Giorni di conservazione') }}</label>
+              <input id="backup-retention" v-model.number="backupForm.retention_days" type="number" min="1" max="3650" class="maint-input" />
+            </div>
+          </div>
+          <p v-if="backupConfigError" class="backup-config-error" role="alert">{{ backupConfigError }}</p>
           <div class="action-buttons-pair mt-2">
+            <button type="button" class="btn-backup-action secondary" :disabled="isSavingBackupConfig || isBackupConfigLoading" @click="saveRemoteBackupConfig">
+              <Check :size="15" :class="{ 'spin-anim': isSavingBackupConfig }" />
+              <span>{{ isSavingBackupConfig ? t('common.saving', 'Salvataggio…') : t('settings.saveBackupConfig', 'Salva configurazione') }}</span>
+            </button>
             <button
               type="button"
               class="btn-backup-action primary"
-               :disabled="isBackingUp || isBackupConfigLoading || !remoteBackupConfig?.enabled || !remoteBackupConfig?.scheduler_available"
+              :disabled="isBackingUp || isBackupConfigLoading || !remoteBackupConfig?.enabled || !remoteBackupConfig?.scheduler_available"
               @click="triggerCreateBackup"
             >
               <Download :size="15" :class="{ 'spin-anim': isBackingUp }" />
-              <span>{{ isBackingUp ? t('settings.backupRunning', 'Sincronizzazione...') : t('settings.backupSyncAction', 'Sincronizza backup remoto') }}</span>
+              <span>{{ isBackingUp ? t('settings.backupRunning', 'Sincronizzazione...') : t('settings.backupSyncAction', 'Esegui backup adesso') }}</span>
             </button>
           </div>
           <div v-if="backupRecords.length > 0" class="backup-records-list mt-3">
@@ -1004,7 +1121,7 @@ onMounted(() => {
               <span class="rec-status-badge">{{ rec.status }}</span>
             </div>
           </div>
-          <p v-else class="theme-desc">{{ t('settings.noBackupRecords', 'Nessun backup remoto registrato.') }}</p>
+          <p v-else class="theme-desc">{{ t('settings.noBackupRecords', 'Nessun backup registrato.') }}</p>
         </div>
       </div>
 
@@ -1170,6 +1287,34 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.backup-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.backup-config-grid .form-group {
+  min-width: 0;
+}
+.backup-config-grid .maint-input {
+  width: 100%;
+  min-width: 0;
+}
+.backup-config-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.backup-config-error {
+  padding: 10px 12px;
+  border: 1px solid var(--color-danger, #ef4444);
+  border-radius: var(--radius-md);
+  color: var(--text-main);
+  background: var(--bg-surface);
+}
+
 .settings-view {
   display: flex;
   flex-direction: column;
