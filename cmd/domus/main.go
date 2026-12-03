@@ -164,7 +164,7 @@ func run() int {
 			backupOutputDir := filepath.Join(filepath.Dir(cfg.Database.Path), "backups")
 			backupScheduler = appbackup.NewScheduler(appbackup.NewService(), appbackup.SchedulerConfig{
 				Enabled: backupConfig.Enabled,
-				Interval: 24 * time.Hour,
+				Interval: time.Duration(backupConfig.IntervalMinutes) * time.Minute,
 				DBPath: cfg.Database.Path,
 				ConfigPath: *configPath,
 				OutputDir: backupOutputDir,
