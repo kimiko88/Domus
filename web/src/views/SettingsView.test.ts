@@ -194,7 +194,8 @@ describe('SettingsView.vue', () => {
 
     expect(wrapper.text()).toContain('Il servizio di sincronizzazione remota non è configurato')
     expect(wrapper.text()).toContain('Nodo singolo')
-    expect((wrapper.find('.btn-backup-action').element as HTMLButtonElement).disabled).toBe(true)
+    expect((wrapper.find('.btn-backup-action.primary').element as HTMLButtonElement).disabled).toBe(true)
+    expect((wrapper.find('.btn-backup-action.secondary').element as HTMLButtonElement).disabled).toBe(false)
     expect(wrapper.text()).not.toContain('In Sync')
   })
 
