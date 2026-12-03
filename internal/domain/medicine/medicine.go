@@ -18,6 +18,8 @@ var (
 	ErrInvalidExpiration   = errors.New("medicine: expiration date must follow YYYY-MM-DD or YYYY-MM format")
 	ErrMedicineNotFound    = errors.New("medicine: item not found")
 	ErrInvalidPaoDays      = errors.New("medicine: pao_days cannot be negative")
+	ErrInvalidOpenedAt     = errors.New("medicine: opened_at must be a valid YYYY-MM-DD date")
+	ErrInvalidPackageNumber = errors.New("medicine: package number must be between 1 and package total")
 )
 
 // Location specifies where the medicine is stored in the household.
@@ -53,6 +55,9 @@ type Medicine struct {
 	AIC                     string    `json:"aic,omitempty"`               // Codice AIC a 9 cifre (Italia)
 	Barcode                 string    `json:"barcode,omitempty"`           // EAN o Datamatrix raw
 	LotNumber               string    `json:"lot_number,omitempty"`        // Numero di lotto
+	PackageGroupID          string    `json:"package_group_id,omitempty"`
+	PackageNumber           int       `json:"package_number"`
+	PackageTotal            int       `json:"package_total"`
 	ExpirationDate          string    `json:"expiration_date"`             // YYYY-MM-DD impressa sulla confezione
 	PaoDays                 int       `json:"pao_days"`                    // Period After Opening (giorni di validità dall'apertura, 0 = non applicabile)
 	OpenedAt                *string   `json:"opened_at,omitempty"`         // YYYY-MM-DD data in cui è stato aperto
@@ -109,6 +114,20 @@ func (m *Medicine) Validate() error {
 	if m.PaoDays < 0 {
 		return ErrInvalidPaoDays
 	}
+	if m.PackageNumber == 0 { m.PackageNumber = 1 }
+	if m.PackageTotal == 0 { m.PackageTotal = 1 }
+	if m.PackageTotal < 1 || m.PackageNumber < 1 || m.PackageNumber > m.PackageTotal {
+		return ErrInvalidPackageNumber
+	}
+	if m.OpenedAt != nil && strings.TrimSpace(*m.OpenedAt) != "" {
+		opened := NormalizeDate(*m.OpenedAt)
+		if _, err := time.Parse("2006-01-02", opened); err != nil {
+			return ErrInvalidOpenedAt
+		}
+		*m.OpenedAt = opened
+	} else {
+		m.OpenedAt = nil
+	}
 
 	m.ExpirationDate = NormalizeDate(m.ExpirationDate)
 	if m.ExpirationDate == "" {
@@ -133,6 +152,11 @@ func (m *Medicine) Validate() error {
 
 	m.EffectiveExpirationDate = m.CalculateEffectiveExpiration()
 	return nil
+}
+
+// MedicineNameKey normalizes a medicine name for reusable PAO defaults.
+func MedicineNameKey(name string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(name)), " "))
 }
 
 // NormalizeDate converts YYYY-MM into the last day of the month YYYY-MM-DD, or trims YYYY-MM-DD.
