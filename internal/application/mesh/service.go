@@ -3,6 +3,7 @@ package mesh
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -50,6 +51,8 @@ type MeshTopology struct {
 	Nodes    []MeshNode `json:"nodes"`
 	Links    []MeshLink `json:"links"`
 }
+
+var ErrDeviceRepositoryUnavailable = errors.New("mesh: device repository is not configured")
 
 type Service struct {
 	devRepo device.Repository
@@ -113,7 +116,7 @@ func (s *Service) GetTopology(ctx context.Context, protocol string) (*MeshTopolo
 		return nil, fmt.Errorf("mesh: unsupported protocol %q", protocol)
 	}
 	topo := &MeshTopology{Protocol: proto, Nodes: []MeshNode{}, Links: []MeshLink{}}
-	if s.devRepo == nil { return nil, fmt.Errorf("mesh: device repository is not configured") }
+	if s.devRepo == nil { return nil, ErrDeviceRepositoryUnavailable }
 
 	devices, err := s.devRepo.List(ctx, device.ListFilter{})
 	if err != nil { return nil, fmt.Errorf("mesh: failed to list devices: %w", err) }
