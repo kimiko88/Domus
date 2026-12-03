@@ -16,7 +16,7 @@ describe('CamerasView.vue', () => {
             camera_id: 'cam_front',
             label: 'person',
             score: 0.95,
-            detected_at: 'Adesso'
+            detected_at: '14:22'
           }
         ] as any
       }
@@ -87,5 +87,17 @@ describe('CamerasView.vue', () => {
     expect(wrapper.text()).toContain('Targhe dei veicoli autorizzati (ALPR / ANPR)')
     expect(wrapper.text()).toContain('AB123CD')
     expect(wrapper.text()).toContain('Tesla Model Y')
+    expect(wrapper.text()).toContain(i18n.global.t('cameras.view.biometricVectorMissing'))
+    expect(wrapper.text()).not.toContain('94%')
+  })
+
+  it('distinguishes camera API failure from an empty camera list', async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error('camera service unavailable'))
+
+    const wrapper = mount(CamerasView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(i18n.global.t('cameras.view.cameraLoadFailed'))
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
   })
 })
