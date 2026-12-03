@@ -1106,7 +1106,11 @@
     "backupDescription": "Copia de seguridad automática local o remota en NAS/WebDAV, cifrada con AES-256-GCM. En caso de fallo del hardware, restaura los datos con un solo clic.",
     "vacationLightingDescription": "En lugar de encender las luces a horas fijas, Domus imita los hábitos registrados en los últimos 14 días con una variación aleatoria de ±{minutes} minutos.",
     "batteryDiagnosticsDescription": "Supervisión proactiva de baterías con aviso por debajo del 15 % y diagnóstico de interferencias de radio Zigbee/Thread, con sugerencias para ampliar la red mesh.",
-    "waterLeakDescription": "Si el contador detecta un flujo continuo durante más de 40 minutos por la noche, Domus avisa del posible riesgo de fuga y puede cerrar la electroválvula principal."
+    "waterLeakDescription": "Si el contador detecta un flujo continuo durante más de 40 minutos por la noche, Domus avisa del posible riesgo de fuga y puede cerrar la electroválvula principal.",
+    "backupIntervalHours": "Intervalo entre copias de seguridad (horas)",
+    "backupIntervalHint": "La programación se actualiza inmediatamente después de guardar.",
+    "rfProtocolUnavailable": "Datos no disponibles para: {protocols}",
+    "rfMetricsUnknown": "Este dispositivo no proporciona métricas de radio"
   },
   "automations": {
     "title": "Reglas de Automatización",
