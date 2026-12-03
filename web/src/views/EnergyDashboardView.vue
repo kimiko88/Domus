@@ -1028,7 +1028,7 @@ async function handleOptimizeBESS() {
         <div class="card-header">
           <Droplets :size="20" class="text-info" />
           <h3 class="card-title">{{ t('energy.utilitiesTitle') }}</h3>
-          <span v-if="multiUtility" class="cost-badge">{{ t('energy.total') }}: {{ multiUtility.total_cost_eur.toFixed(2) }} €</span>
+          <span v-if="multiUtility" class="cost-badge">{{ t('energy.total') }}: {{ typeof multiUtility.total_cost_eur === 'number' && Number.isFinite(multiUtility.total_cost_eur) ? multiUtility.total_cost_eur.toFixed(2) : '—' }} €</span>
         </div>
 
         <div class="utility-items">
@@ -1049,7 +1049,7 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.waterMeter') }}</span>
-              <span class="u-val">{{ waterReadingAvailable ? `${(multiUtility?.water?.total_consumption ?? (waterVolumeM3 * 1000)).toFixed(0)} L (${waterVolumeM3.toFixed(2)} m³)` : '—' }}</span>
+              <span class="u-val">{{ waterReadingAvailable ? `${(multiUtility?.water?.total_consumption ?? (waterVolumeM3 * 1000)).toFixed(0)} L (${waterVolumeM3.toFixed(2)} m³)` : '— m³' }}</span>
               <span class="u-cost">{{ multiUtility?.water ? `${t('energy.cost')}: ${multiUtility.water.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
@@ -1060,7 +1060,7 @@ async function handleOptimizeBESS() {
             </div>
             <div class="u-meta">
               <span class="u-title">{{ t('energy.gasMeter') }}</span>
-              <span class="u-val">{{ gasReadingAvailable ? `${(multiUtility?.gas?.total_consumption ?? gasVolumeSmc).toFixed(2)} Smc` : '—' }}</span>
+              <span class="u-val">{{ gasReadingAvailable ? `${(multiUtility?.gas?.total_consumption ?? gasVolumeSmc).toFixed(2)} Smc` : '— Smc' }}</span>
               <span class="u-cost">{{ multiUtility?.gas ? `${t('energy.cost')}: ${multiUtility.gas.cost_eur.toFixed(2)} €` : '—' }}</span>
             </div>
           </div>
