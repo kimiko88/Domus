@@ -50,6 +50,7 @@ const formPaoDays = ref('')
 const formOpenedAt = ref('')
 const formPackageCount = ref(1)
 const rememberedPaoFound = ref(false)
+const paoWasAutoFilled = ref(false)
 const paoDefaultLoading = ref(false)
 const paoLookupSequence = ref(0)
 const isSubmitting = ref(false)
@@ -117,6 +118,7 @@ function resetForm() {
   formOpenedAt.value = ''
   formPackageCount.value = 1
   rememberedPaoFound.value = false
+  paoWasAutoFilled.value = false
   paoDefaultLoading.value = false
   paoLookupSequence.value++
   formLocation.value = 'armadietto_bagno'
@@ -185,11 +187,16 @@ async function applyAifaRecord(rec: any) {
     if (formPaoDays.value.trim() === '' && remembered.found) {
       formPaoDays.value = String(remembered.pao_days)
       rememberedPaoFound.value = true
+      paoWasAutoFilled.value = true
     } else if (formPaoDays.value.trim() === '' && rec.default_pao_days > 0) {
       formPaoDays.value = String(rec.default_pao_days)
+      paoWasAutoFilled.value = true
     }
   } catch {
-    if (rec.default_pao_days > 0) formPaoDays.value = String(rec.default_pao_days)
+    if (formPaoDays.value.trim() === '' && rec.default_pao_days > 0) {
+      formPaoDays.value = String(rec.default_pao_days)
+      paoWasAutoFilled.value = true
+    }
   }
   formPrescriptionRequired.value = rec.prescription_required || false
   showAifaSuggestions.value = false
@@ -247,6 +254,7 @@ function openEditModal(med: Medicine) {
   formLotNumber.value = med.lot_number || ''
   formExpirationDate.value = med.expiration_date
   formPaoDays.value = med.pao_days > 0 ? String(med.pao_days) : ''
+  paoWasAutoFilled.value = false
   formOpenedAt.value = med.opened_at || ''
   formPackageCount.value = 1
   formLocation.value = med.location
@@ -276,7 +284,13 @@ async function handleConsume(med: Medicine) {
 
 
 watch(formName, async (name) => {
-  if (editingId.value || !name.trim() || formPaoDays.value.trim() !== '') return
+  if (editingId.value) return
+  if (paoWasAutoFilled.value) {
+    formPaoDays.value = ''
+    paoWasAutoFilled.value = false
+    rememberedPaoFound.value = false
+  }
+  if (!name.trim() || formPaoDays.value.trim() !== '') return
   const sequence = ++paoLookupSequence.value
   paoDefaultLoading.value = true
   try {
@@ -285,6 +299,7 @@ watch(formName, async (name) => {
     if (formPaoDays.value.trim() === '' && remembered.found) {
       formPaoDays.value = String(remembered.pao_days)
       rememberedPaoFound.value = true
+      paoWasAutoFilled.value = true
     }
   } catch {
     // PAO lookup is a convenience; the medicine can still be entered manually.
@@ -710,6 +725,7 @@ onMounted(async () => {
                   <input
                     id="medicine-pao-days"
                     v-model="formPaoDays"
+                    @input="paoWasAutoFilled = false; rememberedPaoFound = false"
                     type="number"
                     min="0"
                     max="3650"
