@@ -288,7 +288,10 @@ func TestEcosystemHandler_ThreadAndRemoteAccessAndVoice(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/system/backup/remote/sync", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+	var backupResp map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &backupResp))
+	assert.Equal(t, "BACKUP_SCHEDULER_UNAVAILABLE", backupResp["code"])
 
 	// 7. Voice gateway must fail closed when no pipeline is attached. Production
 	// server wiring attaches a real Whisper/Assistant/Piper pipeline; tests that
