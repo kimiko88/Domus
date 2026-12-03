@@ -94,3 +94,22 @@ describe('AppTopbar.vue', () => {
     expect(langBtn.text()).toContain('EN')
   })
 })
+
+  it('provides a compact secondary-actions menu for narrow screens', async () => {
+    const wrapper = mount(AppTopbar, {
+      global: { plugins: [i18n] }
+    })
+
+    const toggle = wrapper.find('.quick-actions-toggle')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+
+    await toggle.trigger('click')
+
+    const menu = wrapper.find('[role="menu"]')
+    expect(menu.exists()).toBe(true)
+    expect(menu.text()).toContain('Guida')
+    expect(menu.text()).toContain('Assistente')
+    expect(menu.text()).toContain('Citofono')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+  })
