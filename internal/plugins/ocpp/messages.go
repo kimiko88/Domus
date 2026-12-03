@@ -121,27 +121,44 @@ func ParseRawCall(data []byte) (msgType int, id, action string, payload []byte, 
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return 0, "", "", nil, fmt.Errorf("ocpp: invalid json array: %w", err)
 	}
-	if len(raw) < 3 {
+	if len(raw) < 2 {
 		return 0, "", "", nil, fmt.Errorf("ocpp: insufficient array elements")
 	}
-
 	if err := json.Unmarshal(raw[0], &msgType); err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", nil, fmt.Errorf("ocpp: invalid message type: %w", err)
 	}
-	if err := json.Unmarshal(raw[1], &id); err != nil {
-		return 0, "", "", nil, err
+	if err := json.Unmarshal(raw[1], &id); err != nil || id == "" {
+		return 0, "", "", nil, fmt.Errorf("ocpp: message ID is required")
 	}
 
-	if msgType == MessageTypeCall {
-		if len(raw) < 4 {
-			return 0, "", "", nil, fmt.Errorf("ocpp call requires 4 elements")
+	switch msgType {
+	case MessageTypeCall:
+		if len(raw) != 4 {
+			return 0, "", "", nil, fmt.Errorf("ocpp call requires exactly 4 array elements")
 		}
-		if err := json.Unmarshal(raw[2], &action); err != nil {
-			return 0, "", "", nil, err
+		if err := json.Unmarshal(raw[2], &action); err != nil || action == "" {
+			return 0, "", "", nil, fmt.Errorf("ocpp call action is required")
+		}
+		if len(raw[3]) == 0 || string(raw[3]) == "null" {
+			return 0, "", "", nil, fmt.Errorf("ocpp call payload is required")
 		}
 		payload = raw[3]
+	case MessageTypeResult:
+		if len(raw) != 3 {
+			return 0, "", "", nil, fmt.Errorf("ocpp call result requires exactly 3 array elements")
+		}
+		if len(raw[2]) == 0 {
+			return 0, "", "", nil, fmt.Errorf("ocpp call result payload is required")
+		}
+		payload = raw[2]
+	case MessageTypeError:
+		if len(raw) != 5 {
+			return 0, "", "", nil, fmt.Errorf("ocpp call error requires exactly 5 array elements")
+		}
+		payload = raw[2]
+	default:
+		return 0, "", "", nil, fmt.Errorf("ocpp: unsupported message type %d", msgType)
 	}
-
 	return msgType, id, action, payload, nil
 }
 
