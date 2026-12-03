@@ -46,12 +46,45 @@ describe('MeshMapView.vue', () => {
     expect(wrapper.text()).toContain('Matter / Thread')
   })
 
-  it('renders SVG topology nodes and LQI indicators', async () => {
+  it('renders SVG topology nodes as keyboard-accessible controls', async () => {
     const wrapper = mount(MeshMapView)
     await flushPromises()
 
     expect(wrapper.find('svg.mesh-svg').exists()).toBe(true)
     expect(wrapper.text()).toContain('LQI 215')
     expect(wrapper.text()).toContain('Coordinator')
+    expect(wrapper.find('.node-group[role="button"][tabindex="0"]').exists()).toBe(true)
+  })
+
+  it('distinguishes topology load failure from a successful empty mesh and supports retry', async () => {
+    const getSpy = vi.mocked(apiClient.get)
+    getSpy.mockRejectedValueOnce(new Error('mesh provider offline'))
+
+    const wrapper = mount(MeshMapView)
+    await flushPromises()
+
+    expect(wrapper.find('.mesh-feedback-error').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Nessun dispositivo Zigbee rilevato')
+
+    await wrapper.find('.mesh-feedback-error button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('svg.mesh-svg').exists()).toBe(true)
+    expect(wrapper.find('.mesh-feedback-error').exists()).toBe(false)
+  })
+
+  it('shows an empty state only when the mesh service returns an empty result', async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.includes('/api/v1/mesh/topology')) {
+        return { protocol: 'zigbee', nodes: [], links: [] } as any
+      }
+      return [] as any
+    })
+
+    const wrapper = mount(MeshMapView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Nessun dispositivo Zigbee rilevato')
+    expect(wrapper.find('.mesh-feedback-error').exists()).toBe(false)
   })
 })
