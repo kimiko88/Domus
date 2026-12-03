@@ -202,7 +202,6 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
             v-for="p in periods"
             :key="p.value"
             type="button"
-            type="button"
             class="period-pill"
             :disabled="summaryRefreshing"
             :class="{ 'is-active': financeStore.selectedPeriod === p.value }"
