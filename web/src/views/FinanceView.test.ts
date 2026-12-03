@@ -139,6 +139,23 @@ describe('FinanceView.vue', () => {
     expect(wrapper.text()).toContain('Bolletta Luce Ottobre')
   })
 
+  it('shows retryable errors instead of zero-valued finance data when APIs fail', async () => {
+    const store = useFinanceStore()
+    vi.spyOn(store, 'fetchSummary').mockRejectedValue(new Error('summary offline'))
+    vi.spyOn(store, 'fetchExpenses').mockRejectedValue(new Error('expenses offline'))
+    vi.spyOn(store, 'fetchBudgets').mockRejectedValue(new Error('budgets offline'))
+
+    const wrapper = mount(FinanceView)
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Impossibile caricare il riepilogo finanziario.')
+    expect(wrapper.text()).toContain('Impossibile caricare le spese.')
+    expect(wrapper.findComponent({ name: 'FinanceKpiCards' }).exists()).toBe(false)
+    expect(wrapper.find('.no-expenses').exists()).toBe(false)
+  })
+
   it('triggers fetchSummary with period when clicking period pill', async () => {
     const store = useFinanceStore()
     const summarySpy = vi.spyOn(store, 'fetchSummary').mockResolvedValue(mockSummary)
