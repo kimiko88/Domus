@@ -129,6 +129,16 @@ func (c *Controller) UpdateWallboxTelemetry(cpID string, status ChargePointStatu
 	wb.LastHeartbeatAt = now
 }
 
+// UpdateHeartbeat refreshes the station heartbeat timestamp only. It never
+// refreshes the meter-reading timestamp used to determine live power telemetry.
+func (c *Controller) UpdateHeartbeat(cpID string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if wb, ok := c.wallboxes[cpID]; ok {
+		wb.LastHeartbeatAt = now
+	}
+}
+
 // UpdateStatusNotification records an OCPP status notification without making
 // old meter readings appear fresh.
 func (c *Controller) UpdateStatusNotification(cpID string, status ChargePointStatus, now time.Time) {
