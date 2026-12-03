@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import MeshMapView from './MeshMapView.vue'
 import { apiClient } from '../api/client'
-import { i18n, setLanguage } from '../locales'
+import { setLanguage } from '../locales'
 
 describe('MeshMapView.vue', () => {
   beforeEach(() => {
