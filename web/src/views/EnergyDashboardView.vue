@@ -992,6 +992,9 @@ async function handleOptimizeBESS() {
           <h3 class="card-title">{{ t('energy.areraTitle') }}</h3>
         </div>
 
+        <div v-if="tariffsAvailable && tariffData.source === 'default_reference'" class="energy-data-placeholder" role="note">
+          {{ t('energy.referenceTariffsOnly', 'Prezzi predefiniti di riferimento: non sono la tariffa del tuo contratto né una lettura in tempo reale del fornitore.') }}
+        </div>
         <div v-if="tariffsAvailable" class="tariff-status-row">
           <div class="slot-pill active">
             <span class="slot-name">{{ t('energy.currentSlot') }}: {{ tariffData.current_slot }}</span>
