@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -129,14 +130,29 @@ func (c *Controller) UpdateWallboxTelemetry(cpID string, status ChargePointStatu
 	wb.LastHeartbeatAt = now
 }
 
+// EnsureChargePoint registers a newly authenticated station without inventing
+// electrical measurements or marking telemetry as fresh.
+func (c *Controller) EnsureChargePoint(cpID string) {
+	cpID = strings.TrimSpace(cpID)
+	if cpID == "" { return }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.wallboxes[cpID]; !ok {
+		c.wallboxes[cpID] = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+	}
+}
+
 // UpdateHeartbeat refreshes the station heartbeat timestamp only. It never
 // refreshes the meter-reading timestamp used to determine live power telemetry.
 func (c *Controller) UpdateHeartbeat(cpID string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if wb, ok := c.wallboxes[cpID]; ok {
-		wb.LastHeartbeatAt = now
+	wb, ok := c.wallboxes[cpID]
+	if !ok {
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
 	}
+	wb.LastHeartbeatAt = now
 }
 
 // UpdateStatusNotification records an OCPP status notification without making
@@ -146,7 +162,8 @@ func (c *Controller) UpdateStatusNotification(cpID string, status ChargePointSta
 	defer c.mu.Unlock()
 	wb, ok := c.wallboxes[cpID]
 	if !ok {
-		return
+		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
+		c.wallboxes[cpID] = wb
 	}
 	wb.Status = status
 	wb.LastHeartbeatAt = now
