@@ -268,6 +268,7 @@ onMounted(async () => {
 const wallboxData = ref<WallboxStatusResponse | null>(null)
 const wallboxLoadFailed = ref(false)
 const isUpdatingWallbox = ref(false)
+const wallboxTelemetryStale = computed(() => wallboxData.value?.telemetry_stale === true)
 const selectedWallboxMode = ref<WallboxChargingMode>('solar_optimized')
 
 async function fetchWallboxStatus() {
@@ -621,7 +622,7 @@ async function handleOptimizeBESS() {
                 :class="wallboxData.telemetry.status.toLowerCase()"
               >
                 <span class="pulse-dot"></span>
-                {{ wallboxData.telemetry.status }}
+                {{ wallboxTelemetryStale ? t('energy.wallboxTelemetryStale', 'Telemetria non aggiornata') : wallboxData.telemetry.status }}
               </span>
             </div>
             <p class="section-subtitle">
@@ -633,7 +634,7 @@ async function handleOptimizeBESS() {
         <button
           type="button"
           class="wb-recalc-btn"
-          :disabled="isUpdatingWallbox || !wallboxData || !flowAvailable"
+          :disabled="isUpdatingWallbox || !wallboxData?.telemetry || wallboxTelemetryStale || !flowAvailable"
           @click="recalculateModulation"
            :title="t('energy.recalculateSolarModulation')"
         >
@@ -704,12 +705,12 @@ async function handleOptimizeBESS() {
       </div>
 
       <!-- Charging Mode Selectors -->
-      <div v-if="wallboxData" class="wb-modes-section">
+      <div v-if="wallboxData?.telemetry && !wallboxTelemetryStale" class="wb-modes-section">
         <h3 class="wb-modes-title">{{ t('energy.chargingMode') }}</h3>
         <div class="wb-modes-grid">
           <button
             type="button"
-            :disabled="isUpdatingWallbox || !wallboxData"
+            :disabled="isUpdatingWallbox || !wallboxData?.telemetry || wallboxTelemetryStale"
             class="wb-mode-card"
             :class="{ active: selectedWallboxMode === 'solar_only' }"
             @click="setWallboxMode('solar_only')"
