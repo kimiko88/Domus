@@ -11,6 +11,7 @@ describe('AppTopbar.vue', () => {
   let wsStore: ReturnType<typeof useWsStore>
 
   beforeEach(() => {
+    setLanguage('it')
     setActivePinia(createPinia())
     authStore = useAuthStore()
     wsStore = useWsStore()
@@ -107,9 +108,9 @@ describe('AppTopbar.vue', () => {
 
     const menu = wrapper.find('[role="menu"]')
     expect(menu.exists()).toBe(true)
-    expect(menu.text()).toContain('Guida')
-    expect(menu.text()).toContain('Assistente')
-    expect(menu.text()).toContain('Citofono')
+    expect(menu.text()).toContain(i18n.global.t('nav.guide'))
+    expect(menu.text()).toContain(i18n.global.t('common.appTopbar.assistant'))
+    expect(menu.text()).toContain(i18n.global.t('common.appTopbar.intercom'))
     expect(toggle.attributes('aria-expanded')).toBe('true')
   })
 
