@@ -13,8 +13,8 @@ import WebPushSettings from '../components/settings/WebPushSettings.vue'
 import { apiClient } from '../api/client'
 import {
   User, HardDrive, Moon, Sun, Monitor, Smartphone, Palette, Check, LogOut, Globe, Activity, RefreshCw,
-  Cpu, Thermometer, Terminal, Download, Key, ShieldCheck, ShieldAlert,
-  Radio, Zap, CheckCircle, BookOpen, Sparkles, Battery, Droplet, Plane, Wifi
+  Cpu, Thermometer, Terminal, Download, Key, ShieldCheck,
+  Radio, CheckCircle, BookOpen, Sparkles, Battery, Droplet, Plane, Wifi
 } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -33,7 +33,7 @@ const maintenanceStatus = computed(() => systemStore.maintenanceStatus)
 
 const showTwoFactorModal = ref(false)
 const twoFactorData = ref<{ secret: string; qr_url?: string; backup_codes?: string[] }>({
-  secret: '',
+  secret: ''
 })
 const isTwoFactorEnabled = ref(false)
 
@@ -52,8 +52,8 @@ async function startTwoFactorSetup() {
     twoFactorData.value = {
       secret: res.secret,
       qr_url: res.qr_url,
-      backup_codes: res.backup_codes,
-    }
+      backup_codes: res.backup_codes
+}
     showTwoFactorModal.value = true
   } catch (err: any) {
     alert(t('settings.twoFactorInitError', { message: err?.message || t('common.error') }))
