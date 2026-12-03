@@ -1095,30 +1095,43 @@ func (h *EcosystemHandler) ProcessVoiceSpeech(w http.ResponseWriter, r *http.Req
 
 // --- Remote Backup Management ---
 func (h *EcosystemHandler) GetRemoteBackupConfig(w http.ResponseWriter, r *http.Request) {
-	if h.backupRepo != nil {
-		cfg, err := h.backupRepo.GetConfig(r.Context())
-		if err == nil && cfg != nil {
-			writeJSON(w, http.StatusOK, cfg)
-			return
-		}
+	if h.backupRepo == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":             false,
+			"scheduler_available": h.backupScheduler != nil,
+			"status":              "not_configured",
+		})
+		return
 	}
 
-	dest := appBackup.OffsiteDestination{
-		Type:     appBackup.DestWebDAV,
-		Endpoint: "https://nextcloud.local/remote.php/dav/files/user/",
-		Path:     "/DomusBackups",
-		Bucket:   "",
+	cfg, err := h.backupRepo.GetConfig(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_ERROR", "could not load remote backup configuration")
+		return
+	}
+
+	status := "disabled"
+	if h.backupScheduler == nil {
+		status = "service_unavailable"
+	} else if cfg.Enabled {
+		status = "ready"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":        false,
-		"destination":    dest,
-		"retention_days": 7,
-		"last_sync":      time.Now().UTC(),
-		"status":         "healthy",
+		"enabled":             cfg.Enabled,
+		"destination":         cfg.Destination,
+		"retention_days":      cfg.RetentionDays,
+		"encryption_enabled":  cfg.EncryptionEnabled,
+		"scheduler_available": h.backupScheduler != nil,
+		"status":              status,
+		"updated_at":          cfg.UpdatedAt,
 	})
 }
 
 func (h *EcosystemHandler) UpdateRemoteBackupConfig(w http.ResponseWriter, r *http.Request) {
+	if h.backupRepo == nil {
+		writeError(w, http.StatusServiceUnavailable, "BACKUP_CONFIGURATION_UNAVAILABLE", "remote backup configuration storage is not available")
+		return
+	}
 	var cfg sqlite.RemoteBackupConfigModel
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
@@ -1136,65 +1149,50 @@ func (h *EcosystemHandler) UpdateRemoteBackupConfig(w http.ResponseWriter, r *ht
 }
 
 func (h *EcosystemHandler) TriggerRemoteBackupSync(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
-	if h.backupScheduler != nil {
-		res, err := h.backupScheduler.RunOnce(r.Context())
-		if err != nil {
-			if h.backupRepo != nil {
-				_ = h.backupRepo.SaveRecord(r.Context(), &sqlite.BackupRecordModel{
-					ID:           "bk_" + strconv.FormatInt(now.UnixNano(), 10),
-					Filename:     "domus_backup_failed.tar.gz",
-					Destination:  "remote",
-					Status:       "failed",
-					ErrorMessage: err.Error(),
-					CreatedAt:    now,
-				})
-			}
-			writeError(w, http.StatusInternalServerError, "BACKUP_SYNC_FAILED", err.Error())
-			return
-		}
-
-		if h.backupRepo != nil {
-			filename := filepath.Base(res.FilePath)
-			if filename == "" || filename == "." {
-				filename = "domus_backup.tar.gz"
-			}
-			_ = h.backupRepo.SaveRecord(r.Context(), &sqlite.BackupRecordModel{
-				ID:          "bk_" + strconv.FormatInt(now.UnixNano(), 10),
-				Filename:    filename,
-				SizeBytes:   res.SizeBytes,
-				Checksum:    "sha256:verified",
-				Destination: "remote",
-				Status:      "completed",
-				CreatedAt:   now,
-			})
-		}
-
-		writeJSON(w, http.StatusOK, map[string]any{
-			"status": "synced",
-			"backup": res,
-		})
+	if h.backupScheduler == nil {
+		writeError(w, http.StatusServiceUnavailable, "BACKUP_SCHEDULER_UNAVAILABLE", "remote backup scheduler is not configured on this Domus hub")
 		return
 	}
 
-	rec := &sqlite.BackupRecordModel{
-		ID:          "bk_" + strconv.FormatInt(now.UnixNano(), 10),
-		Filename:    "domus_backup_" + now.Format("20060102_150405") + ".tar.gz",
-		SizeBytes:   409600,
-		Checksum:    "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-		Destination: "remote",
-		Status:      "completed",
-		CreatedAt:   now,
+	now := time.Now().UTC()
+	res, err := h.backupScheduler.RunOnce(r.Context())
+	if err != nil {
+		if h.backupRepo != nil {
+			_ = h.backupRepo.SaveRecord(r.Context(), &sqlite.BackupRecordModel{
+				ID:           "bk_" + strconv.FormatInt(now.UnixNano(), 10),
+				Filename:     "domus_backup_failed.tar.gz",
+				Destination:  "remote",
+				Status:       "failed",
+				ErrorMessage: err.Error(),
+				CreatedAt:    now,
+			})
+		}
+		writeError(w, http.StatusInternalServerError, "BACKUP_SYNC_FAILED", err.Error())
+		return
 	}
+
 	if h.backupRepo != nil {
-		_ = h.backupRepo.SaveRecord(r.Context(), rec)
+		filename := filepath.Base(res.FilePath)
+		if filename == "" || filename == "." {
+			filename = "domus_backup.tar.gz"
+		}
+		if err := h.backupRepo.SaveRecord(r.Context(), &sqlite.BackupRecordModel{
+			ID:          "bk_" + strconv.FormatInt(now.UnixNano(), 10),
+			Filename:    filename,
+			SizeBytes:   res.SizeBytes,
+			Checksum:    "sha256:verified",
+			Destination: "remote",
+			Status:      "completed",
+			CreatedAt:   now,
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, "BACKUP_RECORD_FAILED", "backup succeeded but its history record could not be saved")
+			return
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":    "synced",
-		"timestamp": now,
-		"record":    rec,
-		"message":   "Backup remoto sincronizzato su destinazione esterna.",
+		"status": "synced",
+		"backup": res,
 	})
 }
 
