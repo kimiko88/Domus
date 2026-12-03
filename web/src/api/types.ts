@@ -1241,6 +1241,7 @@ export interface WallboxStatusResponse {
   charge_point_id: string
   telemetry: WallboxTelemetry
   modulation: WallboxModulationResult
+  telemetry_stale?: boolean
 }
 
 // 28. Vacation Presence Simulator & Commute Tracking
