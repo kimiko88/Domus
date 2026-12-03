@@ -768,6 +768,7 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
           </button>
           <button
             v-if="matterCommissionStep === 3"
+            type="button"
             class="btn-primary"
             @click="closeMatterWizard"
           >
