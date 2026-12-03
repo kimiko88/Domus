@@ -178,3 +178,47 @@ func TestLocalNVR_FaceRecognitionAndALPR(t *testing.T) {
 		t.Errorf("expected plate_authorized true, got %v", payload["plate_authorized"])
 	}
 }
+
+func TestLocalNVR_ManualFaceProfileDoesNotInventBiometricEmbedding(t *testing.T) {
+	svc := NewService(NewMemoryRepository(), nil)
+	nvr := NewLocalNVR(svc, nil)
+
+	nvr.RegisterFamilyFace(FamilyFace{
+		ID:   "manual-profile",
+		Name: "Manual Profile",
+	})
+
+	faces := nvr.ListFamilyFaces()
+	if len(faces) != 1 {
+		t.Fatalf("expected one manual profile, got %d", len(faces))
+	}
+	if len(faces[0].Embedding) != 0 {
+		t.Fatalf("manual profile must not receive a fabricated embedding: %v", faces[0].Embedding)
+	}
+
+	name, score := nvr.MatchFace([]float32{0.5, 0.5, 0.5, 0.5})
+	if name != "" || score != 0 {
+		t.Fatalf("manual profile without embedding must not match a face: name=%q score=%v", name, score)
+	}
+}
+
+func TestLocalNVR_StatusDoesNotInventLiveCameraMetrics(t *testing.T) {
+	repo := NewMemoryRepository()
+	svc := NewService(repo, nil)
+	ctx := context.Background()
+	_, err := svc.RegisterCamera(ctx, "Front Door", "rtsp://192.0.2.10/live", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status := NewLocalNVR(svc, nil).GetStatus(ctx)
+	if status.TotalCameras != 1 {
+		t.Fatalf("expected one configured camera, got %d", status.TotalCameras)
+	}
+	if status.ActiveStreams != 0 || status.DetectionFPS != 0 || status.AverageLatencyMs != 0 {
+		t.Fatalf("unavailable live metrics must not be fabricated: %+v", status)
+	}
+	if status.Cameras[0].StreamStatus != "unknown" {
+		t.Fatalf("expected unknown stream status before a real stream starts, got %q", status.Cameras[0].StreamStatus)
+	}
+}
