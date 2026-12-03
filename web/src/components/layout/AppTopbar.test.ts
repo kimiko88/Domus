@@ -93,7 +93,6 @@ describe('AppTopbar.vue', () => {
     await enOption!.trigger('click')
     expect(langBtn.text()).toContain('EN')
   })
-})
 
   it('provides a compact secondary-actions menu for narrow screens', async () => {
     const wrapper = mount(AppTopbar, {
@@ -113,3 +112,5 @@ describe('AppTopbar.vue', () => {
     expect(menu.text()).toContain('Citofono')
     expect(toggle.attributes('aria-expanded')).toBe('true')
   })
+
+})
