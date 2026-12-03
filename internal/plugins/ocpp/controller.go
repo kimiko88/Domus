@@ -65,6 +65,7 @@ type Controller struct {
 	wallboxes   map[string]*WallboxTelemetry
 	lastResults map[string]DynamicModulationResult
 	sendProfile func(ctx context.Context, chargePointID string, amps float64) error
+	telemetryObserver func(context.Context, WallboxTelemetry, ChargingMode) error
 }
 
 // NewController instantiates the smart charging optimizer.
@@ -98,6 +99,24 @@ func NewController(bus events.Bus, cfg ControllerConfig) *Controller {
 func (c *Controller) WithProfileSender(sender func(ctx context.Context, chargePointID string, amps float64) error) *Controller {
 	c.sendProfile = sender
 	return c
+}
+
+// WithTelemetryObserver attaches the persistence callback for actual wallbox readings.
+// The callback is invoked after releasing the controller lock.
+func (c *Controller) WithTelemetryObserver(observer func(context.Context, WallboxTelemetry, ChargingMode) error) *Controller {
+	c.mu.Lock()
+	c.telemetryObserver = observer
+	c.mu.Unlock()
+	return c
+}
+
+func (c *Controller) notifyTelemetry(telem WallboxTelemetry, mode ChargingMode, observer func(context.Context, WallboxTelemetry, ChargingMode) error) {
+	if observer == nil { return }
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := observer(ctx, telem, mode); err != nil {
+		slog.ErrorContext(ctx, "OCPP telemetry persistence failed", "charge_point", telem.ChargePointID, "error", err)
+	}
 }
 
 // SetMode updates the global charging strategy.
@@ -173,21 +192,22 @@ func (c *Controller) UpdateStatusNotification(cpID string, status ChargePointSta
 // message. A zero value is not inferred for a missing measurand.
 func (c *Controller) UpdateMeterValues(cpID string, status ChargePointStatus, powerW, deliveredA, socPct, energyWh *float64, now time.Time) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	wb, ok := c.wallboxes[cpID]
 	if !ok {
 		wb = &WallboxTelemetry{ChargePointID: cpID, Status: StatusUnknown}
 		c.wallboxes[cpID] = wb
 	}
-	if status != "" {
-		wb.Status = status
-	}
+	if status != "" { wb.Status = status }
 	if powerW != nil { wb.ActivePowerW = *powerW }
 	if deliveredA != nil { wb.DeliveredAmps = *deliveredA }
 	if socPct != nil { wb.VehicleSoC = *socPct }
 	if energyWh != nil { wb.EnergyWh = *energyWh }
 	wb.LastSeenAt = now
 	wb.LastHeartbeatAt = now
+	snapshot := *wb
+	mode, observer := c.mode, c.telemetryObserver
+	c.mu.Unlock()
+	c.notifyTelemetry(snapshot, mode, observer)
 }
 
 // CalculateOptimalCurrent computes the exact current limit (6A - 32A) based on solar surplus and house load.
@@ -282,10 +302,15 @@ func (c *Controller) CalculateOptimalCurrent(ctx context.Context, cpID string, s
 	// Persist the calculated limit only after the station accepted the profile.
 	c.mu.Lock()
 	c.lastResults[cpID] = res
+	var snapshot WallboxTelemetry
+	var exists bool
 	if wb, ok := c.wallboxes[cpID]; ok {
 		wb.OfferedAmps = targetAmps
+		snapshot, exists = *wb, true
 	}
+	observer := c.telemetryObserver
 	c.mu.Unlock()
+	if exists { c.notifyTelemetry(snapshot, mode, observer) }
 	return res, nil
 }
 
