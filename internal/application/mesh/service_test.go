@@ -3,7 +3,6 @@ package mesh_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/domus-hub/domus/internal/application/mesh"
 	"github.com/domus-hub/domus/internal/domain/device"
