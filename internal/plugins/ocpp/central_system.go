@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,11 +78,14 @@ func NewCentralSystem(controller *Controller, cfg CentralSystemConfig) (*Central
 		cfg.CallTimeout = DefaultCallTimeout
 	}
 	allowed := make(map[string]struct{}, len(cfg.AllowedChargePointIDs))
-	for _, id := range cfg.AllowedChargePointIDs {
+ 	for _, id := range cfg.AllowedChargePointIDs {
 		id = strings.TrimSpace(id)
 		if id != "" {
 			allowed[id] = struct{}{}
 		}
+	}
+	if len(allowed) == 0 {
+		return nil, errors.New("ocpp: at least one explicitly enrolled charge point ID is required")
 	}
 	system := &CentralSystem{
 		controller: controller,
@@ -126,11 +130,9 @@ func (c *CentralSystem) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized charge point", http.StatusUnauthorized)
 		return
 	}
-	if len(c.allowed) > 0 {
-		if _, ok := c.allowed[stationID]; !ok {
-			http.Error(w, "charge point is not enrolled on this hub", http.StatusForbidden)
-			return
-		}
+	if _, ok := c.allowed[stationID]; !ok {
+		http.Error(w, "charge point is not enrolled on this hub", http.StatusForbidden)
+		return
 	}
 	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), "ocpp1.6") {
 		http.Error(w, "OCPP 1.6J subprotocol is required", http.StatusBadRequest)
@@ -275,6 +277,7 @@ func (c *CentralSystem) handleCall(session *stationSession, id, action string, p
 			_ = session.respondError(id, "FormationViolation", "BootNotification requires chargePointVendor and chargePointModel")
 			return
 		}
+		c.controller.EnsureChargePoint(session.id)
 		_ = session.respond(id, BootNotificationConf{
 			Status: "Accepted", CurrentTime: time.Now().UTC(),
 			Interval: int(c.heartbeat.Seconds()),
@@ -461,6 +464,35 @@ func (s *stationSession) call(ctx context.Context, timeout time.Duration, action
 		return fmt.Errorf("ocpp: timed out waiting for %s response from %s: %w", action, s.id, callCtx.Err())
 	case <-s.done:
 		return fmt.Errorf("ocpp: charge point %s disconnected while waiting for %s", s.id, action)
+	}
+}
+
+// ConnectedChargePoints returns only currently live authenticated stations.
+func (c *CentralSystem) ConnectedChargePoints() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	ids := make([]string, 0, len(c.sessions))
+	for id, session := range c.sessions {
+		select {
+		case <-session.done:
+		default:
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (c *CentralSystem) IsConnected(chargePointID string) bool {
+	c.mu.RLock()
+	session := c.sessions[chargePointID]
+	c.mu.RUnlock()
+	if session == nil { return false }
+	select {
+	case <-session.done:
+		return false
+	default:
+		return true
 	}
 }
 
