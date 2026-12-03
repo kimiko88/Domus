@@ -113,7 +113,8 @@
       "wsDisconnected": "WebSocket déconnecté",
       "live": "En direct",
       "offline": "Hors ligne",
-      "logout": "Se déconnecter"
+      "logout": "Se déconnecter",
+      "moreActions": "Autres actions"
     },
     "notificationsView": {
       "title": "Notifications interactives",
