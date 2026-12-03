@@ -172,17 +172,15 @@ func (m *mockEntityRepo) UpdateState(ctx context.Context, id string, stateJSON, 
 func (m *mockEntityRepo) Delete(ctx context.Context, id string) error { return nil }
 
 func TestAdvancedFeaturesHandler_EnergyFlow(t *testing.T) {
-	t.Run("nil entity repo returns zeroed flow", func(t *testing.T) {
+	t.Run("nil entity repo reports unavailable flow", func(t *testing.T) {
 		h := NewAdvancedFeaturesHandler(nil, nil, nil)
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/flow", nil)
 		rr := httptest.NewRecorder()
 		h.GetEnergyFlow(rr, req)
-		assert.Equal(t, http.StatusOK, rr.Code)
-
-		var flow energy.SankeyFlow
-		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &flow))
-		assert.Equal(t, 0.0, flow.SolarWatts)
-		assert.Equal(t, 0.0, flow.GridWatts)
+		assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+		var resp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+		assert.Equal(t, "ENERGY_SENSORS_UNAVAILABLE", resp["code"])
 	})
 
 	t.Run("computes flow from registered database entities", func(t *testing.T) {
@@ -225,6 +223,24 @@ func TestAdvancedFeaturesHandler_EnergyFlow(t *testing.T) {
 		assert.Equal(t, 85.0, flow.BatterySoC)
 		assert.Equal(t, 1500.0, flow.HouseConsumptionWatts)
 		assert.Equal(t, 500.0, flow.SolarToGridWatts)
+		var flowResp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &flowResp))
+		available := flowResp["available_fields"].(map[string]any)
+		assert.Equal(t, true, available["solar"])
+		assert.Equal(t, true, available["grid"])
+		assert.Equal(t, true, available["battery"])
+		assert.Equal(t, true, available["battery_soc"])
+	})
+
+	t.Run("malformed numeric states do not create a zeroed flow", func(t *testing.T) {
+		repo := &mockEntityRepo{entities: []*entity.Entity{
+			{ID: "ent_bad", EntityKey: "sensor.solar_power", State: "NaN"},
+		}}
+		h := NewAdvancedFeaturesHandler(nil, nil, nil).WithEntityRepository(repo)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/energy/flow", nil)
+		rr := httptest.NewRecorder()
+		h.GetEnergyFlow(rr, req)
+		assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
 	})
 }
 
@@ -340,6 +356,23 @@ func TestAdvancedFeaturesHandler_BESSArbitrage(t *testing.T) {
 	var optSched energy.BESSSchedule
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &optSched))
 	assert.Equal(t, 72.5, optSched.CurrentSoC)
+
+	// A fully discharged battery is valid; omitted/out-of-range states are not.
+	body, _ = json.Marshal(map[string]float64{"current_soc": 0})
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader(body))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader([]byte(`{}`)))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/energy/bess/optimize", bytes.NewReader([]byte(`{"current_soc":101}`)))
+	rr = httptest.NewRecorder()
+	h.OptimizeBESS(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
 
 	// 3. Update BESS Config
 	cfgBody, _ := json.Marshal(energy.BESSConfig{
