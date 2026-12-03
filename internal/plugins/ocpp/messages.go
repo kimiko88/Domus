@@ -30,6 +30,7 @@ const (
 type ChargePointStatus string
 
 const (
+	StatusUnknown      ChargePointStatus = "Unknown"
 	StatusAvailable    ChargePointStatus = "Available"
 	StatusPreparing    ChargePointStatus = "Preparing"
 	StatusCharging     ChargePointStatus = "Charging"
