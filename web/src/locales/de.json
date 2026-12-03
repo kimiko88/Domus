@@ -3344,7 +3344,7 @@
     "minimumAlert": "Mindestbestandswarnung",
     "minimumPlaceholder": "z. B. 2",
     "paoTitle": "Haltbarkeit nach Anbruch (PAO)",
-    "paoDesc": "Für Augentropfen, Sirupe oder Salben, die N Tage nach dem ersten Öffnen ablaufen.",
+    "paoDesc": "Für Augentropfen, Säfte oder Salben mit begrenzter Haltbarkeit nach dem Öffnen. Der Wert wird für künftige Einträge mit demselben Namen gespeichert.",
     "paoDays": "Haltbarkeit nach Öffnung (Tage)",
     "paoPlaceholder": "0 = nicht anwendbar (z. B. 28)",
     "alreadyOpened": "Packung bereits geöffnet",
@@ -3366,7 +3366,18 @@
       "fridge": "Kühlschrank (2–8°C)",
       "other": "Sonstiges"
     },
-    "aic": "AIC-Code"
+    "aic": "AIC-Code",
+    "openedDateOptional": "Öffnungsdatum (optional)",
+    "openedDateHint": "Leer lassen, solange die Packung versiegelt ist. Das Datum gilt nur für diese Packung.",
+    "openingDateNotSet": "Öffnungsdatum nicht festgelegt",
+    "setOpeningDate": "Datum festlegen",
+    "packageCount": "Anzahl der Packungen",
+    "packageCountHint": "Jede Packung wird separat gespeichert und kann ein eigenes Öffnungsdatum erhalten.",
+    "packageLabel": "Packung {number} von {total}",
+    "paoRememberHint": "Die eingegebene PAO-Dauer wird für künftige Einträge dieses Arzneimittels gespeichert.",
+    "paoRemembered": "PAO aus der gespeicherten Regel für diesen Namen geladen.",
+    "loadingPaoDefault": "Gespeicherte PAO wird gesucht…",
+    "saving": "Wird gespeichert…"
   },
   "pantry": {
     "title": "Intelligenter Vorratsschrank und Rezeptbuch",
