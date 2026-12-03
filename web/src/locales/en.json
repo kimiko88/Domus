@@ -1129,7 +1129,11 @@
     "waterServiceAvailable": "Service reachable",
     "waterServiceUnavailable": "Service unavailable",
     "waterMonitoringNotConnected": "The API endpoint is reachable, but no flow measurements or valve commands are available. Connect a compatible water meter before treating leak monitoring as active.",
-    "missedHeartbeats": "missed heartbeats"
+    "missedHeartbeats": "missed heartbeats",
+    "backupIntervalHours": "Time between backups (hours)",
+    "backupIntervalHint": "The schedule is updated immediately after saving.",
+    "rfProtocolUnavailable": "Data unavailable for: {protocols}",
+    "rfMetricsUnknown": "Radio metrics are not exposed by this device"
   },
   "automations": {
     "title": "Automation Rules",
