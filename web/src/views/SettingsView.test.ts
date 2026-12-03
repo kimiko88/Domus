@@ -5,6 +5,7 @@ import SettingsView from './SettingsView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSystemStore } from '@/stores/system'
 import { i18n, getCurrentLanguage, setLanguage } from '@/locales'
+import { apiClient } from '@/api/client'
 
 describe('SettingsView.vue', () => {
   beforeEach(() => {
@@ -153,3 +154,47 @@ describe('SettingsView.vue', () => {
     expect(wrapper.find('.btn-export-diag').exists()).toBe(true)
   })
 })
+
+  it('does not present remote backup or single-node failover as operational', async () => {
+    const systemStore = useSystemStore()
+    vi.spyOn(systemStore, 'fetchMetrics').mockResolvedValue({
+      status: 'ok',
+      uptime_s: 100,
+      entity_count: 0,
+      device_count: 0,
+      mqtt_connected: false,
+      ws_clients: 0,
+      db_size_bytes: 0
+    })
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/system/backup/remote/config') {
+        return { enabled: false, scheduler_available: false, status: 'service_unavailable' } as any
+      }
+      if (url === '/api/v1/system/backup/remote/records?limit=5') return [] as any
+      if (url === '/api/v1/system/failover/status') {
+        return {
+          node_id: 'hub_primary',
+          role: 'leader',
+          health: 'degraded',
+          peer_address: '',
+          virtual_ip: '',
+          last_heartbeat: '0001-01-01T00:00:00Z',
+          heartbeat_interval_ms: 1000,
+          failover_timeout_ms: 2000,
+          missed_heartbeats: 0,
+          replication_lag_ms: 0,
+          wal_sequence_number: 0,
+          uptime_sec: 10
+        } as any
+      }
+      throw new Error(`No fixture for ${url}`)
+    })
+
+    const wrapper = mount(SettingsView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Il servizio di sincronizzazione remota non è configurato')
+    expect(wrapper.text()).toContain('Nodo singolo')
+    expect((wrapper.find('.btn-backup-action').element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).not.toContain('In Sync')
+  })
