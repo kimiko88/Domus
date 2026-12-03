@@ -36,9 +36,17 @@ interface SankeyFlow {
   battery_to_house_watts: number
   grid_to_house_watts: number
   grid_to_battery_watts: number
+  available_fields: {
+    solar: boolean
+    grid: boolean
+    battery: boolean
+    battery_soc: boolean
+  }
 }
 
 const flowAvailable = ref(false)
+const flowFieldAvailability = ref({ solar: false, grid: false, battery: false, battery_soc: false })
+const batterySocAvailable = computed(() => flowFieldAvailability.value.battery_soc)
 const energyLoadErrors = ref<string[]>([])
 function setEnergyLoadError(source: string) {
   if (!energyLoadErrors.value.includes(source)) energyLoadErrors.value.push(source)
@@ -219,7 +227,9 @@ onMounted(async () => {
     const f = await apiClient.get<SankeyFlow>('/api/v1/energy/flow')
     if (f) {
       flow.value = f
-      flowAvailable.value = true
+      flowFieldAvailability.value = f.available_fields || { solar: false, grid: false, battery: false, battery_soc: false }
+      flowAvailable.value = Object.values(flowFieldAvailability.value).some(Boolean)
+      if (!flowAvailable.value) throw new Error('No live energy sensor fields available')
       clearEnergyLoadError('energy-flow')
     }
   } catch {
@@ -363,7 +373,7 @@ async function fetchBESSSchedule() {
 }
 
 async function handleOptimizeBESS() {
-  if (!flowAvailable.value || isOptimizingBESS.value) return
+  if (!batterySocAvailable.value || isOptimizingBESS.value) return
   audioSynthesizer.playClick()
   isOptimizingBESS.value = true
   try {
@@ -407,15 +417,15 @@ async function handleOptimizeBESS() {
         <Sun :size="24" class="text-warning" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.solar') }}</span>
-          <span class="meta-val">{{ flowAvailable ? `${flow.solar_watts} W` : '—' }}</span>
+          <span class="meta-val">{{ flowFieldAvailability.solar ? `${flow.solar_watts} W` : '—' }}</span>
         </div>
       </div>
 
       <div class="summary-card battery">
         <Battery :size="24" class="text-info" />
         <div class="card-meta">
-          <span class="meta-label">{{ t('energy.battery') }} {{ flowAvailable ? `(${flow.battery_soc}%)` : '' }}</span>
-          <span class="meta-val">{{ flowAvailable ? `${Math.abs(flow.battery_watts)} W ${flow.battery_watts < 0 ? t('energy.charge') : t('energy.discharge')}` : '—' }}</span>
+          <span class="meta-label">{{ t('energy.battery') }} {{ flowFieldAvailability.battery_soc ? `(${flow.battery_soc}%)` : '' }}</span>
+          <span class="meta-val">{{ flowFieldAvailability.battery ? `${Math.abs(flow.battery_watts)} W ${flow.battery_watts < 0 ? t('energy.charge') : t('energy.discharge')}` : '—' }}</span>
         </div>
       </div>
 
@@ -423,7 +433,7 @@ async function handleOptimizeBESS() {
         <Zap :size="24" class="text-primary" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.grid') }}</span>
-          <span class="meta-val">{{ flowAvailable ? (flow.grid_watts < 0 ? t('energy.export') + ' ' + Math.abs(flow.grid_watts) + ' W' : t('energy.import') + ' ' + flow.grid_watts + ' W') : '—' }}</span>
+          <span class="meta-val">{{ flowFieldAvailability.grid ? (flow.grid_watts < 0 ? t('energy.export') + ' ' + Math.abs(flow.grid_watts) + ' W' : t('energy.import') + ' ' + flow.grid_watts + ' W') : '—' }}</span>
         </div>
       </div>
 
@@ -431,7 +441,7 @@ async function handleOptimizeBESS() {
         <Home :size="24" class="text-success" />
         <div class="card-meta">
           <span class="meta-label">{{ t('energy.house') }}</span>
-          <span class="meta-val">{{ flowAvailable ? `${flow.house_consumption_watts} W` : '—' }}</span>
+          <span class="meta-val">{{ flowFieldAvailability.solar && flowFieldAvailability.grid ? `${flow.house_consumption_watts} W` : '—' }}</span>
         </div>
       </div>
     </section>
@@ -449,7 +459,7 @@ async function handleOptimizeBESS() {
         </div>
       </div>
 
-      <div v-if="flowAvailable" class="sankey-svg-wrapper">
+      <div v-if="flowFieldAvailability.solar && flowFieldAvailability.grid" class="sankey-svg-wrapper">
         <svg viewBox="0 0 800 400" class="sankey-svg">
           <defs>
             <linearGradient id="solarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -575,6 +585,9 @@ async function handleOptimizeBESS() {
       <div v-else class="energy-data-placeholder" role="status">
         {{ t('energy.liveFlowUnavailable', 'Flussi energetici non disponibili: verifica il collegamento degli inverter e dei misuratori.') }}
       </div>
+      <p v-if="flowAvailable && !flowFieldAvailability.battery" class="energy-data-placeholder" role="note">
+        {{ t('energy.batteryTelemetryUnavailable', 'Non è disponibile un sensore di potenza della batteria: i flussi mostrati non includono l’accumulo.') }}
+      </p>
 
       <!-- BESS Arbitrage Live Card -->
       <div v-if="bessSchedule" class="bess-arbitrage-card">
@@ -599,7 +612,7 @@ async function handleOptimizeBESS() {
             <span class="value">{{ bessSchedule.peak_discharged_kwh }} kWh</span>
           </div>
         </div>
-        <button type="button" class="bess-action-btn" :disabled="isOptimizingBESS || !flowAvailable" @click="handleOptimizeBESS">
+        <button type="button" class="bess-action-btn" :disabled="isOptimizingBESS || !batterySocAvailable" @click="handleOptimizeBESS">
           <Sparkles :size="16" />
           <span>{{ isOptimizingBESS ? t('energy.optimizing') : t('energy.recalculateArbitrage') }}</span>
         </button>
