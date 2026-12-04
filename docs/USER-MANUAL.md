@@ -1,6 +1,6 @@
 # Domus 🏠 — Manuale Utente
 
-> **Versione**: 1.0.0 · **Aggiornato**: Novembre 2026  
+> **Versione**: 1.0.0 · **Aggiornato**: 4 dicembre 2026  
 > **Piattaforme**: Raspberry Pi 4 ARM64 (Domus OS), Linux/Docker, macOS/Windows (sviluppo)
 
 ---
@@ -32,7 +32,7 @@
 19. [Faccende Domestiche e Promemoria (Chores)](#19-faccende-domestiche-e-promemoria-chores)
 20. [App Mobile iOS e Android (Capacitor)](#20-app-mobile-ios-e-android-capacitor)
 21. [Ottimizzazione Dinamica Tariffe Energetiche (PUN / Nord Pool / Octopus)](#21-ottimizzazione-dinamica-tariffe-energetiche-pun--nord-pool--octopus)
-22. [Videosorveglianza & Visione AI (Local NVR con ONNX)](#22-videosorveglianza--visione-ai-local-nvr-con-onnx)
+22. [Videosorveglianza e pipeline NVR locale](#22-videosorveglianza--visione-ai-local-nvr)
 23. [Flashing Firmware USB da Browser (WebSerial)](#23-flashing-firmware-usb-da-browser-webserial)
 24. [Designer Visuale Automazioni a Flowchart (Node-RED Nativo)](#24-designer-visuale-automazioni-a-flowchart-node-red-nativo)
 25. [Ridondanza Hardware & High Availability Failover Dual-Hub](#25-ridondanza-hardware--high-availability-failover-dual-hub)
@@ -42,7 +42,9 @@
 29. [Lista della Spesa Familiare Condivisa](#29-lista-della-spesa-familiare-condivisa)
 30. [Risoluzione dei Problemi](#30-risoluzione-dei-problemi)
 31. [Domande Frequenti (FAQ)](#31-domande-frequenti-faq)
-32. [Integrazioni Xiaomi MiIO e VeSync](#32-integrazioni-xiaomi-miio-e-vesync)
+32. [Storico climatico e analisi delle stanze](#32-storico-climatico-e-analisi-delle-stanze)
+33. [Armadietto Farmaci e Dispensa](#33-armadietto-farmaci-e-dispensa)
+34. [Tour interattivo e guida multilingue](#34-tour-interattivo-e-guida-multilingue)
 
 ---
 
@@ -673,19 +675,19 @@ Oltre al costruttore di regole dichiarativo a blocchi, Domus integra un designer
 
 ## 25. Ridondanza Hardware & High Availability Failover Dual-Hub
 
-Per installazioni critiche dove un blocco del server non è accettabile, Domus supporta un'architettura di alta disponibilità a doppio nodo:
+Per installazioni che richiedono ridondanza, Domus include componenti per una configurazione a doppio nodo. L'effettiva disponibilità dipende dalla corretta configurazione e verifica di entrambi gli hub, della rete, della replica e del meccanismo di failover:
 
-- **Indirizzo IP Virtuale Condiviso (VIP Keepalived)**: Entrambi i nodi condividono un indirizzo IP virtuale galleggiante (es. `192.168.1.200`). Se il nodo primario subisce un'interruzione di corrente, il secondario assume il controllo in meno di 2 secondi.
-- **Sincronizzazione Delta WAL SQLite**: Le modifiche al database SQLite vengono replicate in streaming sul nodo di standby, garantendo integrità delle configurazioni e della telemetria senza perdita di dati.
-- **Heartbeat Continuo tra Nodi**: I due hub comunicano tramite ping crittografati UDP/REST. In caso di mancata risposta prolungata, scatta la procedura automatica di failover.
-- **Pannello di Stato e Promozione Manuale**: Nella scheda **Impostazioni** è possibile consultare lo stato dei nodi (Leader/Follower), l'offset di sincronizzazione e forzare la promozione manuale per manutenzione hardware programmata.
+- **Indirizzo IP virtuale (VIP)**: può essere configurato un indirizzo condiviso tramite Keepalived. Il tempo di commutazione dipende dalla rete, dai controlli di salute e dalla configurazione effettiva: non è garantita una soglia fissa.
+- **Replica SQLite WAL**: la configurazione prevede la replica delle modifiche verso il nodo secondario. Verifica che il follower sia raggiungibile e che il ritardo di replica sia accettabile prima di un cambio di ruolo.
+- **Controllo dello stato**: usa gli strumenti di stato e diagnostica per verificare il ruolo dei nodi e la sincronizzazione.
+- **Promozione manuale**: eseguila solo dopo aver verificato quale nodo è aggiornato e aver pianificato il passaggio. La presenza di due hub, da sola, non attiva una configurazione HA né garantisce assenza di perdita dati.
 
 ---
 
 
 ## 26. Satelliti Vocali Always-On Multi-Stanza ("Ehi Domus")
 
-Domus espone l'API per ricevere audio da client/satelliti distribuiti nelle stanze (ad esempio Raspberry Pi Zero 2 W o ESP32-S3-BOX-3); il firmware di acquisizione/wake-word del satellite va predisposto separatamente:
+Domus espone API e componenti per integrare client/satelliti audio distribuiti nelle stanze (ad esempio Raspberry Pi Zero 2 W o ESP32-S3-BOX-3). L'hub non rende automaticamente always-on un microfono collegato: il client, il firmware di acquisizione e il rilevamento wake-word vanno predisposti e verificati separatamente:
 
 - **Wake-Word Locale "Ehi Domus"**: Il riconoscimento della parola chiave avviene interamente a bordo del satellite tramite modello locale ultra-leggero, senza inviare audio continuo sulla rete.
 - **Invio audio autenticato via HTTP**: Dopo la wake-word, il client satellite invia il campione PCM mono a 16 kHz al gateway `POST /api/v1/voice/process`; l'hub lo trascrive con Whisper e passa il testo all'assistente Domus.
@@ -724,7 +726,7 @@ Il satellite Linux richiede `arecord` e `aplay` (pacchetto `alsa-utils`), un ser
 
 La configurazione, i comandi disponibili e i limiti correnti del bridge OpenDisplay sono descritti in [`docs/integrations/opendisplay.md`](integrations/opendisplay.md).## 27. Centrale Allarme Integrata (Alarm Control Panel)
 
-Domus trasforma i sensori della casa in un sistema di sicurezza professionale:
+La centrale allarme integra sensori e attuatori compatibili per fornire funzioni di sicurezza domotica. Non sostituisce un impianto antintrusione certificato né un servizio di vigilanza:
 
 - **Quattro Modalità di Protezione**:
   - `Disarmed`: Allarme disattivato per normale vita quotidiana.
@@ -732,13 +734,13 @@ Domus trasforma i sensori della casa in un sistema di sicurezza professionale:
   - `Arm Night`: Protezione perimetrale e zone giorno attive, camere da letto escluse.
   - `Arm Away`: Tutti i sensori perimetrali e volumetrici attivi al 100%.
 - **PIN di Sicurezza & Ritardi**: Supporto PIN numerico per armo/disarmo, con timer configurabili per ritardo di uscita (es. 45s) e ritardo di ingresso (es. 30s).
-- **Bypass Zigbee Direct Binding**: I pulsanti SOS o i sensori chiave possono comunicare direttamente con le sirene anche in caso di riavvio software dell'hub.
+- **Zigbee Direct Binding**: quando supportato dal modello e configurato correttamente, alcuni sensori possono comunicare direttamente con le sirene. Verifica il binding e prova la risposta reale dei dispositivi; non presumere che tutti i sensori o tutte le sirene lo supportino.
 
 ---
 
 ## 28. Accoppiamento LAN 1-Click & Catalogo Marchi Zero-Cloud
 
-Aggiungere nuovi dispositivi a Domus non richiede cloud di terze parti o abbonamenti:
+Per i dispositivi con protocollo locale supportato, l'aggiunta può avvenire senza account cloud del produttore. La compatibilità dipende da modello, generazione, firmware, protocollo e driver disponibili:
 
 - **Scansione Automatica LAN**: Domus ascolta i pacchetti mDNS, SSDP e broadcast di rete per individuare i dispositivi appena collegati al Wi-Fi.
 - **Supporto Marchi Nativo**:
@@ -747,7 +749,7 @@ Aggiungere nuovi dispositivi a Domus non richiede cloud di terze parti o abbonam
   - **TP-Link Kasa & Tapo**: Comunicazione crittografata locale su porta 9999 senza cloud TP-Link.
   - **Nanoleaf & Yeelight**: Protocolli API Open locali per barre e pannelli luminosi.
   - **Tuya Local**: Accoppiamento diretto basato sulle chiavi locali per prese, termostati e interruttori Smart Life.
-- **Associazione con 1-Click**: Un pulsante *"Associa"* nel catalogo configura automaticamente le entità (luci, interruttori, consumi) e le assegna alla stanza scelta.
+- **Associazione guidata**: quando la discovery identifica un dispositivo supportato, la procedura può proporre l'associazione e la creazione delle entità disponibili. Verifica sempre le capacità rilevate e assegna il dispositivo alla stanza corretta.
 
 ---
 
@@ -757,7 +759,7 @@ Una lista della spesa intelligente pensata per tutta la famiglia:
 
 - **Sincronizzazione Real-Time**: Qualsiasi aggiunta o spunta viene sincronizzata istantaneamente su tutti gli smartphone e tablet dei componenti della famiglia tramite WebSocket.
 - **Raggruppamento Intelligente per Reparto**: Gli articoli vengono categorizzati automaticamente (es. Ortofrutta, Latticini, Forno, Bevande, Cura della casa) per facilitare gli acquisti al supermercato.
-- **Integrazione con Assistente Vocale**: Puoi aggiungere prodotti semplicemente dicendo al satellite: *"Aggiungi il latte alla lista della spesa"*.
+- **Integrazione con Assistente Vocale**: l'aggiunta tramite voce è disponibile solo se hai configurato un client/satellite vocale funzionante e autorizzato.
 - **Archiviazione Rapida**: Con un clic su *"Pulisci completati"* rimuovi tutti i prodotti acquistati mantenendo la lista ordinata.
 
 ---
@@ -861,6 +863,45 @@ Dalle impostazioni della pagina puoi attivare o disattivare singolarmente raccol
 La raccolta e l'analisi sono locali: i campioni climatici vengono archiviati nel database SQLite dell'istanza Domus e non richiedono un servizio cloud.
 
 ---
+
+
+---
+
+## 33. Armadietto Farmaci e Dispensa
+
+Le sezioni **Armadietto Farmaci** (`/medicines`) e **Dispensa & Ricettario** (`/pantry`) aiutano a gestire scorte e date di utilizzo. I dati inseriti sono promemoria organizzativi: controlla sempre confezione, foglietto illustrativo e indicazioni del professionista sanitario. Domus non fornisce diagnosi, prescrizioni o consigli terapeutici.
+
+### Inserimento e identificazione dei farmaci
+
+- **Ricerca AIFA**: cerca per nome o principio attivo. I risultati e i campi precompilati dipendono dalla disponibilità del catalogo e dalla corrispondenza trovata.
+- **Codice AIC e GS1 DataMatrix**: puoi incollare o acquisire un codice compatibile. Quando la decodifica e la ricerca hanno esito positivo, Domus può precompilare AIC, nome, lotto e scadenza.
+- **Verifica manuale**: controlla sempre nome, dosaggio, principio attivo, AIC, lotto e data riportati sulla confezione prima di salvare.
+
+### Scadenza della confezione, apertura e PAO
+
+- **Scadenza confezione**: è la data riportata sulla confezione e resta distinta dalla data di apertura.
+- **Data di apertura**: rimane vuota per una confezione nuova e non aperta. Inseriscila quando apri effettivamente il prodotto.
+- **PAO (periodo dopo apertura)**: quando è noto e applicabile, Domus usa il numero di giorni configurato per calcolare la scadenza effettiva dopo l'apertura. La data calcolata non sostituisce le istruzioni del produttore.
+- **Confezioni multiple**: l'inserimento in lotti può creare confezioni separate, così da mantenere tracciabilità delle rispettive date e quantità.
+- **Conservazione e scorte**: puoi indicare posizione, necessità di frigorifero, quantità residua, unità, soglia minima, prescrizione e note.
+
+Non dedurre il PAO dalla sola data di scadenza: inserisci il periodo solo quando è riportato o verificato per quel prodotto. Per prodotti che richiedono catena del freddo, rispetta le condizioni indicate dal produttore.
+
+### Dispensa e ricette
+
+La Dispensa permette di registrare prodotti alimentari, quantità, unità, soglie di scorta e date di scadenza. Le viste di riepilogo e il ricettario usano le informazioni inserite: aggiorna le quantità quando consumi o acquisti prodotti per mantenere attendibili i suggerimenti.
+
+---
+
+## 34. Tour interattivo e guida multilingue
+
+Il **Tour interattivo** presenta in passaggi brevi le aree principali di Domus. Puoi avanzare, tornare indietro, selezionare un passaggio dai punti di navigazione oppure aprire direttamente la sezione descritta. Aprire una sezione chiude il pannello del tour senza registrare il completamento: puoi riprendere la consultazione dalla pagina Guida & Manuale o dalle Impostazioni.
+
+La **Guida & Manuale** è consultabile dall'elemento di navigazione dedicato e dalle Impostazioni. Include ricerca nei titoli, nelle descrizioni e nei dettagli, filtri per categoria, espansione dei singoli argomenti e comandi per espandere o comprimere tutte le sezioni.
+
+L'interfaccia web e il tour sono localizzati nelle sei lingue gestite da Domus: italiano, inglese, francese, spagnolo, tedesco e russo. La lingua si seleziona dalla barra superiore o dalle Impostazioni. I nomi delle sezioni e i collegamenti di navigazione seguono la lingua selezionata.
+
+La guida descrive le funzioni disponibili e segnala quando una funzione dipende da provider, servizi esterni, hardware compatibile o configurazioni aggiuntive. In particolare, le curve tariffarie sintetiche non comandano dispositivi e l'inferenza AI delle telecamere resta non disponibile finché non viene installato e validato un runtime con modelli reali.
 
 ## Appendice A: API REST — Panoramica rapida
 
