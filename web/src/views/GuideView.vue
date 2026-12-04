@@ -457,15 +457,21 @@ function navigateTo(path: string) {
         class="topic-card glass-card"
         :class="{ expanded: expandedSections[topic.id] }"
       >
-        <button type="button" class="topic-header" :aria-expanded="expandedSections[topic.id]" :aria-controls="topic.id + '-details'" @click="toggleSection(topic.id)">
-          <div class="topic-icon-box">
+        <button
+          type="button"
+          class="topic-header"
+          :aria-expanded="expandedSections[topic.id]"
+          :aria-controls="topic.id + '-details'"
+          @click="toggleSection(topic.id)"
+        >
+          <span class="topic-icon-box">
             <component :is="topic.icon" :size="22" />
-          </div>
+          </span>
 
-          <div class="topic-meta">
-            <h3 class="topic-title">{{ t(topic.titleKey) }}</h3>
-            <p class="topic-summary">{{ t(topic.descKey) }}</p>
-          </div>
+          <span class="topic-meta">
+            <span class="topic-title" role="heading" aria-level="3">{{ t(topic.titleKey) }}</span>
+            <span class="topic-summary">{{ t(topic.descKey) }}</span>
+          </span>
 
           <span class="btn-expand" aria-hidden="true">
             <ChevronUp v-if="expandedSections[topic.id]" :size="18" />
