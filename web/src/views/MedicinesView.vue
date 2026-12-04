@@ -692,7 +692,7 @@ onMounted(async () => {
 
               <div class="form-group">
                 <label class="form-label" for="medicine-quantity">{{ t('medicines.remainingQuantity') }}</label>
-                <input id="medicine-quantity" v-model.number="formQuantity" type="number" step="0.5" class="form-input" min="0.01" required />
+                <input id="medicine-quantity" v-model.number="formQuantity" type="number" step="0.01" class="form-input" min="0.01" required />
               </div>
 
               <div class="form-group">
@@ -1494,16 +1494,39 @@ onMounted(async () => {
 
 .date-form-input {
   display: block;
+  align-self: stretch;
   box-sizing: border-box;
+  inline-size: 100%;
   width: 100%;
+  min-inline-size: 0;
   min-width: 0;
+  max-inline-size: 100%;
   max-width: 100%;
-  padding-inline: 8px;
+  padding-inline: 4px;
+  font-size: 16px;
+  overflow: hidden;
 }
 
 .date-form-input::-webkit-date-and-time-value {
+  display: block;
+  inline-size: 100%;
+  width: 100%;
+  min-inline-size: 0;
   min-width: 0;
+  max-inline-size: 100%;
+  max-width: 100%;
   text-align: left;
+}
+
+.date-form-input::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+}
+
+.date-form-input::-webkit-calendar-picker-indicator {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-inline: 2px;
 }
 
 /* Responsive modal and form sizing */
@@ -1579,6 +1602,65 @@ onMounted(async () => {
 }
 
 @media (max-width: 640px) {
+  .toolbar-panel {
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .search-input-wrap {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .search-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filters-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filter-group {
+    display: grid;
+    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filter-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .select-filter {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .date-form-input {
+    width: calc(100% - 4px);
+    max-width: calc(100% - 4px);
+  }
+
   .modal-backdrop {
     padding: 12px;
   }
