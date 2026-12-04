@@ -141,8 +141,14 @@ describe('MedicinesView.vue', () => {
     expect((wrapper.find('#medicine-opening-date').element as HTMLInputElement).value).toBe('')
 
     await wrapper.find('#medicine-expiration-date').setValue('2028-12-31')
-    const quantityInput = wrapper.find('#medicine-quantity').element as HTMLInputElement
-    await wrapper.find('#medicine-quantity').setValue('1')
+    const quantityField = wrapper.find('#medicine-quantity')
+    const quantityInput = quantityField.element as HTMLInputElement
+    expect(quantityInput.min).toBe('0')
+    await quantityField.setValue('0')
+    expect(quantityInput.validity.rangeUnderflow).toBe(false)
+    expect(quantityInput.validity.stepMismatch).toBe(false)
+    expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1')
     expect(quantityInput.validity.stepMismatch).toBe(false)
     expect(quantityInput.valueAsNumber).toBe(1)
     expect(quantityInput.checkValidity()).toBe(true)
