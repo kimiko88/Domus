@@ -56,8 +56,8 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
 async function openCurrentSection() {
   const path = currentStepData.value.routePath
   if (!path) return
-  tourStore.dismissTour()
   await router.push(path)
+  tourStore.dismissTour()
 }
 </script>
 
