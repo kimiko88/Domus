@@ -13,6 +13,9 @@ import {
   Sparkles,
   Cpu,
   CheckCircle,
+  Users,
+  Sliders,
+  Volume2,
   X,
   ChevronRight,
   ChevronLeft
