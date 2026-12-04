@@ -68,6 +68,7 @@ describe('GuideView.vue', () => {
     await wrapper.find('.search-input').setValue('AIFA')
     const cards = wrapper.findAll('.topic-card')
     expect(cards).toHaveLength(1)
+    await cards[0].find('.topic-header').trigger('click')
     expect(cards[0].text()).toContain('AIFA')
   })
 
