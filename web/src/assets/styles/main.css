@@ -395,6 +395,85 @@ a:hover {
   animation: slide-in-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+
+/* iOS/Safari light-theme text paint hardening.
+   Some scoped component rules and WebKit's inherited text-fill color can leave
+   button labels muted even when the button itself has a white color. Use a
+   high-specificity app-root rule and set both color and text-fill explicitly. */
+:root[data-theme="light"] #app :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-action:not(.is-destructive),
+  .btn-thresh-keep,
+  .btn-run-parse,
+  .btn-apply-receipt,
+  .btn-return,
+  .btn-add,
+  .btn-save,
+  .create-btn,
+  .kiosk-toggle-btn,
+  .bess-action-btn,
+  .btn-open-store,
+  .btn-showcase-link,
+  .btn-setup-now,
+  .btn-action-primary,
+  .btn-install-toggle:hover:not(:disabled),
+  .btn-install-mini:hover:not(:disabled),
+  .btn-propose-community:hover
+),
+:root[data-theme="light"] #app :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-action:not(.is-destructive),
+  .btn-thresh-keep,
+  .btn-run-parse,
+  .btn-apply-receipt,
+  .btn-return,
+  .btn-add,
+  .btn-save,
+  .create-btn,
+  .kiosk-toggle-btn,
+  .bess-action-btn,
+  .btn-open-store,
+  .btn-showcase-link,
+  .btn-setup-now,
+  .btn-action-primary,
+  .btn-install-toggle:hover:not(:disabled),
+  .btn-install-mini:hover:not(:disabled),
+  .btn-propose-community:hover
+) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+:root[data-theme="light"] #app :is(
+  .filter-pill.active,
+  .chip.active,
+  .range-btn.active,
+  .pill-btn.active
+),
+:root[data-theme="light"] #app :is(
+  .filter-pill.active,
+  .chip.active,
+  .range-btn.active,
+  .pill-btn.active
+) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* Keep Dashboard and all native select controls legible in iOS Safari,
+   including the option list rendered by the operating system. */
+:root[data-theme="light"] #app select,
+:root[data-theme="light"] #app select option {
+  color-scheme: light !important;
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
 /* Accessibility: Reduced Motion (Vestibular Disorder Support) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
