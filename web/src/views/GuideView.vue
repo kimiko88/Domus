@@ -28,7 +28,6 @@ import {
   ShoppingCart,
   Pill,
   Thermometer,
-  Radio,
   Wallet
 } from '@lucide/vue'
 
