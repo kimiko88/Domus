@@ -72,6 +72,8 @@ describe('MedicinesView.vue', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('h1.page-title').text()).toBe('Armadietto Farmaci & Scadenze')
+    expect(wrapper.find('.search-input-wrap').exists()).toBe(true)
+    expect(wrapper.findAll('.filters-row .filter-group')).toHaveLength(2)
     expect(wrapper.text()).toContain('Tachipirina 1000 mg')
     expect(wrapper.text()).toContain('Tobral Collirio 5ml')
     expect(wrapper.text()).toContain('Frigo 2-8°C')
@@ -139,7 +141,22 @@ describe('MedicinesView.vue', () => {
     expect((wrapper.find('#medicine-opening-date').element as HTMLInputElement).value).toBe('')
 
     await wrapper.find('#medicine-expiration-date').setValue('2028-12-31')
-    await wrapper.find('#medicine-quantity').setValue('1')
+    const quantityField = wrapper.find('#medicine-quantity')
+    const quantityInput = quantityField.element as HTMLInputElement
+    expect(quantityInput.min).toBe('0')
+    expect(quantityInput.step).toBe('any')
+    await quantityField.setValue('0')
+    expect(quantityInput.validity.rangeUnderflow).toBe(false)
+    expect(quantityInput.validity.stepMismatch).toBe(false)
+    expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1')
+    expect(quantityInput.validity.stepMismatch).toBe(false)
+    expect(quantityInput.valueAsNumber).toBe(1)
+    expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1.25')
+    expect(quantityInput.valueAsNumber).toBe(1.25)
+    expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1')
     await wrapper.find('#medicine-package-count').setValue('3')
     await wrapper.find('.med-form').trigger('submit')
     await flushPromises()
@@ -150,7 +167,8 @@ describe('MedicinesView.vue', () => {
         name: 'Tobral Collirio 5ml',
         pao_days: 28,
         pao_days_explicit: true,
-        expiration_date: '2028-12-31'
+        expiration_date: '2028-12-31',
+        quantity: 1
       })
     }))
     const request = vi.mocked(apiClient.post).mock.calls.find(call => call[0] === '/api/v1/medicines/batch')?.[1] as any
