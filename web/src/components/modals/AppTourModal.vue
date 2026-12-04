@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useTourStore } from '../../stores/tour'
 import {
@@ -19,6 +20,7 @@ import {
 
 const { t } = useI18n()
 const tourStore = useTourStore()
+const router = useRouter()
 
 interface TourStepDef {
   icon: any
@@ -26,77 +28,34 @@ interface TourStepDef {
   taglineKey: string
   descKey: string
   routePath?: string
+  routeLabelKey?: string
 }
 
 const steps: TourStepDef[] = [
-  {
-    icon: Home,
-    titleKey: 'tour.step1Title',
-    taglineKey: 'tour.step1Tagline',
-    descKey: 'tour.step1Desc',
-    routePath: '/'
-  },
-  {
-    icon: LayoutDashboard,
-    titleKey: 'tour.step2Title',
-    taglineKey: 'tour.step2Tagline',
-    descKey: 'tour.step2Desc',
-    routePath: '/'
-  },
-  {
-    icon: Zap,
-    titleKey: 'tour.step3Title',
-    taglineKey: 'tour.step3Tagline',
-    descKey: 'tour.step3Desc',
-    routePath: '/energy'
-  },
-  {
-    icon: Video,
-    titleKey: 'tour.step4Title',
-    taglineKey: 'tour.step4Tagline',
-    descKey: 'tour.step4Desc',
-    routePath: '/cameras'
-  },
-  {
-    icon: Workflow,
-    titleKey: 'tour.step5Title',
-    taglineKey: 'tour.step5Tagline',
-    descKey: 'tour.step5Desc',
-    routePath: '/automations'
-  },
-  {
-    icon: Shield,
-    titleKey: 'tour.step6Title',
-    taglineKey: 'tour.step6Tagline',
-    descKey: 'tour.step6Desc',
-    routePath: '/'
-  },
-  {
-    icon: Sparkles,
-    titleKey: 'tour.step7Title',
-    taglineKey: 'tour.step7Tagline',
-    descKey: 'tour.step7Desc',
-    routePath: '/media'
-  },
-  {
-    icon: Cpu,
-    titleKey: 'tour.step8Title',
-    taglineKey: 'tour.step8Tagline',
-    descKey: 'tour.step8Desc',
-    routePath: '/integrations'
-  },
-  {
-    icon: CheckCircle,
-    titleKey: 'tour.step9Title',
-    taglineKey: 'tour.step9Tagline',
-    descKey: 'tour.step9Desc',
-    routePath: '/guide'
-  }
+  { icon: Home, titleKey: 'tour.step1Title', taglineKey: 'tour.step1Tagline', descKey: 'tour.step1Desc' },
+  { icon: LayoutDashboard, titleKey: 'tour.step2Title', taglineKey: 'tour.step2Tagline', descKey: 'tour.step2Desc', routePath: '/', routeLabelKey: 'nav.dashboard' },
+  { icon: Cpu, titleKey: 'tour.step3Title', taglineKey: 'tour.step3Tagline', descKey: 'tour.step3Desc', routePath: '/integrations', routeLabelKey: 'nav.integrations' },
+  { icon: Workflow, titleKey: 'tour.step4Title', taglineKey: 'tour.step4Tagline', descKey: 'tour.step4Desc', routePath: '/automations', routeLabelKey: 'nav.automations' },
+  { icon: Zap, titleKey: 'tour.step5Title', taglineKey: 'tour.step5Tagline', descKey: 'tour.step5Desc', routePath: '/energy', routeLabelKey: 'nav.energy' },
+  { icon: Shield, titleKey: 'tour.step6Title', taglineKey: 'tour.step6Tagline', descKey: 'tour.step6Desc', routePath: '/', routeLabelKey: 'nav.dashboard' },
+  { icon: Video, titleKey: 'tour.step7Title', taglineKey: 'tour.step7Tagline', descKey: 'tour.step7Desc', routePath: '/cameras', routeLabelKey: 'nav.cameras' },
+  { icon: CheckCircle, titleKey: 'tour.step8Title', taglineKey: 'tour.step8Tagline', descKey: 'tour.step8Desc', routePath: '/medicines', routeLabelKey: 'nav.medicines' },
+  { icon: Sliders, titleKey: 'tour.step9Title', taglineKey: 'tour.step9Tagline', descKey: 'tour.step9Desc', routePath: '/climate/history', routeLabelKey: 'climateHistory.title' },
+  { icon: Volume2, titleKey: 'tour.step10Title', taglineKey: 'tour.step10Tagline', descKey: 'tour.step10Desc', routePath: '/media', routeLabelKey: 'nav.media' },
+  { icon: Users, titleKey: 'tour.step11Title', taglineKey: 'tour.step11Tagline', descKey: 'tour.step11Desc', routePath: '/settings', routeLabelKey: 'nav.settings' },
+  { icon: CheckCircle, titleKey: 'tour.step12Title', taglineKey: 'tour.step12Tagline', descKey: 'tour.step12Desc', routePath: '/guide', routeLabelKey: 'nav.guide' }
 ]
 
 const currentStepIndex = computed(() => tourStore.currentStep)
 const currentStepData = computed(() => steps[currentStepIndex.value] || steps[0])
 const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
+
+function openCurrentSection() {
+  const path = currentStepData.value.routePath
+  if (!path) return
+  tourStore.dismissTour()
+  void router.push(path)
+}
 </script>
 
 <template>
@@ -107,7 +66,7 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
         <div class="tour-badge-box">
           <span class="tour-badge">{{ t('tour.stepIndicator', { current: currentStepIndex + 1, total: steps.length }) }}</span>
           <span v-if="currentStepData.routePath" class="route-pill">
-            {{ currentStepData.routePath }}
+            {{ currentStepData.routeLabelKey ? t(currentStepData.routeLabelKey) : currentStepData.routePath }}
           </span>
         </div>
         <button
@@ -133,11 +92,22 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
           {{ t(currentStepData.taglineKey) }}
         </p>
 
-        <div class="step-desc-box">
+        <div class="step-desc-box" aria-live="polite">
           <p class="step-desc">
             {{ t(currentStepData.descKey) }}
           </p>
         </div>
+
+        <button
+          v-if="currentStepData.routePath"
+          type="button"
+          class="btn-open-section"
+          :aria-label="t('tour.openSectionAria', { section: currentStepData.routeLabelKey ? t(currentStepData.routeLabelKey) : currentStepData.routePath })"
+          @click="openCurrentSection"
+        >
+          <span>{{ t('tour.openSection') }}</span>
+          <ChevronRight :size="16" />
+        </button>
 
         <!-- Dot Indicators -->
         <div class="step-dots" role="tablist" :aria-label="t('tour.stepsAria')">
@@ -146,7 +116,8 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
             :key="idx"
             class="dot-indicator"
             :class="{ active: idx === currentStepIndex }"
-            :aria-label="t('tour.goToStep', { step: idx + 1 })"
+             :aria-label="t('tour.goToStep', { step: idx + 1 })"
+            :aria-current="idx === currentStepIndex ? 'step' : undefined"
             @click="tourStore.goToStep(idx)"
           />
         </div>
@@ -207,6 +178,7 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
 }
 
 .tour-modal {
+  box-sizing: border-box;
   width: 100%;
   max-width: 520px;
   background: linear-gradient(135deg, rgba(20, 27, 45, 0.95), rgba(11, 15, 25, 0.98));
@@ -323,6 +295,29 @@ const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
   line-height: 1.55;
   color: #cbd5e1;
   margin: 0;
+}
+
+.btn-open-section {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  margin: 0 0 18px;
+  padding: 9px 16px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.12);
+  color: #7dd3fc;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.btn-open-section:hover {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: rgba(56, 189, 248, 0.6);
 }
 
 .step-dots {
