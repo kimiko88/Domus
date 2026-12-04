@@ -32,7 +32,7 @@
 19. [Faccende Domestiche e Promemoria (Chores)](#19-faccende-domestiche-e-promemoria-chores)
 20. [App Mobile iOS e Android (Capacitor)](#20-app-mobile-ios-e-android-capacitor)
 21. [Ottimizzazione Dinamica Tariffe Energetiche (PUN / Nord Pool / Octopus)](#21-ottimizzazione-dinamica-tariffe-energetiche-pun--nord-pool--octopus)
-22. [Videosorveglianza e pipeline NVR locale](#22-videosorveglianza--visione-ai-local-nvr)
+22. [Videosorveglianza & Visione AI (Local NVR)](#22-videosorveglianza--visione-ai-local-nvr-con-onnx)
 23. [Flashing Firmware USB da Browser (WebSerial)](#23-flashing-firmware-usb-da-browser-webserial)
 24. [Designer Visuale Automazioni a Flowchart (Node-RED Nativo)](#24-designer-visuale-automazioni-a-flowchart-node-red-nativo)
 25. [Ridondanza Hardware & High Availability Failover Dual-Hub](#25-ridondanza-hardware--high-availability-failover-dual-hub)
@@ -724,7 +724,9 @@ Il satellite Linux richiede `arecord` e `aplay` (pacchetto `alsa-utils`), un ser
 
 ## 26.2 OpenDisplay e-paper
 
-La configurazione, i comandi disponibili e i limiti correnti del bridge OpenDisplay sono descritti in [`docs/integrations/opendisplay.md`](integrations/opendisplay.md).## 27. Centrale Allarme Integrata (Alarm Control Panel)
+La configurazione, i comandi disponibili e i limiti correnti del bridge OpenDisplay sono descritti in [`docs/integrations/opendisplay.md`](integrations/opendisplay.md).
+
+## 27. Centrale Allarme Integrata (Alarm Control Panel)
 
 La centrale allarme integra sensori e attuatori compatibili per fornire funzioni di sicurezza domotica. Non sostituisce un impianto antintrusione certificato né un servizio di vigilanza:
 
