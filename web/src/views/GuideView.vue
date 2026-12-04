@@ -28,7 +28,7 @@ import {
   ShoppingCart,
   Pill,
   Thermometer,
-  RadioTower,
+  Radio,
   Wallet
 } from '@lucide/vue'
 
@@ -282,7 +282,7 @@ const topics: GuideTopic[] = [
   {
     id: 'sec17',
     category: 'hardware',
-    icon: RadioTower,
+    icon: Radio,
     titleKey: 'guide.sec17Title',
     descKey: 'guide.sec17Desc',
     routePath: '/media',
