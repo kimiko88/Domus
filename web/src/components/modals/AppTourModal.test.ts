@@ -33,7 +33,7 @@ describe('AppTourModal.vue', () => {
 
     const wrapper = mount(AppTourModal, {
       global: {
-        plugins: [i18n]
+        plugins: [i18n, router]
       }
     })
 
@@ -49,7 +49,7 @@ describe('AppTourModal.vue', () => {
 
     const wrapper = mount(AppTourModal, {
       global: {
-        plugins: [i18n]
+        plugins: [i18n, router]
       }
     })
 
@@ -85,7 +85,7 @@ describe('AppTourModal.vue', () => {
 
     const wrapper = mount(AppTourModal, {
       global: {
-        plugins: [i18n]
+        plugins: [i18n, router]
       }
     })
 
