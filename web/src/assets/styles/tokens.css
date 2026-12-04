@@ -15,6 +15,7 @@
   --primary-hover: #38bdf8;
   --primary-light: rgba(14, 165, 233, 0.15);
   --primary-glow: rgba(14, 165, 233, 0.35);
+  --primary-foreground: #0f172a;
 
   /* Status Colors */
   --color-success: #10b981;
@@ -111,6 +112,13 @@
   --bg-glass: rgba(255, 255, 255, 0.94);
   --bg-glass-card: rgba(255, 255, 255, 0.98);
   --bg-overlay: rgba(15, 23, 42, 0.45);
+
+  /* Accessible primary contrast on light surfaces. */
+  --primary: #0369a1;
+  --primary-hover: #075985;
+  --primary-light: rgba(3, 105, 161, 0.12);
+  --primary-glow: rgba(3, 105, 161, 0.22);
+  --primary-foreground: #ffffff;
 
   --text-main: #0f172a;
   --text-muted: #334155;
