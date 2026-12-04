@@ -45,6 +45,7 @@
 32. [Storico climatico e analisi delle stanze](#32-storico-climatico-e-analisi-delle-stanze)
 33. [Armadietto Farmaci e Dispensa](#33-armadietto-farmaci-e-dispensa)
 34. [Tour interattivo e guida multilingue](#34-tour-interattivo-e-guida-multilingue)
+35. [Bilancio Casa e gestione delle spese](#35-bilancio-casa-e-gestione-delle-spese)
 
 ---
 
@@ -904,6 +905,33 @@ La **Guida & Manuale** è consultabile dall'elemento di navigazione dedicato e d
 L'interfaccia web e il tour sono localizzati nelle sei lingue gestite da Domus: italiano, inglese, francese, spagnolo, tedesco e russo. La lingua si seleziona dalla barra superiore o dalle Impostazioni. I nomi delle sezioni e i collegamenti di navigazione seguono la lingua selezionata.
 
 La guida descrive le funzioni disponibili e segnala quando una funzione dipende da provider, servizi esterni, hardware compatibile o configurazioni aggiuntive. In particolare, le curve tariffarie sintetiche non comandano dispositivi e l'inferenza AI delle telecamere resta non disponibile finché non viene installato e validato un runtime con modelli reali.
+
+---
+
+## 35. Bilancio Casa e gestione delle spese
+
+La sezione **Bilancio Casa & Spese** (`/finance`) raccoglie le spese domestiche e permette di consultare riepiloghi per periodo. È uno strumento di registrazione e analisi dei dati inseriti, non un servizio bancario né un sistema di consulenza finanziaria.
+
+### Registrare una spesa
+
+1. Apri **Bilancio Casa & Spese** e seleziona il periodo da consultare: giorno, settimana, mese o anno.
+2. Premi **Nuova Spesa** e inserisci descrizione, importo, data e categoria.
+3. Specifica se il costo è fisso o variabile e, quando disponibile, indica metodo di pagamento e sottocategoria.
+4. Aggiungi note e dati facoltativi pertinenti, come energia fatturata in kWh, gas in Smc o scadenza del contratto.
+5. Salva la registrazione e verifica che compaia nell'elenco delle transazioni.
+
+Puoi cercare le transazioni per testo e filtrare per categoria. Le registrazioni possono essere modificate o eliminate dalla tabella.
+
+### Budget e riepiloghi
+
+- **Budget mensile**: imposta un limite di spesa per il mese e consulta l'avanzamento nei KPI. Il sistema presenta un avviso quando la soglia configurata viene superata.
+- **Indicatori**: il riepilogo mostra totale speso, confronto con il periodo precedente, budget, media giornaliera e rapporto tra spese fisse e variabili.
+- **Categorie**: il grafico ad anello mostra la ripartizione delle spese per categoria; il grafico di tendenza visualizza l'andamento degli ultimi dodici mesi quando sono disponibili dati.
+- **Suggerimenti**: le indicazioni di risparmio sono generate dai dati registrati e dalle informazioni presenti in Domus. Verifica sempre le registrazioni e le condizioni sottostanti prima di prendere decisioni.
+
+### Qualità e riservatezza dei dati
+
+Inserisci gli importi nella valuta prevista dall'istanza e controlla periodicamente le registrazioni. L'eventuale scadenza di un contratto è un promemoria: non equivale a una disdetta o a una rinegoziazione automatica. Le analisi dipendono dalla completezza dei dati e non costituiscono consulenza finanziaria, fiscale o contrattuale.
 
 ## Appendice A: API REST — Panoramica rapida
 
