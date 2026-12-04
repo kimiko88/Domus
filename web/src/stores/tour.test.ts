@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useTourStore, STORAGE_TOUR_COMPLETED } from './tour'
+import { useTourStore, STORAGE_TOUR_COMPLETED, TOUR_STEP_COUNT } from './tour'
 
 describe('useTourStore', () => {
   beforeEach(() => {
@@ -12,7 +12,7 @@ describe('useTourStore', () => {
     const store = useTourStore()
     expect(store.isOpen).toBe(false)
     expect(store.currentStep).toBe(0)
-    expect(store.totalSteps).toBe(12)
+    expect(store.totalSteps).toBe(TOUR_STEP_COUNT)
     expect(store.isCompleted).toBe(false)
   })
 
@@ -40,12 +40,22 @@ describe('useTourStore', () => {
     expect(store.currentStep).toBe(0)
   })
 
-  it('completes tour on last step', () => {
+  it('completes the tour only after advancing beyond the actual last step', () => {
     const store = useTourStore()
     store.startTour()
-    store.goToStep(11)
-    expect(store.currentStep).toBe(11)
 
+    const lastStepIndex = store.totalSteps - 1
+    store.goToStep(lastStepIndex - 1)
+    expect(store.currentStep).toBe(lastStepIndex - 1)
+
+    // Moving from the penultimate step to the last step must keep the tour open.
+    store.nextStep()
+    expect(store.currentStep).toBe(lastStepIndex)
+    expect(store.isOpen).toBe(true)
+    expect(store.isCompleted).toBe(false)
+    expect(localStorage.getItem(STORAGE_TOUR_COMPLETED)).toBeNull()
+
+    // Completion happens only when advancing from the actual last step.
     store.nextStep()
     expect(store.isOpen).toBe(false)
     expect(store.isCompleted).toBe(true)
