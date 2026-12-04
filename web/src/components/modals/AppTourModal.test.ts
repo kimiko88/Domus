@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AppTourModal from './AppTourModal.vue'
 import { useTourStore } from '../../stores/tour'
@@ -71,7 +71,7 @@ describe('AppTourModal.vue', () => {
     const wrapper = mount(AppTourModal, { global: { plugins: [i18n, router] } })
     expect(wrapper.find('.btn-open-section').exists()).toBe(true)
     await wrapper.find('.btn-open-section').trigger('click')
-    await router.isReady()
+    await flushPromises()
 
     expect(router.currentRoute.value.path).toBe('/integrations')
     expect(store.isOpen).toBe(false)
