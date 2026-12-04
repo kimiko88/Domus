@@ -192,6 +192,73 @@ select option {
   -webkit-text-fill-color: #f8fafc;
 }
 
+
+/* Light-theme form controls and primary-action contrast.
+   These root-level selectors intentionally outrank older component-scoped
+   dark fallbacks (for example select.form-control option). */
+:root[data-theme="light"] select,
+:root[data-theme="light"] select option,
+:root[data-theme="light"] select.form-control,
+:root[data-theme="light"] select.form-control option,
+:root[data-theme="light"] .custom-dash-container select,
+:root[data-theme="light"] .custom-dash-container select option {
+  color-scheme: light !important;
+  color: var(--text-main) !important;
+  background-color: var(--bg-surface) !important;
+  -webkit-text-fill-color: var(--text-main) !important;
+}
+
+:root[data-theme="light"] :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-action:not(.is-destructive),
+  .btn-thresh-keep,
+  .btn-run-parse,
+  .btn-apply-receipt,
+  .btn-return,
+  .btn-add,
+  .btn-save
+) {
+  color: var(--primary-foreground) !important;
+}
+
+:root[data-theme="light"] :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-action:not(.is-destructive),
+  .btn-thresh-keep
+) {
+  background-color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="light"] :is(
+  .btn-propose-community:hover,
+  .btn-install-toggle:hover:not(:disabled),
+  .btn-install-mini:hover:not(:disabled)
+) {
+  background-color: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+/* Selected filters and range controls use the same accessible foreground
+   as primary buttons. Tinted chips keep the dark primary text color. */
+:root[data-theme="light"] :is(
+  .filter-pill.active,
+  .chip.active,
+  .range-btn.active,
+  .pill-btn.active
+) {
+  color: var(--primary-foreground) !important;
+}
+
+:root[data-theme="light"] :is(.chip-btn.active, .chip-day-btn.active) {
+  color: var(--primary) !important;
+}
+
 button {
   cursor: pointer;
   user-select: none;
