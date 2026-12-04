@@ -1471,6 +1471,125 @@ onMounted(async () => {
   cursor: pointer;
 }
 
+
+/* Responsive modal and form sizing */
+.modal-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.modal-header,
+.modal-title-box {
+  min-width: 0;
+}
+
+.modal-title-box {
+  flex: 1 1 auto;
+}
+
+.modal-title {
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.btn-close-modal {
+  flex: 0 0 auto;
+}
+
+.quick-scan-box,
+.quick-scan-input-row,
+.aifa-search-box,
+.aifa-input-wrap,
+.med-form,
+.form-grid,
+.form-group {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.quick-scan-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+
+.input-code,
+.form-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.btn-parse-code {
+  box-sizing: border-box;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-group {
+  width: 100%;
+}
+
+.modal-footer {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-card {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+  }
+
+  .modal-title {
+    font-size: 1.1rem;
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .span-2 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 440px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-card {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 14px;
+  }
+
+  .quick-scan-input-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .btn-parse-code {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════════
    LIGHT MODE OVERRIDES - High Contrast & WCAG 2.2 AA Compliance
    ═══════════════════════════════════════════════════════════════════════════════ */
