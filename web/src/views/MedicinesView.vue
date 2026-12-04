@@ -682,7 +682,7 @@ onMounted(async () => {
 
               <div class="form-group">
                 <label class="form-label" for="medicine-expiration-date">{{ t('medicines.packageExpiry') }}</label>
-                <input id="medicine-expiration-date" v-model="formExpirationDate" type="date" class="form-input" required />
+                <input id="medicine-expiration-date" v-model="formExpirationDate" type="date" class="form-input date-form-input" required />
               </div>
 
               <div class="form-group">
@@ -742,7 +742,7 @@ onMounted(async () => {
                     id="medicine-opening-date"
                     v-model="formOpenedAt"
                     type="date"
-                    class="form-input"
+                    class="form-input date-form-input"
                     :aria-label="t('medicines.openedDateOptional')"
                   />
                   <span class="pao-hint">{{ t('medicines.openedDateHint') }}</span>
@@ -1471,6 +1471,40 @@ onMounted(async () => {
   cursor: pointer;
 }
 
+
+/* Keep nested modal content and native date controls within the available width. */
+.modal-body,
+.med-form,
+.pao-config-box,
+.form-grid,
+.form-group {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pao-config-box,
+.med-form {
+  width: 100%;
+}
+
+.form-grid > .form-group {
+  min-width: 0;
+}
+
+.date-form-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 8px;
+}
+
+.date-form-input::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
 
 /* Responsive modal and form sizing */
 .modal-card {

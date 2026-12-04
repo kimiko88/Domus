@@ -100,6 +100,8 @@ describe('MedicinesView.vue', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('.modal-card').exists()).toBe(true)
+    expect(wrapper.find('#medicine-expiration-date').classes()).toContain('date-form-input')
+    expect(wrapper.find('#medicine-opening-date').classes()).toContain('date-form-input')
     expect(wrapper.text()).toContain('Scansione Datamatrix GS1 o Codice AIC')
 
     // Trigger decodifica
