@@ -244,6 +244,31 @@ select option {
   color: var(--primary-foreground) !important;
 }
 
+/* Replace bright blue gradients with the high-contrast light-theme primary.
+   This also covers BaseButton and the primary actions on Helpers, Custom
+   Dashboard and the energy/BESS panel. */
+:root[data-theme="light"] :is(
+  .btn-primary,
+  .create-btn,
+  .kiosk-toggle-btn,
+  .bess-action-btn
+) {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+:root[data-theme="light"] :is(
+  .btn-primary:hover:not(:disabled),
+  .create-btn:hover,
+  .kiosk-toggle-btn:hover,
+  .bess-action-btn:hover
+) {
+  background: var(--primary-hover) !important;
+  border-color: var(--primary-hover) !important;
+  color: var(--primary-foreground) !important;
+}
+
 /* Selected filters and range controls use the same accessible foreground
    as primary buttons. Tinted chips keep the dark primary text color. */
 :root[data-theme="light"] :is(
