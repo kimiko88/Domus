@@ -692,7 +692,7 @@ onMounted(async () => {
 
               <div class="form-group">
                 <label class="form-label" for="medicine-quantity">{{ t('medicines.remainingQuantity') }}</label>
-                <input id="medicine-quantity" v-model.number="formQuantity" type="number" step="0.01" class="form-input" min="0" required />
+                <input id="medicine-quantity" v-model.number="formQuantity" type="number" min="0" step="any" inputmode="decimal" class="form-input" required />
               </div>
 
               <div class="form-group">
