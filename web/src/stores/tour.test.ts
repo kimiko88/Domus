@@ -12,7 +12,7 @@ describe('useTourStore', () => {
     const store = useTourStore()
     expect(store.isOpen).toBe(false)
     expect(store.currentStep).toBe(0)
-    expect(store.totalSteps).toBe(9)
+    expect(store.totalSteps).toBe(12)
     expect(store.isCompleted).toBe(false)
   })
 
@@ -43,13 +43,24 @@ describe('useTourStore', () => {
   it('completes tour on last step', () => {
     const store = useTourStore()
     store.startTour()
-    store.goToStep(8)
-    expect(store.currentStep).toBe(8)
+    store.goToStep(11)
+    expect(store.currentStep).toBe(11)
 
     store.nextStep()
     expect(store.isOpen).toBe(false)
     expect(store.isCompleted).toBe(true)
     expect(localStorage.getItem(STORAGE_TOUR_COMPLETED)).toBe('true')
+  })
+
+  it('dismisses the tour for section navigation without marking it complete', () => {
+    const store = useTourStore()
+    store.startTour()
+    store.goToStep(3)
+    store.dismissTour()
+    expect(store.isOpen).toBe(false)
+    expect(store.currentStep).toBe(3)
+    expect(store.isCompleted).toBe(false)
+    expect(localStorage.getItem(STORAGE_TOUR_COMPLETED)).toBeNull()
   })
 
   it('skips tour and persists completion flag', () => {
