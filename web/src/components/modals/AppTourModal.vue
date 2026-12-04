@@ -53,11 +53,11 @@ const currentStepIndex = computed(() => tourStore.currentStep)
 const currentStepData = computed(() => steps[currentStepIndex.value] || steps[0])
 const isLastStep = computed(() => currentStepIndex.value === steps.length - 1)
 
-function openCurrentSection() {
+async function openCurrentSection() {
   const path = currentStepData.value.routePath
   if (!path) return
   tourStore.dismissTour()
-  void router.push(path)
+  await router.push(path)
 }
 </script>
 
