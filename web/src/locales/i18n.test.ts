@@ -130,6 +130,16 @@ describe('Localization (i18n)', () => {
       ['flowchart', 'view', 'nodeTypes', 'trigger'],
       ['pantry', 'view', 'mealCalendar', 'mealTypes', 'dessert'],
       ['guide', 'sec7RouteLabel'],
+      ['tour', 'step1Title'],
+      ['tour', 'step5Desc'],
+      ['tour', 'step12Desc'],
+      ['tour', 'openSection'],
+      ['guide', 'expandAll'],
+      ['guide', 'sec14Title'],
+      ['guide', 'sec15H2'],
+      ['guide', 'sec16Desc'],
+      ['guide', 'sec17H3'],
+      ['guide', 'sec18Title'],
       ['automations', 'graphErrors', 'conditionTitles', 'state'],
       ['pantry', 'view', 'kpis', 'filterExpiring']
     ]

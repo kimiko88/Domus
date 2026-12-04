@@ -2,11 +2,12 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 export const STORAGE_TOUR_COMPLETED = 'domus_tour_completed'
+export const TOUR_STEP_COUNT = 12
 
 export const useTourStore = defineStore('tour', () => {
   const isOpen = ref(false)
   const currentStep = ref(0)
-  const totalSteps = ref(9)
+  const totalSteps = ref(TOUR_STEP_COUNT)
   const isCompleted = ref(localStorage.getItem(STORAGE_TOUR_COMPLETED) === 'true')
 
   function startTour() {
@@ -32,6 +33,11 @@ export const useTourStore = defineStore('tour', () => {
     if (stepIndex >= 0 && stepIndex < totalSteps.value) {
       currentStep.value = stepIndex
     }
+  }
+
+  // Close the overlay without marking an unfinished tour as completed.
+  function dismissTour() {
+    isOpen.value = false
   }
 
   function skipTour() {
@@ -85,6 +91,7 @@ export const useTourStore = defineStore('tour', () => {
     prevStep,
     goToStep,
     skipTour,
+    dismissTour,
     completeTour,
     resetTour,
     checkAutoStart

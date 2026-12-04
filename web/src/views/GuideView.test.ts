@@ -55,12 +55,29 @@ describe('GuideView.vue', () => {
     })
 
     const initialCards = wrapper.findAll('.topic-card').length
-    expect(initialCards).toBeGreaterThan(0)
+    expect(initialCards).toBe(18)
 
     const searchInput = wrapper.find('.search-input')
     await searchInput.setValue('nonexistent_random_xyz')
     expect(wrapper.findAll('.topic-card').length).toBe(0)
     expect(wrapper.find('.empty-state').exists()).toBe(true)
+  })
+
+  it('searches inside topic highlights, not only titles and summaries', async () => {
+    const wrapper = mount(GuideView, { global: { plugins: [createPinia(), i18n, router] } })
+    await wrapper.find('.search-input').setValue('AIFA')
+    const cards = wrapper.findAll('.topic-card')
+    expect(cards).toHaveLength(1)
+    await cards[0].find('.topic-header').trigger('click')
+    expect(cards[0].text()).toContain('AIFA')
+  })
+
+  it('expands and collapses all guide sections', async () => {
+    const wrapper = mount(GuideView, { global: { plugins: [createPinia(), i18n, router] } })
+    await wrapper.findAll('.guide-utility-btn')[0].trigger('click')
+    expect(wrapper.findAll('.topic-details')).toHaveLength(18)
+    await wrapper.findAll('.guide-utility-btn')[1].trigger('click')
+    expect(wrapper.findAll('.topic-details')).toHaveLength(0)
   })
 
   it('filters topics by category tab', async () => {
