@@ -24,7 +24,12 @@ import {
   CheckCircle,
   HelpCircle,
   Info,
-  Volume2
+  Volume2,
+  ShoppingCart,
+  Pill,
+  Thermometer,
+  RadioTower,
+  Wallet
 } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -46,7 +51,12 @@ const expandedSections = ref<Record<string, boolean>>({
   sec10: false,
   sec11: false,
   sec12: false,
-  sec13: false
+  sec13: false,
+  sec14: false,
+  sec15: false,
+  sec16: false,
+  sec17: false,
+  sec18: false
 })
 
 interface GuideTopic {
@@ -238,6 +248,56 @@ const topics: GuideTopic[] = [
       'guide.sec13H2',
       'guide.sec13H3'
     ]
+  },
+  {
+    id: 'sec14',
+    category: 'fundamentals',
+    icon: ShoppingCart,
+    titleKey: 'guide.sec14Title',
+    descKey: 'guide.sec14Desc',
+    routePath: '/chores',
+    routeLabelKey: 'nav.chores',
+    highlightsKeys: ['guide.sec14H1', 'guide.sec14H2', 'guide.sec14H3']
+  },
+  {
+    id: 'sec15',
+    category: 'fundamentals',
+    icon: Pill,
+    titleKey: 'guide.sec15Title',
+    descKey: 'guide.sec15Desc',
+    routePath: '/medicines',
+    routeLabelKey: 'nav.medicines',
+    highlightsKeys: ['guide.sec15H1', 'guide.sec15H2', 'guide.sec15H3']
+  },
+  {
+    id: 'sec16',
+    category: 'energy',
+    icon: Thermometer,
+    titleKey: 'guide.sec16Title',
+    descKey: 'guide.sec16Desc',
+    routePath: '/climate/history',
+    routeLabelKey: 'climateHistory.title',
+    highlightsKeys: ['guide.sec16H1', 'guide.sec16H2', 'guide.sec16H3']
+  },
+  {
+    id: 'sec17',
+    category: 'hardware',
+    icon: RadioTower,
+    titleKey: 'guide.sec17Title',
+    descKey: 'guide.sec17Desc',
+    routePath: '/media',
+    routeLabelKey: 'nav.media',
+    highlightsKeys: ['guide.sec17H1', 'guide.sec17H2', 'guide.sec17H3']
+  },
+  {
+    id: 'sec18',
+    category: 'fundamentals',
+    icon: Wallet,
+    titleKey: 'guide.sec18Title',
+    descKey: 'guide.sec18Desc',
+    routePath: '/finance',
+    routeLabelKey: 'nav.finance',
+    highlightsKeys: ['guide.sec18H1', 'guide.sec18H2', 'guide.sec18H3']
   }
 ]
 
@@ -253,7 +313,8 @@ const filteredTopics = computed(() => {
       const q = searchQuery.value.toLowerCase()
       const title = t(tItem.titleKey).toLowerCase()
       const desc = t(tItem.descKey).toLowerCase()
-      return title.includes(q) || desc.includes(q)
+      const highlights = tItem.highlightsKeys.map(key => t(key)).join(' ').toLowerCase()
+      return title.includes(q) || desc.includes(q) || highlights.includes(q)
     }
 
     return true
@@ -262,6 +323,10 @@ const filteredTopics = computed(() => {
 
 function toggleSection(id: string) {
   expandedSections.value[id] = !expandedSections.value[id]
+}
+
+function setAllSectionsExpanded(expanded: boolean) {
+  for (const topic of topics) expandedSections.value[topic.id] = expanded
 }
 
 function startTour() {
@@ -311,10 +376,23 @@ function navigateTo(path: string) {
         />
       </div>
 
-      <div class="filter-tabs" role="tablist">
+      <div class="guide-control-actions">
+        <button type="button" class="guide-utility-btn" @click="setAllSectionsExpanded(true)">
+          {{ t('guide.expandAll') }}
+        </button>
+        <button type="button" class="guide-utility-btn" @click="setAllSectionsExpanded(false)">
+          {{ t('guide.collapseAll') }}
+        </button>
+        <button v-if="searchQuery" type="button" class="guide-utility-btn" @click="searchQuery = ''; activeCategory = 'all'">
+          {{ t('guide.clearSearch') }}
+        </button>
+      </div>
+
+      <div class="filter-tabs" role="group" :aria-label="t('guide.categoryFilters')">
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'all' }"
+          :aria-pressed="activeCategory === 'all'"
           @click="activeCategory = 'all'"
         >
           {{ t('guide.tabAll') }}
@@ -322,6 +400,7 @@ function navigateTo(path: string) {
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'fundamentals' }"
+          :aria-pressed="activeCategory === 'fundamentals'"
           @click="activeCategory = 'fundamentals'"
         >
           {{ t('guide.tabFundamentals') }}
@@ -329,6 +408,7 @@ function navigateTo(path: string) {
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'energy' }"
+          :aria-pressed="activeCategory === 'energy'"
           @click="activeCategory = 'energy'"
         >
           {{ t('guide.tabEnergy') }}
@@ -336,6 +416,7 @@ function navigateTo(path: string) {
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'security' }"
+          :aria-pressed="activeCategory === 'security'"
           @click="activeCategory = 'security'"
         >
           {{ t('guide.tabSecurity') }}
@@ -343,6 +424,7 @@ function navigateTo(path: string) {
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'automations' }"
+          :aria-pressed="activeCategory === 'automations'"
           @click="activeCategory = 'automations'"
         >
           {{ t('guide.tabAutomations') }}
@@ -350,6 +432,7 @@ function navigateTo(path: string) {
         <button
           class="tab-btn"
           :class="{ active: activeCategory === 'hardware' }"
+          :aria-pressed="activeCategory === 'hardware'"
           @click="activeCategory = 'hardware'"
         >
           {{ t('guide.tabHardware') }}
@@ -362,7 +445,10 @@ function navigateTo(path: string) {
       <div v-if="filteredTopics.length === 0" class="empty-state glass-card">
         <HelpCircle :size="40" class="empty-icon" />
         <h3>{{ t('guide.noResults') }}</h3>
-        <p>"{{ searchQuery }}"</p>
+        <p>{{ t('guide.noResultsHint', { query: searchQuery }) }}</p>
+        <button type="button" class="guide-utility-btn" @click="searchQuery = ''; activeCategory = 'all'">
+          {{ t('guide.clearSearch') }}
+        </button>
       </div>
 
       <div
@@ -371,7 +457,7 @@ function navigateTo(path: string) {
         class="topic-card glass-card"
         :class="{ expanded: expandedSections[topic.id] }"
       >
-        <div class="topic-header" @click="toggleSection(topic.id)">
+        <button type="button" class="topic-header" :aria-expanded="expandedSections[topic.id]" :aria-controls="topic.id + '-details'" @click="toggleSection(topic.id)">
           <div class="topic-icon-box">
             <component :is="topic.icon" :size="22" />
           </div>
@@ -381,18 +467,14 @@ function navigateTo(path: string) {
             <p class="topic-summary">{{ t(topic.descKey) }}</p>
           </div>
 
-          <button
-            class="btn-expand"
-            :aria-expanded="expandedSections[topic.id]"
-            :aria-label="expandedSections[topic.id] ? t('guide.collapse') : t('guide.expand')"
-          >
+          <span class="btn-expand" aria-hidden="true">
             <ChevronUp v-if="expandedSections[topic.id]" :size="18" />
             <ChevronDown v-else :size="18" />
-          </button>
-        </div>
+          </span>
+        </button>
 
         <!-- Collapsible Details -->
-        <div v-if="expandedSections[topic.id]" class="topic-details">
+        <div v-if="expandedSections[topic.id]" :id="topic.id + '-details'" class="topic-details">
           <ul class="highlights-list">
             <li v-for="(hk, i) in topic.highlightsKeys" :key="i">
               <CheckCircle :size="16" class="check-icon" />
@@ -544,6 +626,43 @@ function navigateTo(path: string) {
   box-shadow: 0 0 0 3px var(--primary-light);
 }
 
+.guide-control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guide-utility-btn {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-card);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-utility-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.topic-header {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.topic-header:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .filter-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -621,6 +740,7 @@ function navigateTo(path: string) {
 
 .topic-meta {
   flex: 1;
+  min-width: 0;
 }
 
 .topic-title {
