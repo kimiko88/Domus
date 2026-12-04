@@ -144,6 +144,7 @@ describe('MedicinesView.vue', () => {
     const quantityField = wrapper.find('#medicine-quantity')
     const quantityInput = quantityField.element as HTMLInputElement
     expect(quantityInput.min).toBe('0')
+    expect(quantityInput.step).toBe('any')
     await quantityField.setValue('0')
     expect(quantityInput.validity.rangeUnderflow).toBe(false)
     expect(quantityInput.validity.stepMismatch).toBe(false)
@@ -152,6 +153,10 @@ describe('MedicinesView.vue', () => {
     expect(quantityInput.validity.stepMismatch).toBe(false)
     expect(quantityInput.valueAsNumber).toBe(1)
     expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1.25')
+    expect(quantityInput.valueAsNumber).toBe(1.25)
+    expect(quantityInput.checkValidity()).toBe(true)
+    await quantityField.setValue('1')
     await wrapper.find('#medicine-package-count').setValue('3')
     await wrapper.find('.med-form').trigger('submit')
     await flushPromises()
