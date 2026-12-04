@@ -67,6 +67,7 @@ interface GuideTopic {
   descKey: string
   routePath?: string
   routeLabelKey?: string
+  relatedRoutes?: { path: string; labelKey: string }[]
   highlightsKeys: string[]
 }
 
@@ -257,6 +258,7 @@ const topics: GuideTopic[] = [
     descKey: 'guide.sec14Desc',
     routePath: '/chores',
     routeLabelKey: 'nav.chores',
+    relatedRoutes: [{ path: '/shopping', labelKey: 'nav.shopping' }],
     highlightsKeys: ['guide.sec14H1', 'guide.sec14H2', 'guide.sec14H3']
   },
   {
@@ -267,6 +269,7 @@ const topics: GuideTopic[] = [
     descKey: 'guide.sec15Desc',
     routePath: '/medicines',
     routeLabelKey: 'nav.medicines',
+    relatedRoutes: [{ path: '/pantry', labelKey: 'nav.pantry' }],
     highlightsKeys: ['guide.sec15H1', 'guide.sec15H2', 'guide.sec15H3']
   },
   {
@@ -488,9 +491,18 @@ function navigateTo(path: string) {
             </li>
           </ul>
 
-          <div v-if="topic.routePath" class="topic-actions">
-            <button class="btn-navigate" @click="navigateTo(topic.routePath)">
+          <div v-if="topic.routePath || topic.relatedRoutes?.length" class="topic-actions">
+            <button v-if="topic.routePath" class="btn-navigate" @click="navigateTo(topic.routePath)">
               <span>{{ topic.routeLabelKey ? t(topic.routeLabelKey) : topic.routePath }}</span>
+              <ArrowRight :size="15" />
+            </button>
+            <button
+              v-for="route in topic.relatedRoutes || []"
+              :key="route.path"
+              class="btn-navigate"
+              @click="navigateTo(route.path)"
+            >
+              <span>{{ t(route.labelKey) }}</span>
               <ArrowRight :size="15" />
             </button>
           </div>
