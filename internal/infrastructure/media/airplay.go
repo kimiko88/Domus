@@ -190,8 +190,12 @@ func (d *AirPlayDriver) Probe(ctx context.Context, player *domainMedia.MediaPlay
 		if err != nil {
 			return domainMedia.PlaybackStatus{}, err
 		}
+		state := domainMedia.StatePlaying
+		if reply.Finished || reply.Event == "finished" || reply.State == "stopped" {
+			state = domainMedia.StateStopped
+		}
 		status := domainMedia.PlaybackStatus{
-			State:        domainMedia.StatePlaying,
+			State:        state,
 			Capabilities: d.Capabilities(),
 		}
 		if reply.Volume != nil {
