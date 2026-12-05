@@ -1,0 +1,447 @@
+package media
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	domainMedia "github.com/domus-hub/domus/internal/domain/media"
+)
+
+//go:embed airplay_bridge.py
+var airplayBridgeScript []byte
+
+type AirPlayDriver struct {
+	mu       sync.Mutex
+	sessions map[string]*raopSession
+}
+
+type raopSession struct {
+	mu     sync.Mutex
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	scan   *bufio.Scanner
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+type airPlayRequest struct {
+	Action  string  `json:"action"`
+	Host    string  `json:"host,omitempty"`
+	URL     string  `json:"url,omitempty"`
+	Volume  float64 `json:"volume,omitempty"`
+}
+
+type airPlayDevice struct {
+	Name           string `json:"name"`
+	DeviceID       string `json:"device_id"`
+	Endpoint       string `json:"endpoint"`
+	PairingRequired bool  `json:"pairing_required"`
+	Paired         bool   `json:"paired"`
+}
+
+type airPlayReply struct {
+	OK           bool            `json:"ok"`
+	Error        string          `json:"error,omitempty"`
+	Devices      []airPlayDevice `json:"devices,omitempty"`
+	Volume       *float64        `json:"volume,omitempty"`
+	State        string          `json:"state,omitempty"`
+	Finished     bool            `json:"finished,omitempty"`
+	Event        string          `json:"event,omitempty"`
+	Capabilities []string        `json:"capabilities,omitempty"`
+}
+
+func NewAirPlayDriver() *AirPlayDriver {
+	return &AirPlayDriver{sessions: make(map[string]*raopSession)}
+}
+
+func (d *AirPlayDriver) Platform() domainMedia.Platform { return domainMedia.PlatformAirPlay }
+
+// RAOP supports streaming, stop and volume control. It does not expose a
+// reliable pause/resume command, so the capability is intentionally omitted.
+func (d *AirPlayDriver) Capabilities() []string {
+	return mediaCapabilities("play", "stop", "volume", "status")
+}
+
+func (d *AirPlayDriver) pythonPath() (string, error) {
+	if configured := strings.TrimSpace(os.Getenv("DOMUS_MEDIA_PYTHON")); configured != "" {
+		if filepath.IsAbs(configured) {
+			if _, err := os.Stat(configured); err != nil {
+				return "", fmt.Errorf("configured pyatv interpreter is unavailable: %w", err)
+			}
+			return configured, nil
+		}
+		return exec.LookPath(configured)
+	}
+	return exec.LookPath("python3")
+}
+
+func (d *AirPlayDriver) runOnce(ctx context.Context, request airPlayRequest) (airPlayReply, error) {
+	python, err := d.pythonPath()
+	if err != nil {
+		return airPlayReply{}, fmt.Errorf("AirPlay RAOP bridge requires Python 3 and pyatv: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, python, "-c", string(airplayBridgeScript))
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return airPlayReply{}, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return airPlayReply{}, err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return airPlayReply{}, fmt.Errorf("start AirPlay RAOP bridge: %w", err)
+	}
+	if err := json.NewEncoder(stdin).Encode(request); err != nil {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+		return airPlayReply{}, fmt.Errorf("send AirPlay request: %w", err)
+	}
+	_ = stdin.Close()
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 4096), 256*1024)
+	if !scanner.Scan() {
+		waitErr := cmd.Wait()
+		if ctx.Err() != nil {
+			return airPlayReply{}, ctx.Err()
+		}
+		if waitErr != nil {
+			return airPlayReply{}, fmt.Errorf("AirPlay bridge exited: %w (%s)", waitErr, strings.TrimSpace(stderr.String()))
+		}
+		return airPlayReply{}, errors.New("AirPlay bridge returned no response")
+	}
+	var reply airPlayReply
+	if err := json.Unmarshal(scanner.Bytes(), &reply); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return airPlayReply{}, fmt.Errorf("decode AirPlay bridge response: %w", err)
+	}
+	waitErr := cmd.Wait()
+	if !reply.OK {
+		return reply, errors.New(strings.TrimSpace(reply.Error))
+	}
+	if waitErr != nil {
+		return reply, fmt.Errorf("AirPlay bridge failed: %w (%s)", waitErr, strings.TrimSpace(stderr.String()))
+	}
+	return reply, nil
+}
+
+func (d *AirPlayDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer, error) {
+	reply, err := d.runOnce(ctx, airPlayRequest{Action: "scan"})
+	if err != nil {
+		return nil, err
+	}
+	players := make([]*domainMedia.MediaPlayer, 0, len(reply.Devices))
+	for _, device := range reply.Devices {
+		if strings.TrimSpace(device.Endpoint) == "" || strings.TrimSpace(device.DeviceID) == "" {
+			continue
+		}
+		if err := validatePrivateHost(ctx, device.Endpoint); err != nil {
+			continue
+		}
+		player := audioPlayer(device.Name, domainMedia.PlatformAirPlay, device.DeviceID, device.Endpoint)
+		player.PairingRequired = device.PairingRequired && !device.Paired
+		player.Capabilities = d.Capabilities()
+		players = append(players, player)
+	}
+	return players, nil
+}
+
+func (d *AirPlayDriver) Probe(ctx context.Context, player *domainMedia.MediaPlayer) (domainMedia.PlaybackStatus, error) {
+	if err := validatePrivateHost(ctx, player.Endpoint); err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	reply, err := d.runOnce(ctx, airPlayRequest{Action: "probe", Host: player.Endpoint})
+	if err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	status := domainMedia.PlaybackStatus{Capabilities: d.Capabilities()}
+	if reply.Volume != nil {
+		status.Volume = *reply.Volume
+	}
+	// RAOP cannot query the receiver's current playback state reliably.
+	return status, nil
+}
+
+func (d *AirPlayDriver) Play(ctx context.Context, player *domainMedia.MediaPlayer, request domainMedia.PlayRequest) (domainMedia.PlaybackStatus, error) {
+	if err := validatePrivateHost(ctx, player.Endpoint); err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	if !supportsRAOPMedia(request.URL, request.ContentType) {
+		return domainMedia.PlaybackStatus{}, errors.New("AirPlay RAOP accepts MP3, WAV, FLAC or OGG streams over HTTP(S)")
+	}
+	if err := d.closeSession(ctx, player.ID); err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	python, err := d.pythonPath()
+	if err != nil {
+		return domainMedia.PlaybackStatus{}, fmt.Errorf("AirPlay RAOP bridge requires Python 3 and pyatv: %w", err)
+	}
+	processCtx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(processCtx, python, "-c", string(airplayBridgeScript))
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return domainMedia.PlaybackStatus{}, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return domainMedia.PlaybackStatus{}, err
+	}
+	cmd.Stderr = io.Discard
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return domainMedia.PlaybackStatus{}, fmt.Errorf("start AirPlay RAOP bridge: %w", err)
+	}
+	session := &raopSession{
+		cmd: cmd, stdin: stdin, scan: bufio.NewScanner(stdout), cancel: cancel, done: make(chan struct{}),
+	}
+	session.scan.Buffer(make([]byte, 4096), 256*1024)
+	if err := json.NewEncoder(stdin).Encode(airPlayRequest{Action: "play", Host: player.Endpoint, URL: request.URL}); err != nil {
+		cancel()
+		_ = cmd.Wait()
+		return domainMedia.PlaybackStatus{}, fmt.Errorf("start AirPlay stream: %w", err)
+	}
+
+	response := make(chan struct {
+		reply airPlayReply
+		err   error
+	}, 1)
+	go func() {
+		if !session.scan.Scan() {
+			response <- struct {
+				reply airPlayReply
+				err   error
+			}{err: errors.New("AirPlay bridge returned no playback status")}
+			return
+		}
+		var reply airPlayReply
+		if err := json.Unmarshal(session.scan.Bytes(), &reply); err != nil {
+			response <- struct {
+				reply airPlayReply
+				err   error
+			}{err: err}
+			return
+		}
+		if !reply.OK {
+			response <- struct {
+				reply airPlayReply
+				err   error
+			}{reply: reply, err: errors.New(reply.Error)}
+			return
+		}
+		response <- struct {
+			reply airPlayReply
+			err   error
+		}{reply: reply}
+	}()
+	select {
+	case <-ctx.Done():
+		cancel()
+		_ = cmd.Wait()
+		return domainMedia.PlaybackStatus{}, ctx.Err()
+	case result := <-response:
+		if result.err != nil {
+			cancel()
+			_ = cmd.Wait()
+			return domainMedia.PlaybackStatus{}, result.err
+		}
+		if result.reply.Finished {
+			cancel()
+			_ = cmd.Wait()
+			return domainMedia.PlaybackStatus{State: domainMedia.StateStopped, Capabilities: d.Capabilities()}, nil
+		}
+		status := domainMedia.PlaybackStatus{
+			State:        domainMedia.StatePlaying,
+			Capabilities: d.Capabilities(),
+		}
+		if result.reply.Volume != nil {
+			status.Volume = *result.reply.Volume
+		}
+		d.mu.Lock()
+		d.sessions[player.ID] = session
+		d.mu.Unlock()
+		go d.watchSession(player.ID, session)
+		return status, nil
+	}
+}
+
+func supportsRAOPMedia(rawURL, contentType string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	mime := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	switch mime {
+	case "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/flac", "audio/ogg", "application/ogg":
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(u.Path))
+	switch ext {
+	case ".mp3", ".wav", ".flac", ".ogg":
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *AirPlayDriver) SetState(ctx context.Context, player *domainMedia.MediaPlayer, state domainMedia.PlayerState) (domainMedia.PlaybackStatus, error) {
+	switch state {
+	case domainMedia.StatePlaying:
+		if player.CurrentURL == "" {
+			return domainMedia.PlaybackStatus{}, errors.New("no previous AirPlay stream is available to resume")
+		}
+		return d.Play(ctx, player, domainMedia.PlayRequest{URL: player.CurrentURL, Title: player.CurrentTitle, Artist: player.CurrentArtist, ContentType: "audio/mpeg"})
+	case domainMedia.StateStopped:
+		if err := d.closeSession(ctx, player.ID); err != nil {
+			return domainMedia.PlaybackStatus{}, err
+		}
+		return domainMedia.PlaybackStatus{State: domainMedia.StateStopped, Capabilities: d.Capabilities()}, nil
+	case domainMedia.StatePaused:
+		return domainMedia.PlaybackStatus{}, fmt.Errorf("%w: RAOP does not implement pause", appUnsupportedOperation())
+	default:
+		return domainMedia.PlaybackStatus{}, fmt.Errorf("unsupported AirPlay state %q", state)
+	}
+}
+
+func appUnsupportedOperation() error {
+	return errors.New("operation is unsupported by this AirPlay protocol")
+}
+
+func (d *AirPlayDriver) SetVolume(ctx context.Context, player *domainMedia.MediaPlayer, volume float64) (domainMedia.PlaybackStatus, error) {
+	if volume < 0 || volume > 1 {
+		return domainMedia.PlaybackStatus{}, errors.New("volume must be between 0 and 1")
+	}
+	if err := validatePrivateHost(ctx, player.Endpoint); err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	if session := d.currentSession(player.ID); session != nil {
+		reply, err := session.command(ctx, map[string]any{"command": "volume", "volume": volume})
+		if err != nil {
+			return domainMedia.PlaybackStatus{}, err
+		}
+		status := domainMedia.PlaybackStatus{Capabilities: d.Capabilities()}
+		if reply.Volume != nil {
+			status.Volume = *reply.Volume
+		} else {
+			status.Volume = volume
+		}
+		return status, nil
+	}
+	reply, err := d.runOnce(ctx, airPlayRequest{Action: "volume", Host: player.Endpoint, Volume: volume})
+	if err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	status := domainMedia.PlaybackStatus{Capabilities: d.Capabilities(), Volume: volume}
+	if reply.Volume != nil {
+		status.Volume = *reply.Volume
+	}
+	return status, nil
+}
+
+func (d *AirPlayDriver) currentSession(playerID string) *raopSession {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sessions[playerID]
+}
+
+func (d *AirPlayDriver) watchSession(playerID string, session *raopSession) {
+	for session.scan.Scan() {
+		var event airPlayReply
+		if json.Unmarshal(session.scan.Bytes(), &event) == nil && event.Event == "finished" {
+			break
+		}
+	}
+	select {
+	case <-session.done:
+		return
+	default:
+	}
+	session.cancel()
+	_ = session.stdin.Close()
+	d.mu.Lock()
+	if d.sessions[playerID] == session {
+		delete(d.sessions, playerID)
+	}
+	d.mu.Unlock()
+	go func() {
+		_ = session.cmd.Wait()
+		close(session.done)
+	}()
+}
+
+func (d *AirPlayDriver) closeSession(ctx context.Context, playerID string) error {
+	session := d.currentSession(playerID)
+	if session == nil {
+		return nil
+	}
+	reply, err := session.command(ctx, map[string]any{"command": "stop"})
+	if err != nil {
+		session.cancel()
+	}
+	select {
+	case <-session.done:
+	case <-ctx.Done():
+		session.cancel()
+		return ctx.Err()
+	case <-time.After(2 * time.Second):
+		session.cancel()
+		return errors.New("timed out stopping AirPlay RAOP stream")
+	}
+	d.mu.Lock()
+	if d.sessions[playerID] == session {
+		delete(d.sessions, playerID)
+	}
+	d.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if !reply.OK {
+		return errors.New(reply.Error)
+	}
+	return nil
+}
+
+func (s *raopSession) command(ctx context.Context, command map[string]any) (airPlayReply, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-s.done:
+		return airPlayReply{}, errors.New("AirPlay RAOP stream has exited")
+	default:
+	}
+	stop := context.AfterFunc(ctx, s.cancel)
+	defer stop()
+	if err := json.NewEncoder(s.stdin).Encode(command); err != nil {
+		return airPlayReply{}, err
+	}
+	if !s.scan.Scan() {
+		if err := s.scan.Err(); err != nil {
+			return airPlayReply{}, err
+		}
+		return airPlayReply{}, errors.New("AirPlay bridge closed before replying")
+	}
+	var reply airPlayReply
+	if err := json.Unmarshal(s.scan.Bytes(), &reply); err != nil {
+		return airPlayReply{}, err
+	}
+	if !reply.OK {
+		return reply, errors.New(reply.Error)
+	}
+	return reply, nil
+}
