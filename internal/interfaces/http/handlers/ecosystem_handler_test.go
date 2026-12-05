@@ -313,6 +313,36 @@ func TestEcosystemHandler_ThreadAndRemoteAccessAndVoice(t *testing.T) {
 }
 
 
+func TestEcosystemHandler_MediaCommandsFailClosedWithoutTransport(t *testing.T) {
+	r, h := setupEcosystemRouter()
+	r.Post("/media/players", h.CreateMediaPlayer)
+	r.Post("/media/players/{id}/state", h.SetPlayerState)
+
+	createBody, err := json.Marshal(map[string]string{
+		"name": "Speaker Test",
+		"platform": "dlna",
+	})
+	require.NoError(t, err)
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/media/players", bytes.NewReader(createBody)))
+	require.Equal(t, http.StatusCreated, rr.Code)
+
+	var created map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &created))
+	playerID, ok := created["id"].(string)
+	require.True(t, ok)
+	assert.Equal(t, false, created["control_available"])
+
+	stateBody := []byte(`{"state":"playing"}`)
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/media/players/"+playerID+"/state", bytes.NewReader(stateBody)))
+	require.Equal(t, http.StatusNotImplemented, rr.Code)
+
+	var response map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+	assert.Equal(t, "MEDIA_TRANSPORT_UNAVAILABLE", response["code"])
+}
+
 func TestEcosystemHandler_FailoverHeartbeatRequiresSharedSecret(t *testing.T) {
 	_, h := setupEcosystemRouter()
 	body := []byte(`{}`)
