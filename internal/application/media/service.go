@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/domus-hub/domus/internal/domain/media"
 	"github.com/google/uuid"
 )
+
+var ErrTransportUnavailable = errors.New("no real media transport provider is configured")
 
 type Repository interface {
 	SavePlayer(ctx context.Context, p *media.MediaPlayer) error
@@ -101,61 +104,25 @@ func (s *Service) DeletePlayer(ctx context.Context, id string) error {
 }
 
 func (s *Service) SetState(ctx context.Context, id string, state media.PlayerState) (*media.MediaPlayer, error) {
-	p, err := s.repo.GetPlayer(ctx, id)
-	if err != nil {
+	if _, err := s.repo.GetPlayer(ctx, id); err != nil {
 		return nil, err
 	}
-	p.State = state
-	if err := s.repo.SavePlayer(ctx, p); err != nil {
-		return nil, err
-	}
-	s.publishChange(ctx, p)
-	return p, nil
+	// Never report success until a real protocol driver has executed the command.
+	return nil, ErrTransportUnavailable
 }
 
 func (s *Service) SetVolume(ctx context.Context, id string, volume float64) (*media.MediaPlayer, error) {
-	p, err := s.repo.GetPlayer(ctx, id)
-	if err != nil {
+	if _, err := s.repo.GetPlayer(ctx, id); err != nil {
 		return nil, err
 	}
-	if volume < 0 {
-		volume = 0
-	}
-	if volume > 1.0 {
-		volume = 1.0
-	}
-	p.Volume = volume
-	if err := s.repo.SavePlayer(ctx, p); err != nil {
-		return nil, err
-	}
-	s.publishChange(ctx, p)
-	return p, nil
+	// Volume is not persisted as if it were applied to an unconnected speaker.
+	return nil, ErrTransportUnavailable
 }
 
 func (s *Service) BroadcastAnnouncement(ctx context.Context, announcement *media.BroadcastAnnouncement) (int, error) {
-	players, err := s.repo.ListPlayers(ctx)
-	if err != nil {
-		return 0, err
-	}
-
-	targetMap := make(map[string]bool)
-	for _, id := range announcement.TargetPlayerIDs {
-		targetMap[id] = true
-	}
-
-	notified := 0
-	for _, p := range players {
-		if len(announcement.TargetPlayerIDs) > 0 && !targetMap[p.ID] {
-			continue
-		}
-		// In a real device this pushes audio URL and sets volume
-		p.CurrentTitle = announcement.Message
-		_ = s.repo.SavePlayer(ctx, p)
-		s.publishChange(ctx, p)
-		notified++
-	}
-
-	return notified, nil
+	// A database write is not an audio broadcast. Keep this operation fail-closed
+	// until a configured transport can deliver the announcement to real hardware.
+	return 0, ErrTransportUnavailable
 }
 
 func (s *Service) publishChange(ctx context.Context, p *media.MediaPlayer) {
