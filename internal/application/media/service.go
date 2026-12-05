@@ -278,7 +278,7 @@ func (s *Service) Play(ctx context.Context, id string, request domainMedia.PlayR
 		request.Title = parsed.Path
 	}
 	if request.ContentType == "" {
-		request.ContentType = "audio/mpeg"
+		request.ContentType = domainMedia.InferContentType(request.URL)
 	}
 	status, err := driver.Play(ctx, player, request)
 	if err != nil {
