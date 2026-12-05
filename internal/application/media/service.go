@@ -140,6 +140,7 @@ func (s *Service) RegisterPlayerWithEndpoint(ctx context.Context, name string, p
 }
 
 // PairAirPlay completes RAOP PIN pairing and stores the credentials with pyatv.
+// PairAirPlay completes RAOP PIN pairing and stores the credentials with pyatv.
 func (s *Service) PairAirPlay(ctx context.Context, endpoint, pin string) error {
 	driver := s.drivers[domainMedia.PlatformAirPlay]
 	if driver == nil {
@@ -155,8 +156,12 @@ func (s *Service) PairAirPlay(ctx context.Context, endpoint, pin string) error {
 	if endpoint == "" {
 		return errors.New("AirPlay endpoint is required")
 	}
-	return pairer.Pair(ctx, endpoint, pin)
+	if len(pin) > 16 {
+		return errors.New("AirPlay PIN is too long")
+	}
+	return pairer.Pair(ctx, endpoint, strings.TrimSpace(pin))
 }
+
 
 func (s *Service) Discover(ctx context.Context) DiscoveryReport {
 	type result struct {
