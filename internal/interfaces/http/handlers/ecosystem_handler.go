@@ -574,7 +574,8 @@ func (h *EcosystemHandler) CreateMediaPlayer(w http.ResponseWriter, r *http.Requ
 	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal:
 		// Valid
 	default:
-		platform = domainMedia.PlatformLocal
+		writeError(w, http.StatusBadRequest, "MEDIA_PLATFORM_INVALID", "unsupported media platform")
+		return
 	}
 	p, err := h.mediaSvc.RegisterPlayerWithEndpoint(r.Context(), req.Name, platform, req.DeviceID, req.Endpoint, req.AreaID)
 	if err != nil {
