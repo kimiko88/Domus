@@ -173,6 +173,7 @@ MEDIA_PIP_NO_BINARY=""
 case "$(uname -m)" in
     aarch64|armv7l|armv6l)
         command -v cc >/dev/null 2>&1 || need_pkgs+=(build-essential)
+        need_pkgs+=(python3-dev libssl-dev libffi-dev)
         MEDIA_PIP_NO_BINARY="--no-binary=miniaudio"
         ;;
 esac
