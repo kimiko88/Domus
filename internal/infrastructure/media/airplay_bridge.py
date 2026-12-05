@@ -68,6 +68,27 @@ async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, ho
     return devices
 
 
+async def pair_device(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str, pin: str | None) -> None:
+    configs = await pyatv.scan(
+        loop=loop, timeout=5, protocol=Protocol.RAOP, hosts=[host], storage=storage
+    )
+    config = next((candidate for candidate in configs if str(candidate.address) == host), None)
+    if config is None:
+        raise RuntimeError("no RAOP receiver found at the requested LAN address")
+    pairing = await pyatv.pair(config, Protocol.RAOP, loop, storage=storage)
+    try:
+        await pairing.begin()
+        if pairing.device_provides_pin and not pin:
+            raise RuntimeError("the AirPlay receiver displays a PIN; enter it to finish pairing")
+        pairing.pin(pin)
+        await pairing.finish()
+        if not pairing.has_paired:
+            raise RuntimeError("AirPlay RAOP pairing did not complete successfully")
+    finally:
+        await pairing.close()
+    await storage.save()
+
+
 async def connect(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str) -> Any:
     configs = await scan_devices(loop, storage, host)
     if not configs:
@@ -113,6 +134,12 @@ async def handle(request: dict[str, Any], stdin_reader: asyncio.StreamReader) ->
 
     if not host:
         raise RuntimeError("RAOP host is required")
+
+    if action == "pair":
+        pin = str(request.get("pin", "")).strip() or None
+        await pair_device(loop, storage, host, pin)
+        emit({"ok": True, "paired": True})
+        return
 
     if action == "probe":
         device = await connect(loop, storage, host)
@@ -189,7 +216,12 @@ async def handle(request: dict[str, Any], stdin_reader: asyncio.StreamReader) ->
             command = json.loads(raw_bytes.decode("utf-8"))
             name = command.get("command")
             if name == "stop":
-                await device.remote_control.stop()
+                try:
+                    await device.remote_control.stop()
+                except Exception:
+                    # RAOP stream cancellation is the reliable stop primitive
+                    # for receivers that do not expose remote_control.stop().
+                    pass
                 stream_task.cancel()
                 emit({"ok": True, "state": "stopped"})
                 break
