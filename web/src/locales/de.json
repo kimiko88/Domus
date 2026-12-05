@@ -2250,7 +2250,7 @@
   },
   "media": {
     "title": "Multi-room Audio & Medienwiedergabe",
-    "subtitle": "Lautsprecher, synchrone Audiozonen und lokale Musikwiedergabe steuern",
+    "subtitle": "Registrierte Audiogeräte verwalten und die Verfügbarkeit echter Wiedergabetreiber prüfen.",
     "masterVolume": "Gesamtlautstärke",
     "playing": "Wiedergabe",
     "idle": "Bereit",
@@ -2302,6 +2302,8 @@
       "statePaused": "Pausiert",
       "stateStopped": "Gestoppt",
       "stateBuffering": "Pufferung",
+      "noTransportTitle": "Kein Audiotreiber aktiv",
+      "noTransportHint": "Google Cast, AirPlay, DLNA und die lokale Audioausgabe sind noch nicht mit einem Domus-Anbieter verbunden. Geräte können registriert und Räumen zugeordnet werden; Wiedergabe, Lautstärke und Ansagen bleiben bis zur Einrichtung eines echten Treibers deaktiviert.",
       "registeredOnly": "Nur registriert",
       "trackUnavailable": "Wiedergabe nicht verfügbar",
       "transportUnavailable": "Audiotreiber nicht eingerichtet",
