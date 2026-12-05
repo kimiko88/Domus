@@ -28,6 +28,7 @@ LimitNOFILE=65536
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+UMask=0077
 # Allow only the ALSA character-device group for local audio output.
 # Other physical devices remain blocked by DevicePolicy=closed.
 PrivateDevices=false
