@@ -84,9 +84,10 @@ func (s *Service) RegisterPlayer(ctx context.Context, name string, platform medi
 		Name:      name,
 		Platform:  platform,
 		AreaID:    areaID,
-		State:     media.StateIdle,
-		Volume:    0.5,
-		Muted:     false,
+		State:            "",
+		Volume:           0,
+		Muted:            false,
+		ControlAvailable: false,
 		CreatedAt: time.Now().UTC(),
 	}
 	if err := s.repo.SavePlayer(ctx, p); err != nil {
