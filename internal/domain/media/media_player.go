@@ -38,7 +38,8 @@ type MediaPlayer struct {
 	Capabilities     []string    `json:"capabilities,omitempty"`
 	CurrentTitle     string      `json:"current_title,omitempty"`
 	CurrentArtist    string      `json:"current_artist,omitempty"`
-	CurrentURL       string      `json:"current_url,omitempty"`
+	// CurrentURL may include signed query tokens; retain it server-side only.
+	CurrentURL       string      `json:"-"`
 	PositionSeconds float64     `json:"position_seconds,omitempty"`
 	DurationSeconds float64     `json:"duration_seconds,omitempty"`
 	CreatedAt        time.Time   `json:"created_at"`
