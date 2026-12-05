@@ -294,7 +294,7 @@ func (s *Service) SetState(ctx context.Context, id string, state domainMedia.Pla
 	case domainMedia.StateStopped:
 		capability = "stop"
 	}
-	if !hasCapability(driver.Capabilities(), capability) {
+	if !hasCapability(player.Capabilities, capability) {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedOperation, state)
 	}
 	status, err := driver.SetState(ctx, player, state)
@@ -321,7 +321,7 @@ func (s *Service) SetVolume(ctx context.Context, id string, volume float64) (*do
 	if err != nil {
 		return nil, err
 	}
-	if !hasCapability(driver.Capabilities(), "volume") {
+	if !hasCapability(player.Capabilities, "volume") {
 		return nil, fmt.Errorf("%w: volume", ErrUnsupportedOperation)
 	}
 	status, err := driver.SetVolume(ctx, player, volume)
@@ -357,6 +357,17 @@ func (s *Service) getControllablePlayer(ctx context.Context, id string) (*domain
 	driver := s.drivers[player.Platform]
 	if driver == nil || player.Endpoint == "" {
 		return nil, nil, ErrTransportUnavailable
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	status, probeErr := driver.Probe(probeCtx, player)
+	if probeErr != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrTransportUnavailable, probeErr)
+	}
+	applyStatus(player, status)
+	player.ControlAvailable = true
+	if len(player.Capabilities) == 0 {
+		player.Capabilities = append([]string(nil), driver.Capabilities()...)
 	}
 	return player, driver, nil
 }
