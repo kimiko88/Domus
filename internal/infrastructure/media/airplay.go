@@ -28,12 +28,15 @@ type AirPlayDriver struct {
 }
 
 type raopSession struct {
-	mu     sync.Mutex
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	scan   *bufio.Scanner
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu          sync.Mutex
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	scan        *bufio.Scanner
+	cancel      context.CancelFunc
+	done        chan struct{}
+	responses   chan airPlayReply
+	readerError chan error
+	waitError   error
 }
 
 type airPlayRequest struct {
@@ -218,68 +221,39 @@ func (d *AirPlayDriver) Play(ctx context.Context, player *domainMedia.MediaPlaye
 		return domainMedia.PlaybackStatus{}, fmt.Errorf("start AirPlay stream: %w", err)
 	}
 
-	response := make(chan struct {
-		reply airPlayReply
-		err   error
-	}, 1)
-	go func() {
-		if !session.scan.Scan() {
-			response <- struct {
-				reply airPlayReply
-				err   error
-			}{err: errors.New("AirPlay bridge returned no playback status")}
-			return
-		}
-		var reply airPlayReply
-		if err := json.Unmarshal(session.scan.Bytes(), &reply); err != nil {
-			response <- struct {
-				reply airPlayReply
-				err   error
-			}{err: err}
-			return
-		}
-		if !reply.OK {
-			response <- struct {
-				reply airPlayReply
-				err   error
-			}{reply: reply, err: errors.New(reply.Error)}
-			return
-		}
-		response <- struct {
-			reply airPlayReply
-			err   error
-		}{reply: reply}
-	}()
+	session.responses = make(chan airPlayReply, 8)
+	session.readerError = make(chan error, 1)
+	go d.readSessionOutput(player.ID, session)
+	go d.waitSession(player.ID, session)
+
 	select {
 	case <-ctx.Done():
 		cancel()
-		_ = cmd.Wait()
 		return domainMedia.PlaybackStatus{}, ctx.Err()
-	case result := <-response:
-		if result.err != nil {
+	case result := <-session.responses:
+		if !result.OK {
 			cancel()
-			_ = cmd.Wait()
-			return domainMedia.PlaybackStatus{}, result.err
+			return domainMedia.PlaybackStatus{}, errors.New(result.Error)
 		}
-		if result.reply.Finished {
-			cancel()
-			_ = cmd.Wait()
+		if result.Finished || result.Event == "finished" {
 			return domainMedia.PlaybackStatus{State: domainMedia.StateStopped, Capabilities: d.Capabilities()}, nil
 		}
 		status := domainMedia.PlaybackStatus{
 			State:        domainMedia.StatePlaying,
 			Capabilities: d.Capabilities(),
 		}
-		if result.reply.Volume != nil {
-			status.Volume = *result.reply.Volume
+		if result.Volume != nil {
+			status.Volume = *result.Volume
 		}
 		d.mu.Lock()
 		d.sessions[player.ID] = session
 		d.mu.Unlock()
-		go d.watchSession(player.ID, session)
 		return status, nil
+	case err := <-session.readerError:
+		cancel()
+		return domainMedia.PlaybackStatus{}, err
 	}
-}
+
 
 func supportsRAOPMedia(rawURL, contentType string) bool {
 	u, err := url.Parse(rawURL)
@@ -360,29 +334,41 @@ func (d *AirPlayDriver) currentSession(playerID string) *raopSession {
 	return d.sessions[playerID]
 }
 
-func (d *AirPlayDriver) watchSession(playerID string, session *raopSession) {
+func (d *AirPlayDriver) readSessionOutput(playerID string, session *raopSession) {
 	for session.scan.Scan() {
-		var event airPlayReply
-		if json.Unmarshal(session.scan.Bytes(), &event) == nil && event.Event == "finished" {
-			break
+		var reply airPlayReply
+		if err := json.Unmarshal(session.scan.Bytes(), &reply); err != nil {
+			select {
+			case session.readerError <- err:
+			default:
+			}
+			continue
+		}
+		select {
+		case session.responses <- reply:
+		case <-session.done:
+			return
+		}
+		if reply.Event == "finished" {
+			return
 		}
 	}
-	select {
-	case <-session.done:
-		return
-	default:
+	if err := session.scan.Err(); err != nil {
+		select {
+		case session.readerError <- err:
+		default:
+		}
 	}
-	session.cancel()
-	_ = session.stdin.Close()
+}
+
+func (d *AirPlayDriver) waitSession(playerID string, session *raopSession) {
+	session.waitError = session.cmd.Wait()
+	close(session.done)
 	d.mu.Lock()
 	if d.sessions[playerID] == session {
 		delete(d.sessions, playerID)
 	}
 	d.mu.Unlock()
-	go func() {
-		_ = session.cmd.Wait()
-		close(session.done)
-	}()
 }
 
 func (d *AirPlayDriver) closeSession(ctx context.Context, playerID string) error {
@@ -422,6 +408,9 @@ func (s *raopSession) command(ctx context.Context, command map[string]any) (airP
 	defer s.mu.Unlock()
 	select {
 	case <-s.done:
+		if s.waitError != nil {
+			return airPlayReply{}, fmt.Errorf("AirPlay RAOP stream exited: %w", s.waitError)
+		}
 		return airPlayReply{}, errors.New("AirPlay RAOP stream has exited")
 	default:
 	}
@@ -430,18 +419,17 @@ func (s *raopSession) command(ctx context.Context, command map[string]any) (airP
 	if err := json.NewEncoder(s.stdin).Encode(command); err != nil {
 		return airPlayReply{}, err
 	}
-	if !s.scan.Scan() {
-		if err := s.scan.Err(); err != nil {
-			return airPlayReply{}, err
-		}
-		return airPlayReply{}, errors.New("AirPlay bridge closed before replying")
-	}
-	var reply airPlayReply
-	if err := json.Unmarshal(s.scan.Bytes(), &reply); err != nil {
+	select {
+	case <-ctx.Done():
+		return airPlayReply{}, ctx.Err()
+	case err := <-s.readerError:
 		return airPlayReply{}, err
+	case <-s.done:
+		return airPlayReply{}, errors.New("AirPlay RAOP stream exited before replying")
+	case reply := <-s.responses:
+		if !reply.OK {
+			return reply, errors.New(reply.Error)
+		}
+		return reply, nil
 	}
-	if !reply.OK {
-		return reply, errors.New(reply.Error)
-	}
-	return reply, nil
 }
