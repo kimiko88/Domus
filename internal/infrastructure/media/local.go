@@ -252,11 +252,15 @@ func (d *LocalDriver) readStatus(ctx context.Context, player *domainMedia.MediaP
 	if data := get("volume"); len(data) > 0 && json.Unmarshal(data, &volume) == nil {
 		status.Volume = volume / 100
 	}
-	var paused bool
-	if data := get("pause"); len(data) > 0 && json.Unmarshal(data, &paused) == nil {
-		if paused {
+	var idle bool
+	_ = json.Unmarshal(get("idle-active"), &idle)
+	if idle {
+		status.State = domainMedia.StateIdle
+	} else {
+		var paused bool
+		if data := get("pause"); len(data) > 0 && json.Unmarshal(data, &paused) == nil && paused {
 			status.State = domainMedia.StatePaused
-		} else if data := get("media-title"); len(data) > 0 {
+		} else {
 			status.State = domainMedia.StatePlaying
 		}
 	}
