@@ -179,3 +179,22 @@ func TestMediaPlayerJSONDoesNotExposeSignedSourceURL(t *testing.T) {
 	assert.NotContains(t, string(encoded), "current_url")
 	assert.NotContains(t, string(encoded), "secret")
 }
+
+func TestMediaServiceInfersContentTypeWhenClientLeavesItAutomatic(t *testing.T) {
+	ctx := context.Background()
+	repo := appmedia.NewMemoryRepository()
+	driver := &fakeMediaDriver{
+		platform:     domainMedia.PlatformDLNA,
+		capabilities: []string{"play", "pause", "stop", "volume", "status"},
+		status:       domainMedia.PlaybackStatus{State: domainMedia.StateIdle},
+	}
+	svc := appmedia.NewService(repo, nil, driver)
+	player, err := svc.RegisterPlayerWithEndpoint(ctx, "Renderer", domainMedia.PlatformDLNA, "renderer-1", "192.168.1.25", nil)
+	require.NoError(t, err)
+
+	_, err = svc.Play(ctx, player.ID, domainMedia.PlayRequest{
+		URL: "https://music.example.test/album/track.flac?token=short-lived",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "audio/flac", driver.lastRequest.ContentType)
+}
