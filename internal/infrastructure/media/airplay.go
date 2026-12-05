@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -223,8 +224,10 @@ func (d *AirPlayDriver) Play(ctx context.Context, player *domainMedia.MediaPlaye
 
 	session.responses = make(chan airPlayReply, 8)
 	session.readerError = make(chan error, 1)
+	d.mu.Lock()
+	d.sessions[player.ID] = session
+	d.mu.Unlock()
 	go d.readSessionOutput(player.ID, session)
-	go d.waitSession(player.ID, session)
 
 	select {
 	case <-ctx.Done():
@@ -245,9 +248,11 @@ func (d *AirPlayDriver) Play(ctx context.Context, player *domainMedia.MediaPlaye
 		if result.Volume != nil {
 			status.Volume = *result.Volume
 		}
-		d.mu.Lock()
-		d.sessions[player.ID] = session
-		d.mu.Unlock()
+		select {
+		case <-session.done:
+			return domainMedia.PlaybackStatus{}, errors.New("AirPlay stream ended immediately after startup")
+		default:
+		}
 		return status, nil
 	case err := <-session.readerError:
 		cancel()
@@ -349,9 +354,6 @@ func (d *AirPlayDriver) readSessionOutput(playerID string, session *raopSession)
 		case <-session.done:
 			return
 		}
-		if reply.Event == "finished" {
-			return
-		}
 	}
 	if err := session.scan.Err(); err != nil {
 		select {
@@ -359,9 +361,8 @@ func (d *AirPlayDriver) readSessionOutput(playerID string, session *raopSession)
 		default:
 		}
 	}
-}
-
-func (d *AirPlayDriver) waitSession(playerID string, session *raopSession) {
+	// Wait only after stdout has been fully consumed; StdoutPipe must be read
+	// to EOF before os/exec.Wait closes the pipe.
 	session.waitError = session.cmd.Wait()
 	close(session.done)
 	d.mu.Lock()
