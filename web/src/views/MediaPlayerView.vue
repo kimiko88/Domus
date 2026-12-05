@@ -297,13 +297,14 @@ onMounted(() => {
         </div>
 
         <div v-if="broadcastStatus" class="status-banner" :class="broadcastStatusType" role="status">
-          <CheckCircle :size="18" />
+          <CheckCircle v-if="broadcastStatusType === 'success'" :size="18" />
+          <AlertCircle v-else :size="18" />
           <span>{{ broadcastStatus }}</span>
         </div>
 
         <div class="modal-actions">
           <button class="btn-cancel" @click="isBroadcastModalOpen = false">{{ t('media.view.cancel') }}</button>
-          <button class="btn-send" @click="sendBroadcast">{{ t('media.view.send') }}</button>
+          <button class="btn-send" :disabled="!hasControllablePlayers" @click="sendBroadcast">{{ t('media.view.send') }}</button>
         </div>
       </div>
     </div>
@@ -490,7 +491,9 @@ onMounted(() => {
   cursor: not-allowed;
 }
 
-.broadcast-trigger-btn:disabled {
+.broadcast-trigger-btn:disabled,
+.play-btn:disabled,
+.btn-send:disabled {
   opacity: 0.58;
   box-shadow: none;
 }
