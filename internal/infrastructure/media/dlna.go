@@ -49,8 +49,15 @@ func (d *DLNADriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer, 
 		if _, err := validatePrivateHTTPURL(ctx, item.Addr); err != nil {
 			continue
 		}
+		client, clientErr := newDLNAClient(ctx, item.Addr)
+		if clientErr != nil {
+			continue
+		}
 		p := audioPlayer(item.Name, domainMedia.PlatformDLNA, item.ID, item.Addr)
-		p.Capabilities = d.Capabilities()
+		p.Capabilities = mediaCapabilities("play", "pause", "stop", "status")
+		if client.renderingURL != nil {
+			p.Capabilities = append(p.Capabilities, "volume")
+		}
 		result = append(result, p)
 	}
 	return result, nil
