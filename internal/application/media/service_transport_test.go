@@ -198,3 +198,48 @@ func TestMediaServiceInfersContentTypeWhenClientLeavesItAutomatic(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, "audio/flac", driver.lastRequest.ContentType)
 }
+
+func TestMediaServiceRejectsUnsafeLocalAndLinkLocalStreamTargets(t *testing.T) {
+	ctx := context.Background()
+	repo := appmedia.NewMemoryRepository()
+	driver := &fakeMediaDriver{
+		platform:     domainMedia.PlatformDLNA,
+		capabilities: []string{"play", "pause", "stop", "volume", "status"},
+	}
+	svc := appmedia.NewService(repo, nil, driver)
+	player, err := svc.RegisterPlayerWithEndpoint(ctx, "Renderer", domainMedia.PlatformDLNA, "renderer-1", "192.168.1.25", nil)
+	require.NoError(t, err)
+
+	for _, rawURL := range []string{
+		"http://127.0.0.1:8080/health",
+		"http://[::1]:8080/health",
+		"http://0.0.0.0:8080/health",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://localhost:3000/api/v1/",
+		"http://user:password@192.168.1.20:4533/track.mp3",
+	} {
+		t.Run(rawURL, func(t *testing.T) {
+			_, err := svc.Play(ctx, player.ID, domainMedia.PlayRequest{URL: rawURL})
+			require.ErrorIs(t, err, appmedia.ErrInvalidMediaURL)
+		})
+	}
+}
+
+func TestMediaServiceAllowsPrivateLANMusicSources(t *testing.T) {
+	ctx := context.Background()
+	repo := appmedia.NewMemoryRepository()
+	driver := &fakeMediaDriver{
+		platform:     domainMedia.PlatformDLNA,
+		capabilities: []string{"play", "pause", "stop", "volume", "status"},
+		status:       domainMedia.PlaybackStatus{State: domainMedia.StateIdle},
+	}
+	svc := appmedia.NewService(repo, nil, driver)
+	player, err := svc.RegisterPlayerWithEndpoint(ctx, "Renderer", domainMedia.PlatformDLNA, "renderer-1", "192.168.1.25", nil)
+	require.NoError(t, err)
+
+	_, err = svc.Play(ctx, player.ID, domainMedia.PlayRequest{
+		URL: "http://192.168.1.20:4533/stream.mp3",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "http://192.168.1.20:4533/stream.mp3", driver.lastRequest.URL)
+}
