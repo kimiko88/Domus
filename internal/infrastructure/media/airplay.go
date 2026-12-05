@@ -292,7 +292,7 @@ func (d *AirPlayDriver) Play(ctx context.Context, player *domainMedia.MediaPlaye
 		cancel()
 		return domainMedia.PlaybackStatus{}, err
 	}
-
+}
 
 func supportsRAOPMedia(rawURL, contentType string) bool {
 	u, err := url.Parse(rawURL)
