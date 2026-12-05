@@ -1389,6 +1389,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				domainRouter.Route("/media", func(mRouter chi.Router) {
 					mRouter.Get("/players", ecoH.ListMediaPlayers)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/discover", ecoH.DiscoverMediaPlayers)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/pair-airplay", ecoH.PairAirPlay)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/players", ecoH.CreateMediaPlayer)
 					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/players/{id}/play", ecoH.PlayMedia)
 					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/players/{id}/volume", ecoH.SetPlayerVolume)
