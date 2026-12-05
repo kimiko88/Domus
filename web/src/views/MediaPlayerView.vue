@@ -184,7 +184,7 @@ function clearCommandError(playerID: string) {
 
 async function playMedia(player: MediaPlayer) {
   if (!player.control_available || !supports(player, 'play')) return
-  const url = (mediaURLs.value[player.id] || player.current_url || '').trim()
+  const url = (mediaURLs.value[player.id] || '').trim()
   if (!url) {
     commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.mediaURLRequired') }
     return
@@ -451,7 +451,7 @@ onMounted(() => {
         <div class="player-controls-row">
           <div class="player-transport-actions">
             <button
-              v-if="p.state !== 'playing' && p.current_url && supports(p, 'play')"
+              v-if="p.state !== 'playing' && mediaURLs[p.id] && supports(p, 'play')"
               class="transport-btn"
               :disabled="!p.control_available"
               :title="t('media.view.resume')"
