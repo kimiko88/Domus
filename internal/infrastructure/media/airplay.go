@@ -185,6 +185,20 @@ func (d *AirPlayDriver) Probe(ctx context.Context, player *domainMedia.MediaPlay
 	if err := validatePrivateHost(ctx, player.Endpoint); err != nil {
 		return domainMedia.PlaybackStatus{}, err
 	}
+	if session := d.currentSession(player.ID); session != nil {
+		reply, err := session.command(ctx, map[string]any{"command": "status"})
+		if err != nil {
+			return domainMedia.PlaybackStatus{}, err
+		}
+		status := domainMedia.PlaybackStatus{
+			State:        domainMedia.StatePlaying,
+			Capabilities: d.Capabilities(),
+		}
+		if reply.Volume != nil {
+			status.Volume = *reply.Volume
+		}
+		return status, nil
+	}
 	reply, err := d.runOnce(ctx, airPlayRequest{Action: "probe", Host: player.Endpoint})
 	if err != nil {
 		return domainMedia.PlaybackStatus{}, err
@@ -193,7 +207,7 @@ func (d *AirPlayDriver) Probe(ctx context.Context, player *domainMedia.MediaPlay
 	if reply.Volume != nil {
 		status.Volume = *reply.Volume
 	}
-	// RAOP cannot query the receiver's current playback state reliably.
+	// RAOP does not report current track metadata or a complete transport state.
 	return status, nil
 }
 
