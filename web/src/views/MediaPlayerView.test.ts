@@ -42,7 +42,7 @@ describe('MediaPlayerView.vue', () => {
     const wrapper = mount(MediaPlayerView)
     await flushPromises()
 
-    expect(wrapper.find('.play-btn').isDisabled()).toBe(true)
+    expect(wrapper.find('.play-btn').attributes()).toHaveProperty('disabled')
     expect(apiClient.post).not.toHaveBeenCalled()
   })
 
