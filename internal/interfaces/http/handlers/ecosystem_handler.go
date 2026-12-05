@@ -524,10 +524,41 @@ func (h *EcosystemHandler) ListMediaPlayers(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, players)
 }
 
+func (h *EcosystemHandler) PairAirPlay(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Endpoint string `json:"endpoint"`
+		PIN      string `json:"pin"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Endpoint) == "" || strings.TrimSpace(req.PIN) == "" {
+		writeError(w, http.StatusBadRequest, "AIRPLAY_PAIRING_INPUT_REQUIRED", "endpoint and PIN are required")
+		return
+	}
+	if err := h.mediaSvc.PairAirPlay(r.Context(), req.Endpoint, req.PIN); err != nil {
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusBadGateway, "AIRPLAY_PAIRING_FAILED", err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"paired": true})
+}
+
+func (h *EcosystemHandler) DiscoverMediaPlayers(w http.ResponseWriter, r *http.Request) {
+	report := h.mediaSvc.Discover(r.Context())
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (h *EcosystemHandler) CreateMediaPlayer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     string  `json:"name"`
 		Platform string  `json:"platform"`
+		DeviceID string  `json:"device_id,omitempty"`
+		Endpoint string  `json:"endpoint,omitempty"`
 		AreaID   *string `json:"area_id,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -543,11 +574,16 @@ func (h *EcosystemHandler) CreateMediaPlayer(w http.ResponseWriter, r *http.Requ
 	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal:
 		// Valid
 	default:
-		platform = domainMedia.PlatformLocal
+		writeError(w, http.StatusBadRequest, "MEDIA_PLATFORM_INVALID", "unsupported media platform")
+		return
 	}
-	p, err := h.mediaSvc.RegisterPlayer(r.Context(), req.Name, platform, req.AreaID)
+	p, err := h.mediaSvc.RegisterPlayerWithEndpoint(r.Context(), req.Name, platform, req.DeviceID, req.Endpoint, req.AreaID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusBadRequest, "MEDIA_PLAYER_INVALID", err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusCreated, p)
@@ -562,6 +598,30 @@ func (h *EcosystemHandler) DeleteMediaPlayer(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "id": id})
 }
 
+func (h *EcosystemHandler) PlayMedia(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var req domainMedia.PlayRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	player, err := h.mediaSvc.Play(r.Context(), id, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, appMedia.ErrTransportUnavailable):
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		case errors.Is(err, appMedia.ErrUnsupportedOperation):
+			writeError(w, http.StatusConflict, "MEDIA_OPERATION_UNSUPPORTED", err.Error())
+		case errors.Is(err, appMedia.ErrInvalidMediaURL):
+			writeError(w, http.StatusBadRequest, "MEDIA_URL_INVALID", err.Error())
+		default:
+			writeError(w, http.StatusBadGateway, "MEDIA_PLAYBACK_FAILED", err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, player)
+}
+
 func (h *EcosystemHandler) SetPlayerVolume(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req struct {
@@ -573,10 +633,13 @@ func (h *EcosystemHandler) SetPlayerVolume(w http.ResponseWriter, r *http.Reques
 	}
 	p, err := h.mediaSvc.SetVolume(r.Context(), id, req.Volume)
 	if err != nil {
-		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+		switch {
+		case errors.Is(err, appMedia.ErrTransportUnavailable):
 			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
-		} else {
-			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		case errors.Is(err, appMedia.ErrUnsupportedOperation):
+			writeError(w, http.StatusConflict, "MEDIA_OPERATION_UNSUPPORTED", err.Error())
+		default:
+			writeError(w, http.StatusBadGateway, "MEDIA_VOLUME_FAILED", err.Error())
 		}
 		return
 	}
@@ -594,10 +657,13 @@ func (h *EcosystemHandler) SetPlayerState(w http.ResponseWriter, r *http.Request
 	}
 	p, err := h.mediaSvc.SetState(r.Context(), id, domainMedia.PlayerState(req.State))
 	if err != nil {
-		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+		switch {
+		case errors.Is(err, appMedia.ErrTransportUnavailable):
 			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
-		} else {
-			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		case errors.Is(err, appMedia.ErrUnsupportedOperation):
+			writeError(w, http.StatusConflict, "MEDIA_OPERATION_UNSUPPORTED", err.Error())
+		default:
+			writeError(w, http.StatusBadGateway, "MEDIA_PLAYBACK_CONTROL_FAILED", err.Error())
 		}
 		return
 	}

@@ -26,6 +26,7 @@
 #   DOMUS_LAN_TLS_CERT_FILE, DOMUS_LAN_TLS_KEY_FILE (optional custom LAN TLS paths)
 #   DOMUS_INSTALL_DIR (/usr/local/bin)   DOMUS_CONFIG_DIR (/etc/domus)
 #   DOMUS_DATA_DIR (/var/lib/domus)      DOMUS_WEB_DIR (/usr/local/share/domus/web)
+#   DOMUS_MEDIA_VENV_DIR (/opt/domus/venvs/media)   DOMUS_MEDIA_AIRPLAY_STORAGE (/var/lib/domus/pyatv.conf)
 #   GO_VERSION (default: read from go.mod)   GO_INSTALL_DIR (/opt/domus-toolchains)   NODE_MAJOR (default: 22)
 #   DOMUS_BUILD_CACHE_DIR (/var/cache/domus/build)   persistent Go and npm caches
 #   DOMUS_USE_PREBUILT_WEB=1   install ./web/dist without rebuilding (explicit opt-in)
@@ -37,6 +38,8 @@ DOMUS_INSTALL_DIR="${DOMUS_INSTALL_DIR:-/usr/local/bin}"
 DOMUS_CONFIG_DIR="${DOMUS_CONFIG_DIR:-/etc/domus}"
 DOMUS_DATA_DIR="${DOMUS_DATA_DIR:-/var/lib/domus}"
 DOMUS_WEB_DIR="${DOMUS_WEB_DIR:-/usr/local/share/domus/web}"
+DOMUS_MEDIA_VENV_DIR="${DOMUS_MEDIA_VENV_DIR:-/opt/domus/venvs/media}"
+DOMUS_MEDIA_AIRPLAY_STORAGE="${DOMUS_MEDIA_AIRPLAY_STORAGE:-${DOMUS_DATA_DIR}/pyatv.conf}"
 DOMUS_USER="${DOMUS_USER:-domus}"
 DOMUS_GROUP="${DOMUS_GROUP:-domus}"
 DOMUS_HOST_EXPLICIT=0
@@ -157,6 +160,32 @@ for bin in curl tar xz git openssl; do
     command -v "${bin}" >/dev/null 2>&1 || need_pkgs+=("$([[ ${bin} == xz ]] && echo xz-utils || echo "${bin}")")
 done
 [[ -f /etc/ssl/certs/ca-certificates.crt ]] || need_pkgs+=(ca-certificates)
+
+# Multi-room audio: MPV drives the Pi's local ALSA PCM outputs; pyatv provides
+# the RAOP/AirPlay receiver client. Cast and DLNA use the Go runtime.
+command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
+command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
+command -v python3 >/dev/null 2>&1 || need_pkgs+=(python3)
+
+# pyatv's miniaudio wheel can emit illegal instructions on Raspberry Pi.
+# Build that one dependency from source on ARM; keep x86 installs wheel-based.
+MEDIA_PIP_NO_BINARY=""
+case "$(uname -m)" in
+    aarch64|armv7l|armv6l)
+        command -v cc >/dev/null 2>&1 || need_pkgs+=(build-essential)
+        need_pkgs+=(python3-dev libssl-dev libffi-dev)
+        MEDIA_PIP_NO_BINARY="--no-binary=miniaudio"
+        ;;
+esac
+
+if command -v python3 >/dev/null 2>&1; then
+    # "venv --help" works even when ensurepip is missing; test the module
+    # that actually bootstraps pip inside the isolated pyatv environment.
+    python3 -c 'import ensurepip' >/dev/null 2>&1 || need_pkgs+=(python3-venv)
+else
+    need_pkgs+=(python3-venv)
+fi
+
 if [[ "${INSTALL_MOSQUITTO}" == "1" ]]; then
     command -v mosquitto >/dev/null 2>&1 || need_pkgs+=(mosquitto)
 fi
@@ -322,6 +351,9 @@ else
         cd "${PROJECT_ROOT}"
         export CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH_T}"
         [[ "${GOARCH_T}" == "arm" ]] && export GOARM=7
+        # Resolve and authenticate all direct/indirect modules before compiling.
+        # This also writes any newly required checksums for newly added drivers.
+        go mod tidy
         LD="-s -w -X main.Version=${DOMUS_VERSION} -X main.BuildTime=${BUILD_TIME}"
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus"     ./cmd/domus
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus-cli" ./cmd/domus-cli
@@ -762,6 +794,28 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 # DOMUS_PRESENCE_GEOFENCE_ENABLED=
 EOF
     log_success "Created optional environment file ${ENV_FILE}"
+fi
+chown root:"${DOMUS_GROUP}" "${ENV_FILE}"
+chmod 0640 "${ENV_FILE}"
+
+# Install pyatv in an isolated runtime so the Go service does not depend on
+# Debian's externally-managed system Python packages. RAOP credentials are
+# stored under the Domus data directory, writable only by the service user.
+log_info "Preparing local audio and AirPlay runtime"
+mkdir -p "$(dirname "${DOMUS_MEDIA_VENV_DIR}")"
+python3 -m venv "${DOMUS_MEDIA_VENV_DIR}"
+if [[ -n "${MEDIA_PIP_NO_BINARY}" ]]; then
+    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "${MEDIA_PIP_NO_BINARY}" "pyatv==0.18.0"
+else
+    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "pyatv==0.18.0"
+fi
+chown -R root:"${DOMUS_GROUP}" "${DOMUS_MEDIA_VENV_DIR}"
+chmod -R g+rX "${DOMUS_MEDIA_VENV_DIR}"
+if ! grep -q '^DOMUS_MEDIA_PYTHON=' "${ENV_FILE}"; then
+    printf 'DOMUS_MEDIA_PYTHON=%s\n' "${DOMUS_MEDIA_VENV_DIR}/bin/python" >> "${ENV_FILE}"
+fi
+if ! grep -q '^DOMUS_MEDIA_AIRPLAY_STORAGE=' "${ENV_FILE}"; then
+    printf 'DOMUS_MEDIA_AIRPLAY_STORAGE=%s\n' "${DOMUS_MEDIA_AIRPLAY_STORAGE}" >> "${ENV_FILE}"
 fi
 chown root:"${DOMUS_GROUP}" "${ENV_FILE}"
 chmod 0640 "${ENV_FILE}"

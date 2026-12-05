@@ -59,6 +59,7 @@ import (
 	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
 	"github.com/domus-hub/domus/internal/infrastructure/crypto"
+	mediadvr "github.com/domus-hub/domus/internal/infrastructure/media"
 	"github.com/domus-hub/domus/internal/infrastructure/network"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 	infrasup "github.com/domus-hub/domus/internal/infrastructure/supervisor"
@@ -1180,7 +1181,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						slog.Warn("failed to remove legacy demo media players", "error", err)
 					}
 				}
-				mediaSvc := appmedia.NewService(mediaRepo, srv.bus)
+				mediaSvc := appmedia.NewService(mediaRepo, srv.bus, mediadvr.NewDrivers()...)
 
 				var weatherCli appweather.ForecastProvider
 				if srv.pluginRuntime != nil {
@@ -1387,7 +1388,10 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				domainRouter.Route("/media", func(mRouter chi.Router) {
 					mRouter.Get("/players", ecoH.ListMediaPlayers)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/discover", ecoH.DiscoverMediaPlayers)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/pair-airplay", ecoH.PairAirPlay)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/players", ecoH.CreateMediaPlayer)
+					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/players/{id}/play", ecoH.PlayMedia)
 					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/players/{id}/volume", ecoH.SetPlayerVolume)
 					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/players/{id}/state", ecoH.SetPlayerState)
 					mRouter.With(domusmw.RequireSettingsPermission()).Delete("/players/{id}", ecoH.DeleteMediaPlayer)
