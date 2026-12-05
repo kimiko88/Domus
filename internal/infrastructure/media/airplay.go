@@ -301,9 +301,13 @@ func supportsRAOPMedia(rawURL, contentType string) bool {
 		return false
 	}
 	mime := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
-	switch mime {
-	case "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/flac", "audio/ogg", "application/ogg":
-		return true
+	if mime != "" {
+		switch mime {
+		case "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/flac", "audio/ogg", "application/ogg":
+			return true
+		default:
+			return false
+		}
 	}
 	ext := strings.ToLower(filepath.Ext(u.Path))
 	switch ext {
