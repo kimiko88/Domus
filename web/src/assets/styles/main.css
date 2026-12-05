@@ -284,6 +284,57 @@ select option {
   color: var(--primary) !important;
 }
 
+/* Light-theme contrast safety net for custom component button variants.
+   Components may define their own dark-theme colors; primary actions and
+   selected controls must still use the accessible light-theme palette. */
+:root[data-theme="light"] button:is(
+  [class*="primary"],
+  [class*="submit"],
+  [class*="save"],
+  [class*="confirm"],
+  [class*="apply"],
+  [class*="create"],
+  [class*="send"],
+  [class*="install"]
+):not([class*="danger"]):not([class*="delete"]):not([class*="remove"]):not(:disabled) {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  -webkit-text-fill-color: var(--primary-foreground) !important;
+}
+
+:root[data-theme="light"] button:is(
+  [class*="active"],
+  [aria-pressed="true"],
+  [aria-selected="true"]
+):not([class*="danger"]):not([class*="delete"]) {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  -webkit-text-fill-color: var(--primary-foreground) !important;
+}
+
+/* Amber/yellow selected controls used white text on a light background. */
+:root[data-theme="light"] :is(
+  .filter-pill.active,
+  .chip.active,
+  .range-btn.active,
+  .pill-btn.active,
+  .mode-btn.active,
+  .toggle-btn.active
+) {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  -webkit-text-fill-color: var(--primary-foreground) !important;
+}
+
+:root[data-theme="light"] .range-btn:hover:not(.active),
+:root[data-theme="light"] .mode-btn:hover:not(.active) {
+  background: var(--bg-surface-hover) !important;
+  color: var(--text-main) !important;
+}
+
 button {
   cursor: pointer;
   user-select: none;
