@@ -36,6 +36,12 @@ virtual-environment support, and an isolated pyatv 0.18.0 environment at:
 /opt/domus/venvs/media
 ```
 
+On ARM Raspberry Pi systems, the installer also builds the `miniaudio`
+dependency from source instead of using its prebuilt wheel. The pyatv project
+documents an illegal-instruction issue with some Raspberry Pi miniaudio wheels;
+the installer adds `build-essential` only when an ARM build toolchain is
+missing and applies pip's `--no-binary=miniaudio` option for that platform.
+
 It writes the following settings into `/etc/domus/domus.env` without replacing
 existing values:
 
