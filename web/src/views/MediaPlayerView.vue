@@ -89,7 +89,8 @@ async function togglePlay(player: MediaPlayer) {
   try {
     const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/state', { state: requestedState }) as MediaPlayer
     Object.assign(player, updated)
-    const { [player.id]: _previousError, ...remainingErrors } = commandErrors.value
+    const remainingErrors = { ...commandErrors.value }
+    delete remainingErrors[player.id]
     commandErrors.value = remainingErrors
   } catch {
     commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
@@ -104,7 +105,8 @@ async function handleVolumeChange(player: MediaPlayer, e: Event) {
   try {
     const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/volume', { volume: val }) as MediaPlayer
     Object.assign(player, updated)
-    const { [player.id]: _previousError, ...remainingErrors } = commandErrors.value
+    const remainingErrors = { ...commandErrors.value }
+    delete remainingErrors[player.id]
     commandErrors.value = remainingErrors
   } catch {
     commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
