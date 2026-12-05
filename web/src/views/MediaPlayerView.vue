@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Volume2,
-  VolumeX,
   Play,
   Pause,
   Cast,
@@ -31,6 +30,7 @@ interface MediaPlayer {
   current_title?: string
   current_artist?: string
   area_id?: string
+  control_available?: boolean
 }
 
 const players = ref<MediaPlayer[]>([])
@@ -40,12 +40,15 @@ const loading = ref(false)
 const isBroadcastModalOpen = ref(false)
 const broadcastMessage = ref('Attenzione: Qualcuno ha suonato al campanello!')
 const broadcastStatus = ref('')
+const broadcastStatusType = ref<'success' | 'error'>('success')
+const commandErrors = ref<Record<string, string>>({})
+const hasControllablePlayers = computed(() => players.value.some(player => player.control_available === true))
 
 // Add Player Modal
 const isAddModalOpen = ref(false)
 const newPlayerName = ref('')
 const newPlayerPlatform = ref<'cast' | 'airplay' | 'dlna' | 'local'>('cast')
-const newPlayerArea = ref('salotto')
+const newPlayerArea = ref('')
 const addError = ref('')
 const addSuccess = ref('')
 
@@ -53,7 +56,7 @@ async function fetchPlayers() {
   loading.value = true
   try {
     const list = await apiClient.get<MediaPlayer[]>('/api/v1/media/players')
-    players.value = list || []
+    players.value = (list || []).map(player => ({ ...player, control_available: player.control_available === true }))
   } catch {
     players.value = []
   } finally {
@@ -73,27 +76,42 @@ function playerStateLabel(state: string): string {
 }
 
 async function togglePlay(player: MediaPlayer) {
-  player.state = player.state === 'playing' ? 'paused' : 'playing'
+  if (!player.control_available) return
+
+  const requestedState = player.state === 'playing' ? 'paused' : 'playing'
   try {
-    await apiClient.post(`/api/v1/media/players/${player.id}/state`, { state: player.state })
-  } catch {}
+    const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/state', { state: requestedState }) as MediaPlayer
+    Object.assign(player, updated)
+    const { [player.id]: _previousError, ...remainingErrors } = commandErrors.value
+    commandErrors.value = remainingErrors
+  } catch {
+    commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
+  }
 }
 
 async function handleVolumeChange(player: MediaPlayer, e: Event) {
+  if (!player.control_available) return
   const val = parseFloat((e.target as HTMLInputElement).value)
-  player.volume = val
+  if (!Number.isFinite(val)) return
+
   try {
-    await apiClient.post(`/api/v1/media/players/${player.id}/volume`, { volume: val })
-  } catch {}
+    const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/volume', { volume: val }) as MediaPlayer
+    Object.assign(player, updated)
+    const { [player.id]: _previousError, ...remainingErrors } = commandErrors.value
+    commandErrors.value = remainingErrors
+  } catch {
+    commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
+    await fetchPlayers()
+  }
 }
 
 async function sendBroadcast() {
-  if (!broadcastMessage.value.trim()) return
+  if (!hasControllablePlayers.value || !broadcastMessage.value.trim()) return
+  broadcastStatusType.value = 'success'
   try {
     await apiClient.post('/api/v1/media/broadcast', {
-      message: broadcastMessage.value,
-      volume: 0.85,
-      audio_url: '/tts/bell_chime.wav'
+      message: broadcastMessage.value.trim(),
+      volume: 0.85
     })
     broadcastStatus.value = t('media.view.broadcastSuccess')
     setTimeout(() => {
@@ -101,6 +119,7 @@ async function sendBroadcast() {
       isBroadcastModalOpen.value = false
     }, 2000)
   } catch {
+    broadcastStatusType.value = 'error'
     broadcastStatus.value = t('media.view.broadcastError')
   }
 }
@@ -165,7 +184,7 @@ onMounted(() => {
           <span>{{ t('media.view.add') }}</span>
         </button>
 
-        <button class="broadcast-trigger-btn" @click="isBroadcastModalOpen = true">
+        <button class="broadcast-trigger-btn" :disabled="!hasControllablePlayers" :title="hasControllablePlayers ? t('media.view.broadcast') : t('media.view.transportUnavailable')" @click="isBroadcastModalOpen = true">
           <Bell :size="18" />
           <span>{{ t('media.view.broadcast') }}</span>
         </button>
@@ -198,7 +217,8 @@ onMounted(() => {
           </div>
 
           <div class="head-right">
-            <span class="state-pill" :class="p.state">{{ playerStateLabel(p.state) }}</span>
+            <span v-if="p.control_available" class="state-pill" :class="p.state">{{ playerStateLabel(p.state) }}</span>
+            <span v-else class="state-pill unavailable">{{ t('media.view.registeredOnly') }}</span>
             <button
               class="delete-player-btn"
               :title="t('media.view.deleteTitle')"
@@ -212,13 +232,13 @@ onMounted(() => {
 
         <!-- Track Info -->
         <div class="track-info-box">
-          <span class="track-title">{{ p.current_title || t('media.view.noTrack') }}</span>
-          <span class="track-artist">{{ p.current_artist || t('media.view.ready') }}</span>
+          <span class="track-title">{{ p.control_available ? (p.current_title || t('media.view.noTrack')) : t('media.view.trackUnavailable') }}</span>
+          <span class="track-artist">{{ p.control_available ? (p.current_artist || t('media.view.ready')) : t('media.view.transportUnavailable') }}</span>
         </div>
 
         <!-- Controls -->
         <div class="player-controls-row">
-          <button class="play-btn" :title="p.state === 'playing' ? t('media.view.pause') : t('media.view.play')" @click="togglePlay(p)">
+          <button class="play-btn" :disabled="!p.control_available" :title="p.control_available ? (p.state === 'playing' ? t('media.view.pause') : t('media.view.play')) : t('media.view.transportUnavailable')" @click="togglePlay(p)">
             <Pause v-if="p.state === 'playing'" :size="20" />
             <Play v-else :size="20" />
           </button>
@@ -231,11 +251,17 @@ onMounted(() => {
               max="1"
               step="0.05"
               :value="p.volume"
+              :disabled="!p.control_available"
+              :aria-label="t('media.view.volume')"
               class="vol-slider"
-              @input="handleVolumeChange(p, $event)"
+              @change="handleVolumeChange(p, $event)"
             />
             <span class="vol-percent">{{ Math.round(p.volume * 100) }}%</span>
           </div>
+        </div>
+        <div v-if="commandErrors[p.id]" class="status-banner error" role="status">
+          <AlertCircle :size="18" />
+          <span>{{ commandErrors[p.id] }}</span>
         </div>
       </div>
     </div>
@@ -270,7 +296,7 @@ onMounted(() => {
           />
         </div>
 
-        <div v-if="broadcastStatus" class="status-banner success">
+        <div v-if="broadcastStatus" class="status-banner" :class="broadcastStatusType" role="status">
           <CheckCircle :size="18" />
           <span>{{ broadcastStatus }}</span>
         </div>
@@ -328,6 +354,7 @@ onMounted(() => {
             <div class="form-group">
               <label class="form-label" for="player-area">{{ t('media.view.area') }}</label>
               <select id="player-area" v-model="newPlayerArea" class="form-select">
+                <option value="">{{ t('media.view.noArea') }}</option>
                 <option value="salotto">{{ t('media.view.salotto') }}</option>
                 <option value="cucina">{{ t('media.view.cucina') }}</option>
                 <option value="camera">{{ t('media.view.camera') }}</option>
@@ -427,6 +454,7 @@ onMounted(() => {
   font-size: 0.92rem;
   cursor: pointer;
   box-shadow: 0 4px 14px var(--primary-glow);
+  min-height: 44px;
   transition: all var(--transition-fast);
 }
 
@@ -441,7 +469,7 @@ onMounted(() => {
   gap: 8px;
   padding: 10px 18px;
   border-radius: var(--radius-md, 10px);
-  background: linear-gradient(135deg, #f59e0b, #ef4444);
+  background: linear-gradient(135deg, #9a3412, #991b1b);
   color: #ffffff;
   border: none;
   font-weight: 600;
@@ -451,9 +479,20 @@ onMounted(() => {
   transition: all var(--transition-fast);
 }
 
-.broadcast-trigger-btn:hover {
+.broadcast-trigger-btn:hover:not(:disabled) {
   filter: brightness(1.1);
   transform: translateY(-1px);
+}
+
+.broadcast-trigger-btn:disabled,
+.play-btn:disabled,
+.vol-slider:disabled {
+  cursor: not-allowed;
+}
+
+.broadcast-trigger-btn:disabled {
+  opacity: 0.58;
+  box-shadow: none;
 }
 
 .empty-players {
@@ -570,7 +609,8 @@ onMounted(() => {
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
-.state-pill.idle {
+.state-pill.idle,
+.state-pill.unavailable {
   background: rgba(148, 163, 184, 0.15);
   color: var(--text-muted);
   border: 1px solid var(--border-subtle);
@@ -580,8 +620,10 @@ onMounted(() => {
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-dim);
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
@@ -624,8 +666,10 @@ onMounted(() => {
 }
 
 .play-btn {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-full);
   background: var(--primary);
   border: none;
@@ -660,6 +704,10 @@ onMounted(() => {
   height: 6px;
   border-radius: 3px;
   cursor: pointer;
+}
+
+.vol-slider:disabled {
+  opacity: 0.55;
 }
 
 .vol-percent {
@@ -846,9 +894,48 @@ onMounted(() => {
   transition: all var(--transition-fast);
 }
 
-.btn-send:hover,
-.btn-primary:hover {
+.btn-send:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
   filter: brightness(1.1);
   transform: translateY(-1px);
+}
+
+:global(:root[data-theme="light"] .media-view-container .state-pill.playing) {
+  color: #047857;
+}
+
+:global(:root[data-theme="light"] .media-view-container .state-pill.paused) {
+  color: #92400e;
+}
+
+:global(:root[data-theme="light"] .media-view-container .status-banner.success) {
+  color: #047857;
+}
+
+:global(:root[data-theme="light"] .media-view-container .status-banner.error) {
+  color: #b91c1c;
+}
+
+:global(:root[data-theme="light"] .media-view-container .modal-icon-badge.warning) {
+  color: #92400e;
+}
+
+:global(:root[data-theme="light"] .media-view-container .form-input),
+:global(:root[data-theme="light"] .media-view-container .form-select),
+:global(:root[data-theme="light"] .media-view-container .broadcast-textarea) {
+  color: #0f172a;
+  background: #ffffff;
+  border-color: #94a3b8;
+}
+
+:global(:root[data-theme="light"] .media-view-container .form-input::placeholder),
+:global(:root[data-theme="light"] .media-view-container .broadcast-textarea::placeholder) {
+  color: #475569;
+  opacity: 1;
+}
+
+:global(:root[data-theme="light"] .media-view-container .btn-cancel) {
+  color: #0f172a;
+  border-color: #64748b;
 }
 </style>
