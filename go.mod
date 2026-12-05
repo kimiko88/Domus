@@ -1,6 +1,6 @@
 module github.com/domus-hub/domus
 
-go 1.26.9
+go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.4.0
