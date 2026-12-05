@@ -60,6 +60,7 @@ type airPlayReply struct {
 	OK           bool            `json:"ok"`
 	Error        string          `json:"error,omitempty"`
 	Devices      []airPlayDevice `json:"devices,omitempty"`
+	Paired       bool            `json:"paired,omitempty"`
 	Volume       *float64        `json:"volume,omitempty"`
 	State        string          `json:"state,omitempty"`
 	Finished     bool            `json:"finished,omitempty"`
