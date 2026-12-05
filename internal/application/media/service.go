@@ -267,7 +267,9 @@ func (s *Service) Play(ctx context.Context, id string, request domainMedia.PlayR
 	}
 	player.CurrentURL = request.URL
 	player.ControlAvailable = true
-	player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	if len(player.Capabilities) == 0 {
+		player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	}
 	if err := s.repo.SavePlayer(ctx, player); err != nil {
 		return nil, err
 	}
