@@ -122,6 +122,11 @@ func (s *Service) RegisterPlayerWithEndpoint(ctx context.Context, name string, p
 	if name == "" {
 		return nil, errors.New("media player name is required")
 	}
+	switch platform {
+	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal:
+	default:
+		return nil, fmt.Errorf("unsupported media platform %q", platform)
+	}
 	if _, ok := s.drivers[platform]; !ok && endpoint != "" {
 		return nil, ErrTransportUnavailable
 	}
