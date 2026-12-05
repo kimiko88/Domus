@@ -337,6 +337,9 @@ else
         cd "${PROJECT_ROOT}"
         export CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH_T}"
         [[ "${GOARCH_T}" == "arm" ]] && export GOARM=7
+        # Resolve and authenticate all direct/indirect modules before compiling.
+        # This also writes any newly required checksums for newly added drivers.
+        go mod download
         LD="-s -w -X main.Version=${DOMUS_VERSION} -X main.BuildTime=${BUILD_TIME}"
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus"     ./cmd/domus
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus-cli" ./cmd/domus-cli
