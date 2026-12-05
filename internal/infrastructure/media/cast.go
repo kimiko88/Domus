@@ -9,6 +9,7 @@ import (
 	domainMedia "github.com/domus-hub/domus/internal/domain/media"
 	"go2tv.app/go2tv/v2/castprotocol"
 	"go2tv.app/go2tv/v2/devices"
+	"go2tv.app/go2tv/v2/metadata"
 )
 
 type CastDriver struct {
@@ -112,6 +113,10 @@ func (d *CastDriver) Play(ctx context.Context, player *domainMedia.MediaPlayer, 
 		if err := client.LoadMediaContext(ctx, castprotocol.LoadRequest{
 			MediaURL:    request.URL,
 			ContentType: request.ContentType,
+			Metadata: metadata.Media{
+				Title:  request.Title,
+				Artist: request.Artist,
+			},
 		}); err != nil {
 			return domainMedia.PlaybackStatus{}, fmt.Errorf("load media on Google Cast: %w", err)
 		}
