@@ -56,7 +56,7 @@ describe('MediaPlayerView.vue', () => {
     const broadcastBtn = wrapper.find('.broadcast-trigger-btn')
     expect(broadcastBtn.exists()).toBe(true)
     expect(broadcastBtn.attributes()).toHaveProperty('disabled')
-    expect(wrapper.text()).toContain('TTS')
+    expect(broadcastBtn.attributes('title')).toContain('TTS')
   })
 
   it('opens the manual device registration modal', async () => {
