@@ -2250,7 +2250,7 @@
   },
   "media": {
     "title": "Multi-room Audio & Media Playback",
-    "subtitle": "Control speakers, synchronized audio playback zones, and local media streams",
+    "subtitle": "Manage registered audio devices and check whether real playback drivers are available.",
     "masterVolume": "Master Volume",
     "playing": "Playing",
     "idle": "Idle",
@@ -2302,6 +2302,8 @@
       "statePaused": "Paused",
       "stateStopped": "Stopped",
       "stateBuffering": "Buffering",
+      "noTransportTitle": "No audio driver is active",
+      "noTransportHint": "Google Cast, AirPlay, DLNA and local audio output are not yet connected to a Domus provider. You can register devices and assign rooms, but playback, volume and announcements stay disabled until a real driver is configured.",
       "registeredOnly": "Registered only",
       "trackUnavailable": "Playback unavailable",
       "transportUnavailable": "Audio driver not configured",
