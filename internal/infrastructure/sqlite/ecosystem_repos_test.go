@@ -181,8 +181,6 @@ func TestTagRepository_SQLite(t *testing.T) {
 	list, err := repos.Tags.ListTags(ctx)
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
-	assert.Equal(t, "192.168.1.25:1400/desc.xml", list[0].Endpoint)
-	assert.Equal(t, "https://music.example.test/track.mp3", list[0].CurrentURL)
 
 	got.Name = "Portachiavi Modificato"
 	err = repos.Tags.SaveTag(ctx, got)
@@ -231,6 +229,8 @@ func TestMediaRepository_SQLite(t *testing.T) {
 	list, err := repos.Media.ListPlayers(ctx)
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
+	assert.Equal(t, "192.168.1.25:1400/desc.xml", list[0].Endpoint)
+	assert.Equal(t, "https://music.example.test/track.mp3", list[0].CurrentURL)
 
 	// Update existing player
 	player.Volume = 0.80
