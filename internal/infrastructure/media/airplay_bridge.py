@@ -11,7 +11,7 @@ import sys
 from typing import Any
 
 import pyatv
-from pyatv.const import PairingRequirement, Protocol
+from pyatv.const import Protocol
 from pyatv.storage.file_storage import FileStorage
 
 
@@ -34,9 +34,9 @@ def service_details(config: Any) -> tuple[bool, bool]:
     service = config.get_service(Protocol.RAOP)
     if service is None:
         return False, True
-    pairing = getattr(service, "pairing", PairingRequirement.NotNeeded)
+    pairing = getattr(service, "pairing", None)
     credentials = getattr(service, "credentials", None)
-    required = pairing == PairingRequirement.Mandatory and not credentials
+    required = str(pairing).lower().endswith("mandatory") and not credentials
     return required, False
 
 
@@ -93,12 +93,14 @@ async def close_device(device: Any) -> None:
     if device is None:
         return
     try:
-        device.close()
+        result = device.close()
+        if hasattr(result, "__await__"):
+            await result
     except Exception:
         pass
 
 
-async def handle(request: dict[str, Any]) -> None:
+async def handle(request: dict[str, Any], stdin_reader: asyncio.StreamReader) -> None:
     action = str(request.get("action", ""))
     host = str(request.get("host", "")).strip()
     loop = asyncio.get_running_loop()
@@ -168,10 +170,23 @@ async def handle(request: dict[str, Any]) -> None:
     })
     try:
         while not stream_task.done():
-            raw = await asyncio.to_thread(sys.stdin.readline)
-            if raw == "":
+            read_task = asyncio.create_task(stdin_reader.readline())
+            done, _ = await asyncio.wait(
+                {stream_task, read_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if stream_task in done:
+                error = stream_task.exception()
+                if error is not None:
+                    emit({"ok": False, "error": "RAOP stream ended: " + str(error)})
+                else:
+                    emit({"ok": True, "event": "finished"})
+                read_task.cancel()
                 break
-            command = json.loads(raw)
+            raw_bytes = read_task.result()
+            if raw_bytes == b"":
+                break
+            command = json.loads(raw_bytes.decode("utf-8"))
             name = command.get("command")
             if name == "stop":
                 await device.remote_control.stop()
@@ -201,11 +216,18 @@ async def handle(request: dict[str, Any]) -> None:
 
 
 async def main() -> None:
-    line = await asyncio.to_thread(sys.stdin.readline)
-    if not line:
-        raise RuntimeError("request was not provided")
-    request = json.loads(line)
-    await handle(request)
+    loop = asyncio.get_running_loop()
+    stdin_reader = asyncio.StreamReader()
+    stdin_protocol = asyncio.StreamReaderProtocol(stdin_reader)
+    stdin_transport, _ = await loop.connect_read_pipe(lambda: stdin_protocol, sys.stdin.buffer)
+    try:
+        line = await stdin_reader.readline()
+        if not line:
+            raise RuntimeError("request was not provided")
+        request = json.loads(line.decode("utf-8"))
+        await handle(request, stdin_reader)
+    finally:
+        stdin_transport.close()
 
 
 if __name__ == "__main__":
