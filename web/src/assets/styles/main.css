@@ -304,7 +304,9 @@ select option {
 }
 
 :root[data-theme="light"] button:is(
-  [class*="active"],
+  .active,
+  .is-active,
+  .selected,
   [aria-pressed="true"],
   [aria-selected="true"]
 ):not([class*="danger"]):not([class*="delete"]) {
