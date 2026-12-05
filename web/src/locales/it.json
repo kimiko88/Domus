@@ -2250,7 +2250,7 @@
   },
   "media": {
     "title": "Audio Multi-room & Riproduzione Musicale",
-    "subtitle": "Controlla altoparlanti, zone audio sincronizzate e riproduzione musicale",
+    "subtitle": "Gestisci i dispositivi audio registrati e verifica la disponibilità dei driver di riproduzione.",
     "masterVolume": "Volume Generale",
     "playing": "In Riproduzione",
     "idle": "In Attesa",
@@ -2302,6 +2302,8 @@
       "statePaused": "In pausa",
       "stateStopped": "Fermo",
       "stateBuffering": "Caricamento",
+      "noTransportTitle": "Nessun driver audio attivo",
+      "noTransportHint": "Google Cast, AirPlay, DLNA e uscita audio locale non sono ancora collegati a un provider Domus. Puoi registrare i dispositivi e assegnarli alle aree, ma riproduzione, volume e annunci restano disattivati finché non viene configurato un driver reale.",
       "registeredOnly": "Solo registrato",
       "trackUnavailable": "Riproduzione non disponibile",
       "transportUnavailable": "Driver audio non configurato",
