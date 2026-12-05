@@ -17,16 +17,11 @@ WORKDIR /src
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 
-# Cache Go modules
+# Copy module manifests and source before resolving the complete dependency graph.
+# A source-independent tidy would miss modules imported by application packages.
 COPY go.mod go.sum ./
-RUN go mod tidy
-
-# Copy source code
 COPY . .
-
-# Resolve checksums for modules introduced by source-level imports. The source
-# copy follows the cached go.mod/go.sum layer, so refresh after COPY as well.
-RUN go mod download
+RUN go mod tidy && go mod download
 
 # Target platform arguments passed by Docker buildx
 ARG TARGETOS
