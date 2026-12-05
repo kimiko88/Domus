@@ -478,6 +478,7 @@ onMounted(() => {
 
 .broadcast-trigger-btn {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   padding: 10px 18px;
@@ -580,7 +581,7 @@ onMounted(() => {
 
 .players-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 20px;
 }
 
@@ -768,8 +769,10 @@ onMounted(() => {
 .modal-dialog {
   width: 95%;
   max-width: 540px;
+  max-height: calc(100dvh - 32px);
   padding: 28px;
   box-sizing: border-box;
+  overflow-y: auto;
 }
 
 .modal-top {
@@ -911,6 +914,7 @@ onMounted(() => {
 }
 
 .btn-cancel {
+  min-height: 44px;
   background: transparent;
   border: 1.5px solid var(--border-card);
   color: var(--text-main);
@@ -928,6 +932,7 @@ onMounted(() => {
 
 .btn-send,
 .btn-primary {
+  min-height: 44px;
   background: var(--primary);
   border: none;
   color: #ffffff;
@@ -983,5 +988,55 @@ onMounted(() => {
 :global(:root[data-theme="light"] .media-view-container .btn-cancel) {
   color: #0f172a;
   border-color: #64748b;
+}
+
+@media (max-width: 600px) {
+  .media-header {
+    padding: 16px;
+  }
+
+  .header-title-box {
+    align-items: flex-start;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .header-actions > button {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 12px;
+  }
+
+  .player-card {
+    min-width: 0;
+    padding: 18px;
+  }
+
+  .card-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .head-right {
+    margin-left: auto;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-dialog {
+    padding: 20px;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .modal-actions > button {
+    flex: 1;
+  }
 }
 </style>
