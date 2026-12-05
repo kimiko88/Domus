@@ -87,7 +87,12 @@ func newDLNAClient(ctx context.Context, endpoint string) (*dlnaClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("validate DLNA description URL: %w", err)
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, descriptionURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -443,40 +448,6 @@ func (c *dlnaClient) setState(ctx context.Context, state domainMedia.PlayerState
 	}
 	_, err := c.soap(ctx, c.avTransportURL, c.avTransportType, action, args...)
 	return err
-}
-
-type DLNADriver struct {
-	scanner *LANScanner
-}
-
-func NewDLNADriver(scanner *LANScanner) *DLNADriver {
-	return &DLNADriver{scanner: scanner}
-}
-
-func (d *DLNADriver) Platform() domainMedia.Platform { return domainMedia.PlatformDLNA }
-
-func (d *DLNADriver) Capabilities() []string {
-	return mediaCapabilities("play", "pause", "stop", "volume", "status")
-}
-
-func (d *DLNADriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer, error) {
-	found, err := d.scanner.Scan(ctx)
-	if err != nil && len(found) == 0 {
-		return nil, err
-	}
-	result := make([]*domainMedia.MediaPlayer, 0)
-	for _, item := range found {
-		if !strings.EqualFold(item.Type, devices.DeviceTypeDLNA) {
-			continue
-		}
-		if _, err := validatePrivateHTTPURL(ctx, item.Addr); err != nil {
-			continue
-		}
-		p := audioPlayer(item.Name, domainMedia.PlatformDLNA, item.ID, item.Addr)
-		p.Capabilities = d.Capabilities()
-		result = append(result, p)
-	}
-	return result, nil
 }
 
 func (d *DLNADriver) withClient(ctx context.Context, player *domainMedia.MediaPlayer, call func(*dlnaClient) (domainMedia.PlaybackStatus, error)) (domainMedia.PlaybackStatus, error) {
