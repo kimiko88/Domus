@@ -2,6 +2,7 @@ package media_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -164,4 +165,17 @@ func TestMediaService_RejectsNonHTTPMediaURL(t *testing.T) {
 
 	_, err = svc.Play(ctx, player.ID, domainMedia.PlayRequest{URL: "file:///etc/passwd"})
 	require.ErrorIs(t, err, appmedia.ErrInvalidMediaURL)
+}
+
+func TestMediaPlayerJSONDoesNotExposeSignedSourceURL(t *testing.T) {
+	player := domainMedia.MediaPlayer{
+		ID: "media-1",
+		Name: "Renderer",
+		Platform: domainMedia.PlatformDLNA,
+		CurrentURL: "https://music.example.test/stream.mp3?token=secret",
+	}
+	encoded, err := json.Marshal(player)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "current_url")
+	assert.NotContains(t, string(encoded), "secret")
 }
