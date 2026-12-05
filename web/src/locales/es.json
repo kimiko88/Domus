@@ -2250,7 +2250,7 @@
   },
   "media": {
     "title": "Audio Multi-room & Reproducción Multimedia",
-    "subtitle": "Controla altavoces, zonas de audio sincronizadas y reproducción de medios locales",
+    "subtitle": "Gestiona los dispositivos de audio registrados y comprueba la disponibilidad de controladores de reproducción reales.",
     "masterVolume": "Volumen General",
     "playing": "Reproduciendo",
     "idle": "En Espera",
@@ -2302,6 +2302,8 @@
       "statePaused": "En pausa",
       "stateStopped": "Detenido",
       "stateBuffering": "Cargando",
+      "noTransportTitle": "No hay ningún controlador de audio activo",
+      "noTransportHint": "Google Cast, AirPlay, DLNA y la salida de audio local aún no están conectados a un proveedor de Domus. Puedes registrar dispositivos y asignarles habitaciones, pero la reproducción, el volumen y los anuncios seguirán desactivados hasta configurar un controlador real.",
       "registeredOnly": "Solo registrado",
       "trackUnavailable": "Reproducción no disponible",
       "transportUnavailable": "Controlador de audio no configurado",
