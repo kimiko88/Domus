@@ -284,12 +284,17 @@ onMounted(() => {
       </div>
 
       <div class="header-actions">
-        <button class="add-player-btn" @click="isAddModalOpen = true">
-          <Plus :size="18" />
-          <span>{{ t('media.view.add') }}</span>
+        <button class="discover-btn" :disabled="scanning" @click="discoverDevices">
+          <RefreshCw :size="18" :class="{ 'spin': scanning }" />
+          <span>{{ scanning ? t('media.view.scanning') : t('media.view.discover') }}</span>
         </button>
 
-        <button class="broadcast-trigger-btn" :disabled="!hasControllablePlayers" :title="hasControllablePlayers ? t('media.view.broadcast') : t('media.view.transportUnavailable')" @click="isBroadcastModalOpen = true">
+        <button class="add-player-btn" @click="isAddModalOpen = true">
+          <Plus :size="18" />
+          <span>{{ t('media.view.addManual') }}</span>
+        </button>
+
+        <button class="broadcast-trigger-btn" disabled :title="t('media.view.broadcastUnavailable')">
           <Bell :size="18" />
           <span>{{ t('media.view.broadcast') }}</span>
         </button>
@@ -304,14 +309,62 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Players Grid -->
+    <section class="discovery-panel glass-panel" aria-labelledby="discovery-title">
+      <div class="discovery-heading">
+        <div>
+          <h2 id="discovery-title">{{ t('media.view.discoveryTitle') }}</h2>
+          <p>{{ t('media.view.discoverySubtitle') }}</p>
+        </div>
+        <div class="discovery-area">
+          <label class="sr-only" for="discovery-area">{{ t('media.view.area') }}</label>
+          <select id="discovery-area" v-model="discoveryAreaID" class="form-select">
+            <option value="">{{ t('media.view.noArea') }}</option>
+            <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
+          </select>
+        </div>
+      </div>
+
+      <p v-if="discoveryMessage" class="discovery-message" role="status">{{ discoveryMessage }}</p>
+      <div v-if="discoveryError" class="status-banner error" role="alert">
+        <AlertCircle :size="18" />
+        <span>{{ discoveryError }}</span>
+      </div>
+      <div v-if="Object.keys(discoveryErrors).length" class="discovery-errors">
+        <p v-for="(message, protocol) in discoveryErrors" :key="protocol">
+          <strong>{{ protocol.toUpperCase() }}:</strong> {{ message }}
+        </p>
+      </div>
+
+      <div v-if="discoveredDevices.length" class="discovered-grid">
+        <article v-for="device in discoveredDevices" :key="device.platform + ':' + device.id" class="discovered-device">
+          <div class="discovered-device-icon">
+            <Cast v-if="device.platform === 'cast'" :size="21" />
+            <Radio v-else-if="device.platform === 'airplay'" :size="21" />
+            <Speaker v-else-if="device.platform === 'local'" :size="21" />
+            <Music v-else :size="21" />
+          </div>
+          <div class="discovered-device-info">
+            <strong>{{ device.name }}</strong>
+            <span class="platform-badge">{{ device.platform.toUpperCase() }}</span>
+            <small>{{ device.endpoint }}</small>
+            <small v-if="device.pairing_required" class="pairing-warning">{{ t('media.view.pairingRequired') }}</small>
+          </div>
+          <button class="device-add-btn" :disabled="device.pairing_required" :title="device.pairing_required ? t('media.view.pairingHelp') : t('media.view.addDiscovered')" @click="addDiscoveredDevice(device)">
+            <Plus :size="17" />
+            <span>{{ device.pairing_required ? t('media.view.pairFirst') : t('media.view.addDiscovered') }}</span>
+          </button>
+        </article>
+      </div>
+    </section>
+
+    <!-- Registered renderers -->
     <div v-if="players.length === 0" class="empty-players glass-panel">
       <Speaker :size="48" class="empty-icon text-muted" />
       <p class="empty-state">{{ t('media.view.empty') }}</p>
       <p class="empty-sub">{{ t('media.view.emptyDesc') }}</p>
-      <button class="btn-primary add-first-btn" @click="isAddModalOpen = true">
-        <Plus :size="18" />
-        <span>{{ t('media.view.registerFirst') }}</span>
+      <button class="discover-empty-btn" :disabled="scanning" @click="discoverDevices">
+        <Search :size="18" />
+        <span>{{ t('media.view.discover') }}</span>
       </button>
     </div>
 
@@ -323,14 +376,15 @@ onMounted(() => {
             <Radio v-else-if="p.platform === 'airplay'" :size="22" class="text-warning" />
             <Speaker v-else-if="p.platform === 'local'" :size="22" class="text-success" />
             <Music v-else :size="22" class="text-info" />
-            <div>
+            <div class="player-heading">
               <h3 class="player-name">{{ p.name }}</h3>
               <span class="platform-badge">{{ p.platform.toUpperCase() }}</span>
+              <small v-if="p.endpoint" class="player-endpoint">{{ p.endpoint }}</small>
             </div>
           </div>
 
           <div class="head-right">
-            <span v-if="p.control_available" class="state-pill" :class="p.state">{{ playerStateLabel(p.state) }}</span>
+            <span v-if="p.control_available" class="state-pill" :class="p.state || 'unknown'">{{ playerStateLabel(p.state) }}</span>
             <span v-else class="state-pill unavailable">{{ t('media.view.registeredOnly') }}</span>
             <button
               class="delete-player-btn"
@@ -343,20 +397,85 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Track Info -->
         <div class="track-info-box">
           <span class="track-title">{{ p.control_available ? (p.current_title || t('media.view.noTrack')) : t('media.view.trackUnavailable') }}</span>
           <span class="track-artist">{{ p.control_available ? (p.current_artist || t('media.view.ready')) : t('media.view.transportUnavailable') }}</span>
         </div>
 
-        <!-- Controls -->
-        <div class="player-controls-row">
-          <button class="play-btn" :disabled="!p.control_available" :title="p.control_available ? (p.state === 'playing' ? t('media.view.pause') : t('media.view.play')) : t('media.view.transportUnavailable')" @click="togglePlay(p)">
-            <Pause v-if="p.state === 'playing'" :size="20" />
-            <Play v-else :size="20" />
+        <form class="player-play-form" @submit.prevent="playMedia(p)">
+          <label class="form-label" :for="'media-url-' + p.id">{{ t('media.view.playURL') }}</label>
+          <input
+            :id="'media-url-' + p.id"
+            v-model="mediaURLs[p.id]"
+            type="url"
+            class="form-input"
+            :disabled="!p.control_available || !supports(p, 'play')"
+            :placeholder="t('media.view.playURLPlaceholder')"
+            required
+          />
+          <div class="player-play-options">
+            <input
+              v-model="mediaTitles[p.id]"
+              type="text"
+              class="form-input"
+              :disabled="!p.control_available || !supports(p, 'play')"
+              :placeholder="t('media.view.trackTitleOptional')"
+              :aria-label="t('media.view.trackTitleOptional')"
+            />
+            <select
+              v-model="mediaContentTypes[p.id]"
+              class="form-select"
+              :disabled="!p.control_available || !supports(p, 'play')"
+              :aria-label="t('media.view.contentType')"
+            >
+              <option value="">{{ t('media.view.autoContentType') }}</option>
+              <option value="audio/mpeg">MP3</option>
+              <option value="audio/wav">WAV</option>
+              <option value="audio/flac">FLAC</option>
+              <option value="audio/ogg">OGG</option>
+            </select>
+          </div>
+          <button class="player-play-submit" type="submit" :disabled="!p.control_available || !supports(p, 'play')">
+            <Play :size="16" />
+            <span>{{ t('media.view.play') }}</span>
           </button>
+        </form>
 
-          <div class="volume-slider-group">
+        <div class="player-controls-row">
+          <div class="player-transport-actions">
+            <button
+              v-if="p.state !== 'playing' && p.current_url && supports(p, 'play')"
+              class="transport-btn"
+              :disabled="!p.control_available"
+              :title="t('media.view.resume')"
+              @click="setPlayerState(p, 'playing')"
+            >
+              <Play :size="17" />
+              <span>{{ t('media.view.resume') }}</span>
+            </button>
+            <button
+              v-if="p.state === 'playing' && supports(p, 'pause')"
+              class="transport-btn"
+              :disabled="!p.control_available"
+              :title="t('media.view.pause')"
+              @click="setPlayerState(p, 'paused')"
+            >
+              <Pause :size="17" />
+              <span>{{ t('media.view.pause') }}</span>
+            </button>
+            <button
+              v-if="supports(p, 'stop')"
+              class="transport-btn stop"
+              :disabled="!p.control_available"
+              :title="t('media.view.stop')"
+              @click="setPlayerState(p, 'stopped')"
+            >
+              <Square :size="15" />
+              <span>{{ t('media.view.stop') }}</span>
+            </button>
+          </div>
+
+          <div v-if="supports(p, 'volume')" class="volume-slider-group">
             <Volume2 :size="18" class="vol-icon" />
             <input
               type="range"
@@ -371,7 +490,9 @@ onMounted(() => {
             />
             <span class="vol-percent">{{ p.control_available ? Math.round(p.volume * 100) + '%' : '—' }}</span>
           </div>
+          <span v-else class="volume-unavailable">{{ t('media.view.volumeUnavailable') }}</span>
         </div>
+
         <div v-if="commandErrors[p.id]" class="status-banner error" role="status">
           <AlertCircle :size="18" />
           <span>{{ commandErrors[p.id] }}</span>
@@ -472,6 +593,31 @@ onMounted(() => {
                 <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
               </select>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="player-endpoint">{{ t('media.view.endpoint') }}</label>
+            <input
+              id="player-endpoint"
+              v-model="newPlayerEndpoint"
+              type="text"
+              class="form-input"
+              :placeholder="t('media.view.endpointPlaceholder')"
+              autocomplete="off"
+            />
+            <p class="field-hint">{{ t('media.view.endpointHint') }}</p>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="player-device-id">{{ t('media.view.deviceID') }}</label>
+            <input
+              id="player-device-id"
+              v-model="newPlayerDeviceID"
+              type="text"
+              class="form-input"
+              :placeholder="t('media.view.deviceIDPlaceholder')"
+              autocomplete="off"
+            />
           </div>
 
           <div v-if="addError" class="status-banner error">
