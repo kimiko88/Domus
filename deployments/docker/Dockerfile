@@ -24,6 +24,10 @@ RUN go mod download
 # Copy source code
 COPY . .
 
+# Resolve checksums for modules introduced by source-level imports. The source
+# copy follows the cached go.mod/go.sum layer, so refresh after COPY as well.
+RUN go mod download
+
 # Target platform arguments passed by Docker buildx
 ARG TARGETOS
 ARG TARGETARCH
