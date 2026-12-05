@@ -225,6 +225,14 @@ async def handle(request: dict[str, Any], stdin_reader: asyncio.StreamReader) ->
                 stream_task.cancel()
                 emit({"ok": True, "state": "stopped"})
                 break
+            if name == "status":
+                current = device.audio.volume
+                emit({
+                    "ok": True,
+                    "state": "playing",
+                    "volume": None if current is None else float(current) / 100.0,
+                })
+                continue
             if name == "volume":
                 level = float(command.get("volume", 0.5))
                 if not 0 <= level <= 1:
