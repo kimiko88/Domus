@@ -36,24 +36,27 @@ func (r *MediaRepository) SavePlayer(ctx context.Context, p *media.MediaPlayer) 
 	}
 
 	query := `
-		INSERT INTO media_players (id, name, device_id, area_id, platform, state, volume, muted, current_title, current_artist, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO media_players (id, name, device_id, endpoint, area_id, platform, state, volume, muted, current_title, current_artist, current_url, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			device_id = excluded.device_id,
+			endpoint = excluded.endpoint,
 			area_id = excluded.area_id,
 			platform = excluded.platform,
 			state = excluded.state,
 			volume = excluded.volume,
 			muted = excluded.muted,
 			current_title = excluded.current_title,
-			current_artist = excluded.current_artist
+			current_artist = excluded.current_artist,
+			current_url = excluded.current_url
 	`
 	_, err := r.db.ExecContext(
 		ctx, query,
 		p.ID,
 		p.Name,
 		p.DeviceID,
+		p.Endpoint,
 		p.AreaID,
 		string(p.Platform),
 		string(p.State),
@@ -61,6 +64,7 @@ func (r *MediaRepository) SavePlayer(ctx context.Context, p *media.MediaPlayer) 
 		mutedInt,
 		p.CurrentTitle,
 		p.CurrentArtist,
+		p.CurrentURL,
 		p.CreatedAt.Format(time.RFC3339),
 	)
 	if err != nil {
@@ -72,19 +76,21 @@ func (r *MediaRepository) SavePlayer(ctx context.Context, p *media.MediaPlayer) 
 // GetPlayer retrieves a media player by ID.
 func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.MediaPlayer, error) {
 	query := `
-		SELECT id, name, device_id, area_id, platform, state, volume, muted, current_title, current_artist, created_at
+		SELECT id, name, device_id, endpoint, area_id, platform, state, volume, muted, current_title, current_artist, current_url, created_at
 		FROM media_players
 		WHERE id = ?
 	`
 	var (
 		p             media.MediaPlayer
 		deviceID      sql.NullString
+		endpoint      sql.NullString
 		areaID        sql.NullString
 		platform      string
 		state         string
 		mutedInt      int
 		currentTitle  sql.NullString
 		currentArtist sql.NullString
+		currentURL    sql.NullString
 		createdStr    string
 	)
 
@@ -92,6 +98,7 @@ func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.Medi
 		&p.ID,
 		&p.Name,
 		&deviceID,
+		&endpoint,
 		&areaID,
 		&platform,
 		&state,
@@ -99,6 +106,7 @@ func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.Medi
 		&mutedInt,
 		&currentTitle,
 		&currentArtist,
+		&currentURL,
 		&createdStr,
 	)
 	if err != nil {
@@ -112,11 +120,13 @@ func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.Medi
 	p.State = media.PlayerState(state)
 	p.Muted = mutedInt == 1
 	p.DeviceID = deviceID.String
+	p.Endpoint = endpoint.String
 	if areaID.Valid {
 		p.AreaID = &areaID.String
 	}
 	p.CurrentTitle = currentTitle.String
 	p.CurrentArtist = currentArtist.String
+	p.CurrentURL = currentURL.String
 	if t, err := time.Parse(time.RFC3339, createdStr); err == nil {
 		p.CreatedAt = t
 	}
@@ -127,7 +137,7 @@ func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.Medi
 // ListPlayers returns all registered media players.
 func (r *MediaRepository) ListPlayers(ctx context.Context) ([]*media.MediaPlayer, error) {
 	query := `
-		SELECT id, name, device_id, area_id, platform, state, volume, muted, current_title, current_artist, created_at
+		SELECT id, name, device_id, endpoint, area_id, platform, state, volume, muted, current_title, current_artist, current_url, created_at
 		FROM media_players
 		ORDER BY name ASC
 	`
@@ -142,18 +152,21 @@ func (r *MediaRepository) ListPlayers(ctx context.Context) ([]*media.MediaPlayer
 		var (
 			p             media.MediaPlayer
 			deviceID      sql.NullString
+			endpoint      sql.NullString
 			areaID        sql.NullString
 			platform      string
 			state         string
 			mutedInt      int
 			currentTitle  sql.NullString
 			currentArtist sql.NullString
+			currentURL    sql.NullString
 			createdStr    string
 		)
 		if err := rows.Scan(
 			&p.ID,
 			&p.Name,
 			&deviceID,
+			&endpoint,
 			&areaID,
 			&platform,
 			&state,
@@ -161,6 +174,7 @@ func (r *MediaRepository) ListPlayers(ctx context.Context) ([]*media.MediaPlayer
 			&mutedInt,
 			&currentTitle,
 			&currentArtist,
+			&currentURL,
 			&createdStr,
 		); err != nil {
 			return nil, fmt.Errorf("sqlite: scan media player error: %w", err)
@@ -170,11 +184,13 @@ func (r *MediaRepository) ListPlayers(ctx context.Context) ([]*media.MediaPlayer
 		p.State = media.PlayerState(state)
 		p.Muted = mutedInt == 1
 		p.DeviceID = deviceID.String
+		p.Endpoint = endpoint.String
 		if areaID.Valid {
 			p.AreaID = &areaID.String
 		}
 		p.CurrentTitle = currentTitle.String
 		p.CurrentArtist = currentArtist.String
+		p.CurrentURL = currentURL.String
 		if t, err := time.Parse(time.RFC3339, createdStr); err == nil {
 			p.CreatedAt = t
 		}

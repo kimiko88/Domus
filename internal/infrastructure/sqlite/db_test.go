@@ -243,6 +243,13 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 			retention_days INTEGER NOT NULL DEFAULT 7, encryption_enabled INTEGER NOT NULL DEFAULT 1,
 			updated_at DATETIME NOT NULL
 		);
+		CREATE TABLE media_players (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL, device_id TEXT, area_id TEXT,
+			platform TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'idle',
+			volume REAL NOT NULL DEFAULT 0.5, muted INTEGER NOT NULL DEFAULT 0,
+			current_title TEXT, current_artist TEXT,
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		);
 	`)
 	require.NoError(t, err)
 	for version := 1; version <= 27; version++ {
@@ -259,7 +266,7 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 30, maxVersion)
+	assert.Equal(t, 31, maxVersion)
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
@@ -275,6 +282,21 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	require.NoError(t, rows.Close())
 	assert.True(t, columns["credentials_encrypted"])
 	assert.True(t, columns["interval_minutes"])
+
+	mediaColumns := map[string]bool{}
+	mediaRows, err := db.QueryContext(ctx, "PRAGMA table_info(media_players)")
+	require.NoError(t, err)
+	for mediaRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, mediaRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		mediaColumns[name] = true
+	}
+	require.NoError(t, mediaRows.Err())
+	require.NoError(t, mediaRows.Close())
+	assert.True(t, mediaColumns["endpoint"])
+	assert.True(t, mediaColumns["current_url"])
 }
 
 func TestRepositories_DualPoolAndWarmUp(t *testing.T) {
