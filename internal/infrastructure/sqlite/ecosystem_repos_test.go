@@ -238,6 +238,27 @@ func TestMediaRepository_SQLite(t *testing.T) {
 	assert.Equal(t, media.StatePaused, updated.State)
 }
 
+func TestMediaRepository_RemoveLegacyDemoPlayers(t *testing.T) {
+	repos := setupTestDB(t)
+	ctx := context.Background()
+
+	legacy := []*media.MediaPlayer{
+		{ID: "media_salotto", Name: "Google Nest Audio (Salotto)", Platform: media.PlatformCast},
+		{ID: "media_cucina", Name: "Apple HomePod Mini (Cucina)", Platform: media.PlatformAirPlay},
+		{ID: "media_studio", Name: "Diffusore Hi-Fi DLNA (Studio)", Platform: media.PlatformDLNA},
+		{ID: "media_custom", Name: "Speaker personale", Platform: media.PlatformDLNA},
+	}
+	for _, player := range legacy {
+		require.NoError(t, repos.Media.SavePlayer(ctx, player))
+	}
+
+	require.NoError(t, repos.Media.RemoveLegacyDemoPlayers(ctx))
+	players, err := repos.Media.ListPlayers(ctx)
+	require.NoError(t, err)
+	require.Len(t, players, 1)
+	assert.Equal(t, "media_custom", players[0].ID)
+}
+
 func TestCameraRepository_SQLite(t *testing.T) {
 	repos := setupTestDB(t)
 	ctx := context.Background()
