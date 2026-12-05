@@ -40,7 +40,7 @@ def service_details(config: Any) -> tuple[bool, bool]:
     return required, False
 
 
-async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str | None) -> list[dict[str, Any]]:
+async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: Optional[str]) -> list[dict[str, Any]]:
     kwargs: dict[str, Any] = {
         "loop": loop,
         "timeout": 5,
