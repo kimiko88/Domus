@@ -196,7 +196,9 @@ func (s *Service) Discover(ctx context.Context) DiscoveryReport {
 				continue
 			}
 			p.Platform = item.platform
-			p.Capabilities = append([]string(nil), s.drivers[item.platform].Capabilities()...)
+			if len(p.Capabilities) == 0 {
+				p.Capabilities = append([]string(nil), s.drivers[item.platform].Capabilities()...)
+			}
 			report.Devices = append(report.Devices, p)
 		}
 	}
