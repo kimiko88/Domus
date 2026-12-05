@@ -2250,7 +2250,7 @@
   },
   "media": {
     "title": "Audio Multi-room & Lecture Médias",
-    "subtitle": "Contrôlez les enceintes, les zones synchronisées et la lecture musicale locale",
+    "subtitle": "Gérez les appareils audio enregistrés et vérifiez la disponibilité des pilotes de lecture réels.",
     "masterVolume": "Volume Général",
     "playing": "En Lecture",
     "idle": "En Attente",
@@ -2302,6 +2302,8 @@
       "statePaused": "En pause",
       "stateStopped": "Arrêté",
       "stateBuffering": "Mise en mémoire tampon",
+      "noTransportTitle": "Aucun pilote audio actif",
+      "noTransportHint": "Google Cast, AirPlay, DLNA et la sortie audio locale ne sont pas encore reliés à un fournisseur Domus. Vous pouvez enregistrer les appareils et leur attribuer des pièces, mais la lecture, le volume et les annonces restent désactivés tant qu’un vrai pilote n’est pas configuré.",
       "registeredOnly": "Enregistré uniquement",
       "trackUnavailable": "Lecture indisponible",
       "transportUnavailable": "Pilote audio non configuré",
