@@ -26,6 +26,7 @@ func TestSupportsRAOPMedia(t *testing.T) {
 		{"https://music.example.test/track.bin", "audio/flac", true},
 		{"https://music.example.test/track.m4a", "audio/mp4", false},
 		{"https://music.example.test/track.mp3", "audio/mpeg", true},
+		{"https://music.example.test/track.mp3", "video/mp4", false},
 		{"https://music.example.test/track.bin", "video/mp4", false},
 	} {
 		assert.Equal(t, tc.want, supportsRAOPMedia(tc.url, tc.mime), "%s (%s)", tc.url, tc.mime)
