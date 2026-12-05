@@ -573,7 +573,11 @@ func (h *EcosystemHandler) SetPlayerVolume(w http.ResponseWriter, r *http.Reques
 	}
 	p, err := h.mediaSvc.SetVolume(r.Context(), id, req.Volume)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -590,7 +594,11 @@ func (h *EcosystemHandler) SetPlayerState(w http.ResponseWriter, r *http.Request
 	}
 	p, err := h.mediaSvc.SetState(r.Context(), id, domainMedia.PlayerState(req.State))
 	if err != nil {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -604,7 +612,11 @@ func (h *EcosystemHandler) BroadcastAnnouncement(w http.ResponseWriter, r *http.
 	}
 	count, err := h.mediaSvc.BroadcastAnnouncement(r.Context(), &req)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"broadcast_sent": count})
