@@ -14,42 +14,80 @@ import {
   Speaker,
   X,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Search,
+  RefreshCw,
+  Square
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
 import type { Area } from '../api/types'
 
 const { t } = useI18n()
 
+type PlayerPlatform = 'cast' | 'airplay' | 'dlna' | 'local'
+
 interface MediaPlayer {
   id: string
   name: string
-  platform: 'cast' | 'airplay' | 'dlna' | 'local'
-  state: 'idle' | 'playing' | 'paused' | ''
+  platform: PlayerPlatform
+  endpoint?: string
+  device_id?: string
+  state: 'idle' | 'playing' | 'paused' | 'stopped' | 'buffering' | ''
   volume: number
   muted: boolean
   current_title?: string
   current_artist?: string
+  current_url?: string
   area_id?: string
+  capabilities?: string[]
   control_available?: boolean
+  pairing_required?: boolean
+  position_seconds?: number
+  duration_seconds?: number
+}
+
+interface DiscoveredDevice {
+  id: string
+  name: string
+  platform: PlayerPlatform
+  endpoint: string
+  device_id?: string
+  pairing_required?: boolean
+  capabilities?: string[]
+}
+
+interface DiscoveryReport {
+  devices?: DiscoveredDevice[]
+  errors?: Record<string, string>
 }
 
 const players = ref<MediaPlayer[]>([])
 const areas = ref<Area[]>([])
 const loading = ref(false)
+const scanning = ref(false)
+const discoveredDevices = ref<DiscoveredDevice[]>([])
+const discoveryErrors = ref<Record<string, string>>({})
+const discoveryMessage = ref('')
+const discoveryError = ref('')
+const discoveryAreaID = ref('')
 
-// Broadcast Modal
+// Broadcast is intentionally unavailable until a real TTS pipeline can create an audio URL.
 const isBroadcastModalOpen = ref(false)
-const broadcastMessage = ref('Attenzione: Qualcuno ha suonato al campanello!')
+const broadcastMessage = ref('')
 const broadcastStatus = ref('')
 const broadcastStatusType = ref<'success' | 'error'>('success')
 const commandErrors = ref<Record<string, string>>({})
+const mediaURLs = ref<Record<string, string>>({})
+const mediaTitles = ref<Record<string, string>>({})
+const mediaContentTypes = ref<Record<string, string>>({})
 const hasControllablePlayers = computed(() => players.value.some(player => player.control_available === true))
 
-// Add Player Modal
+// Manual device registration is a fallback; discovery is the preferred path.
 const isAddModalOpen = ref(false)
 const newPlayerName = ref('')
-const newPlayerPlatform = ref<'cast' | 'airplay' | 'dlna' | 'local'>('cast')
+const newPlayerPlatform = ref<PlayerPlatform>('cast')
+const newPlayerEndpoint = ref('')
+const newPlayerDeviceID = ref('')
 const newPlayerArea = ref('')
 const addError = ref('')
 const addSuccess = ref('')
@@ -57,17 +95,62 @@ const addSuccess = ref('')
 async function fetchPlayers() {
   loading.value = true
   try {
-    const list = await apiClient.get<MediaPlayer[]>('/api/v1/media/players')
-    players.value = (list || []).map(player => ({ ...player, control_available: player.control_available === true }))
-    try {
-      areas.value = await apiClient.get<Area[]>('/api/v1/areas') || []
-    } catch {
-      areas.value = []
-    }
+    const [list, areaList] = await Promise.all([
+      apiClient.get<MediaPlayer[]>('/api/v1/media/players'),
+      apiClient.get<Area[]>('/api/v1/areas').catch(() => [] as Area[])
+    ])
+    players.value = (list || []).map(player => ({
+      ...player,
+      control_available: player.control_available === true,
+      capabilities: player.capabilities || []
+    }))
+    areas.value = areaList || []
   } catch {
     players.value = []
   } finally {
     loading.value = false
+  }
+}
+
+async function discoverDevices() {
+  scanning.value = true
+  discoveryError.value = ''
+  discoveryMessage.value = ''
+  discoveryErrors.value = {}
+  try {
+    const report = await apiClient.post('/api/v1/media/discover', {}) as DiscoveryReport
+    discoveredDevices.value = report.devices || []
+    discoveryErrors.value = report.errors || {}
+    discoveryMessage.value = discoveredDevices.value.length
+      ? t('media.view.discoveryFound', { count: discoveredDevices.value.length })
+      : t('media.view.discoveryEmpty')
+  } catch {
+    discoveryError.value = t('media.view.discoveryFailed')
+    discoveredDevices.value = []
+  } finally {
+    scanning.value = false
+  }
+}
+
+async function addDiscoveredDevice(device: DiscoveredDevice) {
+  if (device.pairing_required) {
+    discoveryError.value = t('media.view.pairingRequired')
+    return
+  }
+  discoveryError.value = ''
+  try {
+    await apiClient.post('/api/v1/media/players', {
+      name: device.name,
+      platform: device.platform,
+      endpoint: device.endpoint,
+      device_id: device.device_id || device.id,
+      area_id: discoveryAreaID.value || undefined
+    })
+    discoveredDevices.value = discoveredDevices.value.filter(item => item.id !== device.id)
+    discoveryMessage.value = t('media.view.deviceAdded', { name: device.name })
+    await fetchPlayers()
+  } catch {
+    discoveryError.value = t('media.view.deviceAddFailed', { name: device.name })
   }
 }
 
@@ -82,32 +165,56 @@ function playerStateLabel(state: string): string {
   }
 }
 
-async function togglePlay(player: MediaPlayer) {
-  if (!player.control_available) return
+function supports(player: MediaPlayer, capability: string): boolean {
+  return player.capabilities?.includes(capability) === true
+}
 
-  const requestedState = player.state === 'playing' ? 'paused' : 'playing'
+function clearCommandError(playerID: string) {
+  const remaining = { ...commandErrors.value }
+  delete remaining[playerID]
+  commandErrors.value = remaining
+}
+
+async function playMedia(player: MediaPlayer) {
+  if (!player.control_available || !supports(player, 'play')) return
+  const url = (mediaURLs.value[player.id] || player.current_url || '').trim()
+  if (!url) {
+    commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.mediaURLRequired') }
+    return
+  }
   try {
-    const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/state', { state: requestedState }) as MediaPlayer
+    const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/play', {
+      media_url: url,
+      title: mediaTitles.value[player.id] || undefined,
+      content_type: mediaContentTypes.value[player.id] || undefined
+    }) as MediaPlayer
     Object.assign(player, updated)
-    const remainingErrors = { ...commandErrors.value }
-    delete remainingErrors[player.id]
-    commandErrors.value = remainingErrors
+    mediaURLs.value = { ...mediaURLs.value, [player.id]: url }
+    clearCommandError(player.id)
+  } catch {
+    commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.playbackFailed') }
+  }
+}
+
+async function setPlayerState(player: MediaPlayer, state: 'playing' | 'paused' | 'stopped') {
+  if (!player.control_available || !supports(player, state === 'playing' ? 'play' : state === 'paused' ? 'pause' : 'stop')) return
+  try {
+    const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/state', { state }) as MediaPlayer
+    Object.assign(player, updated)
+    clearCommandError(player.id)
   } catch {
     commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
   }
 }
 
 async function handleVolumeChange(player: MediaPlayer, e: Event) {
-  if (!player.control_available) return
+  if (!player.control_available || !supports(player, 'volume')) return
   const val = parseFloat((e.target as HTMLInputElement).value)
   if (!Number.isFinite(val)) return
-
   try {
     const updated = await apiClient.post('/api/v1/media/players/' + player.id + '/volume', { volume: val }) as MediaPlayer
     Object.assign(player, updated)
-    const remainingErrors = { ...commandErrors.value }
-    delete remainingErrors[player.id]
-    commandErrors.value = remainingErrors
+    clearCommandError(player.id)
   } catch {
     commandErrors.value = { ...commandErrors.value, [player.id]: t('media.view.commandFailed') }
     await fetchPlayers()
@@ -115,22 +222,9 @@ async function handleVolumeChange(player: MediaPlayer, e: Event) {
 }
 
 async function sendBroadcast() {
-  if (!hasControllablePlayers.value || !broadcastMessage.value.trim()) return
-  broadcastStatusType.value = 'success'
-  try {
-    await apiClient.post('/api/v1/media/broadcast', {
-      message: broadcastMessage.value.trim(),
-      volume: 0.85
-    })
-    broadcastStatus.value = t('media.view.broadcastSuccess')
-    setTimeout(() => {
-      broadcastStatus.value = ''
-      isBroadcastModalOpen.value = false
-    }, 2000)
-  } catch {
-    broadcastStatusType.value = 'error'
-    broadcastStatus.value = t('media.view.broadcastError')
-  }
+  if (!broadcastMessage.value.trim()) return
+  broadcastStatusType.value = 'error'
+  broadcastStatus.value = t('media.view.broadcastUnavailable')
 }
 
 async function createPlayer() {
@@ -143,27 +237,29 @@ async function createPlayer() {
     await apiClient.post('/api/v1/media/players', {
       name: newPlayerName.value.trim(),
       platform: newPlayerPlatform.value,
-      area_id: newPlayerArea.value ? newPlayerArea.value : undefined
+      endpoint: newPlayerEndpoint.value.trim() || undefined,
+      device_id: newPlayerDeviceID.value.trim() || undefined,
+      area_id: newPlayerArea.value || undefined
     })
     addSuccess.value = t('media.view.playerSuccess')
     newPlayerName.value = ''
+    newPlayerEndpoint.value = ''
+    newPlayerDeviceID.value = ''
     await fetchPlayers()
     setTimeout(() => {
       addSuccess.value = ''
       isAddModalOpen.value = false
     }, 1200)
-  } catch (err: any) {
+  } catch {
     addError.value = t('media.view.playerError')
   }
 }
 
 async function deletePlayer(id: string, name: string) {
-  if (!confirm(t('media.view.confirmDelete', { name }))) {
-    return
-  }
+  if (!confirm(t('media.view.confirmDelete', { name }))) return
   try {
-    await apiClient.delete(`/api/v1/media/players/${id}`)
-    players.value = players.value.filter(p => p.id !== id)
+    await apiClient.delete('/api/v1/media/players/' + id)
+    players.value = players.value.filter(player => player.id !== id)
   } catch (err) {
     console.error(t('media.view.deleteFailed'), err)
   }
