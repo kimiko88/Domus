@@ -120,6 +120,19 @@
   --primary-glow: rgba(3, 105, 161, 0.22);
   --primary-foreground: #ffffff;
 
+  /* Semantic foregrounds must remain readable on light surfaces and badges. */
+  --color-success: #047857;
+  --color-warning: #92400e;
+  --color-danger: #b91c1c;
+  --color-info: #4338ca;
+  --success: #047857;
+  --warning: #92400e;
+  --danger: #b91c1c;
+  --info: #4338ca;
+  --accent-temp: #c2410c;
+  --accent-humidity: #0e7490;
+  --accent-motion: #7e22ce;
+
   --text-main: #0f172a;
   --text-muted: #334155;
   --text-dim: #475569;

@@ -200,56 +200,17 @@ func (r *MediaRepository) DeletePlayer(ctx context.Context, id string) error {
 	return nil
 }
 
-// SeedDefaultPlayers populates initial sample media players if none exist in the database.
-func (r *MediaRepository) SeedDefaultPlayers(ctx context.Context) error {
-	existing, err := r.ListPlayers(ctx)
-	if err != nil {
-		return err
-	}
-	if len(existing) > 0 {
-		return nil
-	}
-
-	defaults := []*media.MediaPlayer{
-		{
-			ID:            "media_salotto",
-			Name:          "Google Nest Audio (Salotto)",
-			Platform:      media.PlatformCast,
-			State:         media.StateIdle,
-			Volume:        0.65,
-			Muted:         false,
-			CurrentTitle:  "Radio 24 - Il Sole 24 Ore",
-			CurrentArtist: "Diretta Streaming Web",
-			CreatedAt:     time.Now().UTC(),
-		},
-		{
-			ID:            "media_cucina",
-			Name:          "Apple HomePod Mini (Cucina)",
-			Platform:      media.PlatformAirPlay,
-			State:         media.StatePaused,
-			Volume:        0.45,
-			Muted:         false,
-			CurrentTitle:  "Acoustic Morning",
-			CurrentArtist: "Spotify Connect",
-			CreatedAt:     time.Now().UTC(),
-		},
-		{
-			ID:            "media_studio",
-			Name:          "Diffusore Hi-Fi DLNA (Studio)",
-			Platform:      media.PlatformDLNA,
-			State:         media.StatePlaying,
-			Volume:        0.55,
-			Muted:         false,
-			CurrentTitle:  "Domus Ambient Chill",
-			CurrentArtist: "Lossless Audio Hub (FLAC)",
-			CreatedAt:     time.Now().UTC(),
-		},
-	}
-
-	for _, p := range defaults {
-		if err := r.SavePlayer(ctx, p); err != nil {
-			return err
-		}
+// RemoveLegacyDemoPlayers removes only the exact sample records created by
+// older Domus versions. User-created players are left untouched.
+func (r *MediaRepository) RemoveLegacyDemoPlayers(ctx context.Context) error {
+	const query = `
+		DELETE FROM media_players
+		WHERE (id = 'media_salotto' AND name = 'Google Nest Audio (Salotto)' AND platform = 'cast')
+		   OR (id = 'media_cucina' AND name = 'Apple HomePod Mini (Cucina)' AND platform = 'airplay')
+		   OR (id = 'media_studio' AND name = 'Diffusore Hi-Fi DLNA (Studio)' AND platform = 'dlna')
+	`
+	if _, err := r.db.ExecContext(ctx, query); err != nil {
+		return fmt.Errorf("sqlite: failed to remove legacy demo media players: %w", err)
 	}
 	return nil
 }
