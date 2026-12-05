@@ -1176,7 +1176,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				var mediaRepo appmedia.Repository = appmedia.NewMemoryRepository()
 				if srv.repos.Media != nil {
 					mediaRepo = srv.repos.Media
-					_ = srv.repos.Media.SeedDefaultPlayers(context.Background())
+					if err := srv.repos.Media.RemoveLegacyDemoPlayers(context.Background()); err != nil {
+						slog.Warn("failed to remove legacy demo media players", "error", err)
+					}
 				}
 				mediaSvc := appmedia.NewService(mediaRepo, srv.bus)
 
