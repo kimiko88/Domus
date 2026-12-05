@@ -59,6 +59,7 @@ type PlaybackStatus struct {
 	CurrentArtist   string
 	PositionSeconds float64
 	DurationSeconds float64
+	Capabilities    []string
 }
 
 type BroadcastAnnouncement struct {
