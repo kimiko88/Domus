@@ -34,8 +34,8 @@ describe('MediaPlayerView.vue', () => {
     expect(wrapper.text()).toContain('Speaker Salotto')
     expect(wrapper.text()).toContain('Solo registrato')
     expect(wrapper.text()).toContain('Driver audio non configurato')
-    expect(wrapper.find('.play-btn').isDisabled()).toBe(true)
-    expect(wrapper.find('.vol-slider').isDisabled()).toBe(true)
+    expect(wrapper.find('.play-btn').attributes()).toHaveProperty('disabled')
+    expect(wrapper.find('.vol-slider').attributes()).toHaveProperty('disabled')
   })
 
   it('does not send playback commands when no real transport is available', async () => {
@@ -52,7 +52,7 @@ describe('MediaPlayerView.vue', () => {
 
     const broadcastBtn = wrapper.find('.broadcast-trigger-btn')
     expect(broadcastBtn.exists()).toBe(true)
-    expect(broadcastBtn.isDisabled()).toBe(true)
+    expect(broadcastBtn.attributes()).toHaveProperty('disabled')
     expect(wrapper.find('.modal-backdrop').exists()).toBe(false)
   })
 
