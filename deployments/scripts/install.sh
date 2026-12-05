@@ -167,7 +167,9 @@ command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
 command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
 command -v python3 >/dev/null 2>&1 || need_pkgs+=(python3)
 if command -v python3 >/dev/null 2>&1; then
-    python3 -m venv --help >/dev/null 2>&1 || need_pkgs+=(python3-venv)
+    # "venv --help" works even when ensurepip is missing; test the module
+    # that actually bootstraps pip inside the isolated pyatv environment.
+    python3 -c 'import ensurepip' >/dev/null 2>&1 || need_pkgs+=(python3-venv)
 else
     need_pkgs+=(python3-venv)
 fi
