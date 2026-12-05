@@ -524,6 +524,30 @@ func (h *EcosystemHandler) ListMediaPlayers(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, players)
 }
 
+func (h *EcosystemHandler) PairAirPlay(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Endpoint string `json:"endpoint"`
+		PIN      string `json:"pin"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Endpoint) == "" || strings.TrimSpace(req.PIN) == "" {
+		writeError(w, http.StatusBadRequest, "AIRPLAY_PAIRING_INPUT_REQUIRED", "endpoint and PIN are required")
+		return
+	}
+	if err := h.mediaSvc.PairAirPlay(r.Context(), req.Endpoint, req.PIN); err != nil {
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusBadGateway, "AIRPLAY_PAIRING_FAILED", err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"paired": true})
+}
+
 func (h *EcosystemHandler) DiscoverMediaPlayers(w http.ResponseWriter, r *http.Request) {
 	report := h.mediaSvc.Discover(r.Context())
 	writeJSON(w, http.StatusOK, report)
