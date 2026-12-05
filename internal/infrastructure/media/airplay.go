@@ -368,6 +368,11 @@ func (d *AirPlayDriver) SetVolume(ctx context.Context, player *domainMedia.Media
 	return status, nil
 }
 
+// Close stops any Domus-owned RAOP stream before a player is removed.
+func (d *AirPlayDriver) Close(ctx context.Context, player *domainMedia.MediaPlayer) error {
+	return d.closeSession(ctx, player.ID)
+}
+
 func (d *AirPlayDriver) currentSession(playerID string) *raopSession {
 	d.mu.Lock()
 	defer d.mu.Unlock()
