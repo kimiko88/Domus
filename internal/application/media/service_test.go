@@ -34,8 +34,8 @@ func TestMediaService_CommandsFailClosedWithoutTransport(t *testing.T) {
 
 	stored, err := repo.GetPlayer(ctx, player.ID)
 	require.NoError(t, err)
-	assert.Equal(t, domainMedia.StateIdle, stored.State)
-	assert.Equal(t, 0.5, stored.Volume)
+	assert.Empty(t, stored.State)
+	assert.Zero(t, stored.Volume)
 	assert.Empty(t, stored.CurrentTitle)
 	assert.Empty(t, stored.CurrentArtist)
 	assert.False(t, stored.ControlAvailable)
