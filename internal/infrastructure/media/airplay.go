@@ -45,6 +45,7 @@ type airPlayRequest struct {
 	Host    string  `json:"host,omitempty"`
 	URL     string  `json:"url,omitempty"`
 	Volume  float64 `json:"volume,omitempty"`
+	Pin     string  `json:"pin,omitempty"`
 }
 
 type airPlayDevice struct {
@@ -163,6 +164,21 @@ func (d *AirPlayDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlaye
 		players = append(players, player)
 	}
 	return players, nil
+}
+
+// Pair completes RAOP PIN pairing and persists credentials in pyatv FileStorage.
+func (d *AirPlayDriver) Pair(ctx context.Context, host, pin string) error {
+	if err := validatePrivateHost(ctx, host); err != nil {
+		return err
+	}
+	reply, err := d.runOnce(ctx, airPlayRequest{Action: "pair", Host: host, Pin: strings.TrimSpace(pin)})
+	if err != nil {
+		return err
+	}
+	if !reply.OK || !reply.Paired {
+		return errors.New("AirPlay RAOP pairing did not complete")
+	}
+	return nil
 }
 
 func (d *AirPlayDriver) Probe(ctx context.Context, player *domainMedia.MediaPlayer) (domainMedia.PlaybackStatus, error) {
