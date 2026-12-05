@@ -19,13 +19,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Download Go modules
-        run: go mod download
-      - name: Upload resolved Go checksums
+      - name: Resolve Go module graph and checksums
+        run: go mod tidy
+      - name: Upload resolved Go manifests
         uses: actions/upload-artifact@v4
         with:
-          name: go-sum-resolved
-          path: go.sum
+          name: go-manifests-resolved
+          path: |
+            go.mod
+            go.sum
           if-no-files-found: error
       - name: Test
         run: go test ./...
