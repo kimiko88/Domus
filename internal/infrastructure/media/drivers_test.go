@@ -2,6 +2,7 @@ package media
 
 import (
 	"encoding/xml"
+	"net/url"
 	"strings"
 	"testing"
 
