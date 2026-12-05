@@ -17,6 +17,7 @@ import {
   AlertCircle
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import type { Area } from '../api/types'
 
 const { t } = useI18n()
 
@@ -24,7 +25,7 @@ interface MediaPlayer {
   id: string
   name: string
   platform: 'cast' | 'airplay' | 'dlna' | 'local'
-  state: 'idle' | 'playing' | 'paused'
+  state: 'idle' | 'playing' | 'paused' | ''
   volume: number
   muted: boolean
   current_title?: string
@@ -34,6 +35,7 @@ interface MediaPlayer {
 }
 
 const players = ref<MediaPlayer[]>([])
+const areas = ref<Area[]>([])
 const loading = ref(false)
 
 // Broadcast Modal
@@ -57,6 +59,11 @@ async function fetchPlayers() {
   try {
     const list = await apiClient.get<MediaPlayer[]>('/api/v1/media/players')
     players.value = (list || []).map(player => ({ ...player, control_available: player.control_available === true }))
+    try {
+      areas.value = await apiClient.get<Area[]>('/api/v1/areas') || []
+    } catch {
+      areas.value = []
+    }
   } catch {
     players.value = []
   } finally {
@@ -191,6 +198,14 @@ onMounted(() => {
       </div>
     </header>
 
+    <div v-if="!hasControllablePlayers" class="transport-notice glass-panel" role="status">
+      <AlertCircle :size="20" />
+      <div>
+        <strong>{{ t('media.view.noTransportTitle') }}</strong>
+        <p>{{ t('media.view.noTransportHint') }}</p>
+      </div>
+    </div>
+
     <!-- Players Grid -->
     <div v-if="players.length === 0" class="empty-players glass-panel">
       <Speaker :size="48" class="empty-icon text-muted" />
@@ -250,13 +265,13 @@ onMounted(() => {
               min="0"
               max="1"
               step="0.05"
-              :value="p.volume"
+              :value="p.control_available ? p.volume : 0"
               :disabled="!p.control_available"
               :aria-label="t('media.view.volume')"
               class="vol-slider"
               @change="handleVolumeChange(p, $event)"
             />
-            <span class="vol-percent">{{ Math.round(p.volume * 100) }}%</span>
+            <span class="vol-percent">{{ p.control_available ? Math.round(p.volume * 100) + '%' : '—' }}</span>
           </div>
         </div>
         <div v-if="commandErrors[p.id]" class="status-banner error" role="status">
@@ -356,12 +371,7 @@ onMounted(() => {
               <label class="form-label" for="player-area">{{ t('media.view.area') }}</label>
               <select id="player-area" v-model="newPlayerArea" class="form-select">
                 <option value="">{{ t('media.view.noArea') }}</option>
-                <option value="salotto">{{ t('media.view.salotto') }}</option>
-                <option value="cucina">{{ t('media.view.cucina') }}</option>
-                <option value="camera">{{ t('media.view.camera') }}</option>
-                <option value="studio">{{ t('media.view.studio') }}</option>
-                <option value="bagno">{{ t('media.view.bagno') }}</option>
-                <option value="giardino">{{ t('media.view.giardino') }}</option>
+                <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
               </select>
             </div>
           </div>
@@ -496,6 +506,37 @@ onMounted(() => {
 .btn-send:disabled {
   opacity: 0.58;
   box-shadow: none;
+}
+
+.transport-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-card);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-lg, 14px);
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+
+.transport-notice > :first-child {
+  flex: 0 0 auto;
+  color: var(--primary);
+  margin-top: 2px;
+}
+
+.transport-notice strong {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.transport-notice p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
 }
 
 .empty-players {
