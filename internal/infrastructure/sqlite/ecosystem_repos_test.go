@@ -206,6 +206,8 @@ func TestMediaRepository_SQLite(t *testing.T) {
 		ID:            "media_living_room",
 		Name:          "Soundbar TV Salotto",
 		Platform:      media.PlatformDLNA,
+		Endpoint:      "192.168.1.25:1400/desc.xml",
+		CurrentURL:    "https://music.example.test/track.mp3",
 		State:         media.StatePlaying,
 		Volume:        0.75,
 		Muted:         false,
@@ -221,10 +223,14 @@ func TestMediaRepository_SQLite(t *testing.T) {
 	assert.Equal(t, "Soundbar TV Salotto", got.Name)
 	assert.Equal(t, 0.75, got.Volume)
 	assert.Equal(t, "Bohemian Rhapsody", got.CurrentTitle)
+	assert.Equal(t, "192.168.1.25:1400/desc.xml", got.Endpoint)
+	assert.Equal(t, "https://music.example.test/track.mp3", got.CurrentURL)
 
 	list, err := repos.Media.ListPlayers(ctx)
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
+	assert.Equal(t, "192.168.1.25:1400/desc.xml", list[0].Endpoint)
+	assert.Equal(t, "https://music.example.test/track.mp3", list[0].CurrentURL)
 
 	// Update existing player
 	player.Volume = 0.80
