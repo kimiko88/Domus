@@ -137,7 +137,7 @@ func (r *MediaRepository) GetPlayer(ctx context.Context, id string) (*media.Medi
 // ListPlayers returns all registered media players.
 func (r *MediaRepository) ListPlayers(ctx context.Context) ([]*media.MediaPlayer, error) {
 	query := `
-		SELECT id, name, device_id, area_id, platform, state, volume, muted, current_title, current_artist, created_at
+		SELECT id, name, device_id, endpoint, area_id, platform, state, volume, muted, current_title, current_artist, current_url, created_at
 		FROM media_players
 		ORDER BY name ASC
 	`
