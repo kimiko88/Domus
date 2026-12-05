@@ -20,18 +20,18 @@ const (
 )
 
 type MediaPlayer struct {
-	ID            string      `json:"id"`
-	Name          string      `json:"name"`
-	DeviceID      string      `json:"device_id,omitempty"`
-	AreaID        *string     `json:"area_id,omitempty"`
-	Platform      Platform    `json:"platform"`
-	State         PlayerState `json:"state"`
-	Volume        float64     `json:"volume"` // 0.0 to 1.0
-	Muted         bool        `json:"muted"`
-	ControlAvailable bool      `json:"control_available"`
-	CurrentTitle  string      `json:"current_title,omitempty"`
-	CurrentArtist string      `json:"current_artist,omitempty"`
-	CreatedAt     time.Time   `json:"created_at"`
+	ID               string      `json:"id"`
+	Name             string      `json:"name"`
+	DeviceID         string      `json:"device_id,omitempty"`
+	AreaID           *string     `json:"area_id,omitempty"`
+	Platform         Platform    `json:"platform"`
+	State            PlayerState `json:"state"`
+	Volume           float64     `json:"volume"` // 0.0 to 1.0; zero when unknown
+	Muted            bool        `json:"muted"`
+	ControlAvailable bool        `json:"control_available"`
+	CurrentTitle     string      `json:"current_title,omitempty"`
+	CurrentArtist    string      `json:"current_artist,omitempty"`
+	CreatedAt        time.Time   `json:"created_at"`
 }
 
 type BroadcastAnnouncement struct {
