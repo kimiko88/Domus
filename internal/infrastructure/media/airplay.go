@@ -320,7 +320,10 @@ func (d *AirPlayDriver) SetState(ctx context.Context, player *domainMedia.MediaP
 		if player.CurrentURL == "" {
 			return domainMedia.PlaybackStatus{}, errors.New("no previous AirPlay stream is available to resume")
 		}
-		return d.Play(ctx, player, domainMedia.PlayRequest{URL: player.CurrentURL, Title: player.CurrentTitle, Artist: player.CurrentArtist, ContentType: "audio/mpeg"})
+		return d.Play(ctx, player, domainMedia.PlayRequest{
+			URL: player.CurrentURL, Title: player.CurrentTitle, Artist: player.CurrentArtist,
+			ContentType: domainMedia.InferContentType(player.CurrentURL),
+		})
 	case domainMedia.StateStopped:
 		if err := d.closeSession(ctx, player.ID); err != nil {
 			return domainMedia.PlaybackStatus{}, err
