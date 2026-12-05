@@ -12,13 +12,12 @@ describe('MediaPlayerView.vue', () => {
         return [
           {
             id: 'media_living',
-            name: 'Google Nest Hub Salotto',
-            platform: 'cast',
-            state: 'playing',
-            volume: 0.70,
+            name: 'Speaker Salotto',
+            platform: 'dlna',
+            state: 'idle',
+            volume: 0.5,
             muted: false,
-            current_title: 'Radio Monte Carlo',
-            current_artist: 'Live Streaming Web'
+            control_available: false
           }
         ] as any
       }
@@ -27,31 +26,37 @@ describe('MediaPlayerView.vue', () => {
     vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true } as any)
   })
 
-  it('renders media players and playback details', async () => {
+  it('renders registered devices without pretending they are connected', async () => {
     const wrapper = mount(MediaPlayerView)
     await flushPromises()
 
     expect(wrapper.text()).toContain('Audio Multi-room')
-    expect(wrapper.text()).toContain('Google Nest Hub Salotto')
-    expect(wrapper.text()).toContain('Radio Monte Carlo')
-    expect(wrapper.text()).toContain('70%')
+    expect(wrapper.text()).toContain('Speaker Salotto')
+    expect(wrapper.text()).toContain('Solo registrato')
+    expect(wrapper.text()).toContain('Driver audio non configurato')
+    expect(wrapper.find('.play-btn').isDisabled()).toBe(true)
+    expect(wrapper.find('.vol-slider').isDisabled()).toBe(true)
   })
 
-  it('opens voice announcement modal on broadcast button click', async () => {
+  it('does not send playback commands when no real transport is available', async () => {
+    const wrapper = mount(MediaPlayerView)
+    await flushPromises()
+
+    expect(wrapper.find('.play-btn').isDisabled()).toBe(true)
+    expect(apiClient.post).not.toHaveBeenCalled()
+  })
+
+  it('keeps voice announcements disabled without a controllable speaker', async () => {
     const wrapper = mount(MediaPlayerView)
     await flushPromises()
 
     const broadcastBtn = wrapper.find('.broadcast-trigger-btn')
     expect(broadcastBtn.exists()).toBe(true)
-
-    await broadcastBtn.trigger('click')
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.find('.modal-backdrop').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Diffusione Vocale Sincronizzata')
+    expect(broadcastBtn.isDisabled()).toBe(true)
+    expect(wrapper.find('.modal-backdrop').exists()).toBe(false)
   })
 
-  it('opens add player modal on add button click', async () => {
+  it('opens the device registration modal', async () => {
     const wrapper = mount(MediaPlayerView)
     await flushPromises()
 
@@ -62,6 +67,7 @@ describe('MediaPlayerView.vue', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('.modal-backdrop').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Registra Media Player nel Database')
+    expect(wrapper.text()).toContain('Registra dispositivo audio')
+    expect(wrapper.text()).toContain('non abilita la riproduzione')
   })
 })
