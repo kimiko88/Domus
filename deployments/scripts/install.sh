@@ -166,6 +166,17 @@ done
 command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
 command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
 command -v python3 >/dev/null 2>&1 || need_pkgs+=(python3)
+
+# pyatv's miniaudio wheel can emit illegal instructions on Raspberry Pi.
+# Build that one dependency from source on ARM; keep x86 installs wheel-based.
+MEDIA_PIP_NO_BINARY=""
+case "$(uname -m)" in
+    aarch64|armv7l|armv6l)
+        command -v cc >/dev/null 2>&1 || need_pkgs+=(build-essential)
+        MEDIA_PIP_NO_BINARY="--no-binary=miniaudio"
+        ;;
+esac
+
 if command -v python3 >/dev/null 2>&1; then
     # "venv --help" works even when ensurepip is missing; test the module
     # that actually bootstraps pip inside the isolated pyatv environment.
@@ -792,7 +803,11 @@ chmod 0640 "${ENV_FILE}"
 log_info "Preparing local audio and AirPlay runtime"
 mkdir -p "$(dirname "${DOMUS_MEDIA_VENV_DIR}")"
 python3 -m venv "${DOMUS_MEDIA_VENV_DIR}"
-"${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "pyatv==0.18.0"
+if [[ -n "${MEDIA_PIP_NO_BINARY}" ]]; then
+    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "${MEDIA_PIP_NO_BINARY}" "pyatv==0.18.0"
+else
+    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "pyatv==0.18.0"
+fi
 chown -R root:"${DOMUS_GROUP}" "${DOMUS_MEDIA_VENV_DIR}"
 chmod -R g+rX "${DOMUS_MEDIA_VENV_DIR}"
 if ! grep -q '^DOMUS_MEDIA_PYTHON=' "${ENV_FILE}"; then
