@@ -213,7 +213,9 @@ func (s *Service) ListPlayers(ctx context.Context) ([]*domainMedia.MediaPlayer, 
 			}
 			applyStatus(player, status)
 			player.ControlAvailable = true
-			player.Capabilities = append([]string(nil), driver.Capabilities()...)
+			if len(player.Capabilities) == 0 {
+				player.Capabilities = append([]string(nil), driver.Capabilities()...)
+			}
 		}()
 	}
 	wg.Wait()
@@ -225,6 +227,14 @@ func (s *Service) GetPlayer(ctx context.Context, id string) (*domainMedia.MediaP
 }
 
 func (s *Service) DeletePlayer(ctx context.Context, id string) error {
+	player, playerErr := s.repo.GetPlayer(ctx, id)
+	if playerErr == nil {
+		if closer, ok := s.drivers[player.Platform].(interface {
+			Close(context.Context, *domainMedia.MediaPlayer) error
+		}); ok {
+			_ = closer.Close(ctx, player)
+		}
+	}
 	return s.repo.DeletePlayer(ctx, id)
 }
 
@@ -273,7 +283,16 @@ func (s *Service) SetState(ctx context.Context, id string, state domainMedia.Pla
 	if state != domainMedia.StatePlaying && state != domainMedia.StatePaused && state != domainMedia.StateStopped {
 		return nil, fmt.Errorf("unsupported playback state %q", state)
 	}
-	if !hasCapability(driver.Capabilities(), string(state)) {
+	capability := ""
+	switch state {
+	case domainMedia.StatePlaying:
+		capability = "play"
+	case domainMedia.StatePaused:
+		capability = "pause"
+	case domainMedia.StateStopped:
+		capability = "stop"
+	}
+	if !hasCapability(driver.Capabilities(), capability) {
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedOperation, state)
 	}
 	status, err := driver.SetState(ctx, player, state)
@@ -282,7 +301,9 @@ func (s *Service) SetState(ctx context.Context, id string, state domainMedia.Pla
 	}
 	applyStatus(player, status)
 	player.ControlAvailable = true
-	player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	if len(player.Capabilities) == 0 {
+		player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	}
 	if err := s.repo.SavePlayer(ctx, player); err != nil {
 		return nil, err
 	}
@@ -307,7 +328,9 @@ func (s *Service) SetVolume(ctx context.Context, id string, volume float64) (*do
 	}
 	applyStatus(player, status)
 	player.ControlAvailable = true
-	player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	if len(player.Capabilities) == 0 {
+		player.Capabilities = append([]string(nil), driver.Capabilities()...)
+	}
 	if err := s.repo.SavePlayer(ctx, player); err != nil {
 		return nil, err
 	}
@@ -364,6 +387,9 @@ func applyStatus(player *domainMedia.MediaPlayer, status domainMedia.PlaybackSta
 	}
 	if status.CurrentArtist != "" {
 		player.CurrentArtist = status.CurrentArtist
+	}
+	if len(status.Capabilities) > 0 {
+		player.Capabilities = append([]string(nil), status.Capabilities...)
 	}
 }
 
