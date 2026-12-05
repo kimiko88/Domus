@@ -133,12 +133,17 @@ async function discoverDevices() {
 }
 
 async function addDiscoveredDevice(device: DiscoveredDevice) {
-  if (device.pairing_required) {
-    discoveryError.value = t('media.view.pairingRequired')
-    return
-  }
   discoveryError.value = ''
   try {
+    if (device.pairing_required) {
+      const pin = window.prompt(t('media.view.enterPairingPIN', { name: device.name }))
+      if (!pin?.trim()) return
+      await apiClient.post('/api/v1/media/pair-airplay', {
+        endpoint: device.endpoint,
+        pin: pin.trim()
+      })
+    }
+
     await apiClient.post('/api/v1/media/players', {
       name: device.name,
       platform: device.platform,
@@ -150,7 +155,9 @@ async function addDiscoveredDevice(device: DiscoveredDevice) {
     discoveryMessage.value = t('media.view.deviceAdded', { name: device.name })
     await fetchPlayers()
   } catch {
-    discoveryError.value = t('media.view.deviceAddFailed', { name: device.name })
+    discoveryError.value = device.pairing_required
+      ? t('media.view.pairingFailed', { name: device.name })
+      : t('media.view.deviceAddFailed', { name: device.name })
   }
 }
 
@@ -349,9 +356,9 @@ onMounted(() => {
             <small>{{ device.endpoint }}</small>
             <small v-if="device.pairing_required" class="pairing-warning">{{ t('media.view.pairingRequired') }}</small>
           </div>
-          <button class="device-add-btn" :disabled="device.pairing_required" :title="device.pairing_required ? t('media.view.pairingHelp') : t('media.view.addDiscovered')" @click="addDiscoveredDevice(device)">
+          <button class="device-add-btn" :title="device.pairing_required ? t('media.view.pairingHelp') : t('media.view.addDiscovered')" @click="addDiscoveredDevice(device)">
             <Plus :size="17" />
-            <span>{{ device.pairing_required ? t('media.view.pairFirst') : t('media.view.addDiscovered') }}</span>
+            <span>{{ device.pairing_required ? t('media.view.pairAndAdd') : t('media.view.addDiscovered') }}</span>
           </button>
         </article>
       </div>
