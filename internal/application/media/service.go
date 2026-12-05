@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -270,7 +271,7 @@ func (s *Service) Play(ctx context.Context, id string, request domainMedia.PlayR
 		return nil, err
 	}
 	request.URL = strings.TrimSpace(request.URL)
-	if err := validateMediaURL(request.URL); err != nil {
+	if err := validateMediaURL(ctx, request.URL); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(request.Title) == "" {
@@ -398,10 +399,43 @@ func (s *Service) getControllablePlayer(ctx context.Context, id string) (*domain
 	return player, driver, nil
 }
 
-func validateMediaURL(raw string) error {
+func validateMediaURL(ctx context.Context, raw string) error {
 	u, err := url.ParseRequestURI(raw)
-	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") || u.Fragment != "" {
 		return ErrInvalidMediaURL
+	}
+
+	unsafeIP := func(ip net.IP) bool {
+		if ip == nil {
+			return true
+		}
+		if ipv4 := ip.To4(); ipv4 != nil {
+			ip = ipv4
+		}
+		return ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() ||
+			ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); ip != nil {
+		if unsafeIP(ip) {
+			return ErrInvalidMediaURL
+		}
+		return nil
+	}
+
+	// Resolve hostnames when possible so aliases such as "localhost" cannot
+	// bypass the literal-IP checks. An unresolvable .local name is still allowed
+	// because a Cast/DLNA renderer may resolve it using mDNS on its own network.
+	lookupCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	addresses, lookupErr := net.DefaultResolver.LookupIPAddr(lookupCtx, host)
+	if lookupErr == nil {
+		for _, address := range addresses {
+			if unsafeIP(address.IP) {
+				return ErrInvalidMediaURL
+			}
+		}
 	}
 	return nil
 }
