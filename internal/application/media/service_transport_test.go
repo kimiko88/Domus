@@ -243,3 +243,17 @@ func TestMediaServiceAllowsPrivateLANMusicSources(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "http://192.168.1.20:4533/stream.mp3", driver.lastRequest.URL)
 }
+
+func TestMediaServiceRejectsUnknownPlatform(t *testing.T) {
+	svc := appmedia.NewService(appmedia.NewMemoryRepository(), nil)
+	_, err := svc.RegisterPlayerWithEndpoint(
+		context.Background(),
+		"Unknown renderer",
+		domainMedia.Platform("chromecast"),
+		"device-1",
+		"192.168.1.25:8009",
+		nil,
+	)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported media platform")
+}
