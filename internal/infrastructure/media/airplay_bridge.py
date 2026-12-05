@@ -8,7 +8,7 @@ import asyncio
 import json
 import os
 import sys
-from typing import Any
+from typing import Any, Optional
 
 import pyatv
 from pyatv.const import Protocol
@@ -68,7 +68,7 @@ async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, ho
     return devices
 
 
-async def pair_device(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str, pin: str | None) -> None:
+async def pair_device(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str, pin: Optional[str]) -> None:
     configs = await pyatv.scan(
         loop=loop, timeout=5, protocol=Protocol.RAOP, hosts=[host], storage=storage
     )
