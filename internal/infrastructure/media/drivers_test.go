@@ -39,6 +39,20 @@ func TestParseALSAHardwareDevicesIgnoresPCMDescriptionsAndAliases(t *testing.T) 
 	`)
 	assert.Empty(t, parseALSAHardwareDevices(output))
 }
+func TestFriendlyALSADeviceNameUsesReadableRaspberryPiLabels(t *testing.T) {
+	assert.Equal(t, "Raspberry Pi — Uscita cuffie", friendlyALSADeviceName("Headphones", "bcm2835 Headphones", "bcm2835 Headphones"))
+	assert.Equal(t, "Raspberry Pi — HDMI 0", friendlyALSADeviceName("vc4hdmi0", "vc4-hdmi-0", "MAI PCM i2s-hifi-0"))
+	assert.Equal(t, "Raspberry Pi — HDMI 1", friendlyALSADeviceName("vc4hdmi1", "vc4-hdmi-1", "MAI PCM i2s-hifi-0"))
+	assert.Equal(t, "USB Audio Device — USB Audio", friendlyALSADeviceName("Device", "USB Audio Device", "USB Audio"))
+}
+
+func TestAirPlayFriendlyNameIncludesKnownModel(t *testing.T) {
+	assert.Equal(t, "HomePod mini — Camera da letto", airPlayFriendlyName("HomePod Mini", "Camera da letto"))
+	assert.Equal(t, "Apple TV 4 — Camera Mia (2)", airPlayFriendlyName("Apple TV 4", "Camera Mia (2)"))
+	assert.Equal(t, "Ricevitore sconosciuto", airPlayFriendlyName("", "Ricevitore sconosciuto"))
+	assert.Equal(t, "HomePod mini", airPlayFriendlyName("HomePod Mini", ""))
+}
+
 func TestSupportsRAOPMedia(t *testing.T) {
 	for _, tc := range []struct {
 		url  string

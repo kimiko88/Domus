@@ -5,8 +5,10 @@ Only the RAOP protocol is selected. Pairing credentials are stored in the
 service user's FileStorage and are never passed on command-line arguments.
 """
 import asyncio
+import ipaddress
 import json
 import os
+import shutil
 import sys
 from typing import Any, Optional
 
@@ -21,12 +23,22 @@ def emit(value: dict[str, Any]) -> None:
 
 
 async def storage_for(loop: asyncio.AbstractEventLoop) -> FileStorage:
-    filename = os.environ.get(
+    filename = os.path.abspath(os.path.expanduser(os.environ.get(
         "DOMUS_MEDIA_AIRPLAY_STORAGE",
         os.path.join(os.path.expanduser("~"), ".pyatv.conf"),
-    )
+    )))
+    # An empty file contains no pairing credentials and makes pyatv fail with
+    # JSONDecodeError("Expecting value"). Treat it as fresh storage. Never
+    # rewrite a non-empty malformed file: it may contain recoverable credentials.
+    if os.path.isfile(filename) and os.path.getsize(filename) == 0:
+        os.unlink(filename)
     storage = FileStorage(filename, loop)
-    await storage.load()
+    try:
+        await storage.load()
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            f"pyatv storage is not valid JSON: {filename}; file was left unchanged"
+        ) from error
     return storage
 
 
@@ -57,19 +69,106 @@ async def scan_configs(
     return await pyatv.scan(**kwargs)
 
 
+def parse_avahi_raop_hosts(output: bytes) -> list[str]:
+    """Extract resolved IPv4 RAOP hosts from avahi-browse --parsable output."""
+    hosts: set[str] = set()
+    for line in output.decode("utf-8", "replace").splitlines():
+        # Parsable resolved rows have: =;interface;protocol;name;type;domain;
+        # hostname;address;port;txt
+        fields = line.split(";")
+        if len(fields) < 9 or fields[0] != "=" or fields[4] != "_raop._tcp":
+            continue
+        if fields[2] != "IPv4":
+            continue
+        try:
+            address = ipaddress.ip_address(fields[7].strip())
+        except ValueError:
+            continue
+        if (
+            address.version == 4
+            and address.is_private
+            and not address.is_loopback
+            and not address.is_link_local
+            and not address.is_multicast
+            and not address.is_unspecified
+        ):
+            hosts.add(str(address))
+    return sorted(hosts)
+
+
+async def avahi_raop_hosts(timeout: float = 2.5) -> list[str]:
+    """Return Avahi-resolved RAOP hosts when avahi-browse is available."""
+    executable = shutil.which("avahi-browse")
+    if not executable:
+        return []
+    try:
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "--resolve",
+            "--terminate",
+            "--parsable",
+            "--no-db-lookup",
+            "_raop._tcp",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        if "process" in locals() and process.returncode is None:
+            process.kill()
+            await process.communicate()
+        return []
+    except (OSError, RuntimeError):
+        return []
+    return parse_avahi_raop_hosts(output)
+
+
+def model_name(config: Any) -> str:
+    """Return a friendly model label only when pyatv positively identified it."""
+    info = getattr(config, "device_info", None)
+    if info is None:
+        return ""
+    model = getattr(info, "model", None)
+    if model is None or getattr(model, "name", "Unknown") == "Unknown":
+        return ""
+    return str(getattr(info, "model_str", "") or "").strip()
+
+
 async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: Optional[str]) -> list[dict[str, Any]]:
-    # HomePod mini advertises RAOP for audio. Scan all services and then select
-    # configurations that expose RAOP, rather than restricting the Bonjour scan.
-    configs = await scan_configs(loop, storage, host, timeout=8)
+    # pyatv multicast scanning works for many receivers, but some RAOP speakers
+    # (including some HomePod configurations) are visible to Avahi and respond
+    # to pyatv's direct host scan while not appearing in pyatv's multicast scan.
+    configs = await scan_configs(loop, storage, host, timeout=5 if host is None else 8)
+    if host is None:
+        known_hosts = await avahi_raop_hosts()
+        already_found = {str(config.address) for config in configs}
+        missing_hosts = [address for address in known_hosts if address not in already_found]
+        if missing_hosts:
+            try:
+                direct_configs = await pyatv.scan(
+                    loop=loop,
+                    timeout=3,
+                    hosts=missing_hosts,
+                    storage=storage,
+                )
+                configs.extend(direct_configs)
+            except Exception as error:
+                print(f"Avahi RAOP direct-scan fallback failed: {error}", file=sys.stderr)
+
     devices: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for config in configs:
         service = config.get_service(Protocol.RAOP)
         if service is None:
             continue
         required, _ = service_details(config)
         address = str(config.address)
+        if address in seen:
+            continue
+        seen.add(address)
         devices.append({
             "name": config.name or address,
+            "model": model_name(config),
             "device_id": config.identifier,
             "endpoint": address,
             "pairing_required": required,

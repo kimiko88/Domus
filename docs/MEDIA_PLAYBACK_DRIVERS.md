@@ -84,6 +84,10 @@ same LAN/VLAN and wireless client isolation is disabled.
   description and SOAP requests to the renderer's advertised control endpoints.
 - **AirPlay / RAOP:** mDNS discovery and the receiver's advertised RAOP service.
   Pairing and the audio stream use the network ports advertised by the receiver.
+  When `avahi-browse` is installed and the Avahi daemon is running, Domus also
+  resolves `_raop._tcp` entries and asks pyatv to scan only the RAOP hosts that
+  its multicast scan missed. Avahi is an optional discovery fallback; it does
+  not replace pyatv for device validation or playback.
 - **Local ALSA:** no network discovery; MPV opens a local PCM device exposed by
   ALSA (for example `default`, `sysdefault:CARD=...` or `plughw:1,0`).
 
@@ -105,6 +109,24 @@ For an AirPlay receiver that needs RAOP pairing, choose **Associa e aggiungi**
 and enter the PIN displayed by the receiver. Domus stores the pairing
 credentials in the pyatv storage file and registers the speaker only after
 pairing succeeds.
+
+AirPlay card names include the model when pyatv can identify it (for example,
+`HomePod mini — Camera da letto` or `Apple TV 4 — Camera Mia`). If the model
+is unknown, Domus keeps the receiver's advertised name instead of guessing.
+
+The service uses the storage path configured by
+`DOMUS_MEDIA_AIRPLAY_STORAGE` (installed by default as
+`/var/lib/domus/pyatv.conf`). A manual `atvremote` check must use the same
+file; otherwise it may test a different per-user file:
+
+```bash
+sudo -u domus /opt/domus/venvs/media/bin/atvremote \
+  --storage-filename /var/lib/domus/pyatv.conf --debug scan
+```
+
+A zero-byte pyatv storage file is safely treated as new storage because it
+cannot contain pairing credentials. A non-empty invalid file is left intact
+and reported as a configuration error; back it up before repairing it.
 
 Manual registration is available when discovery is blocked. Supply the actual
 renderer endpoint, not a marketing name:
