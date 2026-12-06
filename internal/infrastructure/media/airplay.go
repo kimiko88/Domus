@@ -49,11 +49,12 @@ type airPlayRequest struct {
 }
 
 type airPlayDevice struct {
-	Name           string `json:"name"`
-	DeviceID       string `json:"device_id"`
-	Endpoint       string `json:"endpoint"`
-	PairingRequired bool  `json:"pairing_required"`
-	Paired         bool   `json:"paired"`
+	Name            string `json:"name"`
+	Model           string `json:"model,omitempty"`
+	DeviceID        string `json:"device_id"`
+	Endpoint        string `json:"endpoint"`
+	PairingRequired bool   `json:"pairing_required"`
+	Paired          bool   `json:"paired"`
 }
 
 type airPlayReply struct {
@@ -66,6 +67,31 @@ type airPlayReply struct {
 	Finished     bool            `json:"finished,omitempty"`
 	Event        string          `json:"event,omitempty"`
 	Capabilities []string        `json:"capabilities,omitempty"`
+}
+
+// airPlayFriendlyName combines the advertised room/name with pyatv's
+// detected model so users can distinguish a HomePod from an Apple TV.
+func airPlayFriendlyName(model, name string) string {
+	model = strings.TrimSpace(model)
+	name = strings.TrimSpace(name)
+	switch strings.ToLower(model) {
+	case "homepod mini":
+		model = "HomePod mini"
+	case "homepod":
+		model = "HomePod"
+	case "homepod gen2":
+		model = "HomePod (2ª generazione)"
+	}
+	if model == "" {
+		return name
+	}
+	if name == "" {
+		return model
+	}
+	if strings.Contains(strings.ToLower(name), strings.ToLower(model)) {
+		return name
+	}
+	return model + " — " + name
 }
 
 func NewAirPlayDriver() *AirPlayDriver {
@@ -165,7 +191,7 @@ func (d *AirPlayDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlaye
 			rejected = append(rejected, fmt.Sprintf("%s (%s): %v", device.Name, device.Endpoint, err))
 			continue
 		}
-		player := audioPlayer(device.Name, domainMedia.PlatformAirPlay, device.DeviceID, device.Endpoint)
+		player := audioPlayer(airPlayFriendlyName(device.Model, device.Name), domainMedia.PlatformAirPlay, device.DeviceID, device.Endpoint)
 		player.PairingRequired = device.PairingRequired && !device.Paired
 		player.Capabilities = d.Capabilities()
 		players = append(players, player)
