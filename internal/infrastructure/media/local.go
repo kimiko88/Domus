@@ -72,7 +72,7 @@ func (d *LocalDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer,
 }
 
 var alsaPlaybackDevicePattern = regexp.MustCompile(
-	"^card\\s+[0-9]+:\\s*([A-Za-z0-9_.-]+)\\s+\\[([^\\]]+)\\],\\s*device\\s+([0-9]+):\\s*([^\\[]+)(?:\\s+\\[([^\\]]+)\\])?$"
+	"^card\\s+[0-9]+:\\s*([A-Za-z0-9_.-]+)\\s+\\[([^\\]]+)\\],\\s*device\\s+([0-9]+):\\s*([^\\[]+)(?:\\s+\\[([^\\]]+)\\])?$",
 )
 
 // parseALSAHardwareDevices returns one stable renderer for each real ALSA
