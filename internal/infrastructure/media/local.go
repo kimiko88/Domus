@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -51,36 +52,133 @@ func (d *LocalDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer,
 	if err != nil {
 		return nil, errors.New("ALSA utilities are not installed; install alsa-utils to discover local sound outputs")
 	}
-	cmd := exec.CommandContext(ctx, aplay, "-L")
+	// -L enumerates PCM aliases (default, sysdefault, hw, plughw, front, etc.).
+	// Several aliases can target the same physical output, so presenting that
+	// list as independent speakers creates duplicate Domus players. Enumerate
+	// only actual playback hardware and expose one plughw endpoint per card/device.
+	cmd := exec.CommandContext(ctx, aplay, "-l")
 	output, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("list ALSA PCM devices: %w", err)
+		return nil, fmt.Errorf("list ALSA hardware playback devices: %w", err)
 	}
-	lines := strings.Split(string(output), "\n")
-	result := make([]*domainMedia.MediaPlayer, 0)
-	seen := make(map[string]bool)
-	for i, line := range lines {
-		if line == "" || strings.TrimSpace(line) == "" || strings.TrimLeft(line, " \t") != line {
-			continue
-		}
-		device := strings.TrimSpace(line)
-		if device == "null" || seen[device] || !safeALSADevice(device) {
-			continue
-		}
-		seen[device] = true
-		name := device
-		if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "" {
-			name = strings.TrimSpace(lines[i+1])
-		}
-		id := "alsa-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(device)).String()[:12]
-		p := audioPlayer(name, domainMedia.PlatformLocal, id, "alsa:"+device)
-		p.Capabilities = d.Capabilities()
-		result = append(result, p)
-	}
+	result := parseALSAHardwareDevices(output)
 	if len(result) == 0 {
-		return nil, errors.New("ALSA reported no usable playback devices")
+		return nil, errors.New("ALSA reported no physical playback devices; virtual PCM aliases are not registered as separate speakers")
+	}
+	for _, player := range result {
+		player.Capabilities = d.Capabilities()
 	}
 	return result, nil
+}
+
+var alsaPlaybackDevicePattern = regexp.MustCompile(
+	`^card\\s+[0-9]+:\\s*([A-Za-z0-9_.-]+)\\s+\\[([^\\]]+)\\],\\s*device\\s+([0-9]+):\\s*([^\\[]+)(?:\\s+\\[([^\\]]+)\\])?package media
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	domainMedia "github.com/domus-hub/domus/internal/domain/media"
+	"github.com/google/uuid"
+)
+
+type LocalDriver struct {
+	mu       sync.Mutex
+	sessions map[string]*mpvSession
+}
+
+type mpvSession struct {
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	cancel  context.CancelFunc
+	socket  string
+	dir     string
+	done    chan struct{}
+}
+
+func NewLocalDriver() *LocalDriver {
+	return &LocalDriver{sessions: make(map[string]*mpvSession)}
+}
+
+func (d *LocalDriver) Platform() domainMedia.Platform { return domainMedia.PlatformLocal }
+
+func (d *LocalDriver) Capabilities() []string {
+	return mediaCapabilities("play", "pause", "stop", "volume", "status")
+}
+
+func (d *LocalDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer, error) {
+	if _, err := exec.LookPath("mpv"); err != nil {
+		return nil, errors.New("MPV is not installed; install mpv to enable local audio output")
+	}
+	aplay, err := exec.LookPath("aplay")
+	if err != nil {
+		return nil, errors.New("ALSA utilities are not installed; install alsa-utils to discover local sound outputs")
+	}
+	// -L enumerates PCM aliases (default, sysdefault, hw, plughw, front, etc.).
+	// Several aliases can target the same physical output, so presenting that
+	// list as independent speakers creates duplicate Domus players. Enumerate
+	// only actual playback hardware and expose one plughw endpoint per card/device.
+	cmd := exec.CommandContext(ctx, aplay, "-l")
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list ALSA hardware playback devices: %w", err)
+	}
+	result := parseALSAHardwareDevices(output)
+	if len(result) == 0 {
+		return nil, errors.New("ALSA reported no physical playback devices; virtual PCM aliases are not registered as separate speakers")
+	}
+	for _, player := range result {
+		player.Capabilities = d.Capabilities()
+	}
+	return result, nil
+}
+
+,
+)
+
+// parseALSAHardwareDevices returns one stable renderer for each real ALSA
+// card/device pair. The plughw wrapper performs sample-format/rate conversion,
+// but does not create another speaker for the same underlying hardware.
+func parseALSAHardwareDevices(output []byte) []*domainMedia.MediaPlayer {
+	players := make([]*domainMedia.MediaPlayer, 0)
+	seen := make(map[string]struct{})
+	for _, line := range strings.Split(string(output), "\\n") {
+		matches := alsaPlaybackDevicePattern.FindStringSubmatch(strings.TrimSpace(line))
+		if len(matches) == 0 {
+			continue
+		}
+		cardID := strings.TrimSpace(matches[1])
+		cardName := strings.TrimSpace(matches[2])
+		deviceNumber := strings.TrimSpace(matches[3])
+		deviceName := strings.TrimSpace(matches[4])
+		pcm := "plughw:CARD=" + cardID + ",DEV=" + deviceNumber
+		if !safeALSADevice(pcm) {
+			continue
+		}
+		if _, ok := seen[pcm]; ok {
+			continue
+		}
+		seen[pcm] = struct{}{}
+		name := cardName
+		if deviceName != "" && !strings.EqualFold(deviceName, cardName) {
+			name += " — " + deviceName
+		}
+		id := "alsa-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(cardID+":"+deviceNumber)).String()[:12]
+		players = append(players, audioPlayer(name, domainMedia.PlatformLocal, id, "alsa:"+pcm))
+	}
+	return players
 }
 
 func safeALSADevice(device string) bool {
