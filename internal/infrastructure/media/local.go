@@ -72,7 +72,7 @@ func (d *LocalDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer,
 }
 
 var alsaPlaybackDevicePattern = regexp.MustCompile(
-	`^card\\s+[0-9]+:\\s*([A-Za-z0-9_.-]+)\\s+\\[([^\\]]+)\\],\\s*device\\s+([0-9]+):\\s*([^\\[]+)(?:\\s+\\[([^\\]]+)\\])?package media
+	`^card\s+[0-9]+:\s*([A-Za-z0-9_.-]+)\s+\[([^\]]+)\],\s*device\s+([0-9]+):\s*([^\[]+)(?:\s+\[([^\]]+)\])?package media
 
 import (
 	"bufio"
@@ -154,7 +154,7 @@ func (d *LocalDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer,
 func parseALSAHardwareDevices(output []byte) []*domainMedia.MediaPlayer {
 	players := make([]*domainMedia.MediaPlayer, 0)
 	seen := make(map[string]struct{})
-	for _, line := range strings.Split(string(output), "\\n") {
+	for _, line := range strings.Split(string(output), "\n") {
 		matches := alsaPlaybackDevicePattern.FindStringSubmatch(strings.TrimSpace(line))
 		if len(matches) == 0 {
 			continue
@@ -180,7 +180,6 @@ func parseALSAHardwareDevices(output []byte) []*domainMedia.MediaPlayer {
 	}
 	return players
 }
-
 func safeALSADevice(device string) bool {
 	if device == "" || len(device) > 160 {
 		return false
