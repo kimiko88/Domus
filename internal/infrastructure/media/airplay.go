@@ -151,18 +151,27 @@ func (d *AirPlayDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlaye
 	if err != nil {
 		return nil, err
 	}
+	if len(reply.Devices) == 0 {
+		return nil, errors.New("pyatv found no RAOP speakers; check that Domus and the HomePod are on the same LAN, mDNS multicast (UDP 5353) is allowed, and Wi-Fi client isolation/VLAN filtering is disabled")
+	}
 	players := make([]*domainMedia.MediaPlayer, 0, len(reply.Devices))
+	rejected := make([]string, 0)
 	for _, device := range reply.Devices {
 		if strings.TrimSpace(device.Endpoint) == "" || strings.TrimSpace(device.DeviceID) == "" {
+			rejected = append(rejected, device.Name+": missing endpoint or device identifier")
 			continue
 		}
 		if err := validatePrivateHost(ctx, device.Endpoint); err != nil {
+			rejected = append(rejected, fmt.Sprintf("%s (%s): %v", device.Name, device.Endpoint, err))
 			continue
 		}
 		player := audioPlayer(device.Name, domainMedia.PlatformAirPlay, device.DeviceID, device.Endpoint)
 		player.PairingRequired = device.PairingRequired && !device.Paired
 		player.Capabilities = d.Capabilities()
 		players = append(players, player)
+	}
+	if len(players) == 0 && len(rejected) > 0 {
+		return nil, fmt.Errorf("pyatv found AirPlay/RAOP candidates but Domus rejected all of them: %s", strings.Join(rejected, "; "))
 	}
 	return players, nil
 }

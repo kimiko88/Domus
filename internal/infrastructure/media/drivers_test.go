@@ -11,6 +11,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestParseALSAHardwareDevicesDeduplicatesPhysicalOutputs(t *testing.T) {
+	output := []byte(`
+	**** List of PLAYBACK Hardware Devices ****
+	card 0: PCH [HDA Intel PCH], device 0: ALC3246 Analog [ALC3246 Analog]
+	  Subdevices: 1/1
+	card 0: PCH [HDA Intel PCH], device 3: HDMI 0 [HDMI 0]
+	card 1: Device [USB Audio Device], device 0: USB Audio [USB Audio]
+	card 1: Device [USB Audio Device], device 0: USB Audio [USB Audio]
+	`)
+	players := parseALSAHardwareDevices(output)
+	require.Len(t, players, 3)
+	assert.Equal(t, "alsa:plughw:CARD=PCH,DEV=0", players[0].Endpoint)
+	assert.Equal(t, "alsa:plughw:CARD=PCH,DEV=3", players[1].Endpoint)
+	assert.Equal(t, "alsa:plughw:CARD=Device,DEV=0", players[2].Endpoint)
+	assert.Equal(t, players[2].ID, parseALSAHardwareDevices(output)[2].ID, "IDs must be stable across scans")
+}
+
+func TestParseALSAHardwareDevicesIgnoresPCMDescriptionsAndAliases(t *testing.T) {
+	output := []byte(`
+	default
+	  Playback/recording through the PulseAudio sound server
+	front:CARD=PCH,DEV=0
+	  Front speakers
+	plughw:0,0
+	  Hardware device with all software conversions
+	`)
+	assert.Empty(t, parseALSAHardwareDevices(output))
+}
 func TestSupportsRAOPMedia(t *testing.T) {
 	for _, tc := range []struct {
 		url  string

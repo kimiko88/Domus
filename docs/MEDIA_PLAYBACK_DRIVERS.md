@@ -59,9 +59,16 @@ other physical devices remain denied by the systemd device policy.
 To verify the installed local audio devices:
 
 ```bash
-sudo -u domus aplay -L
+sudo -u domus aplay -l
 sudo -u domus /usr/bin/mpv --version
 ```
+
+Domus deliberately uses `aplay -l`, which lists physical playback card/device
+pairs. It does not expose every entry from `aplay -L`: names such as
+`default`, `sysdefault`, `hw` and `plughw` are often aliases or wrappers
+around the same PCM output, not separate speakers. Domus creates one
+`plughw:CARD=...,DEV=...` renderer per physical pair so ALSA can still convert
+sample formats without showing the same output several times.
 
 The Domus service user must belong to the `audio` group. The installer uses
 `SupplementaryGroups=audio` in the systemd unit; it does not grant access to
@@ -230,3 +237,28 @@ sudo -u domus /opt/domus/venvs/media/bin/atvremote --storage-filename /var/lib/d
 If a speaker was paired outside Domus, use the same storage filename shown
 above when pairing; otherwise the credentials will be saved in a different
 file and Domus will still report that pairing is required.
+
+### HomePod mini is not discovered
+
+HomePod mini is supported by pyatv as an RAOP audio target. Start by checking
+Bonjour discovery from the Raspberry Pi itself:
+
+```bash
+sudo apt install avahi-utils
+sudo avahi-browse --all --resolve --terminate | grep -Ei 'raop|airplay|homepod'
+sudo -u domus /opt/domus/venvs/media/bin/atvremote \
+  --storage-filename /var/lib/domus/pyatv.conf scan
+```
+
+The HomePod and Raspberry Pi must be on the same LAN. Allow mDNS multicast
+(UDP 5353), and disable guest-Wi-Fi/client isolation or inter-VLAN filtering
+between them. In the Apple Home app, open Home Settings, then **Speakers &
+TV**, and set **Allow Speaker Access** to **Anyone on the Same Network** while
+testing. With more restrictive HomePod access settings, pyatv can report the
+RAOP service as pairing-disabled rather than offering a PIN pairing flow.
+
+If Avahi cannot see the HomePod's `_raop._tcp` / `_airplay._tcp` service,
+the issue is below Domus (HomePod access configuration, multicast or network
+isolation). If Avahi sees it but the pyatv scan does not, inspect the Domus
+AirPlay discovery error and service log; the bridge uses the same pyatv scanner.
+
