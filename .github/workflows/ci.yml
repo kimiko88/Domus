@@ -65,6 +65,8 @@ jobs:
         run: bash -n deployments/scripts/install.sh
       - name: Validate AirPlay bridge syntax
         run: python3 -m py_compile internal/infrastructure/media/airplay_bridge.py
+      - name: Test AirPlay bridge helpers
+        run: python3 -m unittest discover -s internal/infrastructure/media -p 'test_airplay_bridge.py'
 
   docker:
     name: Docker image build
