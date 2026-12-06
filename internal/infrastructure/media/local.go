@@ -98,15 +98,35 @@ func parseALSAHardwareDevices(output []byte) []*domainMedia.MediaPlayer {
 			continue
 		}
 		seen[pcm] = struct{}{}
-		name := cardName
-		if deviceName != "" && !strings.EqualFold(deviceName, cardName) {
-			name += " — " + deviceName
-		}
+		name := friendlyALSADeviceName(cardID, cardName, deviceName)
 		id := "alsa-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(cardID+":"+deviceNumber)).String()[:12]
 		players = append(players, audioPlayer(name, domainMedia.PlatformLocal, id, "alsa:"+pcm))
 	}
 	return players
 }
+
+// friendlyALSADeviceName replaces low-level Raspberry Pi ALSA identifiers with
+// labels that make sense in the media UI. The endpoint remains the exact
+// plughw card/device pair, so this is presentation-only.
+func friendlyALSADeviceName(cardID, cardName, deviceName string) string {
+	identity := strings.ToLower(strings.TrimSpace(cardID + " " + cardName))
+	compact := strings.NewReplacer("-", "", "_", "", " ", "").Replace(identity)
+	switch {
+	case strings.Contains(compact, "bcm2835headphones"):
+		return "Raspberry Pi — Uscita cuffie"
+	case strings.Contains(compact, "vc4hdmi0"):
+		return "Raspberry Pi — HDMI 0"
+	case strings.Contains(compact, "vc4hdmi1"):
+		return "Raspberry Pi — HDMI 1"
+	}
+
+	name := strings.TrimSpace(cardName)
+	if deviceName = strings.TrimSpace(deviceName); deviceName != "" && !strings.EqualFold(deviceName, cardName) {
+		name += " — " + deviceName
+	}
+	return name
+}
+
 func safeALSADevice(device string) bool {
 	if device == "" || len(device) > 160 {
 		return false
