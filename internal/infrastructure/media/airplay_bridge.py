@@ -40,16 +40,27 @@ def service_details(config: Any) -> tuple[bool, bool]:
     return required, False
 
 
-async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: Optional[str]) -> list[dict[str, Any]]:
+async def scan_configs(
+    loop: asyncio.AbstractEventLoop,
+    storage: FileStorage,
+    host: Optional[str] = None,
+    timeout: int = 8,
+) -> list[Any]:
+    """Scan all Bonjour services once; pyatv chooses protocols from the result."""
     kwargs: dict[str, Any] = {
         "loop": loop,
-        "timeout": 5,
-        "protocol": Protocol.RAOP,
+        "timeout": timeout,
         "storage": storage,
     }
     if host:
         kwargs["hosts"] = [host]
-    configs = await pyatv.scan(**kwargs)
+    return await pyatv.scan(**kwargs)
+
+
+async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: Optional[str]) -> list[dict[str, Any]]:
+    # HomePod mini advertises RAOP for audio. Scan all services and then select
+    # configurations that expose RAOP, rather than restricting the Bonjour scan.
+    configs = await scan_configs(loop, storage, host, timeout=8)
     devices: list[dict[str, Any]] = []
     for config in configs:
         service = config.get_service(Protocol.RAOP)
@@ -69,9 +80,7 @@ async def scan_devices(loop: asyncio.AbstractEventLoop, storage: FileStorage, ho
 
 
 async def pair_device(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str, pin: Optional[str]) -> None:
-    configs = await pyatv.scan(
-        loop=loop, timeout=5, protocol=Protocol.RAOP, hosts=[host], storage=storage
-    )
+    configs = await scan_configs(loop, storage, host, timeout=8)
     config = next((candidate for candidate in configs if str(candidate.address) == host), None)
     if config is None:
         raise RuntimeError("no RAOP receiver found at the requested LAN address")
@@ -90,18 +99,12 @@ async def pair_device(loop: asyncio.AbstractEventLoop, storage: FileStorage, hos
 
 
 async def connect(loop: asyncio.AbstractEventLoop, storage: FileStorage, host: str) -> Any:
-    configs = await scan_devices(loop, storage, host)
-    if not configs:
-        raise RuntimeError("no RAOP receiver found at the requested LAN address")
-    config = None
-    for candidate in await pyatv.scan(
-        loop=loop, timeout=3, protocol=Protocol.RAOP, hosts=[host], storage=storage
-    ):
-        if str(candidate.address) == host:
-            config = candidate
-            break
+    # Avoid scanning twice: a second short scan can lose an mDNS response that
+    # was already present in the first scan, especially for HomePod speakers.
+    configs = await scan_configs(loop, storage, host, timeout=8)
+    config = next((candidate for candidate in configs if str(candidate.address) == host), None)
     if config is None:
-        raise RuntimeError("RAOP receiver configuration disappeared during connection")
+        raise RuntimeError("no RAOP receiver found at the requested LAN address")
     required, missing = service_details(config)
     if missing:
         raise RuntimeError("device does not expose the RAOP service")
