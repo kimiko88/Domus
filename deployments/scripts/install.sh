@@ -250,7 +250,7 @@ Type=simple
 # bt-agent's foreground mode handles incoming Just Works confirmations on stdin.
 # Pairing is possible only while BlueZ Pairable is enabled from Domus.
 ExecStart=/bin/sh -c 'yes | /usr/bin/bt-agent --capability=NoInputNoOutput'
-Restart=on-failure
+Restart=always
 RestartSec=3
 KillMode=control-group
 
