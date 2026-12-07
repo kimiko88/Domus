@@ -132,12 +132,19 @@ type bluetoothTestRunner struct {
 }
 
 func (r *bluetoothTestRunner) Run(_ context.Context, args []string, input string) (string, error) {
-	r.calls = append(r.calls, strings.Join(args, " ")+"|"+input)
+	call := strings.Join(args, " ")+"|"+input
+	r.calls = append(r.calls, call)
 	switch {
-	case strings.Contains(input, "show"):
+	case strings.Contains(call, "show"):
 		return "Powered: yes\nDiscoverable: no\nPairable: no\nDiscovering: no\n", nil
-	case strings.Contains(input, "info "+testEchoAddress):
+	case strings.Contains(call, "info "+testEchoAddress):
 		return "Device "+testEchoAddress+" (public)\n\tName: Echo Pop-6A8\n\tPaired: yes\n\tConnected: no\n", nil
+	case strings.Contains(call, "pair "+testEchoAddress):
+		return "Pairing successful\n", nil
+	case strings.Contains(call, "connect "+testEchoAddress):
+		return "Connection successful\n", nil
+	case strings.Contains(call, "trust "+testEchoAddress):
+		return "Changing trust succeeded\n", nil
 	default:
 		return "", nil
 	}
@@ -149,8 +156,12 @@ func TestBluetoothDiscoverabilityEnablesPairableMode(t *testing.T) {
 	defer driver.Shutdown()
 
 	require.NoError(t, driver.SetBluetoothDiscoverable(context.Background(), true))
-	require.Len(t, runner.calls, 2)
-	assert.Contains(t, runner.calls[1], "pairable-timeout 180\ndiscoverable-timeout 180\npairable on\ndiscoverable on\nquit\n")
+	require.Len(t, runner.calls, 5)
+	assert.Equal(t, "show|", runner.calls[0])
+	assert.Equal(t, "pairable-timeout 180|", runner.calls[1])
+	assert.Equal(t, "discoverable-timeout 180|", runner.calls[2])
+	assert.Equal(t, "pairable on|", runner.calls[3])
+	assert.Equal(t, "discoverable on|", runner.calls[4])
 }
 
 func TestBluetoothPowerOnAndOffAlwaysClearPairingVisibility(t *testing.T) {
@@ -159,13 +170,17 @@ func TestBluetoothPowerOnAndOffAlwaysClearPairingVisibility(t *testing.T) {
 	defer driver.Shutdown()
 
 	require.NoError(t, driver.SetBluetoothPower(context.Background(), true))
-	require.Len(t, runner.calls, 1)
-	assert.Contains(t, runner.calls[0], "power on\npairable off\ndiscoverable off\nquit\n")
+	require.Len(t, runner.calls, 3)
+	assert.Equal(t, "power on|", runner.calls[0])
+	assert.Equal(t, "pairable off|", runner.calls[1])
+	assert.Equal(t, "discoverable off|", runner.calls[2])
 
 	runner.calls = nil
 	require.NoError(t, driver.SetBluetoothPower(context.Background(), false))
-	require.Len(t, runner.calls, 1)
-	assert.Contains(t, runner.calls[0], "discoverable off\npairable off\npower off\nquit\n")
+	require.Len(t, runner.calls, 3)
+	assert.Equal(t, "discoverable off|", runner.calls[0])
+	assert.Equal(t, "pairable off|", runner.calls[1])
+	assert.Equal(t, "power off|", runner.calls[2])
 }
 
 func TestBluetoothProbeDoesNotReconnectIdleSpeakerOrStartMPV(t *testing.T) {
