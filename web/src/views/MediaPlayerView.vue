@@ -41,6 +41,7 @@ interface MediaPlayer {
   area_id?: string
   capabilities?: string[]
   control_available?: boolean
+  connection_error?: string
   pairing_required?: boolean
   position_seconds?: number
   duration_seconds?: number
@@ -402,6 +403,11 @@ onMounted(() => {
               <Trash2 :size="16" />
             </button>
           </div>
+        </div>
+
+        <div v-if="!p.control_available && p.connection_error" class="status-banner error" role="status">
+          <AlertCircle :size="18" />
+          <span>{{ p.connection_error }}</span>
         </div>
 
         <div class="track-info-box">
