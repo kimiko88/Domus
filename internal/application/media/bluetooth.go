@@ -21,6 +21,7 @@ type BluetoothDevice struct {
 type BluetoothStatus struct {
 	Powered             bool              `json:"powered"`
 	Discoverable        bool              `json:"discoverable"`
+	Discovering         bool              `json:"discovering"`
 	Pairable            bool              `json:"pairable"`
 	ConnectedDevices    []BluetoothDevice `json:"connected_devices"`
 	AutoPowerOffMinutes int               `json:"auto_power_off_minutes"`
