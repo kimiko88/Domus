@@ -19,7 +19,8 @@ describe('MediaPlayerView.vue', () => {
             volume: 0,
             muted: false,
             capabilities: [],
-            control_available: false
+            control_available: false,
+            connection_error: 'AirPlay bridge returned no response'
           }
         ] as any
       }
@@ -37,6 +38,7 @@ describe('MediaPlayerView.vue', () => {
     expect(wrapper.text()).toContain('Speaker Salotto')
     expect(wrapper.text()).toContain('Solo registrato')
     expect(wrapper.text()).toContain('Renderer non raggiungibile')
+    expect(wrapper.text()).toContain('AirPlay bridge returned no response')
     expect(wrapper.find('.player-play-submit').attributes()).toHaveProperty('disabled')
     expect(wrapper.find('.vol-slider').exists()).toBe(false)
   })
