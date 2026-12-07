@@ -1,12 +1,9 @@
 package media
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -27,93 +24,6 @@ var bluetoothAddressPattern = regexp.MustCompile(`(?i)^[0-9a-f]{2}(:[0-9a-f]{2})
 
 type bluetoothCommandRunner interface {
 	Run(context.Context, []string, string) (string, error)
-}
-
-type bluetoothAgent interface {
-	Start() error
-	Close()
-}
-
-type btAgent struct {
-	mu sync.Mutex
-	cmd *exec.Cmd
-	stdin io.WriteCloser
-	done chan struct{}
-}
-
-func (a *btAgent) Start() error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cmd != nil && a.done != nil {
-		select { case <-a.done: default: return nil }
-	}
-
-	cmd := exec.Command("bt-agent", "--capability=NoInputNoOutput")
-	stdin, err := cmd.StdinPipe()
-	if err != nil { return fmt.Errorf("open bluetoothctl agent stdin: %w", err) }
-	stdout, err := cmd.StdoutPipe()
-	if err != nil { _ = stdin.Close(); return fmt.Errorf("open bluetoothctl agent stdout: %w", err) }
-	stderr, err := cmd.StderrPipe()
-	if err != nil { _ = stdin.Close(); return fmt.Errorf("open bluetoothctl agent stderr: %w", err) }
-	if err := cmd.Start(); err != nil { _ = stdin.Close(); return fmt.Errorf("start bluetoothctl agent: %w", err) }
-
-	done := make(chan struct{})
-	a.cmd, a.stdin, a.done = cmd, stdin, done
-	output := make(chan string, 32)
-	go func() {
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			select { case output <- scanner.Text(): default: }
-		}
-	}()
-	go func() { _, _ = io.Copy(io.Discard, stderr) }()
-	go func() { _ = cmd.Wait(); close(done) }()
-
-
-	registered := false
-	defaultAgent := false
-	timer := time.NewTimer(4 * time.Second)
-	defer timer.Stop()
-	for {
-		select {
-		case line := <-output:
-			lower := strings.ToLower(line)
-			registered = registered || strings.Contains(lower, "agent registered")
-			defaultAgent = defaultAgent || strings.Contains(lower, "default agent requested")
-			if registered && defaultAgent { return nil }
-			if strings.Contains(lower, "failed") || strings.Contains(lower, "not permitted") {
-				a.stopLocked()
-				return fmt.Errorf("register Bluetooth pairing agent: %s", strings.TrimSpace(line))
-			}
-		case <-done:
-			a.cmd, a.stdin, a.done = nil, nil, nil
-			return errors.New("bt-agent exited before registering the default pairing agent")
-		case <-timer.C:
-			a.stopLocked()
-			return errors.New("timed out registering the default Bluetooth pairing agent")
-		}
-	}
-}
-
-func (a *btAgent) stopLocked() {
-	cmd, stdin, done := a.cmd, a.stdin, a.done
-	if stdin != nil { _ = stdin.Close() }
-	if cmd != nil && cmd.Process != nil {
-		_ = cmd.Process.Signal(os.Interrupt)
-		select {
-		case <-done:
-		case <-time.After(1500 * time.Millisecond):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-	}
-	a.cmd, a.stdin, a.done = nil, nil, nil
-}
-
-func (a *btAgent) Close() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cmd != nil { a.stopLocked() }
 }
 
 type execBluetoothCommandRunner struct{}
@@ -149,12 +59,10 @@ type BluetoothDriver struct {
 	wasPowered   bool
 	stopMonitor  chan struct{}
 	monitorOnce  sync.Once
-	agent        bluetoothAgent
 }
 
 func NewBluetoothDriver(local *LocalDriver) *BluetoothDriver {
 	driver := newBluetoothDriver(local, execBluetoothCommandRunner{}, false)
-	driver.agent = &btAgent{}
 	driver.startIdleMonitor()
 	return driver
 }
@@ -208,7 +116,6 @@ func (d *BluetoothDriver) Shutdown() {
 	default:
 		close(d.stopMonitor)
 	}
-	if d.agent != nil { d.agent.Close() }
 }
 
 func (d *BluetoothDriver) run(ctx context.Context, input string, args ...string) (string, error) {
@@ -482,9 +389,6 @@ func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discover
 	if !powered && discoverable {
 		return errors.New("Bluetooth must be powered on before enabling discoverability")
 	}
-	if discoverable && d.agent != nil {
-		if err := d.agent.Start(); err != nil { return err }
-	}
 	commands := "discoverable off\npairable off"
 	if discoverable {
 		commands = "pairable on\ndiscoverable on"
@@ -513,9 +417,6 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 		if err := d.SetBluetoothPower(ctx, true); err != nil {
 			return err
 		}
-	}
-	if d.agent != nil {
-		if err := d.agent.Start(); err != nil { return err }
 	}
 	infoOutput, infoErr := d.command(ctx, "info "+address)
 	paired := infoErr == nil && strings.Contains(strings.ToLower(infoOutput), "paired: yes")
