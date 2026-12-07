@@ -107,6 +107,12 @@ func (d *AirPlayDriver) ProbeTimeout() time.Duration {
 	return 15 * time.Second
 }
 
+// Discovery includes multicast scanning, Avahi service resolution and a direct
+// per-host fallback for RAOP devices missed by multicast pyatv discovery.
+func (d *AirPlayDriver) DiscoveryTimeout() time.Duration {
+	return 18 * time.Second
+}
+
 
 // RAOP supports streaming, stop and volume control. It does not expose a
 // reliable pause/resume command, so the capability is intentionally omitted.
