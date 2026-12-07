@@ -7,6 +7,7 @@ import {
   Pause,
   Cast,
   Radio,
+  Bluetooth,
   Bell,
   Music,
   Plus,
@@ -462,6 +463,7 @@ onUnmounted(() => {
           <div class="discovered-device-icon">
             <Cast v-if="device.platform === 'cast'" :size="21" />
             <Radio v-else-if="device.platform === 'airplay'" :size="21" />
+            <Bluetooth v-else-if="device.platform === 'bluetooth'" :size="21" />
             <Speaker v-else-if="device.platform === 'local'" :size="21" />
             <Music v-else :size="21" />
           </div>
@@ -496,6 +498,7 @@ onUnmounted(() => {
           <div class="player-meta">
             <Cast v-if="p.platform === 'cast'" :size="22" class="text-primary" />
             <Radio v-else-if="p.platform === 'airplay'" :size="22" class="text-warning" />
+            <Bluetooth v-else-if="p.platform === 'bluetooth'" :size="22" class="text-info" />
             <Speaker v-else-if="p.platform === 'local'" :size="22" class="text-success" />
             <Music v-else :size="22" class="text-info" />
             <div class="player-heading">
@@ -710,7 +713,7 @@ onUnmounted(() => {
                 <option value="airplay">{{ t('media.view.airplay') }}</option>
                 <option value="dlna">{{ t('media.view.dlna') }}</option>
                 <option value="local">{{ t('media.view.local') }}</option>
-              <option value="bluetooth">{{ t('media.view.bluetooth') }}</option>
+                <option value="bluetooth">{{ t('media.view.bluetooth') }}</option>
               </select>
             </div>
 
