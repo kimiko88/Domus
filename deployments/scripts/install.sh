@@ -167,6 +167,7 @@ command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
 command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
 command -v bluetoothctl >/dev/null 2>&1 || need_pkgs+=(bluez)
 command -v bluealsa >/dev/null 2>&1 || need_pkgs+=(bluez-alsa-utils)
+dpkg-query -W -f='${Status}' libasound2-plugin-bluez 2>/dev/null | grep -q 'install ok installed' || need_pkgs+=(libasound2-plugin-bluez)
 command -v avahi-browse >/dev/null 2>&1 || need_pkgs+=(avahi-utils)
 command -v python3 >/dev/null 2>&1 || need_pkgs+=(python3)
 
@@ -214,16 +215,24 @@ if (( ${#need_pkgs[@]} > 0 )); then
         log_info "Installing packages: ${need_pkgs[*]}"
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${need_pkgs[@]}"
-        # BlueALSA exposes Bluetooth A2DP speakers as ALSA PCMs. Keep the
-        # service system-wide; Domus uses the ALSA plugin without requiring
-        # PulseAudio or PipeWire.
-        if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files --type=service --no-legend | awk '{print $1}' | grep -qx 'bluealsa.service'; then
-            systemctl enable --now bluealsa.service || log_warn "BlueALSA service could not be enabled; Bluetooth speaker playback will remain unavailable until it is started."
-        fi
+
     else
         log_error "Missing tools (${need_pkgs[*]}) and apt-get not available. Install them manually."
         exit 1
     fi
+fi
+
+# BlueALSA must expose A2DP Source for the Pi to stream music to Echo speakers.
+# Also expose A2DP Sink so the Pi can accept audio from phones/speakers when needed.
+if command -v systemctl >/dev/null 2>&1 && systemctl cat bluealsa.service >/dev/null 2>&1; then
+    install -d -m 0755 /etc/systemd/system/bluealsa.service.d
+    cat > /etc/systemd/system/bluealsa.service.d/20-domus-a2dp-profiles.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/bluealsa -p a2dp-source -p a2dp-sink
+EOF
+    systemctl daemon-reload
+    systemctl enable --now bluealsa.service || log_warn "BlueALSA service could not be enabled; Bluetooth speaker playback will remain unavailable until it is started."
 fi
 
 # ── helpers ────────────────────────────────────────────────────────────────────
