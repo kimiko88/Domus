@@ -108,8 +108,8 @@ func (d *BluetoothDriver) startIdleMonitor() {
 	})
 }
 
-// Shutdown stops the idle monitor and unregisters the temporary BlueZ pairing
-// agent. It does not change adapter power or disconnect any device.
+// Shutdown stops the idle-monitor goroutine. The system-wide BlueZ pairing agent
+// is managed separately by systemd and is not tied to this driver's lifecycle.
 func (d *BluetoothDriver) Shutdown() {
 	select {
 	case <-d.stopMonitor:
