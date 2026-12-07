@@ -280,6 +280,22 @@ func (s *mpvSession) command(ctx context.Context, args ...any) (json.RawMessage,
 	return nil, errors.New("MPV IPC closed before returning a response")
 }
 
+func (d *LocalDriver) hasSession(playerID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	session := d.sessions[playerID]
+	if session == nil {
+		return false
+	}
+	select {
+	case <-session.done:
+		delete(d.sessions, playerID)
+		return false
+	default:
+		return true
+	}
+}
+
 func (d *LocalDriver) readStatus(ctx context.Context, player *domainMedia.MediaPlayer) (domainMedia.PlaybackStatus, error) {
 	session, err := d.ensureSession(ctx, player)
 	if err != nil {

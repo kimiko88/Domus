@@ -100,6 +100,20 @@ func NewAirPlayDriver() *AirPlayDriver {
 
 func (d *AirPlayDriver) Platform() domainMedia.Platform { return domainMedia.PlatformAirPlay }
 
+// ProbeTimeout covers the unicast pyatv scan (up to 8s), RAOP connection
+// setup, and the initial volume query. The application's generic 3s timeout
+// is too short for HomePod receivers that answer unicast discovery slowly.
+func (d *AirPlayDriver) ProbeTimeout() time.Duration {
+	return 15 * time.Second
+}
+
+// Discovery includes multicast scanning, Avahi service resolution and a direct
+// per-host fallback for RAOP devices missed by multicast pyatv discovery.
+func (d *AirPlayDriver) DiscoveryTimeout() time.Duration {
+	return 18 * time.Second
+}
+
+
 // RAOP supports streaming, stop and volume control. It does not expose a
 // reliable pause/resume command, so the capability is intentionally omitted.
 func (d *AirPlayDriver) Capabilities() []string {

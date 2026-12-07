@@ -9,6 +9,7 @@ const (
 	PlatformAirPlay Platform = "airplay"
 	PlatformDLNA    Platform = "dlna"
 	PlatformLocal   Platform = "local"
+	PlatformBluetooth Platform = "bluetooth"
 )
 
 type PlayerState string
@@ -34,6 +35,7 @@ type MediaPlayer struct {
 	Volume           float64     `json:"volume"` // 0.0 to 1.0; zero when unknown
 	Muted            bool        `json:"muted"`
 	ControlAvailable bool        `json:"control_available"`
+	ConnectionError  string      `json:"connection_error,omitempty"` // Last live probe failure; never persisted
 	PairingRequired  bool        `json:"pairing_required,omitempty"`
 	Capabilities     []string    `json:"capabilities,omitempty"`
 	CurrentTitle     string      `json:"current_title,omitempty"`
