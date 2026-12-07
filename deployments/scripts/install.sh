@@ -166,6 +166,7 @@ done
 command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
 command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
 command -v bluetoothctl >/dev/null 2>&1 || need_pkgs+=(bluez)
+command -v bt-agent >/dev/null 2>&1 || need_pkgs+=(bluez-tools)
 command -v bluealsa >/dev/null 2>&1 || need_pkgs+=(bluez-alsa-utils)
 dpkg-query -W -f='${Status}' libasound2-plugin-bluez 2>/dev/null | grep -q 'install ok installed' || need_pkgs+=(libasound2-plugin-bluez)
 command -v avahi-browse >/dev/null 2>&1 || need_pkgs+=(avahi-utils)
