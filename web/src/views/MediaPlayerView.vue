@@ -403,10 +403,10 @@ onUnmounted(() => {
           <p>{{ t('media.view.bluetoothDescription') }}</p>
         </div>
         <div class="header-actions">
-          <button class="discover-btn" :disabled="bluetoothBusy || !bluetoothStatus" @click="toggleBluetoothPower">
+          <button class="bluetooth-power-btn" :disabled="bluetoothBusy || !bluetoothStatus" @click="toggleBluetoothPower">
             {{ bluetoothStatus?.powered ? t('media.view.bluetoothOff') : t('media.view.bluetoothOn') }}
           </button>
-          <button class="add-player-btn" :disabled="bluetoothBusy || !bluetoothStatus?.powered" @click="toggleBluetoothDiscoverable">
+          <button class="bluetooth-discoverable-btn" :disabled="bluetoothBusy || !bluetoothStatus?.powered" @click="toggleBluetoothDiscoverable">
             {{ bluetoothStatus?.discoverable ? t('media.view.bluetoothHide') : t('media.view.bluetoothMakeVisible') }}
           </button>
         </div>
