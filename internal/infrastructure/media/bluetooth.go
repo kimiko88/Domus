@@ -197,8 +197,8 @@ func (d *BluetoothDriver) startIdleMonitor() {
 	})
 }
 
-// Shutdown stops only the idle-monitor goroutine. It does not change Bluetooth
-// power or disconnect any device.
+// Shutdown stops the idle monitor and unregisters the temporary BlueZ pairing
+// agent. It does not change adapter power or disconnect any device.
 func (d *BluetoothDriver) Shutdown() {
 	select {
 	case <-d.stopMonitor:
