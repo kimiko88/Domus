@@ -138,7 +138,8 @@ func (d *BluetoothDriver) run(ctx context.Context, input string, args ...string)
 		if strings.Contains(input, "pair ") || strings.Contains(input, "connect ") {
 			timeout = 30 * time.Second
 		}
-		ctx, cancel := context.WithTimeout(ctx, timeout)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	return d.runner.Run(ctx, args, input)
@@ -487,15 +488,23 @@ func (d *BluetoothDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPla
 	return players, nil
 }
 
-func (d *BluetoothDriver) ensureConnected(ctx context.Context, player *domainMedia.MediaPlayer) error {
-	address := strings.ToUpper(strings.TrimSpace(player.DeviceID))
+func bluetoothPlayerAddress(player *domainMedia.MediaPlayer) string {
+	if player == nil {
+		return ""
+	}
+	address := bluetoothPlayerAddress(player)
 	if address == "" {
 		endpoint := strings.TrimPrefix(player.Endpoint, "alsa:bluealsa:DEV=")
 		if index := strings.IndexByte(endpoint, ','); index >= 0 {
 			endpoint = endpoint[:index]
 		}
-		address = strings.TrimSpace(endpoint)
+		address = strings.ToUpper(strings.TrimSpace(endpoint))
 	}
+	return address
+}
+
+func (d *BluetoothDriver) ensureConnected(ctx context.Context, player *domainMedia.MediaPlayer) error {
+	address := bluetoothPlayerAddress(player)
 	if !validBluetoothAddress(address) {
 		return errors.New("Bluetooth media player has an invalid device address")
 	}
