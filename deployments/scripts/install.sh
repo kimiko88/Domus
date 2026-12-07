@@ -165,6 +165,9 @@ done
 # the RAOP/AirPlay receiver client. Cast and DLNA use the Go runtime.
 command -v mpv >/dev/null 2>&1 || need_pkgs+=(mpv)
 command -v aplay >/dev/null 2>&1 || need_pkgs+=(alsa-utils)
+command -v bluetoothctl >/dev/null 2>&1 || need_pkgs+=(bluez)
+command -v bluealsa >/dev/null 2>&1 || need_pkgs+=(bluez-alsa-utils)
+command -v avahi-browse >/dev/null 2>&1 || need_pkgs+=(avahi-utils)
 command -v python3 >/dev/null 2>&1 || need_pkgs+=(python3)
 
 # pyatv's miniaudio wheel can emit illegal instructions on Raspberry Pi.
@@ -211,6 +214,12 @@ if (( ${#need_pkgs[@]} > 0 )); then
         log_info "Installing packages: ${need_pkgs[*]}"
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${need_pkgs[@]}"
+        # BlueALSA exposes Bluetooth A2DP speakers as ALSA PCMs. Keep the
+        # service system-wide; Domus uses the ALSA plugin without requiring
+        # PulseAudio or PipeWire.
+        if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files --type=service --no-legend | awk '{print $1}' | grep -qx 'bluealsa.service'; then
+            systemctl enable --now bluealsa.service || log_warn "BlueALSA service could not be enabled; Bluetooth speaker playback will remain unavailable until it is started."
+        fi
     else
         log_error "Missing tools (${need_pkgs[*]}) and apt-get not available. Install them manually."
         exit 1
