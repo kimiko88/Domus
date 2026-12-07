@@ -249,7 +249,7 @@ Requires=bluetooth.service
 Type=simple
 # bt-agent's foreground mode handles incoming Just Works confirmations on stdin.
 # Pairing is possible only while BlueZ Pairable is enabled from Domus.
-ExecStartPre=/bin/sh -c 'printf "discoverable off\npairable off\n" | /usr/bin/bluetoothctl || true'
+ExecStartPre=/bin/sh -c 'echo "discoverable off" | /usr/bin/bluetoothctl >/dev/null 2>&1 || true; echo "pairable off" | /usr/bin/bluetoothctl >/dev/null 2>&1 || true'
 ExecStart=/bin/sh -c 'yes | /usr/bin/bt-agent --capability=NoInputNoOutput'
 Restart=always
 RestartSec=3
