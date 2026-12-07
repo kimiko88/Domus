@@ -72,23 +72,27 @@ func (a *bluetoothctlAgent) Start() error {
 		a.stopLocked()
 		return fmt.Errorf("register Bluetooth pairing agent: %w", err)
 	}
+	registered := false
+	defaultAgent := false
 	timer := time.NewTimer(4 * time.Second)
 	defer timer.Stop()
 	for {
 		select {
 		case line := <-output:
 			lower := strings.ToLower(line)
-			if strings.Contains(lower, "agent registered") { return nil }
+			registered = registered || strings.Contains(lower, "agent registered")
+			defaultAgent = defaultAgent || strings.Contains(lower, "default agent request successful")
+			if registered && defaultAgent { return nil }
 			if strings.Contains(lower, "failed") || strings.Contains(lower, "not permitted") {
 				a.stopLocked()
 				return fmt.Errorf("register Bluetooth pairing agent: %s", strings.TrimSpace(line))
 			}
 		case <-done:
 			a.cmd, a.stdin, a.done = nil, nil, nil
-			return errors.New("bluetoothctl exited before registering the pairing agent")
+			return errors.New("bluetoothctl exited before registering the default pairing agent")
 		case <-timer.C:
 			a.stopLocked()
-			return errors.New("timed out registering the Bluetooth pairing agent")
+			return errors.New("timed out registering the default Bluetooth pairing agent")
 		}
 	}
 }
