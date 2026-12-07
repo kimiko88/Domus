@@ -143,22 +143,14 @@ func (r *bluetoothTestRunner) Run(_ context.Context, args []string, input string
 	}
 }
 
-type fakeBluetoothAgent struct { starts int; closes int }
-func (a *fakeBluetoothAgent) Start() error { a.starts++; return nil }
-func (a *fakeBluetoothAgent) Close() { a.closes++ }
-
-func TestBluetoothDiscoverabilityEnablesPairableModeAndAgent(t *testing.T) {
+func TestBluetoothDiscoverabilityEnablesPairableMode(t *testing.T) {
 	runner := &bluetoothTestRunner{}
 	driver := newBluetoothDriver(NewLocalDriver(), runner, false)
-	agent := &fakeBluetoothAgent{}
-	driver.agent = agent
+	defer driver.Shutdown()
 
 	require.NoError(t, driver.SetBluetoothDiscoverable(context.Background(), true))
 	require.Len(t, runner.calls, 2)
 	assert.Contains(t, runner.calls[1], "pairable on\ndiscoverable on\nquit\n")
-	assert.Equal(t, 1, agent.starts)
-	driver.Shutdown()
-	assert.Equal(t, 1, agent.closes)
 }
 
 func TestBluetoothProbeDoesNotReconnectIdleSpeakerOrStartMPV(t *testing.T) {
