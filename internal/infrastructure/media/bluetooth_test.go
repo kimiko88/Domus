@@ -152,7 +152,6 @@ func TestBluetoothDiscoverabilityEnablesPairableModeAndAgent(t *testing.T) {
 	driver := newBluetoothDriver(NewLocalDriver(), runner, false)
 	agent := &fakeBluetoothAgent{}
 	driver.agent = agent
-	defer driver.Shutdown()
 
 	require.NoError(t, driver.SetBluetoothDiscoverable(context.Background(), true))
 	require.Len(t, runner.calls, 2)
