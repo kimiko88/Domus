@@ -548,6 +548,70 @@ func (h *EcosystemHandler) PairAirPlay(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"paired": true})
 }
 
+func (h *EcosystemHandler) GetBluetoothStatus(w http.ResponseWriter, r *http.Request) {
+	status, err := h.mediaSvc.GetBluetoothStatus(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "BLUETOOTH_UNAVAILABLE", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *EcosystemHandler) SetBluetoothPower(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Powered *bool `json:"powered"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Powered == nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "powered must be a boolean")
+		return
+	}
+	status, err := h.mediaSvc.SetBluetoothPower(r.Context(), *req.Powered)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "BLUETOOTH_POWER_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *EcosystemHandler) SetBluetoothDiscoverable(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Discoverable *bool `json:"discoverable"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Discoverable == nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "discoverable must be a boolean")
+		return
+	}
+	status, err := h.mediaSvc.SetBluetoothDiscoverable(r.Context(), *req.Discoverable)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "BLUETOOTH_DISCOVERABILITY_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (h *EcosystemHandler) PairBluetooth(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Address string `json:"address"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Address) == "" {
+		writeError(w, http.StatusBadRequest, "BLUETOOTH_ADDRESS_REQUIRED", "device address is required")
+		return
+	}
+	if err := h.mediaSvc.PairBluetooth(r.Context(), req.Address); err != nil {
+		if errors.Is(err, appMedia.ErrTransportUnavailable) {
+			writeError(w, http.StatusNotImplemented, "MEDIA_TRANSPORT_UNAVAILABLE", err.Error())
+		} else {
+			writeError(w, http.StatusBadGateway, "BLUETOOTH_PAIRING_FAILED", err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"paired": true, "connected": true})
+}
+
 func (h *EcosystemHandler) DiscoverMediaPlayers(w http.ResponseWriter, r *http.Request) {
 	report := h.mediaSvc.Discover(r.Context())
 	writeJSON(w, http.StatusOK, report)
@@ -571,7 +635,7 @@ func (h *EcosystemHandler) CreateMediaPlayer(w http.ResponseWriter, r *http.Requ
 	}
 	platform := domainMedia.Platform(req.Platform)
 	switch platform {
-	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal:
+	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal, domainMedia.PlatformBluetooth:
 		// Valid
 	default:
 		writeError(w, http.StatusBadRequest, "MEDIA_PLATFORM_INVALID", "unsupported media platform")
