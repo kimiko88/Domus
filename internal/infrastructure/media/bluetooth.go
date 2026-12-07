@@ -138,7 +138,23 @@ func (d *BluetoothDriver) run(ctx context.Context, input string, args ...string)
 }
 
 func (d *BluetoothDriver) command(ctx context.Context, command string) (string, error) {
-	return d.run(ctx, command+"\nquit\n")
+	return d.commandWithTimeout(ctx, 5*time.Second, command)
+}
+
+func (d *BluetoothDriver) commandWithTimeout(ctx context.Context, timeout time.Duration, command string) (string, error) {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return "", errors.New("empty bluetoothctl command")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	return d.run(ctx, "", fields...)
 }
 
 func parseBluetoothController(output string) (powered, discoverable, pairable, discovering bool) {
@@ -362,16 +378,14 @@ func (d *BluetoothDriver) BluetoothStatus(ctx context.Context) (appmedia.Bluetoo
 }
 
 func (d *BluetoothDriver) SetBluetoothPower(ctx context.Context, powered bool) error {
-	commands := "discoverable off\npairable off\npower off"
+	commands := []string{"discoverable off", "pairable off", "power off"}
 	if powered {
-		commands = "power on\npairable off\ndiscoverable off"
+		commands = []string{"power on", "pairable off", "discoverable off"}
 	}
-	output, err := d.run(ctx, commands+"\nquit\n")
-	if err != nil {
-		return err
-	}
-	if strings.Contains(strings.ToLower(output), "failed") {
-		return fmt.Errorf("could not turn Bluetooth %s: %s", map[bool]string{true: "on", false: "off"}[powered], strings.TrimSpace(output))
+	for _, command := range commands {
+		if _, err := d.command(ctx, command); err != nil {
+			return fmt.Errorf("could not turn Bluetooth %s (%s): %w", map[bool]string{true: "on", false: "off"}[powered], command, err)
+		}
 	}
 	d.mu.Lock()
 	d.wasPowered = powered
@@ -389,16 +403,14 @@ func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discover
 	if !powered && discoverable {
 		return errors.New("Bluetooth must be powered on before enabling discoverability")
 	}
-	commands := "discoverable off\npairable off"
+	commands := []string{"discoverable off", "pairable off"}
 	if discoverable {
-		commands = "pairable-timeout 180\ndiscoverable-timeout 180\npairable on\ndiscoverable on"
+		commands = []string{"pairable-timeout 180", "discoverable-timeout 180", "pairable on", "discoverable on"}
 	}
-	output, err := d.run(ctx, commands+"\nquit\n")
-	if err != nil {
-		return err
-	}
-	if strings.Contains(strings.ToLower(output), "failed") {
-		return fmt.Errorf("could not change Bluetooth discoverability: %s", strings.TrimSpace(output))
+	for _, command := range commands {
+		if _, err := d.command(ctx, command); err != nil {
+			return fmt.Errorf("could not change Bluetooth discoverability (%s): %w", command, err)
+		}
 	}
 	d.touchActivity()
 	return nil
@@ -408,6 +420,9 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 	address = strings.ToUpper(strings.TrimSpace(address))
 	if !validBluetoothAddress(address) {
 		return errors.New("invalid Bluetooth device address")
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	powered, _, _, _, err := d.getControllerState(ctx)
 	if err != nil {
@@ -420,16 +435,15 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 	}
 	infoOutput, infoErr := d.command(ctx, "info "+address)
 	paired := infoErr == nil && strings.Contains(strings.ToLower(infoOutput), "paired: yes")
-	script := ""
 	if !paired {
-		script += "pair " + address + "\n"
+		if _, err := d.commandWithTimeout(ctx, 30*time.Second, "pair "+address); err != nil {
+			return fmt.Errorf("pair Bluetooth device %s: %w", address, err)
+		}
 	}
-	script += "trust " + address + "\nconnect " + address + "\nquit\n"
-	output, err := d.run(ctx, script)
-	if err != nil {
-		return fmt.Errorf("pair/connect Bluetooth device %s: %w", address, err)
+	if _, err := d.command(ctx, "trust "+address); err != nil {
+		return fmt.Errorf("trust Bluetooth device %s: %w", address, err)
 	}
-
+	_, connectErr := d.commandWithTimeout(ctx, 30*time.Second, "connect "+address)
 	verifyCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	verified, verifyErr := d.command(verifyCtx, "info "+address)
@@ -438,10 +452,13 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 	}
 	details := parseBluetoothDeviceDetails(verified, bluetoothDeviceInfo{Address: address})
 	if !details.Paired {
-		return fmt.Errorf("Bluetooth pairing did not complete for %s: %s", address, strings.TrimSpace(output))
+		return fmt.Errorf("Bluetooth pairing did not complete for %s", address)
 	}
 	if !details.Connected {
-		return fmt.Errorf("Bluetooth device %s is paired but not connected: %s", address, strings.TrimSpace(output))
+		if connectErr != nil {
+			return fmt.Errorf("Bluetooth device %s is paired but not connected: %w", address, connectErr)
+		}
+		return fmt.Errorf("Bluetooth device %s is paired but not connected", address)
 	}
 	d.touchActivity()
 	return nil
@@ -459,7 +476,7 @@ func (d *BluetoothDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPla
 	}
 	// A short, bounded scan lets the general media discovery endpoint include
 	// A2DP speakers without keeping the controller in scan mode.
-	if _, err := d.run(ctx, "scan on\n", "--timeout", fmt.Sprint(bluetoothScanTimeout)); err != nil {
+	if _, err := d.run(ctx, "", "--timeout", fmt.Sprint(bluetoothScanTimeout), "scan", "on"); err != nil {
 		return nil, fmt.Errorf("Bluetooth scan failed: %w", err)
 	}
 	d.touchActivity()
@@ -486,7 +503,7 @@ func bluetoothPlayerAddress(player *domainMedia.MediaPlayer) string {
 	if player == nil {
 		return ""
 	}
-	address := bluetoothPlayerAddress(player)
+	address := strings.ToUpper(strings.TrimSpace(player.DeviceID))
 	if address == "" {
 		endpoint := strings.TrimPrefix(player.Endpoint, "alsa:bluealsa:DEV=")
 		if index := strings.IndexByte(endpoint, ','); index >= 0 {
