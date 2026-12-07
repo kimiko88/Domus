@@ -1388,6 +1388,10 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				domainRouter.Route("/media", func(mRouter chi.Router) {
 					mRouter.Get("/players", ecoH.ListMediaPlayers)
+					mRouter.Get("/bluetooth", ecoH.GetBluetoothStatus)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/bluetooth/power", ecoH.SetBluetoothPower)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/bluetooth/discoverable", ecoH.SetBluetoothDiscoverable)
+					mRouter.With(domusmw.RequireSettingsPermission()).Post("/pair-bluetooth", ecoH.PairBluetooth)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/discover", ecoH.DiscoverMediaPlayers)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/pair-airplay", ecoH.PairAirPlay)
 					mRouter.With(domusmw.RequireSettingsPermission()).Post("/players", ecoH.CreateMediaPlayer)
