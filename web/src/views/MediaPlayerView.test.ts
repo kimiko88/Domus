@@ -107,7 +107,7 @@ describe('MediaPlayerView.vue', () => {
     expect(wrapper.text()).toContain('Bluetooth Raspberry Pi')
     expect(wrapper.text()).toContain('Attiva Bluetooth')
 
-    await wrapper.find('.bluetooth-panel .discover-btn').trigger('click')
+    await wrapper.find('.bluetooth-panel .bluetooth-power-btn').trigger('click')
     await flushPromises()
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/media/bluetooth/power', { powered: true })
