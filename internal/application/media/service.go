@@ -123,7 +123,7 @@ func (s *Service) RegisterPlayerWithEndpoint(ctx context.Context, name string, p
 		return nil, errors.New("media player name is required")
 	}
 	switch platform {
-	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal:
+	case domainMedia.PlatformCast, domainMedia.PlatformAirPlay, domainMedia.PlatformDLNA, domainMedia.PlatformLocal, domainMedia.PlatformBluetooth:
 	default:
 		return nil, fmt.Errorf("unsupported media platform %q", platform)
 	}
@@ -182,7 +182,8 @@ func (s *Service) Discover(ctx context.Context) DiscoveryReport {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			scanCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			scanTimeout := driverDiscoveryTimeout(driver)
+			scanCtx, cancel := context.WithTimeout(ctx, scanTimeout)
 			defer cancel()
 			devices, err := driver.Discover(scanCtx)
 			results <- result{platform: platform, devices: devices, err: err}
@@ -242,13 +243,7 @@ func (s *Service) ListPlayers(ctx context.Context) ([]*domainMedia.MediaPlayer, 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			probeTimeout := 3 * time.Second
-			if provider, ok := driver.(interface{ ProbeTimeout() time.Duration }); ok {
-				if configured := provider.ProbeTimeout(); configured > 0 {
-					probeTimeout = configured
-				}
-			}
-			probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+			probeCtx, cancel := context.WithTimeout(ctx, driverProbeTimeout(driver))
 			defer cancel()
 			status, probeErr := driver.Probe(probeCtx, player)
 			if probeErr != nil {
@@ -398,6 +393,24 @@ func (s *Service) BroadcastAnnouncement(ctx context.Context, announcement *domai
 	return 0, ErrTransportUnavailable
 }
 
+func driverProbeTimeout(driver Driver) time.Duration {
+	if provider, ok := driver.(interface{ ProbeTimeout() time.Duration }); ok {
+		if configured := provider.ProbeTimeout(); configured > 0 {
+			return configured
+		}
+	}
+	return 3 * time.Second
+}
+
+func driverDiscoveryTimeout(driver Driver) time.Duration {
+	if provider, ok := driver.(interface{ DiscoveryTimeout() time.Duration }); ok {
+		if configured := provider.DiscoveryTimeout(); configured > 0 {
+			return configured
+		}
+	}
+	return 10 * time.Second
+}
+
 func (s *Service) getControllablePlayer(ctx context.Context, id string) (*domainMedia.MediaPlayer, Driver, error) {
 	player, err := s.repo.GetPlayer(ctx, id)
 	if err != nil {
@@ -407,7 +420,7 @@ func (s *Service) getControllablePlayer(ctx context.Context, id string) (*domain
 	if driver == nil || player.Endpoint == "" {
 		return nil, nil, ErrTransportUnavailable
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	probeCtx, cancel := context.WithTimeout(ctx, driverProbeTimeout(driver))
 	defer cancel()
 	status, probeErr := driver.Probe(probeCtx, player)
 	if probeErr != nil {
