@@ -8,6 +8,17 @@ describe('MediaPlayerView.vue', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.includes('/api/v1/media/bluetooth')) {
+        return {
+          powered: false,
+          discoverable: false,
+          pairable: false,
+          discovering: false,
+          connected_devices: [],
+          auto_power_off_minutes: 30,
+          idle_seconds: 0
+        } as any
+      }
       if (url.includes('/api/v1/media/players')) {
         return [
           {
@@ -27,7 +38,20 @@ describe('MediaPlayerView.vue', () => {
       if (url.includes('/api/v1/areas')) return [] as any
       return null as any
     })
-    vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true } as any)
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+      if (url.includes('/api/v1/media/bluetooth/power')) {
+        return {
+          powered: true,
+          discoverable: false,
+          pairable: false,
+          discovering: false,
+          connected_devices: [],
+          auto_power_off_minutes: 30,
+          idle_seconds: 0
+        } as any
+      }
+      return { success: true } as any
+    })
   })
 
   it('renders registered devices without pretending they are connected', async () => {
@@ -74,6 +98,20 @@ describe('MediaPlayerView.vue', () => {
     expect(wrapper.find('.modal-backdrop').exists()).toBe(true)
     expect(wrapper.text()).toContain('Registra dispositivo audio')
     expect(wrapper.text()).toContain('endpoint')
+  })
+
+  it('shows Bluetooth power controls and sends the requested state', async () => {
+    const wrapper = mount(MediaPlayerView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Bluetooth Raspberry Pi')
+    expect(wrapper.text()).toContain('Attiva Bluetooth')
+
+    await wrapper.find('.bluetooth-panel .discover-btn').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/media/bluetooth/power', { powered: true })
+    expect(wrapper.text()).toContain('Disattiva Bluetooth')
   })
 
   it('starts a real renderer discovery request', async () => {
