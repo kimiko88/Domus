@@ -58,6 +58,17 @@ describe('security dependency regressions', () => {
     expect(matcher.set.length).toBeGreaterThan(0)
   }, 10000)
 
+  it('does not let an own __proto__ key poison minimatch cached defaults', () => {
+    const pattern = 'domus-own-proto-key'
+    const file = pattern.toUpperCase()
+    const options = JSON.parse('{"__proto__":{"nocase":true}}')
+
+    expect(new Minimatch(pattern, options).match(file)).toBe(false)
+    expect(minimatch(file, pattern, options)).toBe(false)
+    expect(minimatch(file, pattern)).toBe(false)
+    expect(minimatch(file, pattern, {})).toBe(false)
+  })
+
   it('does not copy input sourcesContent into output maps when includeSources is false', async () => {
     const secretSource = 'const apiToken = "DOMUS_SOURCE_MAP_MUST_NOT_LEAK_93f7";\nconsole.log(apiToken);'
     const inputMap = JSON.stringify({
