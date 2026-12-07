@@ -61,6 +61,7 @@ interface BluetoothStatus {
   powered: boolean
   discoverable: boolean
   pairable: boolean
+  discovering: boolean
   connected_devices: Array<{ address: string; name: string; paired: boolean; connected: boolean }>
   auto_power_off_minutes: number
   idle_seconds: number
