@@ -362,11 +362,11 @@ func (d *BluetoothDriver) BluetoothStatus(ctx context.Context) (appmedia.Bluetoo
 }
 
 func (d *BluetoothDriver) SetBluetoothPower(ctx context.Context, powered bool) error {
-	command := "power off"
+	commands := "discoverable off\npairable off\npower off"
 	if powered {
-		command = "power on"
+		commands = "power on\npairable off\ndiscoverable off"
 	}
-	output, err := d.command(ctx, command)
+	output, err := d.run(ctx, commands+"\nquit\n")
 	if err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discover
 	}
 	commands := "discoverable off\npairable off"
 	if discoverable {
-		commands = "pairable on\ndiscoverable on"
+		commands = "pairable-timeout 0\ndiscoverable-timeout 0\npairable on\ndiscoverable on"
 	}
 	output, err := d.run(ctx, commands+"\nquit\n")
 	if err != nil {
