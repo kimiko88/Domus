@@ -223,26 +223,43 @@ func (s *Service) ListPlayers(ctx context.Context) ([]*domainMedia.MediaPlayer, 
 	for _, player := range players {
 		player := player
 		driver := s.drivers[player.Platform]
-		if driver == nil || player.Endpoint == "" {
+		if driver == nil {
 			player.ControlAvailable = false
 			player.Capabilities = nil
 			player.State = ""
 			player.Volume = 0
+			player.ConnectionError = fmt.Sprintf("No transport driver is configured for %q.", player.Platform)
+			continue
+		}
+		if strings.TrimSpace(player.Endpoint) == "" {
+			player.ControlAvailable = false
+			player.Capabilities = nil
+			player.State = ""
+			player.Volume = 0
+			player.ConnectionError = "No renderer address is stored. Remove and rediscover this device."
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			probeTimeout := 3 * time.Second
+			if provider, ok := driver.(interface{ ProbeTimeout() time.Duration }); ok {
+				if configured := provider.ProbeTimeout(); configured > 0 {
+					probeTimeout = configured
+				}
+			}
+			probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 			defer cancel()
 			status, probeErr := driver.Probe(probeCtx, player)
 			if probeErr != nil {
 				player.ControlAvailable = false
+				player.ConnectionError = probeErr.Error()
 				player.Capabilities = append([]string(nil), driver.Capabilities()...)
 				player.State = ""
 				player.Volume = 0
 				return
 			}
+			player.ConnectionError = ""
 			applyStatus(player, status)
 			player.ControlAvailable = true
 			if len(player.Capabilities) == 0 {
