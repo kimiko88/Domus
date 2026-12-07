@@ -150,7 +150,22 @@ func TestBluetoothDiscoverabilityEnablesPairableMode(t *testing.T) {
 
 	require.NoError(t, driver.SetBluetoothDiscoverable(context.Background(), true))
 	require.Len(t, runner.calls, 2)
-	assert.Contains(t, runner.calls[1], "pairable on\ndiscoverable on\nquit\n")
+	assert.Contains(t, runner.calls[1], "pairable-timeout 0\ndiscoverable-timeout 0\npairable on\ndiscoverable on\nquit\n")
+}
+
+func TestBluetoothPowerOnAndOffAlwaysClearPairingVisibility(t *testing.T) {
+	runner := &bluetoothTestRunner{}
+	driver := newBluetoothDriver(NewLocalDriver(), runner, false)
+	defer driver.Shutdown()
+
+	require.NoError(t, driver.SetBluetoothPower(context.Background(), true))
+	require.Len(t, runner.calls, 1)
+	assert.Contains(t, runner.calls[0], "power on\npairable off\ndiscoverable off\nquit\n")
+
+	runner.calls = nil
+	require.NoError(t, driver.SetBluetoothPower(context.Background(), false))
+	require.Len(t, runner.calls, 1)
+	assert.Contains(t, runner.calls[0], "discoverable off\npairable off\npower off\nquit\n")
 }
 
 func TestBluetoothProbeDoesNotReconnectIdleSpeakerOrStartMPV(t *testing.T) {
