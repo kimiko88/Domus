@@ -150,7 +150,7 @@ func TestBluetoothDiscoverabilityEnablesPairableMode(t *testing.T) {
 
 	require.NoError(t, driver.SetBluetoothDiscoverable(context.Background(), true))
 	require.Len(t, runner.calls, 2)
-	assert.Contains(t, runner.calls[1], "pairable on\\ndiscoverable on\\nquit\\n")
+	assert.Contains(t, runner.calls[1], "pairable on\ndiscoverable on\nquit\n")
 }
 
 func TestBluetoothProbeDoesNotReconnectIdleSpeakerOrStartMPV(t *testing.T) {
