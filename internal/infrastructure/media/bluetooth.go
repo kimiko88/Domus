@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -91,6 +92,10 @@ func newBluetoothDriver(local *LocalDriver, runner bluetoothCommandRunner, start
 }
 
 func (d *BluetoothDriver) Platform() domainMedia.Platform { return domainMedia.PlatformBluetooth }
+
+func (d *BluetoothDriver) ProbeTimeout() time.Duration { return 20 * time.Second }
+
+func (d *BluetoothDriver) DiscoveryTimeout() time.Duration { return 10 * time.Second }
 
 func (d *BluetoothDriver) Capabilities() []string { return d.local.Capabilities() }
 
