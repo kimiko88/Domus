@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -33,21 +34,21 @@ type bluetoothAgent interface {
 	Close()
 }
 
-type bluetoothctlAgent struct {
+type btAgent struct {
 	mu sync.Mutex
 	cmd *exec.Cmd
 	stdin io.WriteCloser
 	done chan struct{}
 }
 
-func (a *bluetoothctlAgent) Start() error {
+func (a *btAgent) Start() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.cmd != nil && a.done != nil {
 		select { case <-a.done: default: return nil }
 	}
 
-	cmd := exec.Command("bluetoothctl")
+	cmd := exec.Command("bt-agent", "--capability=NoInputNoOutput")
 	stdin, err := cmd.StdinPipe()
 	if err != nil { return fmt.Errorf("open bluetoothctl agent stdin: %w", err) }
 	stdout, err := cmd.StdoutPipe()
@@ -68,10 +69,7 @@ func (a *bluetoothctlAgent) Start() error {
 	go func() { _, _ = io.Copy(io.Discard, stderr) }()
 	go func() { _ = cmd.Wait(); close(done) }()
 
-	if _, err := io.WriteString(stdin, "agent NoInputNoOutput\ndefault-agent\n"); err != nil {
-		a.stopLocked()
-		return fmt.Errorf("register Bluetooth pairing agent: %w", err)
-	}
+
 	registered := false
 	defaultAgent := false
 	timer := time.NewTimer(4 * time.Second)
@@ -81,7 +79,7 @@ func (a *bluetoothctlAgent) Start() error {
 		case line := <-output:
 			lower := strings.ToLower(line)
 			registered = registered || strings.Contains(lower, "agent registered")
-			defaultAgent = defaultAgent || strings.Contains(lower, "default agent request successful")
+			defaultAgent = defaultAgent || strings.Contains(lower, "default agent requested")
 			if registered && defaultAgent { return nil }
 			if strings.Contains(lower, "failed") || strings.Contains(lower, "not permitted") {
 				a.stopLocked()
@@ -89,7 +87,7 @@ func (a *bluetoothctlAgent) Start() error {
 			}
 		case <-done:
 			a.cmd, a.stdin, a.done = nil, nil, nil
-			return errors.New("bluetoothctl exited before registering the default pairing agent")
+			return errors.New("bt-agent exited before registering the default pairing agent")
 		case <-timer.C:
 			a.stopLocked()
 			return errors.New("timed out registering the default Bluetooth pairing agent")
@@ -97,10 +95,11 @@ func (a *bluetoothctlAgent) Start() error {
 	}
 }
 
-func (a *bluetoothctlAgent) stopLocked() {
+func (a *btAgent) stopLocked() {
 	cmd, stdin, done := a.cmd, a.stdin, a.done
 	if stdin != nil { _ = stdin.Close() }
 	if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Signal(os.Interrupt)
 		select {
 		case <-done:
 		case <-time.After(1500 * time.Millisecond):
@@ -111,7 +110,7 @@ func (a *bluetoothctlAgent) stopLocked() {
 	a.cmd, a.stdin, a.done = nil, nil, nil
 }
 
-func (a *bluetoothctlAgent) Close() {
+func (a *btAgent) Close() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.cmd != nil { a.stopLocked() }
@@ -155,7 +154,7 @@ type BluetoothDriver struct {
 
 func NewBluetoothDriver(local *LocalDriver) *BluetoothDriver {
 	driver := newBluetoothDriver(local, execBluetoothCommandRunner{}, false)
-	driver.agent = &bluetoothctlAgent{}
+	driver.agent = &btAgent{}
 	driver.startIdleMonitor()
 	return driver
 }
