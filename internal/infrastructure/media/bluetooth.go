@@ -476,13 +476,15 @@ func (d *BluetoothDriver) SetBluetoothPower(ctx context.Context, powered bool) e
 }
 
 func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discoverable bool) error {
+	powered, _, _, _, err := d.getControllerState(ctx)
+	if err != nil {
+		return err
+	}
+	if !powered && discoverable {
+		return errors.New("Bluetooth must be powered on before enabling discoverability")
+	}
 	if discoverable && d.agent != nil {
 		if err := d.agent.Start(); err != nil { return err }
-	}
-	if powered, _, _, _, err := d.getControllerState(ctx); err != nil {
-		return err
-	} else if !powered && discoverable {
-		return errors.New("Bluetooth must be powered on before enabling discoverability")
 	}
 	commands := "discoverable off\npairable off"
 	if discoverable {
