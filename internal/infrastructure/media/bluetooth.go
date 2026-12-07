@@ -163,7 +163,7 @@ func parseBluetoothController(output string) (powered, discoverable, pairable, d
 			discovering = value
 		}
 	}
-	return powered, discoverable, pairable
+	return powered, discoverable, pairable, discovering
 }
 
 type bluetoothDeviceInfo struct {
@@ -448,7 +448,7 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 }
 
 func (d *BluetoothDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPlayer, error) {
-	powered, _, _, err := d.getControllerState(ctx)
+	powered, _, _, _, err := d.getControllerState(ctx)
 	if err != nil {
 		return nil, err
 	}
