@@ -386,14 +386,16 @@ func (d *BluetoothDriver) SetBluetoothPower(ctx context.Context, powered bool) e
 }
 
 func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discoverable bool) error {
-	if _, _, _, _, err := d.getControllerState(ctx); err != nil {
+	if powered, _, _, _, err := d.getControllerState(ctx); err != nil {
 		return err
+	} else if !powered && discoverable {
+		return errors.New("Bluetooth must be powered on before enabling discoverability")
 	}
-	command := "discoverable off"
+	commands := "discoverable off\\npairable off"
 	if discoverable {
-		command = "discoverable on"
+		commands = "pairable on\\ndiscoverable on"
 	}
-	output, err := d.command(ctx, command)
+	output, err := d.run(ctx, commands+"\\nquit\\n")
 	if err != nil {
 		return err
 	}
@@ -506,8 +508,30 @@ func (d *BluetoothDriver) ensureConnected(ctx context.Context, player *domainMed
 }
 
 func (d *BluetoothDriver) Probe(ctx context.Context, player *domainMedia.MediaPlayer) (domainMedia.PlaybackStatus, error) {
-	if err := d.ensureConnected(ctx, player); err != nil {
+	address := strings.ToUpper(strings.TrimSpace(player.DeviceID))
+	if !validBluetoothAddress(address) {
+		return domainMedia.PlaybackStatus{}, errors.New("Bluetooth media player has an invalid device address")
+	}
+	powered, _, _, _, err := d.getControllerState(ctx)
+	if err != nil {
 		return domainMedia.PlaybackStatus{}, err
+	}
+	if !powered {
+		return domainMedia.PlaybackStatus{}, errors.New("Bluetooth controller is powered off")
+	}
+	output, err := d.command(ctx, "info "+address)
+	if err != nil {
+		return domainMedia.PlaybackStatus{}, err
+	}
+	details := parseBluetoothDeviceDetails(output, bluetoothDeviceInfo{Address: address})
+	if !details.Paired {
+		return domainMedia.PlaybackStatus{}, errors.New("Bluetooth speaker is not paired")
+	}
+	if details.Connected {
+		d.touchActivity()
+	}
+	if !d.local.hasSession(player.ID) {
+		return domainMedia.PlaybackStatus{State: domainMedia.StateIdle, Capabilities: d.Capabilities()}, nil
 	}
 	return d.local.Probe(ctx, player)
 }
