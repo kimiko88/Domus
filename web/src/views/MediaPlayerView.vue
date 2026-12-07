@@ -828,7 +828,9 @@ onUnmounted(() => {
 }
 
 .discover-btn,
-.discover-empty-btn {
+.discover-empty-btn,
+.bluetooth-power-btn,
+.bluetooth-discoverable-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -845,13 +847,17 @@ onUnmounted(() => {
 }
 
 .discover-btn:hover:not(:disabled),
-.discover-empty-btn:hover:not(:disabled) {
+.discover-empty-btn:hover:not(:disabled),
+.bluetooth-power-btn:hover:not(:disabled),
+.bluetooth-discoverable-btn:hover:not(:disabled) {
   background: var(--bg-surface-hover);
   border-color: var(--primary);
 }
 
 .discover-btn:disabled,
-.discover-empty-btn:disabled {
+.discover-empty-btn:disabled,
+.bluetooth-power-btn:disabled,
+.bluetooth-discoverable-btn:disabled {
   opacity: 0.6;
   cursor: wait;
 }
