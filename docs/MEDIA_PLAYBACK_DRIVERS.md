@@ -284,3 +284,26 @@ the issue is below Domus (HomePod access configuration, multicast or network
 isolation). If Avahi sees it but the pyatv scan does not, inspect the Domus
 AirPlay discovery error and service log; the bridge uses the same pyatv scanner.
 
+## Bluetooth A2DP speakers
+
+Domus can use Bluetooth A2DP speakers (including Amazon Echo Pop) as individual media renderers. The Bluetooth driver is separate from the local ALSA driver and uses BlueZ for discovery/pairing plus BlueALSA's ALSA PCM plugin for MPV playback.
+
+The installer adds `bluez-alsa-utils` and `libasound2-plugin-bluez`, then configures the BlueALSA service with both `a2dp-source` and `a2dp-sink` roles:
+- `a2dp-source` lets the Raspberry Pi send audio to a Bluetooth speaker.
+- `a2dp-sink` lets the Raspberry Pi receive audio from another Bluetooth source.
+
+Each discovered speaker is identified by its Bluetooth MAC address and receives its own ALSA endpoint, for example:
+
+```text
+alsa:bluealsa:DEV=28:73:F6:33:8A:51,PROFILE=a2dp
+```
+
+Open **Media / Audio**, use **Discover** to find speakers, and add each Echo Pop separately. Domus pairs and trusts the selected address before registering its renderer. The Bluetooth panel also exposes the controller power and discoverability state.
+
+The controller is automatically powered off after 30 minutes without Bluetooth connections or discovery activity. A connected device or active Bluetooth scan prevents automatic shutdown. A manual power-off remains in effect until the user explicitly powers Bluetooth on again.
+
+Multiple Echo Pop devices can be paired and registered independently. Domus treats them as separate renderers; this does not create an Amazon multi-room group or guarantee synchronized playback across multiple Bluetooth speakers. Select and test each renderer individually.
+
+## HomePod mini discovery
+
+AirPlay discovery first uses pyatv and then falls back to Avahi `_raop._tcp` host discovery for RAOP devices that do not appear in the multicast scan. The AirPlay driver has a longer discovery/probe budget than generic LAN renderers so the direct-host fallback and connection setup can complete on slower HomePod responses.
