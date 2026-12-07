@@ -17,11 +17,13 @@ import (
 // NewDrivers returns the concrete LAN, AirPlay RAOP and local ALSA/MPV drivers.
 func NewDrivers() []appmedia.Driver {
 	scanner := &LANScanner{}
+	local := NewLocalDriver()
 	return []appmedia.Driver{
 		NewCastDriver(scanner),
 		NewDLNADriver(scanner),
 		NewAirPlayDriver(),
-		NewLocalDriver(),
+		local,
+		NewBluetoothDriver(local),
 	}
 }
 
