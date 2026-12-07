@@ -145,7 +145,7 @@ func (d *BluetoothDriver) command(ctx context.Context, command string) (string, 
 	return d.run(ctx, command+"\nquit\n")
 }
 
-func parseBluetoothController(output string) (powered, discoverable, pairable bool) {
+func parseBluetoothController(output string) (powered, discoverable, pairable, discovering bool) {
 	for _, line := range strings.Split(output, "\n") {
 		parts := strings.SplitN(strings.TrimSpace(line), ":", 2)
 		if len(parts) != 2 {
@@ -159,6 +159,8 @@ func parseBluetoothController(output string) (powered, discoverable, pairable bo
 			discoverable = value
 		case "pairable":
 			pairable = value
+		case "discovering":
+			discovering = value
 		}
 	}
 	return powered, discoverable, pairable
@@ -240,8 +242,8 @@ func validBluetoothAddress(address string) bool {
 	return bluetoothAddressPattern.MatchString(strings.TrimSpace(address))
 }
 
-func shouldAutoPowerOff(powered, manualOff bool, connectedDevices int, idleFor time.Duration) bool {
-	return powered && !manualOff && connectedDevices == 0 && idleFor >= bluetoothIdleTimeout
+func shouldAutoPowerOff(powered, discovering, manualOff bool, connectedDevices int, idleFor time.Duration) bool {
+	return powered && !discovering && !manualOff && connectedDevices == 0 && idleFor >= bluetoothIdleTimeout
 }
 
 func (d *BluetoothDriver) touchActivity() {
@@ -250,12 +252,12 @@ func (d *BluetoothDriver) touchActivity() {
 	d.mu.Unlock()
 }
 
-func (d *BluetoothDriver) getControllerState(ctx context.Context) (powered, discoverable, pairable bool, err error) {
+func (d *BluetoothDriver) getControllerState(ctx context.Context) (powered, discoverable, pairable, discovering bool, err error) {
 	output, err := d.command(ctx, "show")
 	if err != nil {
-		return false, false, false, err
+		return false, false, false, false, err
 	}
-	powered, discoverable, pairable = parseBluetoothController(output)
+	powered, discoverable, pairable, discovering = parseBluetoothController(output)
 	d.mu.Lock()
 	if powered && !d.wasPowered {
 		d.lastActivity = time.Now()
@@ -263,7 +265,7 @@ func (d *BluetoothDriver) getControllerState(ctx context.Context) (powered, disc
 	}
 	d.wasPowered = powered
 	d.mu.Unlock()
-	return powered, discoverable, pairable, nil
+	return powered, discoverable, pairable, discovering, nil
 }
 
 func (d *BluetoothDriver) listDeviceDetails(ctx context.Context) ([]bluetoothDeviceInfo, error) {
@@ -325,7 +327,7 @@ func splitBluetoothInfoSections(output string) map[string]string {
 }
 
 func (d *BluetoothDriver) BluetoothStatus(ctx context.Context) (appmedia.BluetoothStatus, error) {
-	powered, discoverable, pairable, err := d.getControllerState(ctx)
+	powered, discoverable, pairable, discovering, err := d.getControllerState(ctx)
 	if err != nil {
 		return appmedia.BluetoothStatus{}, err
 	}
@@ -336,6 +338,7 @@ func (d *BluetoothDriver) BluetoothStatus(ctx context.Context) (appmedia.Bluetoo
 	result := appmedia.BluetoothStatus{
 		Powered:             powered,
 		Discoverable:        discoverable,
+		Discovering:         discovering,
 		Pairable:            pairable,
 		AutoPowerOffMinutes: int(bluetoothIdleTimeout.Minutes()),
 		ConnectedDevices:    make([]appmedia.BluetoothDevice, 0),
@@ -383,7 +386,7 @@ func (d *BluetoothDriver) SetBluetoothPower(ctx context.Context, powered bool) e
 }
 
 func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discoverable bool) error {
-	if _, err := d.getControllerState(ctx); err != nil {
+	if _, _, _, _, err := d.getControllerState(ctx); err != nil {
 		return err
 	}
 	command := "discoverable off"
@@ -406,7 +409,7 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 	if !validBluetoothAddress(address) {
 		return errors.New("invalid Bluetooth device address")
 	}
-	powered, _, _, err := d.getControllerState(ctx)
+	powered, _, _, _, err := d.getControllerState(ctx)
 	if err != nil {
 		return err
 	}
@@ -547,7 +550,7 @@ func (d *BluetoothDriver) checkIdlePowerOff() {
 	idleFor := time.Since(d.lastActivity)
 	manualOff := d.manualOff
 	d.mu.Unlock()
-	if !shouldAutoPowerOff(status.Powered, manualOff, len(status.ConnectedDevices), idleFor) {
+	if !shouldAutoPowerOff(status.Powered, status.Discovering, manualOff, len(status.ConnectedDevices), idleFor) {
 		return
 	}
 	if err := d.SetBluetoothPower(ctx, false); err != nil {
