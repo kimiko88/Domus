@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Volume2,
@@ -24,7 +24,7 @@ import type { Area } from '../api/types'
 
 const { t } = useI18n()
 
-type PlayerPlatform = 'cast' | 'airplay' | 'dlna' | 'local'
+type PlayerPlatform = 'cast' | 'airplay' | 'dlna' | 'local' | 'bluetooth'
 
 interface MediaPlayer {
   id: string
@@ -57,6 +57,15 @@ interface DiscoveredDevice {
   capabilities?: string[]
 }
 
+interface BluetoothStatus {
+  powered: boolean
+  discoverable: boolean
+  pairable: boolean
+  connected_devices: Array<{ address: string; name: string; paired: boolean; connected: boolean }>
+  auto_power_off_minutes: number
+  idle_seconds: number
+}
+
 interface DiscoveryReport {
   devices?: DiscoveredDevice[]
   errors?: Record<string, string>
@@ -71,6 +80,26 @@ const discoveryErrors = ref<Record<string, string>>({})
 const discoveryMessage = ref('')
 const discoveryError = ref('')
 const discoveryAreaID = ref('')
+const bluetoothStatus = ref<BluetoothStatus | null>(null)
+const bluetoothBusy = ref(false)
+const bluetoothError = ref('')
+let bluetoothRefreshTimer: ReturnType<typeof setInterval> | undefined
+
+const bluetoothIdleRemainingSeconds = computed(() => {
+  const status = bluetoothStatus.value
+  if (!status || !status.powered || status.connected_devices.length > 0) return 0
+  return Math.max(0, status.auto_power_off_minutes * 60 - status.idle_seconds)
+})
+
+const bluetoothIdleLabel = computed(() => {
+  const status = bluetoothStatus.value
+  if (!status) return ''
+  if (!status.powered) return t('media.view.bluetoothOff')
+  if (status.connected_devices.length > 0) return t('media.view.bluetoothInUse')
+  return t('media.view.bluetoothAutoOffCountdown', {
+    minutes: Math.ceil(bluetoothIdleRemainingSeconds.value / 60)
+  })
+})
 
 // Broadcast is intentionally unavailable until a real TTS pipeline can create an audio URL.
 const isBroadcastModalOpen = ref(false)
@@ -113,6 +142,47 @@ async function fetchPlayers() {
   }
 }
 
+async function fetchBluetoothStatus() {
+  try {
+    bluetoothStatus.value = await apiClient.get<BluetoothStatus>('/api/v1/media/bluetooth')
+    bluetoothError.value = ''
+  } catch {
+    bluetoothError.value = t('media.view.bluetoothError')
+  }
+}
+
+async function toggleBluetoothPower() {
+  if (!bluetoothStatus.value || bluetoothBusy.value) return
+  bluetoothBusy.value = true
+  bluetoothError.value = ''
+  try {
+    bluetoothStatus.value = await apiClient.post<BluetoothStatus>('/api/v1/media/bluetooth/power', {
+      powered: !bluetoothStatus.value.powered
+    })
+  } catch {
+    bluetoothError.value = t('media.view.bluetoothPowerError')
+    await fetchBluetoothStatus()
+  } finally {
+    bluetoothBusy.value = false
+  }
+}
+
+async function toggleBluetoothDiscoverable() {
+  if (!bluetoothStatus.value || bluetoothBusy.value || !bluetoothStatus.value.powered) return
+  bluetoothBusy.value = true
+  bluetoothError.value = ''
+  try {
+    bluetoothStatus.value = await apiClient.post<BluetoothStatus>('/api/v1/media/bluetooth/discoverable', {
+      discoverable: !bluetoothStatus.value.discoverable
+    })
+  } catch {
+    bluetoothError.value = t('media.view.bluetoothDiscoverableError')
+    await fetchBluetoothStatus()
+  } finally {
+    bluetoothBusy.value = false
+  }
+}
+
 async function discoverDevices() {
   scanning.value = true
   discoveryError.value = ''
@@ -122,6 +192,7 @@ async function discoverDevices() {
     const report = await apiClient.post('/api/v1/media/discover', {}) as DiscoveryReport
     discoveredDevices.value = report.devices || []
     discoveryErrors.value = report.errors || {}
+    await fetchBluetoothStatus()
     discoveryMessage.value = discoveredDevices.value.length
       ? t('media.view.discoveryFound', { count: discoveredDevices.value.length })
       : t('media.view.discoveryEmpty')
@@ -136,7 +207,12 @@ async function discoverDevices() {
 async function addDiscoveredDevice(device: DiscoveredDevice) {
   discoveryError.value = ''
   try {
-    if (device.pairing_required) {
+    if (device.platform === 'bluetooth') {
+      await apiClient.post('/api/v1/media/pair-bluetooth', {
+        address: device.device_id || device.id
+      })
+    }
+    if (device.pairing_required && device.platform === 'airplay') {
       const pin = window.prompt(t('media.view.enterPairingPIN', { name: device.name }))
       if (!pin?.trim()) return
       await apiClient.post('/api/v1/media/pair-airplay', {
@@ -155,6 +231,7 @@ async function addDiscoveredDevice(device: DiscoveredDevice) {
     discoveredDevices.value = discoveredDevices.value.filter(item => item.id !== device.id)
     discoveryMessage.value = t('media.view.deviceAdded', { name: device.name })
     await fetchPlayers()
+    await fetchBluetoothStatus()
   } catch {
     discoveryError.value = device.pairing_required
       ? t('media.view.pairingFailed', { name: device.name })
@@ -275,6 +352,14 @@ async function deletePlayer(id: string, name: string) {
 
 onMounted(() => {
   fetchPlayers()
+  fetchBluetoothStatus()
+  bluetoothRefreshTimer = setInterval(() => {
+    fetchBluetoothStatus()
+  }, 15000)
+})
+
+onUnmounted(() => {
+  if (bluetoothRefreshTimer !== undefined) clearInterval(bluetoothRefreshTimer)
 })
 </script>
 
@@ -308,6 +393,34 @@ onMounted(() => {
         </button>
       </div>
     </header>
+
+    <section class="discovery-panel glass-panel bluetooth-panel" aria-labelledby="bluetooth-title">
+      <div class="discovery-heading">
+        <div>
+          <h2 id="bluetooth-title">{{ t('media.view.bluetoothTitle') }}</h2>
+          <p>{{ t('media.view.bluetoothDescription') }}</p>
+        </div>
+        <div class="header-actions">
+          <button class="discover-btn" :disabled="bluetoothBusy || !bluetoothStatus" @click="toggleBluetoothPower">
+            {{ bluetoothStatus?.powered ? t('media.view.bluetoothOff') : t('media.view.bluetoothOn') }}
+          </button>
+          <button class="add-player-btn" :disabled="bluetoothBusy || !bluetoothStatus?.powered" @click="toggleBluetoothDiscoverable">
+            {{ bluetoothStatus?.discoverable ? t('media.view.bluetoothHide') : t('media.view.bluetoothMakeVisible') }}
+          </button>
+        </div>
+      </div>
+      <p v-if="bluetoothStatus" class="discovery-message" role="status">
+        {{ t('media.view.bluetoothConnected') }}: {{ bluetoothStatus.connected_devices.length }}
+        <span v-if="bluetoothStatus.connected_devices.length">
+          — {{ bluetoothStatus.connected_devices.map(device => device.name || device.address).join(', ') }}
+        </span>
+        · {{ bluetoothIdleLabel }}
+      </p>
+      <p v-if="bluetoothError" class="status-banner error" role="alert">
+        <AlertCircle :size="18" />
+        <span>{{ bluetoothError }}</span>
+      </p>
+    </section>
 
     <div v-if="!hasControllablePlayers" class="transport-notice glass-panel" role="status">
       <AlertCircle :size="20" />
@@ -596,6 +709,7 @@ onMounted(() => {
                 <option value="airplay">{{ t('media.view.airplay') }}</option>
                 <option value="dlna">{{ t('media.view.dlna') }}</option>
                 <option value="local">{{ t('media.view.local') }}</option>
+              <option value="bluetooth">{{ t('media.view.bluetooth') }}</option>
               </select>
             </div>
 
