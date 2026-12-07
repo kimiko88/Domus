@@ -134,8 +134,11 @@ func (d *BluetoothDriver) run(ctx context.Context, input string, args ...string)
 		ctx = context.Background()
 	}
 	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		timeout := 5 * time.Second
+		if strings.Contains(input, "pair ") || strings.Contains(input, "connect ") {
+			timeout = 30 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	return d.runner.Run(ctx, args, input)
@@ -391,11 +394,11 @@ func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discover
 	} else if !powered && discoverable {
 		return errors.New("Bluetooth must be powered on before enabling discoverability")
 	}
-	commands := "discoverable off\\npairable off"
+	commands := "discoverable off\npairable off"
 	if discoverable {
-		commands = "pairable on\\ndiscoverable on"
+		commands = "pairable on\ndiscoverable on"
 	}
-	output, err := d.run(ctx, commands+"\\nquit\\n")
+	output, err := d.run(ctx, commands+"\nquit\n")
 	if err != nil {
 		return err
 	}
