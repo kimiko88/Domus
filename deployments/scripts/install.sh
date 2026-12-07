@@ -236,6 +236,31 @@ EOF
     systemctl enable --now bluealsa.service || log_warn "BlueALSA service could not be enabled; Bluetooth speaker playback will remain unavailable until it is started."
 fi
 
+# Run the pairing agent as a system service (root is required for BlueZ's default-agent role).
+# The adapter remains non-pairable until a user enables discoverability in Domus.
+if command -v systemctl >/dev/null 2>&1 && command -v bt-agent >/dev/null 2>&1; then
+    cat > /etc/systemd/system/domus-bluetooth-agent.service <<'EOF'
+[Unit]
+Description=Domus Bluetooth pairing agent
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=simple
+# bt-agent's foreground mode handles incoming Just Works confirmations on stdin.
+# Pairing is possible only while BlueZ Pairable is enabled from Domus.
+ExecStart=/bin/sh -c 'yes | /usr/bin/bt-agent --capability=NoInputNoOutput'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now domus-bluetooth-agent.service || log_warn "Domus Bluetooth pairing agent could not be started; Echo-initiated pairing will be unavailable."
+fi
+
 # ── helpers ────────────────────────────────────────────────────────────────────
 ensure_workdir() {
     if [[ -z "${WORK_DIR}" ]]; then
