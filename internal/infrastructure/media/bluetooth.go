@@ -426,12 +426,7 @@ func (d *BluetoothDriver) PairBluetooth(ctx context.Context, address string) err
 	if err != nil {
 		return fmt.Errorf("pair/connect Bluetooth device %s: %w", address, err)
 	}
-	lower := strings.ToLower(output)
-	if strings.Contains(lower, "failed to pair") || strings.Contains(lower, "failed to connect") ||
-		strings.Contains(lower, "not available") {
-		// A repeated connect can report a transient error even when the link
-		// completed. The live Device1 state is authoritative.
-	}
+
 	verifyCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	verified, verifyErr := d.command(verifyCtx, "info "+address)
@@ -461,7 +456,7 @@ func (d *BluetoothDriver) Discover(ctx context.Context) ([]*domainMedia.MediaPla
 	}
 	// A short, bounded scan lets the general media discovery endpoint include
 	// A2DP speakers without keeping the controller in scan mode.
-	if _, err := d.run(ctx, "", "--timeout", fmt.Sprint(bluetoothScanTimeout), "scan", "on"); err != nil {
+	if _, err := d.run(ctx, "scan on\n", "--timeout", fmt.Sprint(bluetoothScanTimeout)); err != nil {
 		return nil, fmt.Errorf("Bluetooth scan failed: %w", err)
 	}
 	d.touchActivity()
