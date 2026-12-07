@@ -9,6 +9,7 @@ const (
 	PlatformAirPlay Platform = "airplay"
 	PlatformDLNA    Platform = "dlna"
 	PlatformLocal   Platform = "local"
+	PlatformBluetooth Platform = "bluetooth"
 )
 
 type PlayerState string
