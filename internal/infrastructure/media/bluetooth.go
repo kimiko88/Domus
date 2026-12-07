@@ -391,7 +391,7 @@ func (d *BluetoothDriver) SetBluetoothDiscoverable(ctx context.Context, discover
 	}
 	commands := "discoverable off\npairable off"
 	if discoverable {
-		commands = "pairable-timeout 0\ndiscoverable-timeout 0\npairable on\ndiscoverable on"
+		commands = "pairable-timeout 180\ndiscoverable-timeout 180\npairable on\ndiscoverable on"
 	}
 	output, err := d.run(ctx, commands+"\nquit\n")
 	if err != nil {
