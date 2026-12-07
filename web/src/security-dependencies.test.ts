@@ -1,8 +1,45 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { escape, minimatch, Minimatch } from 'minimatch'
 import { minify } from 'terser'
 
 describe('security dependency regressions', () => {
+const packageLock = JSON.parse(
+  readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')
+) as { packages: Record<string, { version: string }> }
+
+  it('keeps Vue I18n and all Intlify runtime packages on the patched release', () => {
+    const packages = [
+      'node_modules/vue-i18n',
+      'node_modules/@intlify/core-base',
+      'node_modules/@intlify/devtools-types',
+      'node_modules/@intlify/message-compiler',
+      'node_modules/@intlify/shared'
+    ]
+
+    for (const packagePath of packages) {
+      expect(packageLock.packages[packagePath]?.version, packagePath).toBe('11.4.26')
+    }
+
+    const intlifyCopies = Object.entries(packageLock.packages).filter(([packagePath]) =>
+      /node_modules\/(?:vue-i18n|@intlify\/(?:core-base|devtools-types|message-compiler|shared))$/.test(packagePath)
+    )
+    expect(intlifyCopies.length).toBe(packages.length)
+    expect(intlifyCopies.every(([, metadata]) => metadata.version === '11.4.26')).toBe(true)
+  })
+
+  it('locks every minimatch copy to the first release that fixes the shared cache-key issue', () => {
+    const copies = Object.entries(packageLock.packages).filter(([packagePath]) =>
+      packagePath === 'node_modules/minimatch' || packagePath.endsWith('/node_modules/minimatch')
+    )
+
+    expect(copies.length).toBeGreaterThan(0)
+    expect(copies.map(([, metadata]) => metadata.version)).toEqual(
+      Array(copies.length).fill('11.0.10')
+    )
+  })
+
+
   it('keeps escaped leading ! and # literal instead of negating or commenting the pattern', () => {
     for (const literal of ['!private.txt', '#notes.md']) {
       const pattern = escape(literal)
