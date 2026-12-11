@@ -149,7 +149,7 @@ func TestEcosystemHandler_WeatherAndMesh(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code)
 
 	// Solar
-	req = httptest.NewRequest(http.MethodGet, "/weather/solar-forecast?kwp=6", nil)
+	req = httptest.NewRequest(http.MethodGet, "/weather/solar-forecast?lat=45.4&lon=9.1&kwp=6", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
