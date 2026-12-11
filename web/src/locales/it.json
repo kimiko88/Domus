@@ -1101,7 +1101,8 @@
       "cameraAlerts": "Rilevamenti delle telecamere",
       "doorbellAlerts": "Citofono e campanello",
       "financeAlerts": "Avvisi finanziari",
-      "zeroDaysHint": "Imposta 0 giorni per disattivare il preavviso di scadenza."
+      "zeroDaysHint": "Imposta 0 giorni per disattivare il preavviso di scadenza.",
+      "medicineIntake": "Promemoria di assunzione"
     },
     "updated": "Aggiornato",
     "otaEmpty": "Nessun dispositivo registrato per gli aggiornamenti OTA.",

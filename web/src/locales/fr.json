@@ -1101,7 +1101,8 @@
       "cameraAlerts": "Détections des caméras",
       "doorbellAlerts": "Interphone et sonnette",
       "financeAlerts": "Alertes financières",
-      "zeroDaysHint": "Définissez 0 jour pour désactiver le délai de rappel avant péremption."
+      "zeroDaysHint": "Définissez 0 jour pour désactiver le délai de rappel avant péremption.",
+      "medicineIntake": "Rappels de prise des médicaments"
     },
     "updated": "Mis à jour",
     "otaEmpty": "Aucun appareil n’est enregistré pour les mises à jour OTA.",

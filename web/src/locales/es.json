@@ -1101,7 +1101,8 @@
       "cameraAlerts": "Detecciones de cámaras",
       "doorbellAlerts": "Videoportero y timbre",
       "financeAlerts": "Alertas financieras",
-      "zeroDaysHint": "Establece 0 días para desactivar el aviso anticipado de caducidad."
+      "zeroDaysHint": "Establece 0 días para desactivar el aviso anticipado de caducidad.",
+      "medicineIntake": "Recordatorios de toma de medicamentos"
     },
     "updated": "Actualizado",
     "otaEmpty": "No hay dispositivos registrados para actualizaciones OTA.",

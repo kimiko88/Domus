@@ -18,6 +18,7 @@ interface WebPushPreferences {
   task_alerts: boolean
   medicine_expiry_alerts: boolean
   medicine_low_stock_alerts: boolean
+  medicine_intake_alerts: boolean
   medicine_expiry_days: number
   food_expiry_alerts: boolean
   food_low_stock_alerts: boolean
@@ -30,7 +31,7 @@ const defaults: WebPushPreferences = {
   network_alerts: true, camera_alerts: false, doorbell_alerts: true,
   pantry_alerts: false, finance_alerts: false, task_alerts: true,
   medicine_expiry_alerts: true, medicine_low_stock_alerts: true,
-  medicine_expiry_days: 7, food_expiry_alerts: true,
+  medicine_intake_alerts: true, medicine_expiry_days: 7, food_expiry_alerts: true,
   food_low_stock_alerts: true, food_expiry_days: 3
 }
 
@@ -275,6 +276,7 @@ onMounted(loadSettings)
           </label>
         </div>
         <label class="push-check push-nested"><input v-model="preferences.medicine_low_stock_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.medicineStock') }}</span></label>
+        <label class="push-check push-nested"><input v-model="preferences.medicine_intake_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.medicineIntake') }}</span></label>
 
         <div class="push-reminder-row">
           <label class="push-check"><input v-model="preferences.food_expiry_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.foodExpiry') }}</span></label>

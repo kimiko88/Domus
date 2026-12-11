@@ -1101,7 +1101,8 @@
       "cameraAlerts": "Kameraerkennungen",
       "doorbellAlerts": "Gegensprechanlage und Türklingel",
       "financeAlerts": "Finanzmeldungen",
-      "zeroDaysHint": "Mit 0 Tagen wird die Vorwarnung bei Ablauf deaktiviert."
+      "zeroDaysHint": "Mit 0 Tagen wird die Vorwarnung bei Ablauf deaktiviert.",
+      "medicineIntake": "Einnahmeerinnerungen"
     },
     "updated": "Aktualisiert",
     "otaEmpty": "Keine Geräte für OTA-Updates registriert.",

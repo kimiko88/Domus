@@ -1101,7 +1101,8 @@
       "cameraAlerts": "Camera detections",
       "doorbellAlerts": "Intercom and doorbell",
       "financeAlerts": "Finance alerts",
-      "zeroDaysHint": "Set 0 days to disable the expiry lead-time reminder."
+      "zeroDaysHint": "Set 0 days to disable the expiry lead-time reminder.",
+      "medicineIntake": "Medication intake reminders"
     },
     "updated": "Updated",
     "otaEmpty": "No devices are registered for OTA updates.",
