@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/domus-hub/domus/internal/application/presence"
 	"github.com/domus-hub/domus/internal/domain/entity"
 	"github.com/domus-hub/domus/internal/domain/user"
+	"github.com/go-chi/chi/v5"
 	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/domus-hub/domus/internal/plugins/ocpp"
 	"github.com/stretchr/testify/assert"
@@ -472,6 +474,67 @@ func TestAdvancedFeaturesHandler_WallboxRequiresRealControllerAndTelemetry(t *te
 	rr = httptest.NewRecorder()
 	h.SetWallboxMode(rr, req)
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestAdvancedFeaturesHandler_VacationRoutineCRUDUsesLocalTimeContract(t *testing.T) {
+	simulator := presence.NewVacationSimulator(nil, presence.VacationSimulatorConfig{
+		Enabled: true, JitterMinutes: 15,
+	})
+	h := NewAdvancedFeaturesHandler(nil, nil, nil).WithVacationSimulator(simulator)
+
+	body := []byte(`{"entity_id":"light.living_room","command":"turn_on","typical_time":"20:30","jitter_min":0,"days_of_week":[2,4]}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/presence/vacation/actions", bytes.NewReader(body))
+	rr := httptest.NewRecorder()
+	h.RegisterVacationAction(rr, req)
+	require.Equal(t, http.StatusCreated, rr.Code)
+
+	var created vacationActionResponse
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &created))
+	require.NotEmpty(t, created.ID)
+	require.Equal(t, "20:30", created.TypicalTime)
+	require.Equal(t, 20*60*60+30*60, created.TimeOfDaySec)
+	require.Equal(t, 0, created.JitterMin)
+	require.Equal(t, []time.Weekday{time.Tuesday, time.Thursday}, created.DaysOfWeek)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/presence/vacation/actions", nil)
+	rr = httptest.NewRecorder()
+	h.ListVacationActions(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var listed []vacationActionResponse
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &listed))
+	require.Len(t, listed, 1)
+	require.Equal(t, created.ID, listed[0].ID)
+
+	router := chi.NewRouter()
+	router.Delete("/api/v1/presence/vacation/actions/{id}", h.DeleteVacationAction)
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/presence/vacation/actions/"+created.ID, nil)
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusNoContent, rr.Code)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/presence/vacation/actions", nil)
+	rr = httptest.NewRecorder()
+	h.ListVacationActions(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	listed = nil
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &listed))
+	require.Empty(t, listed)
+}
+
+func TestAdvancedFeaturesHandler_VacationRoutineRejectsInvalidTimeAndCommand(t *testing.T) {
+	simulator := presence.NewVacationSimulator(nil, presence.VacationSimulatorConfig{Enabled: true})
+	h := NewAdvancedFeaturesHandler(nil, nil, nil).WithVacationSimulator(simulator)
+
+	for _, body := range []string{
+		`{"entity_id":"light.living_room","command":"turn_on","typical_time":"25:90"}`,
+		`{"entity_id":"lock.front_door","command":"unlock","typical_time":"20:30"}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/presence/vacation/actions", strings.NewReader(body))
+		rr := httptest.NewRecorder()
+		h.RegisterVacationAction(rr, req)
+		require.Equal(t, http.StatusBadRequest, rr.Code)
+	}
+	require.Empty(t, simulator.ListActions())
 }
 
 func TestAdvancedFeaturesHandler_VacationPresenceSimulator(t *testing.T) {
