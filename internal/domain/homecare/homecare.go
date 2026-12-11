@@ -136,7 +136,7 @@ func (m *MaintenanceRecord) Validate() error {
 	m.Kind = strings.TrimSpace(m.Kind)
 	m.Provider = strings.TrimSpace(m.Provider)
 	m.AssetID = strings.TrimSpace(m.AssetID)
-	if m.Title == "" || len(m.Title) > 180 || len(m.PurchaseItem) > 180 || math.IsNaN(m.CostEUR) || math.IsInf(m.CostEUR, 0) || m.CostEUR < 0 {
+	if m.Title == "" || len(m.Title) > 150 || len(m.PurchaseItem) > 150 || math.IsNaN(m.CostEUR) || math.IsInf(m.CostEUR, 0) || m.CostEUR < 0 {
 		return ErrInvalidMaintenance
 	}
 	if m.Status == "" {
