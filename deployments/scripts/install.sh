@@ -32,7 +32,7 @@
 #   DOMUS_USE_PREBUILT_WEB=1   install ./web/dist without rebuilding (explicit opt-in)
 #   INSTALL_MOSQUITTO=1   install the Mosquitto MQTT broker via apt
 # ==============================================================================
-set -euo pipefail
+set -Eeuo pipefail
 
 DOMUS_INSTALL_DIR="${DOMUS_INSTALL_DIR:-/usr/local/bin}"
 DOMUS_CONFIG_DIR="${DOMUS_CONFIG_DIR:-/etc/domus}"
