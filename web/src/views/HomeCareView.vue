@@ -4,8 +4,8 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
 import {
-  AlertTriangle, BatteryLow, CalendarClock, CheckCircle2, ClipboardList, Download,
-  FileText, Gauge, Plus, RefreshCw, ShieldAlert, UploadCloud, WifiOff, Wrench, X
+  AlertTriangle, BatteryLow, CalendarClock, CheckCircle2, Download, ExternalLink,
+  FileText, Gauge, Plus, RefreshCw, ShieldAlert, Trash2, UploadCloud, WifiOff, Wrench, X
 } from '@lucide/vue'
 import type {
   Device, Entity, HomeAsset, HomeAssetCategory, HomeCareDocument, HomeCareSummary,
@@ -92,7 +92,6 @@ const documentForm = ref({
 
 const openMaintenance = computed(() => maintenance.value.filter(item => item.status === 'planned'))
 const overdueMaintenance = computed(() => openMaintenance.value.filter(item => item.due_at && Date.parse(item.due_at) < Date.now()))
-const upcomingMaintenance = computed(() => openMaintenance.value.filter(item => item.due_at && Date.parse(item.due_at) >= Date.now()).slice(0, 8))
 const offlineDevices = computed(() => devices.value.filter(device => device.status === 'offline' || device.online === false))
 const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity, battery: batteryLevel(entity) }))
   .filter((entry): entry is { entity: Entity; battery: number } => entry.battery !== undefined && entry.battery <= 20)
