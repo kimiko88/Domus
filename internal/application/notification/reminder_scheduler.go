@@ -274,34 +274,11 @@ func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
 				if !assigned && !therapy.NotifyFamily {
 					continue
 				}
-				kind := "medicine_intake_family_notice"
-				data := map[string]any{
-					"kind": kind,
-					"name": therapy.MedicineName,
-					"dose": therapy.Dose,
-					"assigned_name": therapy.AssignedName,
-					"scheduled_date": date,
-					"scheduled_time": timeText,
-					"medicine_id": therapy.MedicineID,
-					"url": "/medicines",
-				}
-				if assigned {
-					data["kind"] = "medicine_intake_due"
-					data["therapy_id"] = therapy.ID
-					data["intake_id"] = intake.ID
-					data["assigned_user_id"] = therapy.AssignedUserID
-					data["actions"] = []map[string]string{
-						{"action": domainmedicine.IntakeTaken, "title": "Assunto"},
-						{"action": domainmedicine.IntakeNotTaken, "title": "Non assunto"},
-					}
+				title, body, data, shouldSend := medicineIntakePushForUser(therapy, intake, userID)
+				if !shouldSend {
+					continue
 				}
 				key := "medicine:intake:" + intake.ID
-				title := "Promemoria assunzione farmaco"
-				body := therapy.MedicineName + " · " + therapy.Dose
-				if !assigned {
-					title = "Promemoria terapia familiare"
-					body = therapy.AssignedName + " deve assumere " + therapy.MedicineName + " (" + therapy.Dose + ")."
-				}
 				if err := s.push.SendOnce(ctx, userID, key, title, body, "medicine_intake_alerts", data); err != nil {
 					failures = append(failures, fmt.Errorf("send medicine intake reminder for therapy %s to user %s: %w", therapy.ID, userID, err))
 				}
@@ -310,3 +287,40 @@ func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
 	}
 	return errors.Join(failures...)
 }
+
+
+func medicineIntakePushForUser(therapy *domainmedicine.Therapy, intake *domainmedicine.TherapyIntake, userID string) (string, string, map[string]any, bool) {
+	if therapy == nil || intake == nil || userID == "" {
+		return "", "", nil, false
+	}
+	assigned := userID == therapy.AssignedUserID
+	if !assigned && !therapy.NotifyFamily {
+		return "", "", nil, false
+	}
+	title := "Promemoria terapia familiare"
+	body := therapy.AssignedName + " deve assumere " + therapy.MedicineName + " (" + therapy.Dose + ")."
+	data := map[string]any{
+		"kind": "medicine_intake_family_notice",
+		"name": therapy.MedicineName,
+		"dose": therapy.Dose,
+		"assigned_name": therapy.AssignedName,
+		"scheduled_date": intake.ScheduledDate,
+		"scheduled_time": intake.ScheduledTime,
+		"medicine_id": therapy.MedicineID,
+		"url": "/medicines",
+	}
+	if assigned {
+		title = "Promemoria assunzione farmaco"
+		body = therapy.MedicineName + " · " + therapy.Dose
+		data["kind"] = "medicine_intake_due"
+		data["therapy_id"] = therapy.ID
+		data["intake_id"] = intake.ID
+		data["assigned_user_id"] = therapy.AssignedUserID
+		data["actions"] = []map[string]string{
+			{"action": domainmedicine.IntakeTaken, "title": "Assunto"},
+			{"action": domainmedicine.IntakeNotTaken, "title": "Non assunto"},
+		}
+	}
+	return title, body, data, true
+}
+
