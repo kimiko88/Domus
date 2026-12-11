@@ -258,6 +258,7 @@ func TestChoreService_RotateAssignmentBalancesFamilyWorkload(t *testing.T) {
         {ID:"alice",Username:"alice",Role:user.RoleAdmin,Enabled:true},
         {ID:"bob",Username:"bob",Role:user.RoleOperator,Enabled:true},
         {ID:"disabled",Username:"disabled",Role:user.RoleViewer,Enabled:false},
+        {ID:"guest",Username:"guest",Role:user.RoleGuest,Enabled:true,IsGuest:true},
     }}
     svc := NewService(repo,nil).WithFamilyMembers(members)
     assigned, err := svc.RotateAssignment(ctx,"rotate-me")
