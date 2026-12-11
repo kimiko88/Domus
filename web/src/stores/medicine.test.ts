@@ -160,4 +160,69 @@ describe('Medicine Store', () => {
     expect(aifa).toHaveLength(1)
     expect(aifa[0].active_ingredient).toBe('Paracetamolo')
   })
+
+  it('loads therapies filtered by medicine and merges them into state', async () => {
+    const therapy = {
+      id: 'therapy-1', medicine_id: 'med_1', assigned_user_id: 'user-1',
+      dose: '1 compressa', times: ['08:00'], start_date: '2026-12-11',
+      end_date: '2026-12-18', notify_family: true, active: true
+    }
+    vi.mocked(apiClient.get).mockResolvedValueOnce([therapy])
+    const store = useMedicineStore()
+    const result = await store.fetchTherapies('med_1')
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/medicines/therapies', { medicine_id: 'med_1' })
+    expect(result).toEqual([therapy])
+    expect(store.therapies).toEqual([therapy])
+  })
+
+  it('creates and updates a medication therapy', async () => {
+    const therapy = {
+      id: 'therapy-1', medicine_id: 'med_1', assigned_user_id: 'user-1',
+      dose: '1 compressa', instructions: 'Dopo colazione', times: ['08:00', '20:00'],
+      start_date: '2026-12-11', end_date: '2026-12-18', notify_family: true, active: true
+    }
+    vi.mocked(apiClient.post).mockResolvedValueOnce(therapy)
+    const store = useMedicineStore()
+    const created = await store.createTherapy({
+      medicine_id: therapy.medicine_id,
+      assigned_user_id: therapy.assigned_user_id,
+      dose: therapy.dose,
+      instructions: therapy.instructions,
+      times: therapy.times,
+      start_date: therapy.start_date,
+      end_date: therapy.end_date,
+      notify_family: therapy.notify_family,
+      active: true
+    })
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/therapies', expect.objectContaining({
+      assigned_user_id: 'user-1',
+      times: ['08:00', '20:00'],
+      notify_family: true,
+      end_date: '2026-12-18'
+    }))
+    expect(store.therapies).toContainEqual(therapy)
+
+    const stopped = { ...therapy, active: false }
+    vi.mocked(apiClient.put).mockResolvedValueOnce(stopped)
+    await store.updateTherapy('therapy-1', stopped)
+    expect(apiClient.put).toHaveBeenCalledWith('/api/v1/medicines/therapies/therapy-1', stopped)
+    expect(store.therapies[0].active).toBe(false)
+  })
+
+  it('posts the selected action for a scheduled intake', async () => {
+    const intake = {
+      id: 'intake-1', therapy_id: 'therapy-1', scheduled_date: '2026-12-11',
+      scheduled_time: '08:00', status: 'taken', handled_by_user_id: 'user-1',
+      created_at: '2026-12-11T07:00:00Z'
+    }
+    vi.mocked(apiClient.post).mockResolvedValueOnce(intake)
+    const store = useMedicineStore()
+    const result = await store.resolveTherapyIntake('therapy-1', 'intake-1', 'taken')
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/api/v1/medicines/therapies/therapy-1/intakes/intake-1/action',
+      { action: 'taken' }
+    )
+    expect(result).toEqual(intake)
+  })
+
 })
