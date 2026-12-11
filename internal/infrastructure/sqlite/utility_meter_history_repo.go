@@ -56,6 +56,10 @@ func (r *UtilityMeterReadingRepository) Record(ctx context.Context, meterID stri
 		return nil, fmt.Errorf("sqlite: read utility meter configuration: %w", err)
 	}
 
+	if math.IsNaN(unitPrice) || math.IsInf(unitPrice, 0) || unitPrice < 0 {
+		return nil, domenergy.ErrInvalidMeterCost
+	}
+
 	previous := configuredReading
 	var latest float64
 	var latestRecordedAt string
@@ -100,7 +104,7 @@ func (r *UtilityMeterReadingRepository) Record(ctx context.Context, meterID stri
 			(id,meter_id,reading,consumption_delta,cost_eur,unit,recorded_at,reset_detected,created_at)
 		VALUES (?,?,?,?,?,?,?,?,?)
 	`, sample.ID, sample.MeterID, sample.Reading, sample.ConsumptionDelta,
-		sample.CostEUR, sample.Unit, sample.RecordedAt.Format(time.RFC3339Nano),
+		sample.CostEUR, sample.Unit, sample.RecordedAt.Format("2006-01-02T15:04:05.000000000Z07:00"),
 		resetFlag, time.Now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: insert meter reading: %w", err)
