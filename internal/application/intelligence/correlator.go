@@ -194,7 +194,7 @@ func payloadContext(payload any) string {
         _=json.Unmarshal(raw,&data)
     }
     if data==nil { return "" }
-    for _,key:=range []string{"asset_id","device_id","entity_key","area_id","chore_id","maintenance_id","pantry_item_id"} {
+    for _,key:=range []string{"device_id","entity_key","asset_id","area_id","chore_id","maintenance_id","pantry_item_id"} {
         if value,ok:=data[key].(string);ok && strings.TrimSpace(value)!="" { return key+":"+strings.TrimSpace(value) }
     }
     return ""
