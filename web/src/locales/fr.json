@@ -3612,7 +3612,9 @@
       "intakeMarkedTaken": "Prise enregistrée comme effectuée.",
       "intakeMarkedNotTaken": "Prise enregistrée comme non effectuée.",
       "intakeActionInvalid": "Action de prise non valide.",
-      "intakeActionFailed": "Impossible d’enregistrer cette prise. Vérifiez que vous êtes le destinataire désigné."
+      "intakeActionFailed": "Impossible d’enregistrer cette prise. Vérifiez que vous êtes le destinataire désigné.",
+    "actionTaken": "Marquer comme pris",
+    "actionNotTaken": "Marquer comme non pris"
 },
   "pantry": {
     "title": "Garde-manger et livre de recettes intelligent",
