@@ -163,7 +163,15 @@ func (s *Service) ListDocuments(ctx context.Context, assetID, maintenanceID stri
 }
 
 func (s *Service) GetDocument(ctx context.Context, id string) (*domainhome.Document, error) {
-	return s.repo.GetDocument(ctx, id)
+	document, err := s.repo.GetDocument(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(document.Content)
+	if !strings.EqualFold(document.SHA256, hex.EncodeToString(sum[:])) {
+		return nil, domainhome.ErrDocumentIntegrity
+	}
+	return document, nil
 }
 
 func (s *Service) DeleteDocument(ctx context.Context, id string) error {
