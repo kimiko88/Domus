@@ -254,4 +254,22 @@ describe('Localization (i18n)', () => {
       { code: 'ru', name: 'Русский', flag: '🇷🇺' }
     ])
   })
+
+  it('localizes medication therapy and reminder preferences in every supported language', () => {
+    const locales = [
+      { code: 'it', catalog: itLocale },
+      { code: 'en', catalog: enLocale },
+      { code: 'fr', catalog: frLocale },
+      { code: 'es', catalog: esLocale },
+      { code: 'de', catalog: deLocale },
+      { code: 'ru', catalog: ruLocale }
+    ]
+    for (const { code, catalog } of locales) {
+      expect(catalog.medicines.planTherapy, `missing therapy label for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyEndDate, `missing end date for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyActionOnlyAssignee, `missing permission explanation for ${code}`).toBeTruthy()
+      expect(catalog.settings.webPush.medicineIntake, `missing intake preference for ${code}`).toBeTruthy()
+    }
+  })
+
 })
