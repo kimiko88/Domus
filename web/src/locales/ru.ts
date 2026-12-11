@@ -4,6 +4,23 @@ import en from './en.json'
 // remaining hard-coded copy is migrated to vue-i18n.
 let ru = {
   ...en,
+  maintenanceAutomation: {...en.maintenanceAutomation, ...{"title": "Автоматические связи",
+    "createChore": "Автоматически создать семейную задачу",
+    "createAppointment": "Автоматически добавить встречу в календарь",
+    "addShoppingItem": "Автоматически добавить материалы в список покупок",
+    "chore": "семейная задача",
+    "appointment": "встреча в календаре",
+    "shopping": "позиция в списке покупок",
+    "invalidChoreTitle": "Требуется срок выполнения",
+    "invalidChoreDesc": "Укажите срок, прежде чем создавать семейную задачу.",
+    "invalidAppointmentTitle": "Требуется дата встречи",
+    "invalidAppointmentDesc": "Сначала укажите дату визита специалиста.",
+    "invalidShoppingTitle": "Укажите необходимые материалы",
+    "invalidShoppingDesc": "Введите материал или запчасть, которую нужно купить.",
+    "successTitle": "Обслуживание запланировано",
+    "successDesc": "Выбранные автоматические связи созданы.",
+    "partialTitle": "Обслуживание сохранено, не все связи созданы",
+    "partialDesc": "Не удалось завершить: {items}. Повторить можно из карточки обслуживания."}},
   common: {
     ...en.common, done: 'Готово',
     ok: 'ОК', cancel: 'Отмена', close: 'Закрыть', save: 'Сохранить', edit: 'Изменить',
