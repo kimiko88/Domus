@@ -1000,7 +1000,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					domainRouter.Post("/services/{domain}/{service}", entityH.CallService)
 				}
 
-				autoH := handlers.NewAutomationHandler(srv.repos.Automations, srv.autoEngine).WithEntities(srv.repos.Entities)
+				autoH := handlers.NewAutomationHandler(srv.repos.Automations, srv.autoEngine).WithEntities(srv.repos.Entities).WithSunEngine(srv.sunEngine)
 				domainRouter.Route("/automations", func(autoRouter chi.Router) {
 					autoRouter.Use(domusmw.RequireAutomationManagement())
 					autoRouter.Get("/", autoH.List)
