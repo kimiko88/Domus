@@ -45,6 +45,7 @@ interface MealSuggestion {
   is_cookable: boolean
   available_percent: number
   missing_ingredients: Array<{ name: string; quantity: number; unit: string }>
+  expiring_ingredients?: string[]
 }
 interface MealPlanningSuggestions {
   start_date: string
@@ -282,6 +283,9 @@ async function handleDeleteMeal(id: string) {
             </span>
             <small v-if="item.missing_ingredients.length">
               {{ t('pantry.missingIngredients') }}: {{ item.missing_ingredients.map(ingredient => ingredient.name + ' (' + ingredient.quantity + ' ' + ingredient.unit + ')').join(', ') }}
+            </small>
+            <small v-if="item.expiring_ingredients?.length">
+              {{ t('pantry.expiringIngredientsToUse') }}: {{ item.expiring_ingredients.join(', ') }}
             </small>
           </div>
           <button type="button" class="meal-suggestion-action" :disabled="schedulingSuggestionKey !== null" @click="scheduleSuggestion(item)">
