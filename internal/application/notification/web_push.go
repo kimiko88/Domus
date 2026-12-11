@@ -183,66 +183,39 @@ func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, cate
 	return s.SendUserWithActions(ctx, userID, title, body, category, data, nil)
 }
 
-// SendUserWithActions sends a browser push with optional inline actions. Devices which
-// don't support Notification.actions still open the in-app confirmation screen.
 func (s *WebPushService) SendUserWithActions(ctx context.Context, userID, title, body, category string, data map[string]any, actions []map[string]string) (int, error) {
 	if !s.Enabled() { return 0, errors.New("web push is not configured on this server") }
 	subscriptions, err := s.repo.ListWebPushSubscriptions(ctx, userID)
 	if err != nil { return 0, err }
-
 	sent := 0
 	var firstErr error
 	for _, subscription := range subscriptions {
 		if err := ctx.Err(); err != nil { return sent, err }
 		localizedTitle, localizedBody := localizedWebPushMessage(subscription.Locale, title, body, data)
-		payload := map[string]any{
-			"title": localizedTitle, "body": localizedBody, "category": category,
-			"url": safeNotificationURL(data), "tag": pushTag(data), "data": data,
-		}
-		if len(actions) > 0 { payload["actions"] = localizedWebPushActions(subscription.Locale, actions) }
+		payload := map[string]any{"title":localizedTitle,"body":localizedBody,"category":category,"url":safeNotificationURL(data),"tag":pushTag(data),"data":data}
+		if len(actions)>0 { payload["actions"] = localizedWebPushActions(subscription.Locale, actions) }
 		message, err := json.Marshal(payload)
 		if err != nil { return sent, fmt.Errorf("web push: encode payload: %w", err) }
-		webSubscription := &webpush.Subscription{
-			Endpoint: subscription.Endpoint,
-			Keys: webpush.Keys{P256dh: subscription.P256DH, Auth: subscription.Auth},
-		}
-		response, sendErr := webpush.SendNotificationWithContext(ctx, message, webSubscription, &webpush.Options{
-			HTTPClient: s.client, Subscriber: webPushLibrarySubscriber(s.config.Subject),
-			VAPIDPublicKey: s.config.PublicKey, VAPIDPrivateKey: s.config.PrivateKey,
-			TTL: 3600, Urgency: webpush.UrgencyHigh, Topic: pushTopic(data),
+		webSubscription := &webpush.Subscription{Endpoint:subscription.Endpoint,Keys:webpush.Keys{P256dh:subscription.P256DH,Auth:subscription.Auth}}
+		response, sendErr := webpush.SendNotificationWithContext(ctx,message,webSubscription,&webpush.Options{
+			HTTPClient:s.client,Subscriber:webPushLibrarySubscriber(s.config.Subject),
+			VAPIDPublicKey:s.config.PublicKey,VAPIDPrivateKey:s.config.PrivateKey,TTL:3600,Urgency:webpush.UrgencyHigh,Topic:pushTopic(data),
 		})
-		if sendErr != nil {
-			s.logger.WarnContext(ctx, "web push delivery failed", "user_id", userID, "error", sendErr)
-			if firstErr == nil { firstErr = sendErr }
-			continue
-		}
-		if response == nil {
-			if firstErr == nil { firstErr = errors.New("web push provider returned an empty response") }
-			continue
-		}
-		providerBody, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
-		_ = response.Body.Close()
-		providerMessage := strings.TrimSpace(string(providerBody))
-		if len(providerMessage) > 512 { providerMessage = providerMessage[:512] }
-		if response.StatusCode == http.StatusGone || response.StatusCode == http.StatusNotFound {
-			_ = s.repo.DeleteWebPushSubscription(ctx, userID, subscription.Endpoint)
-			continue
-		}
-		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			providerHost := ""
-			if endpointURL, parseErr := url.Parse(subscription.Endpoint); parseErr == nil { providerHost = endpointURL.Hostname() }
-			err := fmt.Errorf("web push provider %s returned HTTP %d: %s", providerHost, response.StatusCode, providerMessage)
-			s.logger.WarnContext(ctx, "web push provider rejected notification",
-				"user_id", userID, "provider_host", providerHost, "status", response.StatusCode,
-				"provider_response", providerMessage,
-			)
-			if firstErr == nil { firstErr = err }
-			continue
+		if sendErr!=nil { s.logger.WarnContext(ctx,"web push delivery failed","user_id",userID,"error",sendErr);if firstErr==nil{firstErr=sendErr};continue }
+		if response==nil { if firstErr==nil{firstErr=errors.New("web push provider returned an empty response")};continue }
+		providerBody,_:=io.ReadAll(io.LimitReader(response.Body,2048));_ = response.Body.Close()
+		providerMessage:=strings.TrimSpace(string(providerBody));if len(providerMessage)>512{providerMessage=providerMessage[:512]}
+		if response.StatusCode==http.StatusGone||response.StatusCode==http.StatusNotFound{_ = s.repo.DeleteWebPushSubscription(ctx,userID,subscription.Endpoint);continue}
+		if response.StatusCode<200||response.StatusCode>=300 {
+			providerHost:="";if endpointURL,parseErr:=url.Parse(subscription.Endpoint);parseErr==nil{providerHost=endpointURL.Hostname()}
+			err:=fmt.Errorf("web push provider %s returned HTTP %d: %s",providerHost,response.StatusCode,providerMessage)
+			s.logger.WarnContext(ctx,"web push provider rejected notification","user_id",userID,"provider_host",providerHost,"status",response.StatusCode,"provider_response",providerMessage)
+			if firstErr==nil{firstErr=err};continue
 		}
 		sent++
 	}
-	if sent == 0 && firstErr != nil { return 0, firstErr }
-	return sent, nil
+	if sent==0&&firstErr!=nil{return 0,firstErr}
+	return sent,nil
 }
 
 
@@ -252,19 +225,16 @@ func (s *WebPushService) Recipients(ctx context.Context, category string) ([]dom
 }
 
 func (s *WebPushService) SendOnce(ctx context.Context, userID, dedupeKey, title, body, category string, data map[string]any) error {
-	return s.SendOnceWithActions(ctx, userID, dedupeKey, title, body, category, data, nil)
+	return s.SendOnceWithActions(ctx,userID,dedupeKey,title,body,category,data,nil)
 }
-
-func (s *WebPushService) SendOnceWithActions(ctx context.Context, userID, dedupeKey, title, body, category string, data map[string]any, actions []map[string]string) error {
-	if !s.Enabled() { return nil }
-	claimed, err := s.repo.ClaimWebPushDelivery(ctx, userID, dedupeKey)
-	if err != nil || !claimed { return err }
-	if data == nil { data = make(map[string]any) }
-	data["dedupe_key"] = dedupeKey
-	sent, sendErr := s.SendUserWithActions(ctx, userID, title, body, category, data, actions)
-	if sendErr != nil || sent == 0 {
-		if releaseErr := s.repo.ReleaseWebPushDelivery(ctx, userID, dedupeKey); sendErr == nil { sendErr = releaseErr }
-	}
+func (s *WebPushService) SendOnceWithActions(ctx context.Context,userID,dedupeKey,title,body,category string,data map[string]any,actions []map[string]string) error {
+	if !s.Enabled(){return nil}
+	claimed,err:=s.repo.ClaimWebPushDelivery(ctx,userID,dedupeKey)
+	if err!=nil||!claimed{return err}
+	if data==nil{data=make(map[string]any)}
+	data["dedupe_key"]=dedupeKey
+	sent,sendErr:=s.SendUserWithActions(ctx,userID,title,body,category,data,actions)
+	if sendErr!=nil||sent==0{if releaseErr:=s.repo.ReleaseWebPushDelivery(ctx,userID,dedupeKey);sendErr==nil{sendErr=releaseErr}}
 	return sendErr
 }
 
@@ -381,17 +351,15 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		}
 	case "medicine_expiry":
 	case "medicine_intake":
-		amount, _ := data["amount"].(float64)
-		unit, _ := data["unit"].(string)
-		patient, _ := data["patient_name"].(string)
-		dose := fmt.Sprintf("%g %s", amount, unit)
+		amount,_:=data["amount"].(float64);unit,_:=data["unit"].(string);patient,_:=data["patient_name"].(string)
+		dose:=fmt.Sprintf("%g %s",amount,unit)
 		switch lang {
-		case "en": return "Medicine reminder", "It is time for " + patient + " to take " + dose + " of " + name + "."
-		case "fr": return "Rappel de médicament", "C'est l'heure pour " + patient + " de prendre " + dose + " de " + name + "."
-		case "es": return "Recordatorio de medicamento", "Es hora de que " + patient + " tome " + dose + " de " + name + "."
-		case "de": return "Medikamentenerinnerung", "Es ist Zeit für " + patient + ", " + dose + " von " + name + " einzunehmen."
-		case "ru": return "Напоминание о лекарстве", "Пора принять " + patient + ": " + dose + " препарата «" + name + "»."
-		default: return "Promemoria farmaco", "È ora che " + patient + " assuma " + dose + " di " + name + "."
+		case "en": return "Medicine reminder","It is time for "+patient+" to take "+dose+" of "+name+"."
+		case "fr": return "Rappel de médicament","C'est l'heure pour "+patient+" de prendre "+dose+" de "+name+"."
+		case "es": return "Recordatorio de medicamento","Es hora de que "+patient+" tome "+dose+" de "+name+"."
+		case "de": return "Medikamentenerinnerung","Es ist Zeit für "+patient+", "+dose+" von "+name+" einzunehmen."
+		case "ru": return "Напоминание о лекарстве","Пора принять "+patient+": "+dose+" препарата «"+name+"»."
+		default: return "Promemoria farmaco","È ora che "+patient+" assuma "+dose+" di "+name+"."
 		}
 		switch lang {
 		case "en": return "Medicine expiry reminder", fmt.Sprintf("%s expires in %d days.", name, days)
@@ -429,17 +397,12 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 }
 
 func localizedWebPushActions(locale string, actions []map[string]string) []map[string]string {
-	lang := strings.ToLower(strings.Split(locale, "-")[0])
-	titles := map[string]map[string]string{
-		"taken": {"it":"Assunta", "en":"Taken", "fr":"Prise", "es":"Tomada", "de":"Eingenommen", "ru":"Принято"},
-		"not_taken": {"it":"Non assunta", "en":"Not taken", "fr":"Non prise", "es":"No tomada", "de":"Nicht eingenommen", "ru":"Не принято"},
+	lang:=strings.ToLower(strings.Split(locale,"-")[0])
+	titles:=map[string]map[string]string{
+		"taken":{"it":"Assunta","en":"Taken","fr":"Prise","es":"Tomada","de":"Eingenommen","ru":"Принято"},
+		"not_taken":{"it":"Non assunta","en":"Not taken","fr":"Non prise","es":"No tomada","de":"Nicht eingenommen","ru":"Не принято"},
 	}
-	result := make([]map[string]string, 0, len(actions))
-	for _, action := range actions {
-		id := action["action"]
-		title := action["title"]
-		if localized, ok := titles[id][lang]; ok { title = localized }
-		result = append(result, map[string]string{"action": id, "title": title})
-	}
+	result:=make([]map[string]string,0,len(actions))
+	for _,action:=range actions{id:=action["action"];title:=action["title"];if translated,ok:=titles[id][lang];ok{title=translated};result=append(result,map[string]string{"action":id,"title":title})}
 	return result
 }

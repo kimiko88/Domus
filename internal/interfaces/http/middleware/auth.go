@@ -176,19 +176,19 @@ func RequireOperatorForWrites() func(http.Handler) http.Handler {
 				hasSuffix("/presence/room")
 			choreCompletion := strings.Contains(path, "/chores/") && strings.HasSuffix(path, "/complete")
 			shoppingMutation := hasSuffix("/shopping") || strings.Contains(path, "/shopping/")
-
-			// The confirmation endpoint is a personal action: the authenticated identity
-			// is rechecked against the assigned patient in both handler and repository.
-			medicineIntakeConfirmation := strings.Contains(path, "/medicines/intakes/") && strings.HasSuffix(path, "/confirm")
-			if medicineIntakeConfirmation {
-				next.ServeHTTP(w, r)
-				return
-			}
 			if presenceSelfService && u.Role != user.RoleGuest {
 				next.ServeHTTP(w, r)
 				return
 			}
 			if (choreCompletion || shoppingMutation) && u.Role == user.RoleKid {
+			// Confirming one's own medicine intake is a personal authenticated action.
+			// The handler and repository both enforce that the actor is the assigned patient.
+			medicineIntakeConfirmation := strings.Contains(path, "/medicines/intakes/") && strings.HasSuffix(path, "/confirm")
+			if medicineIntakeConfirmation {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 				next.ServeHTTP(w, r)
 				return
 			}
