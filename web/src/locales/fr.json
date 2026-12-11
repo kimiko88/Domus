@@ -4000,7 +4000,7 @@
     },
     "heatingRate": "Vitesse de chauffage",
     "coolingRate": "Vitesse de refroidissement"
-  }
+  },
   "maintenanceAutomation": {
     "title": "Liens automatiques",
     "createChore": "Créer automatiquement une tâche familiale",
@@ -4019,5 +4019,5 @@
     "successDesc": "Les liens automatiques sélectionnés ont été créés.",
     "partialTitle": "Maintenance enregistrée avec des liens incomplets",
     "partialDesc": "Impossible de terminer : {items}. Vous pouvez réessayer depuis la fiche de maintenance."
-  },
+  }
 }
