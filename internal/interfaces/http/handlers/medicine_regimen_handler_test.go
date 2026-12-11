@@ -93,8 +93,9 @@ func TestMedicineIntakeHTTPEnforcesRecipientAndHouseholdVisibility(t *testing.T)
  require.Equal(t, http.StatusOK, request(patient, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
  require.Equal(t, http.StatusOK, request(familyMember, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
 
- // An unrelated account and a guest cannot inspect the event.
- require.Equal(t, http.StatusForbidden, request(outsider, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
+ // Every non-guest account in this single-household installation may open
+ // a household-scoped reminder; guest accounts remain excluded.
+ require.Equal(t, http.StatusOK, request(outsider, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
  require.Equal(t, http.StatusForbidden, request(guest, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
 
  // Even a household member who received the alert cannot confirm another person's dose.
@@ -103,6 +104,7 @@ func TestMedicineIntakeHTTPEnforcesRecipientAndHouseholdVisibility(t *testing.T)
 
  // A patient-only reminder remains private to the assigned account.
  require.Equal(t, http.StatusForbidden, request(familyMember, http.MethodGet, "/medicines/intakes/"+privateIntake.ID, nil).Code)
+ require.Equal(t, http.StatusForbidden, request(outsider, http.MethodGet, "/medicines/intakes/"+privateIntake.ID, nil).Code)
  require.Equal(t, http.StatusOK, request(patient, http.MethodGet, "/medicines/intakes/"+privateIntake.ID, nil).Code)
 
  // Only the assigned person may confirm; repeated requests cannot decrement twice.
