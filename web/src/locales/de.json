@@ -3203,7 +3203,7 @@
       "maintenance_asset_outage": "Wartung und Anlagenausfall",
       "safety_cross_signal": "Korrelierter Sicherheitshinweis",
       "meal_inventory_pressure": "Mahlzeit und niedriger Vorrat",
-      "household_spend_stock_signal": "Haushaltsausgabe und niedriger Vorrat",
+      "household_spend_stock_signal": "Haushaltsausgabe und niedriger Vorrat"
     }
   },
   "logbook": {
