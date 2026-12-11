@@ -95,6 +95,9 @@ func TestVacationSimulator_ValidatesActionAndReturnsDefensiveSortedList(t *testi
 	simulator := NewVacationSimulator(nil, VacationSimulatorConfig{Enabled: true})
 	invalid := []SimulatedAction{
 		{EntityID: "light.living_room", Command: "unlock", TimeOfDaySec: 10},
+		{EntityID: "lock.front_door", Command: "open", TimeOfDaySec: 10},
+		{EntityID: "cover.window", Command: "turn_on", TimeOfDaySec: 10},
+		{EntityID: "sensor.front_door", Command: "turn_off", TimeOfDaySec: 10},
 		{EntityID: "light.living_room", Command: "turn_on", TimeOfDaySec: 24 * 60 * 60},
 		{EntityID: "light.living_room", Command: "turn_on", TimeOfDaySec: 10, JitterMin: 181},
 		{EntityID: "light.living_room", Command: "turn_on", TimeOfDaySec: 10, DaysOfWeek: []time.Weekday{time.Monday, time.Monday}},
