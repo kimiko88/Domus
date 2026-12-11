@@ -477,7 +477,16 @@ func safeHomeFilename(filename string) string {
 	if len(result) > 180 {
 		ext := filepath.Ext(result)
 		base := strings.TrimSuffix(result, ext)
-		result = base[:min(len(base), 180-len(ext))] + ext
+		maxBase := 180 - len(ext)
+		if maxBase <= 0 {
+			result = result[:180]
+		} else {
+			base = base[:min(len(base), maxBase)]
+			for len(base) > 0 && !utf8.ValidString(base) {
+				base = base[:len(base)-1]
+			}
+			result = base + ext
+		}
 	}
 	return result
 }
