@@ -7,6 +7,8 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	domenergy "github.com/domus-hub/domus/internal/domain/energy"
 	"github.com/domus-hub/domus/internal/domain/entity"
