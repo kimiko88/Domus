@@ -17,6 +17,7 @@ import (
 	"github.com/domus-hub/domus/internal/domain/floorplan"
 	"github.com/domus-hub/domus/internal/domain/helper"
 	"github.com/domus-hub/domus/internal/domain/history"
+	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	domclimate "github.com/domus-hub/domus/internal/domain/climate_history"
 	"github.com/domus-hub/domus/internal/domain/integration"
 	"github.com/domus-hub/domus/internal/domain/logbook"
@@ -68,6 +69,8 @@ type Repositories struct {
 	BannedIPs            *BannedIPRepository
 	Zones                zone.Repository
 	UtilityMeters        energy.UtilityMeterRepository
+	UtilityMeterReadings energy.UtilityMeterReadingRepository
+	HomeCare             domainhome.Repository
 	Scripts              domscript.Repository
 	Logbook              logbook.Repository
 	PushTokens           notification.PushTokenRepository
@@ -127,6 +130,8 @@ func NewRepositories(db *sql.DB) *Repositories {
 		BannedIPs:            NewBannedIPRepository(db),
 		Zones:                NewZoneRepository(db),
 		UtilityMeters:        NewUtilityMeterRepository(db),
+		UtilityMeterReadings: NewUtilityMeterReadingRepository(db),
+		HomeCare:             NewHomeCareRepository(db),
 		Scripts:              NewScriptRepository(db),
 		Logbook:              NewLogbookRepository(db),
 		PushTokens:           NewPushTokenRepository(db),
@@ -197,6 +202,8 @@ func NewRepositoriesWithPool(pool *DBPool) *Repositories {
 		BannedIPs:            NewBannedIPRepository(writeDB),
 		Zones:                NewZoneRepository(writeDB),
 		UtilityMeters:        NewUtilityMeterRepository(writeDB),
+		UtilityMeterReadings: NewUtilityMeterReadingRepository(writeDB),
+		HomeCare:             NewHomeCareRepository(writeDB),
 		Scripts:              NewScriptRepository(writeDB),
 		Logbook:              NewLogbookRepository(writeDB, readDB),
 		PushTokens:           NewPushTokenRepository(writeDB),
@@ -237,6 +244,9 @@ func (r *Repositories) WithCipher(c *crypto.EnvelopeCipher) *Repositories {
 	}
 	if r.Backup != nil {
 		r.Backup.WithCipher(c)
+	}
+	if homeRepo, ok := r.HomeCare.(*HomeCareRepository); ok && homeRepo != nil {
+		homeRepo.WithCipher(c)
 	}
 	return r
 }
