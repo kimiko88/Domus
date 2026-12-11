@@ -635,6 +635,8 @@ export interface HomeCareSummary {
   maintenance_overdue: number
   maintenance_due_30_days: number
   documents_total: number
+  warranty_expired: number
+  warranty_due_30_days: number
   generated_at: string
 }
 
