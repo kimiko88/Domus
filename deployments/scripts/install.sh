@@ -70,10 +70,10 @@ fi
 BOLD=$'\033[1m'; GREEN=$'\033[0;32m'; CYAN=$'\033[0;36m'
 YELLOW=$'\033[1;33m'; RED=$'\033[0;31m'; NC=$'\033[0m'
 timestamp() { date '+%Y-%m-%dT%H:%M:%S%z'; }
-log_info()    { printf '%s ${CYAN}[INFO]${NC} %s\n' "$(timestamp)" "$*"; }
-log_success() { printf '%s ${GREEN}[ OK ]${NC} %s\n' "$(timestamp)" "$*"; }
-log_warn()    { printf '%s ${YELLOW}[WARN]${NC} %s\n' "$(timestamp)" "$*"; }
-log_error()   { printf '%s ${RED}[FAIL]${NC} %s\n' "$(timestamp)" "$*" >&2; }
+log_info()    { printf '%s %b %s\n' "$(timestamp)" "${CYAN}[INFO]${NC}" "$*"; }
+log_success() { printf '%s %b %s\n' "$(timestamp)" "${GREEN}[ OK ]${NC}" "$*"; }
+log_warn()    { printf '%s %b %s\n' "$(timestamp)" "${YELLOW}[WARN]${NC}" "$*"; }
+log_error()   { printf '%s %b %s\n' "$(timestamp)" "${RED}[FAIL]${NC}" "$*" >&2; }
 INSTALL_LOG="${DOMUS_INSTALL_LOG:-/var/log/domus-installer.log}"
 PHASE="preflight"
 PHASE_STARTED=$SECONDS
