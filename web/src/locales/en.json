@@ -3237,7 +3237,25 @@
     "actionDeleteFailed": "Could not delete the simulated action.",
     "confirmDeleteAction": "Delete this simulated routine?",
     "deleteActionAria": "Delete routine for {entity}",
-    "removeAction": "Remove"
+    "removeAction": "Remove",
+    "commandTurnOn": "Turn on",
+    "commandTurnOff": "Turn off",
+    "commandToggle": "Toggle",
+    "commandOpen": "Open",
+    "commandClose": "Close",
+    "daysOfWeek": "Repeat on",
+    "allDaysHelp": "Leave empty to repeat every day.",
+    "everyDay": "Every day",
+    "safeTargetsHint": "Only lights, switches, covers and media players are allowed.",
+    "weekdays": {
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday",
+      "sun": "Sunday"
+    }
   },
   "templates": {
     "title": "Template Entities & Virtual Sensors",
