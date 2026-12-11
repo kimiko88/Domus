@@ -183,7 +183,7 @@ func (h *HomeCareHandler) UpdateAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	item.ID = chi.URLParam(r, "id")
 	if err := h.service.UpdateAsset(r.Context(), &item); err != nil {
-		writeHomeCareError(w, err)
+		writeHomeCareValidationError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -251,7 +251,7 @@ func (h *HomeCareHandler) UpdateMaintenance(w http.ResponseWriter, r *http.Reque
 	}
 	item.ID = chi.URLParam(r, "id")
 	if err := h.service.UpdateMaintenance(r.Context(), &item); err != nil {
-		writeHomeCareError(w, err)
+		writeHomeCareValidationError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
