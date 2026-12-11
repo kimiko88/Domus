@@ -53,9 +53,9 @@ func regimenSelect() string {
 		LEFT JOIN users u ON u.id = r.patient_user_id`
 }
 
-type rowScanner interface { Scan(dest ...any) error }
+type medicineRegimenRowScanner interface { Scan(dest ...any) error }
 
-func scanRegimen(row rowScanner) (*domain.Regimen, error) {
+func scanRegimen(row medicineRegimenRowScanner) (*domain.Regimen, error) {
 	var (
 		item domain.Regimen
 		ends sql.NullString
@@ -133,7 +133,7 @@ func intakeSelect() string {
 		LEFT JOIN users confirmer ON confirmer.id = i.confirmed_by_user_id`
 }
 
-func scanIntake(row rowScanner) (*domain.Intake, error) {
+func scanIntake(row medicineRegimenRowScanner) (*domain.Intake, error) {
 	var (
 		item domain.Intake
 		dueAt, createdAt string

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import {
   Pill,
   Plus,
@@ -26,7 +25,6 @@ import { useMedicineStore } from '../stores/medicine'
 import type { Medicine, MedicineLocation, MedicineUnit } from '../api/types'
 
 const { t } = useI18n()
-const router = useRouter()
 const medicineStore = useMedicineStore()
 
 // --- MODAL STATE ---
@@ -354,10 +352,10 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
-        <button class="btn-primary-add" type="button" @click="router.push('/medicines/regimens')">
+        <a class="btn-primary-add" href="/medicines/regimens">
           <Clock :size="16" />
           <span>{{ t('medicineRegimens.manage') }}</span>
-        </button>
+        </a>
         <button class="btn-primary-add" @click="openAddModal">
           <Plus :size="16" />
           <span>{{ t('medicines.quickEntry') }}</span>
