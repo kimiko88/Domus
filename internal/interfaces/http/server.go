@@ -1283,6 +1283,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
+					WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude, solarCapacityKW()) .
 					WithBackupService(appbackup.NewService(), srv.backupScheduler).
 					WithVoicePipeline(voicePipeline).
 					WithBus(srv.bus)
