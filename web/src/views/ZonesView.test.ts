@@ -9,6 +9,7 @@ describe('ZonesView.vue', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url.endsWith('/api/v1/presence/vacation/actions')) return [] as any
       if (url.endsWith('/api/v1/presence/vacation')) {
@@ -213,7 +214,7 @@ describe('ZonesView.vue', () => {
       if (url.endsWith('/api/v1/presence/vacation')) return { enabled: false, jitter_minutes: 15 } as any
       return null as any
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal('confirm', vi.fn(() => true))
 
     const wrapper = mount(ZonesView)
     await flushPromises()
