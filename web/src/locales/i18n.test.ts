@@ -149,7 +149,16 @@ describe('Localization (i18n)', () => {
       ['zones', 'actionDeleteFailed'],
       ['zones', 'confirmDeleteAction'],
       ['zones', 'deleteActionAria'],
-      ['zones', 'removeAction']
+      ['zones', 'removeAction'],
+      ['maintenanceAutomation', 'title'],
+      ['maintenanceAutomation', 'createChore'],
+      ['maintenanceAutomation', 'createAppointment'],
+      ['maintenanceAutomation', 'addShoppingItem'],
+      ['maintenanceAutomation', 'invalidChoreDesc'],
+      ['maintenanceAutomation', 'invalidAppointmentDesc'],
+      ['maintenanceAutomation', 'invalidShoppingDesc'],
+      ['maintenanceAutomation', 'successDesc'],
+      ['maintenanceAutomation', 'partialDesc']
     ]
 
     for (const { code, catalog } of locales) {
