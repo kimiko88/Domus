@@ -16,6 +16,8 @@ var (
 	ErrMaintenanceNotFound       = errors.New("homecare: maintenance record not found")
 	ErrDocumentNotFound          = errors.New("homecare: document not found")
 	ErrMaintenanceTaskAlreadySet = errors.New("homecare: maintenance record already has a linked chore")
+	ErrAppointmentAlreadyLinked = errors.New("homecare: maintenance record already has a calendar appointment")
+	ErrShoppingItemAlreadyLinked = errors.New("homecare: maintenance record already has a shopping item")
 	ErrInvalidAsset              = errors.New("homecare: asset name and a supported category are required")
 	ErrInvalidMaintenance        = errors.New("homecare: maintenance title, status and valid recurrence are required")
 	ErrInvalidDocument           = errors.New("homecare: document metadata is invalid")
