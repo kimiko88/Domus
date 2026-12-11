@@ -276,7 +276,7 @@ async function handleDeleteMeal(id: string) {
         <article v-for="item in mealSuggestions.suggestions" :key="`${item.plan_date}:${item.meal_type}:${item.recipe.id}`" class="meal-suggestion-row">
           <div class="meal-suggestion-main">
             <strong>{{ item.recipe.title }}</strong>
-            <span>{{ item.plan_date }} · {{ t(`pantry.mealTypes.${item.meal_type}`) }}</span>
+            <span>{{ item.plan_date }} · {{ t(`pantry.view.mealCalendar.mealTypes.${item.meal_type}`) }}</span>
             <span :class="item.is_cookable ? 'suggestion-ready' : 'suggestion-missing'">
               {{ item.is_cookable ? t('pantry.allIngredientsAvailable') : t('pantry.ingredientsAvailable', { percent: Math.round(item.available_percent) }) }}
             </span>
