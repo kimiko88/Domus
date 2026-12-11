@@ -3229,7 +3229,15 @@
     "saveZone": "Save Zone",
     "invalidCoordinates": "Enter valid coordinates: latitude from -90 to 90 and longitude from -180 to 180.",
     "confirmDelete": "Are you sure you want to delete this zone?",
-    "zoneAria": "Zone {name}, radius {radius} metres"
+    "zoneAria": "Zone {name}, radius {radius} metres",
+    "vacationLoadFailed": "Could not load Vacation Mode settings.",
+    "actionsLoadFailed": "Could not load saved vacation routines.",
+    "vacationSaveFailed": "Could not update Vacation Mode.",
+    "actionSaveFailed": "Could not save the simulated action.",
+    "actionDeleteFailed": "Could not delete the simulated action.",
+    "confirmDeleteAction": "Delete this simulated routine?",
+    "deleteActionAria": "Delete routine for {entity}",
+    "removeAction": "Remove"
   },
   "templates": {
     "title": "Template Entities & Virtual Sensors",
