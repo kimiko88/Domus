@@ -1103,6 +1103,7 @@
       "doorbellAlerts": "Intercom and doorbell",
       "financeAlerts": "Finance alerts",
       "zeroDaysHint": "Set 0 days to disable the expiry lead-time reminder.",
+      "maintenance": "Home maintenance reminders",
       "medicineIntake": "Medication intake reminders"
 },
     "updated": "Updated",
