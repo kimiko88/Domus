@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
@@ -43,6 +44,7 @@ type ShoppingItemCreator interface {
 }
 
 type Service struct {
+	linkMu   sync.Mutex
 	repo     Repository
 	chores   ChoreCreator
 	calendar CalendarEventCreator
@@ -220,6 +222,9 @@ type LinkedResource struct {
 // CreateAppointmentForMaintenance sends a scheduled service appointment to the
 // existing Domus calendar. Repeated requests reuse the persisted calendar event.
 func (s *Service) CreateAppointmentForMaintenance(ctx context.Context, maintenanceID string) (*LinkedResource, error) {
+	s.linkMu.Lock()
+	defer s.linkMu.Unlock()
+
 	record, err := s.repo.GetMaintenance(ctx, maintenanceID)
 	if err != nil {
 		return nil, err
@@ -271,6 +276,9 @@ func (s *Service) CreateAppointmentForMaintenance(ctx context.Context, maintenan
 // CreateShoppingItemForMaintenance transfers a declared required item into the
 // existing shared shopping list and stores the link to make retries idempotent.
 func (s *Service) CreateShoppingItemForMaintenance(ctx context.Context, maintenanceID string) (*LinkedResource, error) {
+	s.linkMu.Lock()
+	defer s.linkMu.Unlock()
+
 	record, err := s.repo.GetMaintenance(ctx, maintenanceID)
 	if err != nil {
 		return nil, err
@@ -301,6 +309,9 @@ func (s *Service) CreateShoppingItemForMaintenance(ctx context.Context, maintena
 // CreateTaskForMaintenance links a maintenance deadline to Domus' existing
 // chores/reminder system. The persisted chore_id makes repeated requests idempotent.
 func (s *Service) CreateTaskForMaintenance(ctx context.Context, maintenanceID, assignedUserID string) (*LinkedTask, error) {
+	s.linkMu.Lock()
+	defer s.linkMu.Unlock()
+
 	record, err := s.repo.GetMaintenance(ctx, maintenanceID)
 	if err != nil {
 		return nil, err
