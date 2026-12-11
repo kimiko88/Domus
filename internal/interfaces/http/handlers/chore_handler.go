@@ -214,7 +214,7 @@ func (h *ChoreHandler) Rotate(w http.ResponseWriter, r *http.Request) {
             writeError(w, http.StatusNotFound, "not_found", "chore not found")
             return
         }
-        writeError(w, http.StatusConflict, "assignment_unavailable", err.Error())
+        writeError(w, http.StatusConflict, "assignment_unavailable", "family assignment is unavailable; check eligible family members and retry")
         return
     }
     writeJSON(w, http.StatusOK, task)
