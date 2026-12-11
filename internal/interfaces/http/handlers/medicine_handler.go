@@ -387,7 +387,8 @@ func (h *MedicineHandler) validateTherapyReferences(w http.ResponseWriter, r *ht
 
 func (h *MedicineHandler) ListTherapies(w http.ResponseWriter, r *http.Request) {
 	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
-	if h.currentUser(w, r) == nil { return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
 	items, err := h.therapies.ListTherapies(r.Context(), r.URL.Query().Get("medicine_id"))
 	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_LIST_FAILED", "could not list medication therapies"); return }
 	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator {
