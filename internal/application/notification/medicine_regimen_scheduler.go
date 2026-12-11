@@ -79,6 +79,16 @@ func (s *MedicineRegimenScheduler) loop(ctx context.Context, done chan struct{})
 // Check materializes one pending intake per scheduled occurrence and notifies
 // either the patient alone or all enabled household members. Only the patient
 // receives actionable buttons; the confirmation endpoint enforces the same rule.
+func medicineIntakeActions(patientUserID, recipientUserID string) []map[string]string {
+	if patientUserID == "" || recipientUserID != patientUserID {
+		return nil
+	}
+	return []map[string]string{
+		{"action": "taken", "title": "Assunta"},
+		{"action": "not_taken", "title": "Non assunta"},
+	}
+}
+
 func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) error {
 	if s.regimens == nil || s.users == nil { return nil }
 	items, err := s.regimens.ListRegimens(ctx)
@@ -151,13 +161,7 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 					"intake_id": intake.ID,
 					"url": "/medicines/intake/" + intake.ID,
 				}
-				var actions []map[string]string
-				if recipientID == regimen.PatientUserID {
-					actions = []map[string]string{
-						{"action":"taken", "title":"Assunta"},
-						{"action":"not_taken", "title":"Non assunta"},
-					}
-				}
+				actions := medicineIntakeActions(regimen.PatientUserID, recipientID)
 				key := "medicine:intake:" + intake.ID
 				if sendErr := s.push.SendOnceWithActions(ctx, recipientID, key, "Promemoria farmaco", intake.MedicineName, "medicine_intake_alerts", data, actions); sendErr != nil {
 					failures = append(failures, fmt.Errorf("send medicine reminder to %s for intake %s: %w", recipientID, intake.ID, sendErr))
