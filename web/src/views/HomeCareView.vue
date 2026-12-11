@@ -562,8 +562,8 @@ onMounted(loadData)
     <section v-else-if="activeTab === 'emergencies'" class="tab-content">
       <div class="section-heading">
         <div><h2>Gestione emergenze</h2><p>Procedure rapide e collegamento agli eventi registrati dal motore di sicurezza.</p></div>
-        <span class="status-pill" :class="{ danger: safetyStatus?.emergency_active || safetyStatus?.active }">
-          {{ safetyStatus?.emergency_active || safetyStatus?.active ? 'Emergenza attiva' : 'Nessuna emergenza attiva' }}
+        <span class="status-pill" :class="{ danger: safetyStatus?.is_latched }">
+          {{ safetyStatus?.is_latched ? 'Emergenza attiva' : 'Nessuna emergenza attiva' }}
         </span>
       </div>
       <div class="emergency-callout"><ShieldAlert :size="22" /><div><strong>In caso di pericolo immediato chiama i soccorsi</strong><p><a href="tel:112">112 · Numero unico di emergenza</a> <span> | </span><a href="tel:115">115 · Vigili del Fuoco</a>. Allontanati dalla zona pericolosa e non rientrare finché non è stata dichiarata sicura.</p></div></div>
