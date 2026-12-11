@@ -231,11 +231,31 @@
           </div>
           <div class="form-group">
             <label for="va-command">{{ t('zones.command') }}</label>
-            <input id="va-command" v-model="actionForm.command" required :placeholder="t('zones.command')" class="input" />
+            <select id="va-command" v-model="actionForm.command" required class="input">
+              <option value="turn_on">{{ t('zones.commandTurnOn') }}</option>
+              <option value="turn_off">{{ t('zones.commandTurnOff') }}</option>
+              <option value="toggle">{{ t('zones.commandToggle') }}</option>
+              <option value="open">{{ t('zones.commandOpen') }}</option>
+              <option value="close">{{ t('zones.commandClose') }}</option>
+            </select>
+            <small class="muted">{{ t('zones.safeTargetsHint') }}</small>
           </div>
           <div class="form-group">
             <label for="va-time">{{ t('zones.typicalTime') }}</label>
             <input id="va-time" v-model="actionForm.typical_time" type="time" required class="input" />
+          </div>
+          <div class="form-group">
+            <label for="va-days">{{ t('zones.daysOfWeek') }}</label>
+            <select id="va-days" v-model="actionForm.days_of_week" class="input" multiple>
+              <option :value="1">{{ t('zones.weekdays.mon') }}</option>
+              <option :value="2">{{ t('zones.weekdays.tue') }}</option>
+              <option :value="3">{{ t('zones.weekdays.wed') }}</option>
+              <option :value="4">{{ t('zones.weekdays.thu') }}</option>
+              <option :value="5">{{ t('zones.weekdays.fri') }}</option>
+              <option :value="6">{{ t('zones.weekdays.sat') }}</option>
+              <option :value="0">{{ t('zones.weekdays.sun') }}</option>
+            </select>
+            <small class="muted">{{ t('zones.allDaysHelp') }}</small>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" @click="showActionModal = false">{{ t('zones.cancel') }}</button>
@@ -319,7 +339,7 @@ const showActionModal = ref(false)
 const savingAction = ref(false)
 const deletingActionId = ref('')
 const vacationError = ref('')
-const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00' })
+const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] })
 
 async function fetchVacationStatus() {
   try {
@@ -356,7 +376,7 @@ async function toggleVacationMode() {
 }
 
 function openAddActionModal() {
-  actionForm.value = { entity_id: '', command: 'turn_on', typical_time: '20:00' }
+  actionForm.value = { entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] }
   showActionModal.value = true
 }
 
