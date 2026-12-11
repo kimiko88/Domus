@@ -7,7 +7,6 @@ import (
 	"math"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	domenergy "github.com/domus-hub/domus/internal/domain/energy"
@@ -103,7 +102,7 @@ func (h *UtilityMeterHandler) RecordReading(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "utility meter not found")
 			return
 		}
-		if strings.Contains(err.Error(), "future") || strings.Contains(err.Error(), "finite non-negative") {
+		if errors.Is(err, domenergy.ErrInvalidMeterReading) || errors.Is(err, domenergy.ErrMeterReadingFuture) || errors.Is(err, domenergy.ErrMeterReadingOutOfOrder) {
 			writeError(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error())
 			return
 		}
