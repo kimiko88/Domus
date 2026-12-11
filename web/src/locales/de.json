@@ -3612,7 +3612,9 @@
       "intakeMarkedTaken": "Einnahme als eingenommen markiert.",
       "intakeMarkedNotTaken": "Einnahme als nicht eingenommen markiert.",
       "intakeActionInvalid": "Ungültige Einnahmeaktion.",
-      "intakeActionFailed": "Die Einnahme konnte nicht gespeichert werden. Prüfen Sie, ob Sie das zugewiesene Mitglied sind."
+      "intakeActionFailed": "Die Einnahme konnte nicht gespeichert werden. Prüfen Sie, ob Sie das zugewiesene Mitglied sind.",
+    "actionTaken": "Als eingenommen markieren",
+    "actionNotTaken": "Als nicht eingenommen markieren"
 },
   "pantry": {
     "title": "Intelligenter Vorratsschrank und Rezeptbuch",
