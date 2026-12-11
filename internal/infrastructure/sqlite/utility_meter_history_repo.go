@@ -29,14 +29,14 @@ func NewUtilityMeterReadingRepository(db *sql.DB) *UtilityMeterReadingRepository
 // negative consumption or a fictitious credit.
 func (r *UtilityMeterReadingRepository) Record(ctx context.Context, meterID string, reading float64, recordedAt time.Time) (*domenergy.UtilityMeterReading, error) {
 	if strings.TrimSpace(meterID) == "" || math.IsNaN(reading) || math.IsInf(reading, 0) || reading < 0 {
-		return nil, errors.New("utility meter reading: meter id and a finite non-negative value are required")
+		return nil, domenergy.ErrInvalidMeterReading
 	}
 	if recordedAt.IsZero() {
 		recordedAt = time.Now().UTC()
 	}
 	recordedAt = recordedAt.UTC()
 	if recordedAt.After(time.Now().UTC().Add(5 * time.Minute)) {
-		return nil, errors.New("utility meter reading: timestamp cannot be in the future")
+		return nil, domenergy.ErrMeterReadingFuture
 	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -58,12 +58,20 @@ func (r *UtilityMeterReadingRepository) Record(ctx context.Context, meterID stri
 
 	previous := configuredReading
 	var latest float64
+	var latestRecordedAt string
 	err = tx.QueryRowContext(ctx, `
-		SELECT reading FROM energy_utility_meter_readings
+		SELECT reading, recorded_at FROM energy_utility_meter_readings
 		WHERE meter_id=? ORDER BY recorded_at DESC, rowid DESC LIMIT 1
-	`, meterID).Scan(&latest)
+	`, meterID).Scan(&latest, &latestRecordedAt)
 	if err == nil {
 		previous = latest
+		latestTime, parseErr := time.Parse(time.RFC3339Nano, latestRecordedAt)
+		if parseErr != nil {
+			return nil, fmt.Errorf("sqlite: parse previous meter sample timestamp: %w", parseErr)
+		}
+		if recordedAt.Before(latestTime) {
+			return nil, domenergy.ErrMeterReadingOutOfOrder
+		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("sqlite: read previous meter sample: %w", err)
 	}
