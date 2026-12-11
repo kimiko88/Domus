@@ -333,7 +333,7 @@ func (h *HomeCareHandler) CreateAnomalyTask(w http.ResponseWriter, r *http.Reque
 		if alert.ID != id {
 			continue
 		}
-		result, createErr := h.service.CreateTaskFromAnomaly(r.Context(), alert.ID, alert.Title, alert.Description, alert.Severity)
+		result, createErr := h.service.CreateTaskFromAnomaly(r.Context(), alert.ID, alert.Title, alert.Description, string(alert.Severity))
 		if createErr != nil {
 			writeHomeCareError(w, createErr)
 			return
