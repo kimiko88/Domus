@@ -347,6 +347,7 @@ func run() int {
 		serverpkg.WithClimateHistory(climateHistoryService),
 		serverpkg.WithAutomation(autoEngine, sceneService),
 		serverpkg.WithAdvancedFeatures(energyCtrl, presenceSvc, sunEngine, commuteTracker),
+		serverpkg.WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude),
 		serverpkg.WithBackupScheduler(backupScheduler),
 		serverpkg.WithOCPPController(ocppController, os.Getenv("DOMUS_OCPP_LISTEN_ADDR")),
 		serverpkg.WithWebSocket(wsHub),
