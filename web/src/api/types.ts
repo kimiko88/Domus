@@ -1347,7 +1347,11 @@ export interface VacationSimulatedAction {
   entity_id: string
   command: string
   typical_time: string
-  parameters?: Record<string, any>
+  time_of_day_s?: number
+  jitter_min?: number
+  days_of_week?: number[]
+  last_executed?: string
+  parameters?: Record<string, unknown>
 }
 
 export interface CommuteLocationUpdate {
