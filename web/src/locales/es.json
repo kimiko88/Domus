@@ -4001,4 +4001,23 @@
     "heatingRate": "Velocidad de calentamiento",
     "coolingRate": "Velocidad de enfriamiento"
   }
+  "maintenanceAutomation": {
+    "title": "Enlaces automáticos",
+    "createChore": "Crear automáticamente una tarea familiar",
+    "createAppointment": "Añadir automáticamente la cita al calendario",
+    "addShoppingItem": "Añadir automáticamente el material necesario a la lista de la compra",
+    "chore": "tarea familiar",
+    "appointment": "cita del calendario",
+    "shopping": "artículo de la lista de la compra",
+    "invalidChoreTitle": "Se necesita una fecha límite",
+    "invalidChoreDesc": "Establece una fecha límite antes de crear la tarea familiar.",
+    "invalidAppointmentTitle": "Se necesita la fecha de la cita",
+    "invalidAppointmentDesc": "Establece primero la fecha de la cita técnica.",
+    "invalidShoppingTitle": "Falta indicar el material",
+    "invalidShoppingDesc": "Introduce el material o repuesto que se debe comprar.",
+    "successTitle": "Mantenimiento planificado",
+    "successDesc": "Se han creado los enlaces automáticos seleccionados.",
+    "partialTitle": "Mantenimiento guardado con enlaces incompletos",
+    "partialDesc": "No se pudo completar: {items}. Puedes volver a intentarlo desde la ficha de mantenimiento."
+  },
 }
