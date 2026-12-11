@@ -16,6 +16,8 @@ type SolarForecast struct {
 	InstalledKwPeak  float64                 `json:"installed_kw_peak"`
 	TiltDegrees      float64                 `json:"tilt_degrees"`
 	EfficiencyRatio  float64                 `json:"efficiency_ratio"`
+	Source           string                  `json:"source"`
+	IsEstimate       bool                    `json:"is_estimate"`
 	TodayTotalKwh    float64                 `json:"today_total_kwh"`
 	TomorrowTotalKwh float64                 `json:"tomorrow_total_kwh"`
 	Hourly           []HourlySolarProduction `json:"hourly"`
@@ -23,6 +25,7 @@ type SolarForecast struct {
 
 // ComputeSolarForecast calculates photovoltaic output from radiation data, panel capacity (kWp), tilt angle, and PR.
 func ComputeSolarForecast(report *WeatherReport, kwPeak, tiltDegrees, efficiency float64) *SolarForecast {
+	if report == nil { return nil }
 	if kwPeak <= 0 {
 		kwPeak = 6.0 // Default 6 kWp system
 	}
@@ -40,11 +43,14 @@ func ComputeSolarForecast(report *WeatherReport, kwPeak, tiltDegrees, efficiency
 		InstalledKwPeak: kwPeak,
 		TiltDegrees:     tiltDegrees,
 		EfficiencyRatio: efficiency,
+		Source: report.Source,
+		IsEstimate: report.IsEstimate,
 		Hourly:          make([]HourlySolarProduction, 0, len(report.Hourly)),
 	}
 
 	now := time.Now().UTC()
-	todayDay := now.Day()
+	todayDate := now.Format("2006-01-02")
+	tomorrowDate := now.AddDate(0, 0, 1).Format("2006-01-02")
 
 	for _, h := range report.Hourly {
 		// Effective incident radiation W/m^2 adjusted by tilt factor
@@ -65,9 +71,10 @@ func ComputeSolarForecast(report *WeatherReport, kwPeak, tiltDegrees, efficiency
 			EstimatedKwh:   math.Round(kwh*100) / 100,
 		})
 
-		if h.Time.Day() == todayDay {
+		forecastDate := h.Time.In(now.Location()).Format("2006-01-02")
+		if forecastDate == todayDate {
 			forecast.TodayTotalKwh += kwh
-		} else {
+		} else if forecastDate == tomorrowDate {
 			forecast.TomorrowTotalKwh += kwh
 		}
 	}
