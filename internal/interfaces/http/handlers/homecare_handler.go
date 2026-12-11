@@ -49,6 +49,8 @@ func (h *HomeCareHandler) RegisterRoutes(r chi.Router) {
 	r.With(domusmw.RequireSettingsPermission()).Put("/maintenance/{id}", h.UpdateMaintenance)
 	r.With(domusmw.RequireSettingsPermission()).Delete("/maintenance/{id}", h.DeleteMaintenance)
 	r.With(domusmw.RequireSettingsPermission()).Post("/maintenance/{id}/task", h.CreateMaintenanceTask)
+	r.With(domusmw.RequireSettingsPermission()).Post("/maintenance/{id}/appointment", h.CreateMaintenanceAppointment)
+	r.With(domusmw.RequireSettingsPermission()).Post("/maintenance/{id}/shopping-item", h.CreateMaintenanceShoppingItem)
 	r.With(domusmw.RequireSettingsPermission()).Post("/anomalies/{id}/task", h.CreateAnomalyTask)
 
 	r.Get("/documents", h.ListDocuments)
