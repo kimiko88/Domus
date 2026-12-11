@@ -69,8 +69,7 @@ func TestHomeCareRepository_AssetMaintenanceAndEncryptedDocumentRoundTrip(t *tes
 	require.Equal(t, domainhome.RecurrenceYearly, storedMaintenance.Recurrence)
 	require.ErrorIs(t, repo.SetMaintenanceTask(ctx, maintenance.ID, "chore-2"), domainhome.ErrMaintenanceTaskAlreadySet)
 
-	payload := []byte("%PDF-1.7
-example maintenance manual")
+	payload := []byte("%PDF-1.7\\nexample maintenance manual")
 	sum := sha256.Sum256(payload)
 	document := &domainhome.Document{
 		ID: "manual-1", AssetID: asset.ID, MaintenanceID: maintenance.ID,
