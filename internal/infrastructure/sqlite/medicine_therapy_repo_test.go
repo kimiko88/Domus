@@ -18,7 +18,7 @@ func setupMedicineTherapyRepo(t *testing.T) (*sqlite.MedicineTherapyRepository, 
 	if err := sqlite.Migrate(ctx, db); err != nil { db.Close(); t.Fatalf("migrate DB: %v", err) }
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO users (id, username, password_hash, role) VALUES
-		('user-maria', 'maria', 'test-hash', 'family'),
+		('user-maria', 'maria', 'test-hash', 'viewer'),
 		('user-papa', 'papa', 'test-hash', 'admin')
 	`); err != nil { db.Close(); t.Fatalf("insert users: %v", err) }
 	medicines := sqlite.NewMedicineRepository(db)
