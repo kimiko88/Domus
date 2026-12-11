@@ -91,6 +91,18 @@ func (h *HomeCareHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	upcoming := 0
 	overdue := 0
 	open := 0
+	warrantyExpired := 0
+	warrantyDue30Days := 0
+	for _, asset := range assets {
+		if !asset.Active || asset.WarrantyUntil == nil {
+			continue
+		}
+		if asset.WarrantyUntil.Before(now) {
+			warrantyExpired++
+		} else if asset.WarrantyUntil.Before(now.AddDate(0, 0, 30)) {
+			warrantyDue30Days++
+		}
+	}
 	for _, item := range maintenance {
 		if item.Status != domainhome.MaintenancePlanned {
 			continue
@@ -115,6 +127,7 @@ func (h *HomeCareHandler) Summary(w http.ResponseWriter, r *http.Request) {
 		"assets_total": len(assets), "assets_active": activeAssets,
 		"maintenance_open": open, "maintenance_overdue": overdue,
 		"maintenance_due_30_days": upcoming, "documents_total": len(documents),
+		"warranty_expired": warrantyExpired, "warranty_due_30_days": warrantyDue30Days,
 		"generated_at": now,
 	})
 }
