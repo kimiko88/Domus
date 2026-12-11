@@ -2,6 +2,9 @@
 package handlers
 
 import (
+	"context"
+	"fmt"
+	"sync"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -21,6 +24,7 @@ import (
 	"github.com/domus-hub/domus/internal/plugins/matter"
 	"github.com/domus-hub/domus/internal/plugins/ocpp"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // AdvancedFeaturesHandler handles HTTP endpoints for load shedding, dynamic tariffs, presence, sun calculation,
