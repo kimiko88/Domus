@@ -105,9 +105,26 @@ func ValidateSimulatedAction(act SimulatedAction) error {
 	if act.ID == "" || act.EntityID == "" || len(act.EntityID) > 255 || !strings.Contains(act.EntityID, ".") {
 		return ErrInvalidSimulatedAction
 	}
-	switch act.Command {
-	case "turn_on", "turn_off", "toggle", "open", "close":
+	parts := strings.SplitN(act.EntityID, ".", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[1]) == "" {
+		return ErrInvalidSimulatedAction
+	}
+	domain := strings.ToLower(parts[0])
+	switch domain {
+	case "light", "switch", "media_player":
+		switch act.Command {
+		case "turn_on", "turn_off", "toggle":
+		default:
+			return ErrInvalidSimulatedAction
+		}
+	case "cover":
+		switch act.Command {
+		case "open", "close":
+		default:
+			return ErrInvalidSimulatedAction
+		}
 	default:
+		// Vacation routines must never operate locks, alarms, sensors or arbitrary services.
 		return ErrInvalidSimulatedAction
 	}
 	if act.TimeOfDaySec < 0 || act.TimeOfDaySec >= 24*60*60 {
