@@ -26,7 +26,6 @@ import (
 	appcal "github.com/domus-hub/domus/internal/application/calendar"
 	appcamera "github.com/domus-hub/domus/internal/application/camera"
 	appchore "github.com/domus-hub/domus/internal/application/chore"
-	appshopping "github.com/domus-hub/domus/internal/application/shopping"
 	apphome "github.com/domus-hub/domus/internal/application/homecare"
 	appclimate "github.com/domus-hub/domus/internal/application/climate"
 	appclimatehistory "github.com/domus-hub/domus/internal/application/climate_history"
@@ -1640,7 +1639,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						homeCareService.WithCalendar(appcal.NewService(srv.repos.Calendar, srv.bus))
 					}
 					if srv.repos.Shopping != nil {
-						homeCareService.WithShopping(appshopping.NewService(srv.repos.Shopping, srv.bus))
+						homeCareService.WithShopping(appshop.NewService(srv.repos.Shopping, srv.bus))
 					}
 					homeCareHandler := handlers.NewHomeCareHandler(homeCareService, anomalySvc)
 					domainRouter.Route("/home-care", func(homeRouter chi.Router) {
