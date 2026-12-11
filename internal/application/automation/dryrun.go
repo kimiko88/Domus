@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	_ "time/tzdata"
 
 	domauto "github.com/domus-hub/domus/internal/domain/automation"
 	"github.com/domus-hub/domus/internal/domain/entity"
