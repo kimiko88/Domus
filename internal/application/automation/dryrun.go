@@ -117,7 +117,7 @@ func (s *Simulator) evaluateCondition(ctx context.Context, c domauto.Condition, 
 		}
 		passed := false
 		for _, sub := range c.Conditions {
-			subTrace := s.evaluateCondition(ctx, sub, now)
+			subTrace := s.evaluateCondition(ctx, sub, now, matchedTriggers)
 			trace.SubTraces = append(trace.SubTraces, subTrace)
 			if subTrace.Passed {
 				passed = true
@@ -135,7 +135,7 @@ func (s *Simulator) evaluateCondition(ctx context.Context, c domauto.Condition, 
 		}
 		passed := true
 		for _, sub := range c.Conditions {
-			subTrace := s.evaluateCondition(ctx, sub, now)
+			subTrace := s.evaluateCondition(ctx, sub, now, matchedTriggers)
 			trace.SubTraces = append(trace.SubTraces, subTrace)
 			if subTrace.Passed {
 				passed = false
