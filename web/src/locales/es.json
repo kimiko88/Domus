@@ -3203,7 +3203,7 @@
       "maintenance_asset_outage": "Mantenimiento e indisponibilidad del equipo",
       "safety_cross_signal": "Señal de seguridad correlacionada",
       "meal_inventory_pressure": "Comida y existencias bajas",
-      "household_spend_stock_signal": "Gasto doméstico y existencias bajas",
+      "household_spend_stock_signal": "Gasto doméstico y existencias bajas"
     }
   },
   "logbook": {
