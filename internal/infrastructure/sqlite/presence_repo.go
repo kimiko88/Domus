@@ -64,6 +64,9 @@ func (r *VacationRepository) SetConfig(ctx context.Context, enabled bool, jitter
 
 // SaveAction stores a simulated vacation habit and its last successful execution checkpoint.
 func (r *VacationRepository) SaveAction(ctx context.Context, act presence.SimulatedAction) error {
+	act.ID = strings.TrimSpace(act.ID)
+	act.EntityID = strings.TrimSpace(act.EntityID)
+	act.Command = strings.ToLower(strings.TrimSpace(act.Command))
 	if err := presence.ValidateSimulatedAction(act); err != nil {
 		return err
 	}
