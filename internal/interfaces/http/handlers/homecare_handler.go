@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
+		"mime"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -21,6 +21,7 @@ import (
 	"github.com/domus-hub/domus/internal/application/anomaly"
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	"github.com/go-chi/chi/v5"
+	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 )
 
 const maxHomeCareJSONBody = 1 << 20
@@ -37,24 +38,24 @@ func NewHomeCareHandler(service *apphome.Service, anomalies *anomaly.Service) *H
 func (h *HomeCareHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/summary", h.Summary)
 	r.Get("/assets", h.ListAssets)
-	r.Post("/assets", h.CreateAsset)
+	r.With(domusmw.RequireSettingsPermission()).Post("/assets", h.CreateAsset)
 	r.Get("/assets/{id}", h.GetAsset)
-	r.Put("/assets/{id}", h.UpdateAsset)
-	r.Delete("/assets/{id}", h.DeleteAsset)
+	r.With(domusmw.RequireSettingsPermission()).Put("/assets/{id}", h.UpdateAsset)
+	r.With(domusmw.RequireSettingsPermission()).Delete("/assets/{id}", h.DeleteAsset)
 
 	r.Get("/maintenance", h.ListMaintenance)
-	r.Post("/maintenance", h.CreateMaintenance)
+	r.With(domusmw.RequireSettingsPermission()).Post("/maintenance", h.CreateMaintenance)
 	r.Get("/maintenance/{id}", h.GetMaintenance)
-	r.Put("/maintenance/{id}", h.UpdateMaintenance)
-	r.Delete("/maintenance/{id}", h.DeleteMaintenance)
-	r.Post("/maintenance/{id}/task", h.CreateMaintenanceTask)
-	r.Post("/anomalies/{id}/task", h.CreateAnomalyTask)
+	r.With(domusmw.RequireSettingsPermission()).Put("/maintenance/{id}", h.UpdateMaintenance)
+	r.With(domusmw.RequireSettingsPermission()).Delete("/maintenance/{id}", h.DeleteMaintenance)
+	r.With(domusmw.RequireSettingsPermission()).Post("/maintenance/{id}/task", h.CreateMaintenanceTask)
+	r.With(domusmw.RequireSettingsPermission()).Post("/anomalies/{id}/task", h.CreateAnomalyTask)
 
 	r.Get("/documents", h.ListDocuments)
-	r.Post("/documents", h.UploadDocument)
+	r.With(domusmw.RequireSettingsPermission()).Post("/documents", h.UploadDocument)
 	r.Get("/documents/{id}", h.GetDocument)
 	r.Get("/documents/{id}/download", h.DownloadDocument)
-	r.Delete("/documents/{id}", h.DeleteDocument)
+	r.With(domusmw.RequireSettingsPermission()).Delete("/documents/{id}", h.DeleteDocument)
 }
 
 func (h *HomeCareHandler) available(w http.ResponseWriter) bool {
@@ -260,7 +261,7 @@ func (h *HomeCareHandler) CreateMaintenanceTask(w http.ResponseWriter, r *http.R
 		AssignedUserID string `json:"assigned_user_id"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := decodeHomeCareJSON(w, r, &req); err != nil {
+		if err := decodeHomeCareJSON(w, r, &req); err != nil && !errors.Is(err, io.EOF) {
 			writeError(w, http.StatusBadRequest, "INVALID_JSON", "invalid task payload")
 			return
 		}
@@ -514,7 +515,6 @@ func validateHomeDocumentContent(filename string, content []byte) (string, bool)
 			}
 		}
 	}
-	_ = math.MaxFloat64 // Keep numeric validation explicit in this handler's dependency set.
 	return "", false
 }
 
@@ -523,5 +523,5 @@ func mimeAttachment(filename string) string {
 	filename = strings.ReplaceAll(filename, "\\", "_")
 	filename = strings.ReplaceAll(filename, "\r", "_")
 	filename = strings.ReplaceAll(filename, "\n", "_")
-	return "attachment; filename=\"" + strings.ReplaceAll(filename, "\"", "_") + "\""
+	return mime.FormatMediaType("attachment", map[string]string{"filename": filename})
 }
