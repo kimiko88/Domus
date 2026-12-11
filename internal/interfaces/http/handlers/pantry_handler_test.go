@@ -336,3 +336,40 @@ TOTALE COMPLESSIVO EURO 2.84
 	require.NoError(t, err)
 	assert.Len(t, pantryItems, 2)
 }
+
+
+func TestPantryHandler_MealSuggestionsUseStockAndSkipBookedSlots(t *testing.T) {
+    r, pantrySvc, _ := setupPantryHandlerTest(t)
+    ctx := context.Background()
+    pasta, err := pantrySvc.CreatePantryItem(ctx, appPantry.CreatePantryItemRequest{
+        Name:"Pasta",Category:domainPantry.CategoryPantry,Quantity:1000,Unit:domainPantry.UnitGram,Location:domainPantry.LocationPantry,
+    })
+    require.NoError(t,err)
+    _, err = pantrySvc.CreateRecipe(ctx,appPantry.CreateRecipeRequest{
+        Title:"Pasta semplice",Category:domainPantry.RecipeFirstCourse,PortionsBase:2,
+        Ingredients:[]appPantry.RecipeIngredientRequest{{PantryItemID:&pasta.ID,Name:"Pasta",Quantity:200,Unit:domainPantry.UnitGram}},
+    })
+    require.NoError(t,err)
+    _, err = pantrySvc.CreateRecipe(ctx,appPantry.CreateRecipeRequest{
+        Title:"Risotto",Category:domainPantry.RecipeSingleDish,PortionsBase:2,
+        Ingredients:[]appPantry.RecipeIngredientRequest{{Name:"Riso",Quantity:180,Unit:domainPantry.UnitGram}},
+    })
+    require.NoError(t,err)
+    _, err = pantrySvc.CreateMealPlan(ctx,appPantry.CreateMealPlanRequest{
+        PlanDate:"2026-12-12",MealType:domainPantry.MealLunch,PersonsCount:2,CustomTitle:ptrPantryString("Already planned"),
+    })
+    require.NoError(t,err)
+
+    req:=httptest.NewRequest(http.MethodGet,"/meals/suggestions?start_date=2026-12-12&days=2&persons=2",nil)
+    rr:=httptest.NewRecorder()
+    r.ServeHTTP(rr,req)
+    require.Equal(t,http.StatusOK,rr.Code,rr.Body.String())
+    var result appPantry.MealPlanningSuggestions
+    require.NoError(t,json.Unmarshal(rr.Body.Bytes(),&result))
+    assert.Len(t,result.Suggestions,3,"the existing lunch slot must not be suggested again")
+    assert.True(t,result.Suggestions[0].IsCookable,"fully stocked recipes should rank first")
+    require.NotEmpty(t,result.ShoppingList,"missing recipe ingredients should become a consolidated shopping list")
+    assert.Equal(t,"Riso",result.ShoppingList[0].Name)
+}
+
+func ptrPantryString(value string) *string { return &value }
