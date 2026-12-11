@@ -20,9 +20,11 @@ import {
   Gauge
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import { useAuthStore } from '../stores/auth'
 import type { MultiUtilitySummary, UtilityMeter, WallboxStatusResponse, WallboxChargingMode } from '../api/types'
 
 const { t } = useI18n()
+const authStore = useAuthStore()
 
 interface SankeyFlow {
   solar_watts: number
@@ -165,6 +167,46 @@ const dynamicTariffSchedule = ref<{
 const flexibleLoads = ref<FlexibleLoad[]>([])
 
 const evaluating = ref(false)
+
+const tariffImportSource = ref('supplier-file-import')
+const tariffImportJSON = ref('')
+const tariffImporting = ref(false)
+const tariffImportFeedback = ref('')
+
+async function importTariffSchedule() {
+  tariffImportFeedback.value = ''
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(tariffImportJSON.value)
+  } catch {
+    tariffImportFeedback.value = t('energy.tariffImportInvalidJSON')
+    return
+  }
+  if (!Array.isArray(payload.hourly_prices) || payload.hourly_prices.length !== 24) {
+    tariffImportFeedback.value = t('energy.tariffImportRequires24Hours')
+    return
+  }
+  if (!tariffImportSource.value.trim()) {
+    tariffImportFeedback.value = t('energy.tariffImportSourceRequired')
+    return
+  }
+  tariffImporting.value = true
+  try {
+    await apiClient.post('/api/v1/energy/tariffs/import', {
+      ...payload,
+      source: tariffImportSource.value.trim(),
+      currency: payload.currency || 'EUR',
+      is_estimate: false
+    })
+    tariffImportJSON.value = ''
+    tariffImportFeedback.value = t('energy.tariffImportSuccess')
+    await fetchDynamicTariffs()
+  } catch {
+    tariffImportFeedback.value = t('energy.tariffImportFailed')
+  } finally {
+    tariffImporting.value = false
+  }
+}
 
 function getBarHeight(price: number): number {
   const max = dynamicTariffSchedule.value?.max_price || 0.3
@@ -983,6 +1025,24 @@ async function handleOptimizeBESS() {
           </div>
         </div>
       </div>
+
+      <section v-if="authStore.isAdmin" class="tariff-import-panel">
+        <h3>{{ t('energy.tariffImportTitle') }}</h3>
+        <p>{{ t('energy.tariffImportDescription') }}</p>
+        <label>
+          <span>{{ t('energy.tariffImportSource') }}</span>
+          <input v-model="tariffImportSource" type="text" maxlength="120" />
+        </label>
+        <label>
+          <span>{{ t('energy.tariffImportJSON') }}</span>
+          <textarea v-model="tariffImportJSON" rows="5" spellcheck="false" :placeholder="t('energy.tariffImportPlaceholder')" />
+        </label>
+        <button type="button" class="btn-optimize-pun" :disabled="tariffImporting || !tariffImportJSON.trim()" @click="importTariffSchedule">
+          {{ tariffImporting ? t('energy.tariffImporting') : t('energy.tariffImportSubmit') }}
+        </button>
+        <p v-if="tariffImportFeedback" class="tariff-import-feedback" role="status">{{ tariffImportFeedback }}</p>
+        <small>{{ t('energy.tariffImportUnverified') }}</small>
+      </section>
     </section>
 
     <!-- Tariffs & Utilities Grid -->
@@ -1078,7 +1138,15 @@ async function handleOptimizeBESS() {
 </template>
 
 <style scoped>
- .energy-estimate-note {
+ .tariff-import-panel { margin-top: 16px; padding: 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--surface-card); display: grid; gap: 10px; }
+.tariff-import-panel h3 { margin: 0; font-size: 13px; color: var(--text-main); }
+.tariff-import-panel p,.tariff-import-panel small { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.tariff-import-panel label { display: grid; gap: 5px; color: var(--text-muted); font-size: 11px; }
+.tariff-import-panel input,.tariff-import-panel textarea { width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface); color: var(--text-main); font: inherit; }
+.tariff-import-panel textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.tariff-import-feedback { color: var(--color-warning,#b45309) !important; }
+
+.energy-estimate-note {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-left: 3px solid var(--text-muted);
