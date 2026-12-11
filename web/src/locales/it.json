@@ -3689,6 +3689,7 @@
     "noMealSuggestions": "Non ci sono ricette disponibili o tutti gli slot sono già pianificati.",
     "allIngredientsAvailable": "Tutti gli ingredienti sono disponibili",
     "ingredientsAvailable": "Disponibilità ingredienti: {percent}%",
+    "expiringIngredientsToUse": "Da consumare a breve",
     "missingIngredients": "Ingredienti mancanti",
     "schedulingSuggestion": "Pianificazione…",
     "scheduleSuggestion": "Aggiungi al calendario",
