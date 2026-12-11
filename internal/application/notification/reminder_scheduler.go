@@ -259,9 +259,7 @@ func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
 			}
 			scheduled := time.Date(now.Year(), now.Month(), now.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
 			lateBy := now.Sub(scheduled)
-			// A short catch-up window prevents missing a dose when the scheduler
-			// starts a little late, without sending stale reminders after downtime.
-			if lateBy < 0 || lateBy > 3*time.Minute {
+			if lateBy < 0 {
 				continue
 			}
 			intake, _, intakeErr := s.therapies.CreateIntakeIfAbsent(ctx, therapy.ID, date, timeText)
@@ -270,6 +268,11 @@ func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
 				continue
 			}
 			if intake == nil || intake.Status != domainmedicine.IntakePending {
+				continue
+			}
+			// Always retain a pending dose for the assigned member's in-app
+			// history. Push delivery is restricted to a short grace window.
+			if lateBy > 3*time.Minute {
 				continue
 			}
 
