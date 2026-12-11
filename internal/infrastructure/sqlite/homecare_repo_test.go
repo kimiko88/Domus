@@ -54,10 +54,11 @@ func TestHomeCareRepository_AssetMaintenanceAndEncryptedDocumentRoundTrip(t *tes
 	require.True(t, storedAsset.WarrantyUntil.Equal(warranty))
 
 	due := now.Add(24 * time.Hour)
+	appointment := now.Add(48 * time.Hour)
 	maintenance := &domainhome.MaintenanceRecord{
 		ID: "service-1", AssetID: asset.ID, Title: "Revisione annuale",
-		Kind: "inspection", DueAt: &due, Status: domainhome.MaintenancePlanned,
-		Recurrence: domainhome.RecurrenceYearly, CostEUR: 85,
+		Kind: "inspection", DueAt: &due, AppointmentAt: &appointment, PurchaseItem: "Filtro caldaia",
+		Status: domainhome.MaintenancePlanned, Recurrence: domainhome.RecurrenceYearly, CostEUR: 85,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	require.NoError(t, repo.CreateMaintenance(ctx, maintenance))
@@ -67,7 +68,18 @@ func TestHomeCareRepository_AssetMaintenanceAndEncryptedDocumentRoundTrip(t *tes
 	require.Equal(t, "chore-1", storedMaintenance.ChoreID)
 	require.Equal(t, asset.ID, storedMaintenance.AssetID)
 	require.Equal(t, domainhome.RecurrenceYearly, storedMaintenance.Recurrence)
+	require.NotNil(t, storedMaintenance.AppointmentAt)
+	require.True(t, storedMaintenance.AppointmentAt.Equal(appointment))
+	require.Equal(t, "Filtro caldaia", storedMaintenance.PurchaseItem)
 	require.ErrorIs(t, repo.SetMaintenanceTask(ctx, maintenance.ID, "chore-2"), domainhome.ErrMaintenanceTaskAlreadySet)
+	require.NoError(t, repo.SetMaintenanceCalendarEvent(ctx, maintenance.ID, "event-1"))
+	require.NoError(t, repo.SetMaintenanceShoppingItem(ctx, maintenance.ID, "shop-1"))
+	require.ErrorIs(t, repo.SetMaintenanceCalendarEvent(ctx, maintenance.ID, "event-2"), domainhome.ErrAppointmentAlreadyLinked)
+	require.ErrorIs(t, repo.SetMaintenanceShoppingItem(ctx, maintenance.ID, "shop-2"), domainhome.ErrShoppingItemAlreadyLinked)
+	storedMaintenance, err = repo.GetMaintenance(ctx, maintenance.ID)
+	require.NoError(t, err)
+	require.Equal(t, "event-1", storedMaintenance.CalendarEventID)
+	require.Equal(t, "shop-1", storedMaintenance.ShoppingItemID)
 
 	payload := []byte("%PDF-1.7\\nexample maintenance manual")
 	sum := sha256.Sum256(payload)
@@ -136,6 +148,9 @@ func TestUtilityMeterReadingRepository_DeltaCostAndCounterReset(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 3, latest.CurrentReading, 0.0001)
 	require.NotNil(t, latest.LastReset)
+
+	_, err = readings.Record(ctx, meter.ID, 10, now.Add(-time.Hour))
+	require.ErrorIs(t, err, domainenergy.ErrMeterReadingOutOfOrder)
 
 	history, err := readings.List(ctx, meter.ID, 10)
 	require.NoError(t, err)
