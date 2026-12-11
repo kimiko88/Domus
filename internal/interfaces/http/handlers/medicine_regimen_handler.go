@@ -10,6 +10,25 @@ import(
  domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
  "github.com/go-chi/chi/v5"
 )
+func canViewMedicineRegimen(current *domainuser.User, item *domainmedicine.Regimen) bool {
+	if current == nil || item == nil || current.Role == domainuser.RoleGuest || current.IsGuest {
+		return false
+	}
+	return current.Role == domainuser.RoleAdmin ||
+		current.ID == item.CreatedByUserID ||
+		current.ID == item.PatientUserID ||
+		item.DeliveryScope == domainmedicine.DeliveryScopeHousehold
+}
+
+func canViewMedicineIntake(current *domainuser.User, item *domainmedicine.Intake) bool {
+	if current == nil || item == nil || current.Role == domainuser.RoleGuest || current.IsGuest {
+		return false
+	}
+	return current.Role == domainuser.RoleAdmin ||
+		current.ID == item.PatientUserID ||
+		item.DeliveryScope == domainmedicine.DeliveryScopeHousehold
+}
+
 type MedicineRegimenHandler struct{service *appmedicine.RegimenService}
 func NewMedicineRegimenHandler(service *appmedicine.RegimenService)*MedicineRegimenHandler{return &MedicineRegimenHandler{service:service}}
 func(h *MedicineRegimenHandler)RegisterRoutes(r chi.Router){
@@ -17,7 +36,16 @@ func(h *MedicineRegimenHandler)RegisterRoutes(r chi.Router){
  r.Get("/medicines/intakes/{intake_id}",h.GetIntake);r.Post("/medicines/intakes/{intake_id}/confirm",h.ConfirmIntake)
  r.Put("/medicines/regimens/{regimen_id}/active",h.SetRegimenActive);r.Delete("/medicines/regimens/{regimen_id}",h.DeleteRegimen)
 }
-func(h *MedicineRegimenHandler)ListRegimens(w http.ResponseWriter,r *http.Request){items,err:=h.service.ListRegimens(r.Context());if err!=nil{writeError(w,http.StatusInternalServerError,"REGIMEN_LIST_FAILED","could not load medicine regimens");return};writeJSON(w,http.StatusOK,items)}
+func(h *MedicineRegimenHandler)ListRegimens(w http.ResponseWriter,r *http.Request){
+ current:=domusmw.GetUser(r.Context())
+ if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
+ if current.Role==domainuser.RoleGuest||current.IsGuest{writeError(w,http.StatusForbidden,"FORBIDDEN","guest accounts cannot access medicine regimens");return}
+ items,err:=h.service.ListRegimens(r.Context())
+ if err!=nil{writeError(w,http.StatusInternalServerError,"REGIMEN_LIST_FAILED","could not load medicine regimens");return}
+ visible:=make([]*domainmedicine.Regimen,0,len(items))
+ for _,item:=range items{if canViewMedicineRegimen(current,item){visible=append(visible,item)}}
+ writeJSON(w,http.StatusOK,visible)
+}
 func(h *MedicineRegimenHandler)CreateRegimen(w http.ResponseWriter,r *http.Request){
  current:=domusmw.GetUser(r.Context());if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
  var req appmedicine.CreateRegimenRequest;if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(w,http.StatusBadRequest,"INVALID_JSON","malformed regimen payload");return}
@@ -42,7 +70,16 @@ func(h *MedicineRegimenHandler)DeleteRegimen(w http.ResponseWriter,r *http.Reque
  if existing.CreatedByUserID!=current.ID&&current.Role!=domainuser.RoleAdmin{writeError(w,http.StatusForbidden,"FORBIDDEN","only the creator or an administrator can delete this regimen");return}
  if err:=h.service.DeleteRegimen(r.Context(),id);err!=nil{writeError(w,http.StatusInternalServerError,"REGIMEN_DELETE_FAILED","could not delete medicine regimen");return};writeJSON(w,http.StatusOK,map[string]string{"deleted":id})
 }
-func(h *MedicineRegimenHandler)ListIntakes(w http.ResponseWriter,r *http.Request){items,err:=h.service.ListIntakes(r.Context(),200);if err!=nil{writeError(w,http.StatusInternalServerError,"INTAKE_LIST_FAILED","could not load medicine intake history");return};writeJSON(w,http.StatusOK,items)}
+func(h *MedicineRegimenHandler)ListIntakes(w http.ResponseWriter,r *http.Request){
+ current:=domusmw.GetUser(r.Context())
+ if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
+ if current.Role==domainuser.RoleGuest||current.IsGuest{writeError(w,http.StatusForbidden,"FORBIDDEN","guest accounts cannot access medicine intake history");return}
+ items,err:=h.service.ListIntakes(r.Context(),200)
+ if err!=nil{writeError(w,http.StatusInternalServerError,"INTAKE_LIST_FAILED","could not load medicine intake history");return}
+ visible:=make([]*domainmedicine.Intake,0,len(items))
+ for _,item:=range items{if canViewMedicineIntake(current,item){visible=append(visible,item)}}
+ writeJSON(w,http.StatusOK,visible)
+}
 func(h *MedicineRegimenHandler)GetIntake(w http.ResponseWriter,r *http.Request){
  current:=domusmw.GetUser(r.Context())
  if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
@@ -51,8 +88,7 @@ func(h *MedicineRegimenHandler)GetIntake(w http.ResponseWriter,r *http.Request){
   if errors.Is(err,domainmedicine.ErrIntakeNotFound){writeError(w,http.StatusNotFound,"INTAKE_NOT_FOUND","medicine intake not found");return}
   writeError(w,http.StatusInternalServerError,"INTAKE_READ_FAILED","could not load medicine intake");return
  }
- if current.Role==domainuser.RoleGuest||current.IsGuest||
-  (current.Role!=domainuser.RoleAdmin&&current.ID!=item.PatientUserID&&item.DeliveryScope!=domainmedicine.DeliveryScopeHousehold){
+ if !canViewMedicineIntake(current,item){
   writeError(w,http.StatusForbidden,"INTAKE_FORBIDDEN","this medicine reminder is not shared with your account");return
  }
  writeJSON(w,http.StatusOK,item)

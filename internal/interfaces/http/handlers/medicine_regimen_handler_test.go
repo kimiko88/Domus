@@ -132,4 +132,33 @@ func TestMedicineIntakeHTTPEnforcesRecipientAndHouseholdVisibility(t *testing.T)
  updatedMedicine, err := medicines.GetByID(ctx, med.ID)
  require.NoError(t, err)
  require.Equal(t, 19.0, updatedMedicine.Quantity)
+
+ // List endpoints enforce the same delivery scope as single-item links.
+ var familyRegimens []*domainmedicine.Regimen
+ familyRegimenResponse := request(familyMember, http.MethodGet, "/medicines/regimens", nil)
+ require.Equal(t, http.StatusOK, familyRegimenResponse.Code)
+ require.NoError(t, json.Unmarshal(familyRegimenResponse.Body.Bytes(), &familyRegimens))
+ require.NotEmpty(t, familyRegimens)
+ for _, item := range familyRegimens {
+  require.NotEqual(t, private.ID, item.ID, "family members must not see patient-only regimens they did not create")
+ }
+ var patientRegimens []*domainmedicine.Regimen
+ patientRegimenResponse := request(patient, http.MethodGet, "/medicines/regimens", nil)
+ require.Equal(t, http.StatusOK, patientRegimenResponse.Code)
+ require.NoError(t, json.Unmarshal(patientRegimenResponse.Body.Bytes(), &patientRegimens))
+ require.GreaterOrEqual(t, len(patientRegimens), 3, "the assigned patient can see all of their regimens")
+ require.Equal(t, http.StatusForbidden, request(guest, http.MethodGet, "/medicines/regimens", nil).Code)
+
+ var familyIntakes []*domainmedicine.Intake
+ familyIntakeResponse := request(familyMember, http.MethodGet, "/medicines/intakes", nil)
+ require.Equal(t, http.StatusOK, familyIntakeResponse.Code)
+ require.NoError(t, json.Unmarshal(familyIntakeResponse.Body.Bytes(), &familyIntakes))
+ require.Len(t, familyIntakes, 1, "the family list contains only household-shared intake events")
+ require.Equal(t, householdIntake.ID, familyIntakes[0].ID)
+ var patientIntakes []*domainmedicine.Intake
+ patientIntakeResponse := request(patient, http.MethodGet, "/medicines/intakes", nil)
+ require.Equal(t, http.StatusOK, patientIntakeResponse.Code)
+ require.NoError(t, json.Unmarshal(patientIntakeResponse.Body.Bytes(), &patientIntakes))
+ require.Len(t, patientIntakes, 2, "the assigned patient can see private and household intake events")
+ require.Equal(t, http.StatusForbidden, request(guest, http.MethodGet, "/medicines/intakes", nil).Code)
 }
