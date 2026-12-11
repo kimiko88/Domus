@@ -131,6 +131,7 @@ describe('ZonesView.vue', () => {
       command: 'turn_on',
       typical_time: '20:30',
       time_of_day_s: 73800,
+      days_of_week: [1, 3],
     }
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url.endsWith('/api/v1/presence/vacation/actions')) return [savedAction] as any
@@ -144,6 +145,7 @@ describe('ZonesView.vue', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/presence/vacation/actions')
     expect(wrapper.text()).toContain('light.living_room')
     expect(wrapper.text()).toContain('20:30')
+    expect(wrapper.text()).toContain('Lunedì · Mercoledì')
     expect(wrapper.find('.vacation-toggle[aria-checked="true"]').exists()).toBe(true)
   })
 
