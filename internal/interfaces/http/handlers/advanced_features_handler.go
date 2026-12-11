@@ -3,15 +3,15 @@ package handlers
 
 import (
 	"context"
-	"fmt"
-	"sync"
 	"database/sql"
+	"fmt"
 	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/domus-hub/domus/internal/application/automation"
@@ -766,9 +766,12 @@ func (h *AdvancedFeaturesHandler) SetVacationMode(w http.ResponseWriter, r *http
 	}
 	jitterMinutes := 15
 	if h.vacationRepo != nil {
-		if _, configuredJitter, configErr := h.vacationRepo.GetConfig(r.Context()); configErr == nil {
-			jitterMinutes = configuredJitter
+		_, configuredJitter, configErr := h.vacationRepo.GetConfig(r.Context())
+		if configErr != nil {
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not load vacation settings")
+			return
 		}
+		jitterMinutes = configuredJitter
 		if err := h.vacationRepo.SetConfig(r.Context(), req.Enabled, jitterMinutes); err != nil {
 			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not save vacation settings")
 			return
@@ -836,15 +839,16 @@ func (h *AdvancedFeaturesHandler) RegisterVacationAction(w http.ResponseWriter, 
 		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "entity, command, time, jitter or weekdays are invalid")
 		return
 	}
-	if h.vacationRepo != nil {
-		if err := h.vacationRepo.SaveAction(r.Context(), act); err != nil {
-			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not save vacation action")
-			return
-		}
-	}
 	if err := sim.RegisterAction(act); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "vacation action could not be registered")
 		return
+	}
+	if h.vacationRepo != nil {
+		if err := h.vacationRepo.SaveAction(r.Context(), act); err != nil {
+			sim.RemoveAction(act.ID)
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not save vacation action")
+			return
+		}
 	}
 	writeJSON(w, http.StatusCreated, toVacationActionResponse(act))
 }
