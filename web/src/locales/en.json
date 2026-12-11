@@ -3612,7 +3612,9 @@
       "intakeMarkedTaken": "Intake marked as taken.",
       "intakeMarkedNotTaken": "Intake marked as not taken.",
       "intakeActionInvalid": "Invalid intake action.",
-      "intakeActionFailed": "Could not record this intake. Make sure you are the assigned member and try again."
+      "intakeActionFailed": "Could not record this intake. Make sure you are the assigned member and try again.",
+    "actionTaken": "Mark as taken",
+    "actionNotTaken": "Mark as not taken"
 },
   "pantry": {
     "title": "Smart Pantry & Recipe Book",
