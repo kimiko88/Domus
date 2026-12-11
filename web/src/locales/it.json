@@ -4001,4 +4001,23 @@
     "heatingRate": "Velocità di riscaldamento",
     "coolingRate": "Velocità di raffreddamento"
   }
+  "maintenanceAutomation": {
+    "title": "Collegamenti automatici",
+    "createChore": "Crea automaticamente una faccenda familiare",
+    "createAppointment": "Inserisci automaticamente l'appuntamento nel calendario",
+    "addShoppingItem": "Aggiungi automaticamente il materiale alla lista della spesa",
+    "chore": "faccenda familiare",
+    "appointment": "appuntamento",
+    "shopping": "materiale nella lista della spesa",
+    "invalidChoreTitle": "Scadenza necessaria",
+    "invalidChoreDesc": "Imposta una scadenza per creare la faccenda familiare.",
+    "invalidAppointmentTitle": "Data appuntamento necessaria",
+    "invalidAppointmentDesc": "Imposta la data dell'appuntamento tecnico.",
+    "invalidShoppingTitle": "Materiale da indicare",
+    "invalidShoppingDesc": "Inserisci il materiale o ricambio da acquistare.",
+    "successTitle": "Manutenzione pianificata",
+    "successDesc": "I collegamenti automatici selezionati sono stati creati.",
+    "partialTitle": "Manutenzione salvata con collegamenti parziali",
+    "partialDesc": "Non è stato possibile completare: {items}. Puoi riprovare dalla scheda manutenzione."
+  },
 }
