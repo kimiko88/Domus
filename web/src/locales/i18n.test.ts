@@ -141,7 +141,15 @@ describe('Localization (i18n)', () => {
       ['guide', 'sec17H3'],
       ['guide', 'sec18Title'],
       ['automations', 'graphErrors', 'conditionTitles', 'state'],
-      ['pantry', 'view', 'kpis', 'filterExpiring']
+      ['pantry', 'view', 'kpis', 'filterExpiring'],
+      ['zones', 'vacationLoadFailed'],
+      ['zones', 'actionsLoadFailed'],
+      ['zones', 'vacationSaveFailed'],
+      ['zones', 'actionSaveFailed'],
+      ['zones', 'actionDeleteFailed'],
+      ['zones', 'confirmDeleteAction'],
+      ['zones', 'deleteActionAria'],
+      ['zones', 'removeAction']
     ]
 
     for (const { code, catalog } of locales) {
