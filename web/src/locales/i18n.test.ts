@@ -142,6 +142,7 @@ describe('Localization (i18n)', () => {
       ['guide', 'sec18Title'],
       ['automations', 'graphErrors', 'conditionTitles', 'state'],
       ['pantry', 'view', 'kpis', 'filterExpiring'],
+      ['zones', 'vacationDesc'],
       ['zones', 'vacationLoadFailed'],
       ['zones', 'actionsLoadFailed'],
       ['zones', 'vacationSaveFailed'],
