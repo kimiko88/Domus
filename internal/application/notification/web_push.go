@@ -401,7 +401,6 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		case "ru": return "Срок задачи истёк", "Наступил срок выполнения задачи «" + name + "»."
 		}
 	case "medicine_intake_due":
-		assigned, _ := data["assigned_name"].(string)
 		dose, _ := data["dose"].(string)
 		timeText, _ := data["scheduled_time"].(string)
 		if strings.TrimSpace(timeText) == "" { timeText = "—" }
