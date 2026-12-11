@@ -153,7 +153,7 @@ describe('ZonesView.vue', () => {
     vi.spyOn(store, 'fetchPersons').mockResolvedValue([])
     vi.spyOn(apiClient, 'post').mockResolvedValue({
       id: 'routine-new', entity_id: 'light.living_room',
-      command: 'turn_on', typical_time: '20:30', time_of_day_s: 73800,
+      command: 'turn_on', typical_time: '20:30', time_of_day_s: 73800, days_of_week: [1, 3],
     } as any)
 
     const wrapper = mount(ZonesView)
@@ -166,10 +166,36 @@ describe('ZonesView.vue', () => {
     await flushPromises()
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/presence/vacation/actions', {
-      entity_id: 'light.living_room', command: 'turn_on', typical_time: '20:30',
+      entity_id: 'light.living_room', command: 'turn_on', typical_time: '20:30', days_of_week: [],
     })
     expect(wrapper.text()).toContain('light.living_room')
     expect(wrapper.text()).toContain('20:30')
+  })
+
+  it('sends selected weekdays with a vacation routine', async () => {
+    const store = useZonesStore()
+    vi.spyOn(store, 'fetchZones').mockResolvedValue([])
+    vi.spyOn(store, 'fetchPersons').mockResolvedValue([])
+    vi.spyOn(apiClient, 'post').mockResolvedValue({
+      id: 'routine-weekdays', entity_id: 'cover.living_room',
+      command: 'open', typical_time: '07:30', time_of_day_s: 27000,
+      days_of_week: [1, 3, 5],
+    } as any)
+
+    const wrapper = mount(ZonesView)
+    await flushPromises()
+    await wrapper.find('button.va-add-btn').trigger('click')
+    await wrapper.find('#va-entity').setValue('cover.living_room')
+    await wrapper.find('#va-command').setValue('open')
+    await wrapper.find('#va-time').setValue('07:30')
+    await wrapper.find('#va-days').setValue(['1', '3', '5'])
+    await wrapper.find('form.modal-form').trigger('submit')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/presence/vacation/actions', {
+      entity_id: 'cover.living_room', command: 'open', typical_time: '07:30',
+      days_of_week: [1, 3, 5],
+    })
   })
 
   it('deletes a saved vacation routine and updates the list', async () => {
