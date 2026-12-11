@@ -94,8 +94,10 @@ export interface Entity {
   name: string
   state: string
   attributes: EntityAttributes
-  last_changed: string
-  last_updated: string
+  last_changed?: string
+  last_updated?: string
+  last_changed_at?: string
+  last_updated_at?: string
 }
 
 export interface Device {
