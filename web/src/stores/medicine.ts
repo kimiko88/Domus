@@ -16,6 +16,7 @@ export const useMedicineStore = defineStore('medicine', () => {
   const medicines = ref<Medicine[]>([])
   const alerts = ref<MedicineAlert[]>([])
   const therapies = ref<MedicineTherapy[]>([])
+  const therapyIntakes = ref<Record<string, MedicineTherapyIntake[]>>({})
   const aifaSearchResults = ref<AIFARecord[]>([])
 
   const selectedLocation = ref<MedicineLocation | 'all'>('all')
@@ -159,14 +160,20 @@ export const useMedicineStore = defineStore('medicine', () => {
     const data = await apiClient.get<MedicineTherapyIntake[]>(
       `/api/v1/medicines/therapies/${encodeURIComponent(id)}/intakes`
     )
-    return Array.isArray(data) ? data : []
+    const received = Array.isArray(data) ? data : []
+    therapyIntakes.value[id] = received
+    return received
   }
 
   async function resolveTherapyIntake(therapyId: string, intakeId: string, action: 'taken' | 'not_taken'): Promise<MedicineTherapyIntake> {
-    return await apiClient.post<MedicineTherapyIntake>(
+    const updated = await apiClient.post<MedicineTherapyIntake>(
       `/api/v1/medicines/therapies/${encodeURIComponent(therapyId)}/intakes/${encodeURIComponent(intakeId)}/action`,
       { action }
     )
+    therapyIntakes.value[therapyId] = (therapyIntakes.value[therapyId] || []).map(item =>
+      item.id === updated.id ? updated : item
+    )
+    return updated
   }
 
   async function fetchPAODefault(name: string): Promise<{ found: boolean; pao_days: number }> {
@@ -295,6 +302,7 @@ export const useMedicineStore = defineStore('medicine', () => {
     medicines,
     alerts,
     therapies,
+    therapyIntakes,
     aifaSearchResults,
     selectedLocation,
     selectedStatus,
