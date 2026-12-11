@@ -205,7 +205,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To32(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -258,7 +258,7 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	}
 
 	require.NoError(t, sqlite.Migrate(ctx, db))
-	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults"} {
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "home_assets", "home_maintenance", "home_documents", "energy_utility_meter_readings"} {
 		var found string
 		require.NoError(t, db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
@@ -266,7 +266,7 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 31, maxVersion)
+	assert.Equal(t, 32, maxVersion)
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
