@@ -4001,4 +4001,23 @@
     "heatingRate": "Heating rate",
     "coolingRate": "Cooling rate"
   }
+  "maintenanceAutomation": {
+    "title": "Automatic links",
+    "createChore": "Automatically create a family task",
+    "createAppointment": "Automatically add the appointment to the calendar",
+    "addShoppingItem": "Automatically add the required material to the shopping list",
+    "chore": "family task",
+    "appointment": "calendar appointment",
+    "shopping": "shopping-list item",
+    "invalidChoreTitle": "A due date is required",
+    "invalidChoreDesc": "Set a due date before creating a family task.",
+    "invalidAppointmentTitle": "An appointment date is required",
+    "invalidAppointmentDesc": "Set the technician appointment date first.",
+    "invalidShoppingTitle": "Material details are required",
+    "invalidShoppingDesc": "Enter the material or spare part to purchase.",
+    "successTitle": "Maintenance scheduled",
+    "successDesc": "The selected automatic links have been created.",
+    "partialTitle": "Maintenance saved with incomplete links",
+    "partialDesc": "Could not complete: {items}. You can retry from the maintenance record."
+  },
 }
