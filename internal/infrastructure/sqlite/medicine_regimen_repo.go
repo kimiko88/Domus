@@ -77,10 +77,12 @@ func scanRegimen(row medicineRegimenRowScanner) (*domain.Regimen, error) {
 		return nil, fmt.Errorf("sqlite: decode medicine regimen schedule: %w", err)
 	}
 	item.Active = active == 1
-	item.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+	createdAtTime, err := time.Parse(time.RFC3339Nano, createdAt)
 	if err != nil { return nil, fmt.Errorf("sqlite: invalid medicine regimen created_at: %w", err) }
-	item.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+	updatedAtTime, err := time.Parse(time.RFC3339Nano, updatedAt)
 	if err != nil { return nil, fmt.Errorf("sqlite: invalid medicine regimen updated_at: %w", err) }
+	item.CreatedAt = createdAtTime
+	item.UpdatedAt = updatedAtTime
 	return &item, nil
 }
 
@@ -150,10 +152,12 @@ func scanIntake(row medicineRegimenRowScanner) (*domain.Intake, error) {
 		if errors.Is(err, sql.ErrNoRows) { return nil, domain.ErrIntakeNotFound }
 		return nil, fmt.Errorf("sqlite: scan medicine intake: %w", err)
 	}
-	item.DueAt, err := time.Parse(time.RFC3339Nano, dueAt)
+	dueAtTime, err := time.Parse(time.RFC3339Nano, dueAt)
 	if err != nil { return nil, fmt.Errorf("sqlite: invalid medicine intake due_at: %w", err) }
-	item.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+	createdAtTime, err := time.Parse(time.RFC3339Nano, createdAt)
 	if err != nil { return nil, fmt.Errorf("sqlite: invalid medicine intake created_at: %w", err) }
+	item.DueAt = dueAtTime
+	item.CreatedAt = createdAtTime
 	if confirmedAt.Valid {
 		parsed, parseErr := time.Parse(time.RFC3339Nano, confirmedAt.String)
 		if parseErr != nil { return nil, fmt.Errorf("sqlite: invalid medicine intake confirmed_at: %w", parseErr) }

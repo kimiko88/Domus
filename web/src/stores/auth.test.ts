@@ -49,6 +49,42 @@ describe('Auth Store', () => {
     expect(store.error).toBeNull()
   })
 
+  it('allows a child to open a single medication intake deep link only', () => {
+    const store = useAuthStore()
+    store.user = {
+      id: 'kid-1',
+      username: 'child',
+      role: 'kid',
+      permissions: {
+        role: 'kid',
+        allowed_views: ['/', '/media', '/chores', '/custom-dashboards']
+      },
+      created_at: '',
+      updated_at: ''
+    } as any
+
+    expect(store.canAccessRoute('/medicines/intake/mintake_123')).toBe(true)
+    expect(store.canAccessRoute('/medicines/intake')).toBe(false)
+    expect(store.canAccessRoute('/medicines/intake/mintake_123/nested')).toBe(false)
+    expect(store.canAccessRoute('/medicines')).toBe(false)
+    expect(store.canAccessRoute('/medicines/regimens')).toBe(false)
+  })
+
+  it('does not grant medication intake deep links to guest accounts', () => {
+    const store = useAuthStore()
+    store.user = {
+      id: 'guest-1',
+      username: 'guest',
+      role: 'guest',
+      is_guest: true,
+      permissions: { role: 'guest', allowed_views: ['/', '/media'] },
+      created_at: '',
+      updated_at: ''
+    } as any
+
+    expect(store.canAccessRoute('/medicines/intake/mintake_123')).toBe(false)
+  })
+
   it('logs in successfully and loads user', async () => {
     const store = useAuthStore()
     const mockUser = { id: 'usr-1', username: 'admin', role: 'admin' as const, created_at: '', updated_at: '' }

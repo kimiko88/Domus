@@ -19,6 +19,16 @@ export const useAuthStore = defineStore('auth', () => {
   function canAccessRoute(routePath: string): boolean {
     if (!user.value) return false
     if (user.value.role === 'admin') return true
+
+    // A child may open only a specific medication reminder deep link.
+    // The API still checks patient/household scope and the confirmation actor;
+    // this must not grant access to the medicine cabinet or regimen editor.
+    if (
+      user.value.role === 'kid' &&
+      !user.value.is_guest &&
+      /^\\/medicines\\/intake\\/[^/]+$/.test(routePath)
+    ) return true
+
     const permissions = user.value.permissions
     if (permissions && routePath.startsWith('/cameras') && !permissions.can_view_cameras) return false
     if (permissions && routePath.startsWith('/automations') && !permissions.can_manage_automations) return false
