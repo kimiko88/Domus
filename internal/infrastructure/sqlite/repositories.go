@@ -91,6 +91,7 @@ type Repositories struct {
 	Vacation             *VacationRepository
 	Commute              *CommuteRepository
 	Wallbox              *WallboxRepository
+	EnergyTariffs        *EnergyTariffScheduleRepository
 }
 
 // NewRepositories initializes and returns all SQLite repositories with a single database connection.
@@ -153,6 +154,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Vacation:             NewVacationRepository(db),
 		Commute:              NewCommuteRepository(db),
 		Wallbox:              NewWallboxRepository(db),
+		EnergyTariffs:        NewEnergyTariffScheduleRepository(db),
 	}
 }
 
@@ -226,6 +228,7 @@ func NewRepositoriesWithPool(pool *DBPool) *Repositories {
 		Vacation:             NewVacationRepository(writeDB),
 		Commute:              NewCommuteRepository(writeDB),
 		Wallbox:              NewWallboxRepository(writeDB),
+		EnergyTariffs:        NewEnergyTariffScheduleRepository(writeDB),
 	}
 }
 
