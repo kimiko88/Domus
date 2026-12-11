@@ -603,6 +603,10 @@ export interface HomeMaintenanceRecord {
   status: HomeMaintenanceStatus
   recurrence: HomeMaintenanceRecurrence
   chore_id?: string
+  appointment_at?: string
+  calendar_event_id?: string
+  purchase_item?: string
+  shopping_item_id?: string
   source_type?: string
   source_id?: string
   created_at: string
