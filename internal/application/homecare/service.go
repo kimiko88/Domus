@@ -245,9 +245,7 @@ func (s *Service) CreateAppointmentForMaintenance(ctx context.Context, maintenan
 	description := strings.TrimSpace(record.Description)
 	if record.Provider != "" {
 		if description != "" {
-			description += "
-
-"
+			description += "\n\n"
 		}
 		description += "Tecnico/fornitore: " + record.Provider
 	}
