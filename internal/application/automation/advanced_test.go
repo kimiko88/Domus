@@ -195,6 +195,7 @@ func TestSimulator_DryRunScenarioMatchesEventsWithoutDispatch(t *testing.T) {
     sim := NewSimulator(nil, nil)
     rule := &domauto.Automation{
         ID: "event-scenario",
+        Enabled: true,
         Triggers: []domauto.Trigger{{ID:"alarm", Platform:"event", EventType:string(events.AlarmTriggered)}},
         Conditions: []domauto.Condition{{Condition:"trigger", TriggerID:"alarm"}},
         Actions: []domauto.Action{{Type:"service", Service:"turn_on", TargetEntityKey:"switch.test"}},
