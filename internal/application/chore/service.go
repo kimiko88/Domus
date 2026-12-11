@@ -47,14 +47,14 @@ func (s *Service) RotateAssignment(ctx context.Context, choreID string) (*domain
     if err != nil { return nil, err }
     eligible := make([]*user.User, 0, len(members))
     for _, member := range members {
-        if member != nil && member.Enabled && !member.IsGuestExpired() && member.ID != "" {
+        if member != nil && member.Enabled && !member.IsGuest && member.Role != user.RoleGuest && !member.IsGuestExpired() && member.ID != "" {
             eligible = append(eligible, member)
         }
     }
     if len(eligible) == 0 { return nil, errors.New("chore: no eligible family members for assignment") }
     chores, err := s.repo.List(ctx, domainchore.Filter{})
     if err != nil { return nil, err }
-    activeLoad := make(map[string]int, len(eligible))
+    activeLoad := make(map[string]float64, len(eligible))
     lastAssigned := make(map[string]time.Time, len(eligible))
     for _, item := range chores {
         if item == nil || item.AssignedUserID == "" || item.ID == task.ID { continue }
