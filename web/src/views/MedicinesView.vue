@@ -112,6 +112,30 @@ async function openTherapyModal(medicine: Medicine) {
   showTherapyModal.value = true
 }
 
+function pendingIntakesForTherapy(therapyId: string) {
+  return (medicineStore.therapyIntakes[therapyId] || [])
+    .filter(item => item.status === 'pending' && item.scheduled_date === localDateString())
+    .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time))
+}
+
+async function markIntake(therapy: MedicineTherapy, intakeId: string, action: 'taken' | 'not_taken') {
+  try {
+    await medicineStore.resolveTherapyIntake(therapy.id, intakeId, action)
+    intakeActionFeedback.value = action === 'taken'
+      ? t('medicines.intakeMarkedTaken')
+      : t('medicines.intakeMarkedNotTaken')
+  } catch {
+    intakeActionFeedback.value = t('medicines.intakeActionFailed')
+  }
+}
+
+async function loadAssignedTherapyIntakes(therapies: MedicineTherapy[]) {
+  const assignedToCurrentUser = therapies.filter(item => item.assigned_user_id === authStore.user?.id)
+  await Promise.all(assignedToCurrentUser.map(item =>
+    medicineStore.fetchTherapyIntakes(item.id).catch(() => [])
+  ))
+}
+
 function addTherapyTime() {
   if (therapyTimes.value.length < 8) therapyTimes.value.push('')
 }
@@ -469,12 +493,13 @@ function getExpirationStatus(med: Medicine): { label: string; class: string; isU
 
 onMounted(async () => {
   await handleNotificationIntakeAction()
-  await Promise.all([
+  const [, , therapies] = await Promise.all([
     medicineStore.fetchMedicines(),
     medicineStore.fetchAlerts(),
     medicineStore.fetchTherapies().catch(() => []),
     familyStore.fetchMembers().catch(() => undefined)
   ])
+  await loadAssignedTherapyIntakes(therapies)
 })
 </script>
 
@@ -708,6 +733,13 @@ onMounted(async () => {
               <small>{{ therapy.start_date }} – {{ therapy.end_date }}</small>
               <small>{{ therapy.notify_family ? t('medicines.familyReceivesInfo') : t('medicines.onlyAssignedReceives') }}</small>
               <small v-if="!therapy.active" class="therapy-inactive">{{ t('medicines.therapyStopped') }}</small>
+              <div v-if="therapy.assigned_user_id === authStore.user?.id && pendingIntakesForTherapy(therapy.id).length > 0" class="therapy-intake-actions">
+                <div v-for="intake in pendingIntakesForTherapy(therapy.id)" :key="intake.id" class="therapy-intake-row">
+                  <strong>{{ intake.scheduled_time }}</strong>
+                  <button type="button" class="btn-intake-taken" @click="markIntake(therapy, intake.id, 'taken')">{{ t('medicines.actionTaken') }}</button>
+                  <button type="button" class="btn-intake-not-taken" @click="markIntake(therapy, intake.id, 'not_taken')">{{ t('medicines.actionNotTaken') }}</button>
+                </div>
+              </div>
             </div>
             <button v-if="therapy.active && canManageTherapies" class="btn-therapy-stop" type="button" @click="stopTherapy(therapy)">
               {{ t('medicines.stopTherapy') }}
@@ -2417,4 +2449,11 @@ onMounted(async () => {
   .btn-therapy-stop { align-self: flex-start; }
   .therapy-modal-card { max-height: 92dvh; overflow-y: auto; }
 }
+
+.therapy-intake-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.therapy-intake-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.therapy-intake-row strong { margin-right: 4px; }
+.btn-intake-taken, .btn-intake-not-taken { border: 1px solid var(--border-color); border-radius: 7px; padding: 5px 8px; background: var(--surface-card); color: var(--text-main); font-size: .75rem; cursor: pointer; }
+.btn-intake-taken { border-color: var(--color-success, #228b5a); }
+.btn-intake-not-taken { border-color: var(--color-danger, #c44); }
 </style>
