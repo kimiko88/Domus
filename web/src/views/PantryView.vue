@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { apiClient } from '../api/client'
 import {
   Package,
   ChefHat,
@@ -35,6 +36,68 @@ const isMealModalOpen = ref(false)
 const initialMealDate = ref<string | undefined>()
 const initialMealType = ref<MealType | undefined>()
 const initialRecipeId = ref<string | undefined>()
+
+interface MealSuggestion {
+  plan_date: string
+  meal_type: MealType
+  recipe: Recipe
+  persons_count: number
+  is_cookable: boolean
+  available_percent: number
+  missing_ingredients: Array<{ name: string; quantity: number; unit: string }>
+}
+interface MealPlanningSuggestions {
+  start_date: string
+  days: number
+  persons_count: number
+  suggestions: MealSuggestion[]
+  shopping_list: Array<{ name: string; quantity: number; unit: string }>
+}
+const mealSuggestions = ref<MealPlanningSuggestions | null>(null)
+const suggestionsLoading = ref(false)
+const schedulingSuggestionKey = ref<string | null>(null)
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+async function loadMealSuggestions() {
+  suggestionsLoading.value = true
+  try {
+    mealSuggestions.value = await apiClient.get<MealPlanningSuggestions>(
+      '/api/v1/meals/suggestions',
+      { start_date: localDateKey(new Date()), days: '7', persons: '2' }
+    )
+  } catch {
+    showToast(t('pantry.view.suggestionsFailed'))
+  } finally {
+    suggestionsLoading.value = false
+  }
+}
+
+async function scheduleSuggestion(item: MealSuggestion) {
+  const key = `${item.plan_date}:${item.meal_type}:${item.recipe.id}`
+  if (schedulingSuggestionKey.value) return
+  schedulingSuggestionKey.value = key
+  try {
+    await pantryStore.createMealPlan({
+      plan_date: item.plan_date,
+      meal_type: item.meal_type,
+      recipe_id: item.recipe.id,
+      persons_count: item.persons_count
+    })
+    await pantryStore.fetchMealPlans()
+    showToast(t('pantry.view.suggestionScheduled'))
+    await loadMealSuggestions()
+  } catch {
+    showToast(t('pantry.view.suggestionScheduleFailed'))
+  } finally {
+    schedulingSuggestionKey.value = null
+  }
+}
 
 // Toast
 const toastMessage = ref<string | null>(null)
@@ -194,7 +257,43 @@ async function handleDeleteMeal(id: string) {
           {{ t('pantry.view.subtitle') }}
         </p>
       </div>
+      <button class="meal-suggestions-trigger" type="button" :disabled="suggestionsLoading" @click="loadMealSuggestions">
+        <Sparkles :size="16" />
+        {{ suggestionsLoading ? t('pantry.view.suggestionsLoading') : t('pantry.view.mealSuggestionsButton') }}
+      </button>
     </header>
+
+    <section v-if="mealSuggestions" class="meal-suggestions-panel glass-panel" aria-live="polite">
+      <div class="meal-suggestions-heading">
+        <div>
+          <h2>{{ t('pantry.view.mealSuggestionsTitle') }}</h2>
+          <p>{{ t('pantry.view.mealSuggestionsSubtitle', { days: mealSuggestions.days, persons: mealSuggestions.persons_count }) }}</p>
+        </div>
+        <span>{{ mealSuggestions.suggestions.length }}</span>
+      </div>
+      <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.view.noMealSuggestions') }}</p>
+      <div v-else class="meal-suggestion-list">
+        <article v-for="item in mealSuggestions.suggestions" :key="`${item.plan_date}:${item.meal_type}:${item.recipe.id}`" class="meal-suggestion-row">
+          <div class="meal-suggestion-main">
+            <strong>{{ item.recipe.title }}</strong>
+            <span>{{ item.plan_date }} · {{ t(`pantry.mealTypes.${item.meal_type}`) }}</span>
+            <span :class="item.is_cookable ? 'suggestion-ready' : 'suggestion-missing'">
+              {{ item.is_cookable ? t('pantry.view.allIngredientsAvailable') : t('pantry.view.ingredientsAvailable', { percent: Math.round(item.available_percent) }) }}
+            </span>
+            <small v-if="item.missing_ingredients.length">
+              {{ t('pantry.view.missingIngredients') }}: {{ item.missing_ingredients.map(ingredient => ingredient.name + ' (' + ingredient.quantity + ' ' + ingredient.unit + ')').join(', ') }}
+            </small>
+          </div>
+          <button type="button" class="meal-suggestion-action" :disabled="schedulingSuggestionKey !== null" @click="scheduleSuggestion(item)">
+            {{ schedulingSuggestionKey === `${item.plan_date}:${item.meal_type}:${item.recipe.id}` ? t('pantry.view.schedulingSuggestion') : t('pantry.view.scheduleSuggestion') }}
+          </button>
+        </article>
+      </div>
+      <div v-if="mealSuggestions.shopping_list.length" class="suggested-shopping-list">
+        <strong>{{ t('pantry.view.suggestedShoppingList') }}</strong>
+        <span>{{ mealSuggestions.shopping_list.map(item => item.name + ' · ' + item.quantity + ' ' + item.unit).join(' · ') }}</span>
+      </div>
+    </section>
 
     <!-- Global Toast Alert -->
     <div
@@ -326,6 +425,29 @@ async function handleDeleteMeal(id: string) {
 </template>
 
 <style scoped>
+.meal-suggestions-trigger, .meal-suggestion-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-card);
+  border-radius: var(--radius-md); background: var(--bg-surface-hover);
+  color: var(--text-main); font-size: 12px; font-weight: 650; cursor: pointer;
+}
+.meal-suggestions-trigger:disabled, .meal-suggestion-action:disabled { opacity: .55; cursor: wait; }
+.meal-suggestions-panel { margin: 0 0 18px; padding: 16px; }
+.meal-suggestions-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.meal-suggestions-heading h2 { margin: 0; font-size: 16px; }
+.meal-suggestions-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.meal-suggestion-list { display: grid; gap: 9px; margin-top: 12px; }
+.meal-suggestion-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-card); }
+.meal-suggestion-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.meal-suggestion-main strong { color: var(--text-main); font-size: 13px; }
+.meal-suggestion-main span, .meal-suggestion-main small, .suggested-shopping-list span { color: var(--text-muted); font-size: 11px; }
+.suggestion-ready { color: var(--color-success, #16a34a) !important; }
+.suggestion-missing { color: var(--color-warning, #d97706) !important; }
+.suggested-shopping-list { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border-card); margin-top: 12px; padding-top: 12px; }
+.suggested-shopping-list strong { font-size: 12px; }
+.suggestion-empty { color: var(--text-muted); font-size: 12px; }
+@media (max-width: 620px) { .meal-suggestion-row { align-items: flex-start; flex-direction: column; } .meal-suggestions-trigger { width: 100%; } }
+
 .pantry-view-container {
   width: 100%;
   min-width: 0;
