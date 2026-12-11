@@ -800,7 +800,7 @@ onMounted(loadData)
     </div>
 
     <div v-if="showMaintenanceForm" class="modal-backdrop" @click.self="showMaintenanceForm = false">
-      <form class="modal-card" @submit.prevent="saveMaintenance">
+      <form class="modal-card" data-testid="maintenance-form" @submit.prevent="saveMaintenance">
         <div class="modal-heading"><div><h2>Pianifica manutenzione</h2><p>Definisci scadenza, ricorrenza e costo previsto.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showMaintenanceForm = false"><X :size="18" /></button></div>
         <label>Impianto<select v-model="maintenanceForm.asset_id"><option value="">Generale / non associato</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
         <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="150" placeholder="Es. Revisione annuale caldaia" /></label>
