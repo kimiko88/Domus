@@ -27,11 +27,18 @@ import (
 	"github.com/google/uuid"
 )
 
+type tariffScheduleStore interface {
+	Get(context.Context, string) ([]byte, error)
+	Save(context.Context, string, string, []byte) error
+}
+
 // AdvancedFeaturesHandler handles HTTP endpoints for load shedding, dynamic tariffs, presence, sun calculation,
 // OCPP smart EV charging, presence simulation, and commute tracking.
 type AdvancedFeaturesHandler struct {
 	energyCtrl     *energy.Controller
 	tariffOpt      *energy.TariffOptimizer
+	tariffStore    tariffScheduleStore
+	tariffLoadedDate string
 	presence       *presence.Service
 	sun            *automation.SunEngine
 	entityRepo     entity.Repository
@@ -119,6 +126,28 @@ func (h *AdvancedFeaturesHandler) WithBESSOptimizer(opt *energy.BESSArbitrageOpt
 func (h *AdvancedFeaturesHandler) WithTariffOptimizer(opt *energy.TariffOptimizer) *AdvancedFeaturesHandler {
 	h.tariffOpt = opt
 	return h
+}
+
+// WithTariffScheduleStore attaches persistent storage for provider-imported daily tariffs.
+func (h *AdvancedFeaturesHandler) WithTariffScheduleStore(store tariffScheduleStore) *AdvancedFeaturesHandler {
+	h.tariffStore = store
+	return h
+}
+
+func (h *AdvancedFeaturesHandler) ensureTariffSchedule(ctx context.Context) error {
+	if h.tariffOpt == nil { h.tariffOpt = energy.NewTariffOptimizer(energy.MarketPUN, nil) }
+	if h.tariffStore == nil { return nil }
+	date := time.Now().Format("2006-01-02")
+	if h.tariffLoadedDate == date { return nil }
+	payload, err := h.tariffStore.Get(ctx, date)
+	if errors.Is(err, sql.ErrNoRows) { h.tariffLoadedDate = date; return nil }
+	if err != nil { return fmt.Errorf("load stored tariff schedule: %w", err) }
+	var schedule energy.DailyTariffSchedule
+	if err := json.Unmarshal(payload, &schedule); err != nil { return fmt.Errorf("decode stored tariff schedule: %w", err) }
+	if schedule.Date != date { return nil }
+	if err := h.tariffOpt.SetTariffSchedule(&schedule); err != nil { return fmt.Errorf("restore stored tariff schedule: %w", err) }
+	h.tariffLoadedDate = date
+	return nil
 }
 
 // WithEntityRepository attaches the entity repository to calculate real power and energy flow.
@@ -421,21 +450,96 @@ func (h *AdvancedFeaturesHandler) CommissionMatter(w http.ResponseWriter, r *htt
 
 // GetDynamicTariffs handles GET /api/v1/energy/dynamic-tariffs.
 func (h *AdvancedFeaturesHandler) GetDynamicTariffs(w http.ResponseWriter, r *http.Request) {
-	if h.tariffOpt == nil {
-		h.tariffOpt = energy.NewTariffOptimizer(energy.MarketPUN, nil)
+	if err := h.ensureTariffSchedule(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "TARIFF_STORAGE_FAILED", "could not load the saved tariff schedule")
+		return
 	}
-
+	schedule := h.tariffOpt.GetSchedule()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"schedule":       h.tariffOpt.GetSchedule(),
+		"schedule": schedule,
 		"current_tariff": h.tariffOpt.GetCurrentHourTariff(),
 		"flexible_loads": h.tariffOpt.GetFlexibleLoads(),
+		"source_label_verified": false,
+		"automatic_control_enabled": schedule != nil && !schedule.IsEstimate && schedule.Date == time.Now().Format("2006-01-02"),
 	})
+}
+
+// ImportTariffSchedule stores a complete daily curve supplied by an energy provider
+// or explicitly imported by an administrator. The source label is user-supplied
+// and is not independently verified by Domus.
+func (h *AdvancedFeaturesHandler) ImportTariffSchedule(w http.ResponseWriter, r *http.Request) {
+    if h.tariffStore == nil {
+        writeError(w,http.StatusServiceUnavailable,"TARIFF_STORAGE_UNAVAILABLE","persistent tariff schedule storage is not configured")
+        return
+    }
+    r.Body = http.MaxBytesReader(w,r.Body,64*1024)
+    var schedule energy.DailyTariffSchedule
+    if err := json.NewDecoder(r.Body).Decode(&schedule); err != nil {
+        writeError(w,http.StatusBadRequest,"INVALID_JSON","provide a valid daily tariff schedule")
+        return
+    }
+    schedule.Source = strings.TrimSpace(schedule.Source)
+    if schedule.Source == "" || strings.EqualFold(schedule.Source,"synthetic_estimate") || strings.Contains(strings.ToLower(schedule.Source),"synthetic") {
+        writeError(w,http.StatusBadRequest,"TARIFF_SOURCE_REQUIRED","a non-synthetic source label is required")
+        return
+    }
+    if schedule.Currency == "" { schedule.Currency = "EUR" }
+    if schedule.Currency != "EUR" {
+        writeError(w,http.StatusBadRequest,"UNSUPPORTED_CURRENCY","tariff prices must be expressed in EUR")
+        return
+    }
+    switch schedule.Market {
+    case energy.MarketPUN, energy.MarketNordPool, energy.MarketOctopusAgile, energy.MarketCustomSlots:
+    default:
+        writeError(w,http.StatusBadRequest,"INVALID_MARKET","unsupported tariff market")
+        return
+    }
+    date, err := time.ParseInLocation("2006-01-02",schedule.Date,time.Local)
+    if err != nil {
+        writeError(w,http.StatusBadRequest,"INVALID_DATE","date must use YYYY-MM-DD")
+        return
+    }
+    if len(schedule.HourlyPrices) != 24 {
+        writeError(w,http.StatusBadRequest,"INCOMPLETE_TARIFF","exactly 24 hourly prices are required")
+        return
+    }
+    schedule.IsEstimate = false
+    schedule.UpdatedAt = time.Now().UTC()
+    candidate := energy.NewTariffOptimizer(schedule.Market,nil)
+    if err := candidate.SetTariffSchedule(&schedule); err != nil {
+        writeError(w,http.StatusUnprocessableEntity,"INVALID_TARIFF",err.Error())
+        return
+    }
+    normalized := candidate.GetSchedule()
+    payload, err := json.Marshal(normalized)
+    if err != nil {
+        writeError(w,http.StatusInternalServerError,"TARIFF_ENCODING_FAILED","could not encode normalized tariff schedule")
+        return
+    }
+    dateKey := date.Format("2006-01-02")
+    if err := h.tariffStore.Save(r.Context(),dateKey,normalized.Source,payload); err != nil {
+        writeError(w,http.StatusInternalServerError,"TARIFF_STORAGE_FAILED","could not persist tariff schedule")
+        return
+    }
+    if h.tariffOpt == nil { h.tariffOpt = energy.NewTariffOptimizer(normalized.Market,nil) }
+    if err := h.tariffOpt.SetTariffSchedule(normalized); err != nil {
+        writeError(w,http.StatusInternalServerError,"TARIFF_APPLY_FAILED","saved tariff schedule could not be activated")
+        return
+    }
+    h.tariffLoadedDate = dateKey
+    writeJSON(w,http.StatusOK,map[string]any{
+        "status":"imported",
+        "schedule":h.tariffOpt.GetSchedule(),
+        "source_label_verified":false,
+        "message":"The source label is recorded as provided; Domus has not independently verified the supplier data.",
+    })
 }
 
 // UpdateFlexibleLoad handles PUT /api/v1/energy/flexible-loads.
 func (h *AdvancedFeaturesHandler) UpdateFlexibleLoad(w http.ResponseWriter, r *http.Request) {
-	if h.tariffOpt == nil {
-		h.tariffOpt = energy.NewTariffOptimizer(energy.MarketPUN, nil)
+	if err := h.ensureTariffSchedule(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "TARIFF_STORAGE_FAILED", "could not load the saved tariff schedule")
+		return
 	}
 
 	var rule energy.FlexibleLoadRule
@@ -453,8 +557,9 @@ func (h *AdvancedFeaturesHandler) UpdateFlexibleLoad(w http.ResponseWriter, r *h
 
 // EvaluateTariffs handles POST /api/v1/energy/evaluate-tariffs.
 func (h *AdvancedFeaturesHandler) EvaluateTariffs(w http.ResponseWriter, r *http.Request) {
-	if h.tariffOpt == nil {
-		h.tariffOpt = energy.NewTariffOptimizer(energy.MarketPUN, nil)
+	if err := h.ensureTariffSchedule(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "TARIFF_STORAGE_FAILED", "could not load the saved tariff schedule")
+		return
 	}
 
 	decisions := h.tariffOpt.EvaluateCurrentHour(r.Context())
