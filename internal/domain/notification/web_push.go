@@ -36,6 +36,7 @@ type WebPushPreferences struct {
 	TaskAlerts              bool `json:"task_alerts"`
 	MedicineExpiryAlerts    bool `json:"medicine_expiry_alerts"`
 	MedicineLowStockAlerts  bool `json:"medicine_low_stock_alerts"`
+	MedicineIntakeAlerts    bool `json:"medicine_intake_alerts"`
 	MedicineExpiryDays      int  `json:"medicine_expiry_days"`
 	FoodExpiryAlerts        bool `json:"food_expiry_alerts"`
 	FoodLowStockAlerts      bool `json:"food_low_stock_alerts"`
@@ -55,6 +56,7 @@ func DefaultWebPushPreferences() WebPushPreferences {
 		TaskAlerts:              true,
 		MedicineExpiryAlerts:    true,
 		MedicineLowStockAlerts:  true,
+		MedicineIntakeAlerts:    true,
 		MedicineExpiryDays:      7,
 		FoodExpiryAlerts:        true,
 		FoodLowStockAlerts:      true,
