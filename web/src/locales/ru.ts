@@ -192,7 +192,7 @@ let ru = {
       therapyUpdateFailed: "Не удалось обновить курс лечения.",
       therapyStopped: "Курс завершён",
       stopTherapy: "Завершить",
-      therapySave: "Сохранить курс",
+      therapySave: "Сохранить курс", actionTaken: "Отметить как принятое", actionNotTaken: "Отметить как непринятое",
       intakeMarkedTaken: "Приём отмечен как выполненный.",
       intakeMarkedNotTaken: "Приём отмечен как невыполненный.",
       intakeActionInvalid: "Недопустимое действие для приёма лекарства.",
