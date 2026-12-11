@@ -176,6 +176,13 @@ func RequireOperatorForWrites() func(http.Handler) http.Handler {
 				hasSuffix("/presence/room")
 			choreCompletion := strings.Contains(path, "/chores/") && strings.HasSuffix(path, "/complete")
 			shoppingMutation := hasSuffix("/shopping") || strings.Contains(path, "/shopping/")
+			// Dose confirmation is a personal family action. The handler still
+			// verifies the authenticated user's ID against the therapy assignee.
+			medicineIntakeAction := strings.Contains(path, "/medicines/therapies/") && strings.HasSuffix(path, "/action")
+			if medicineIntakeAction && u.Role != user.RoleGuest {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if presenceSelfService && u.Role != user.RoleGuest {
 				next.ServeHTTP(w, r)
 				return
