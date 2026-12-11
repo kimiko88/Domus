@@ -152,7 +152,7 @@ async function loadData() {
     safeGet<Record<string, any>>('/api/v1/anomalies/water', null as any),
     safeGet<Device[]>('/api/v1/devices', []),
     safeGet<Entity[]>('/api/v1/entities', []),
-    safeGet<Record<string, any>>('/api/v1/system/health', null as any),
+    safeGet<Record<string, any>>('/health', null as any),
     safeGet<BackupRecord[]>('/api/v1/system/backup/remote/records?limit=5', []),
     safeGet<Record<string, any>>('/api/v1/system/backup/remote/config', null as any)
   ])
