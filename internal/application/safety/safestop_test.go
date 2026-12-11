@@ -315,6 +315,15 @@ func waitForEmergencyNotifications(t *testing.T, bus *mockBus, expected int) []e
 	return collectEmergencyNotifications(bus)
 }
 
+func emergencyNotificationPayload(t *testing.T, event events.Event) map[string]any {
+	t.Helper()
+	payload, ok := event.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("emergency notification payload must be map[string]any, got %T: %#v", event.Payload, event.Payload)
+	}
+	return payload
+}
+
 func TestSafeStop_EscalatesFamilyNotificationsUntilReset(t *testing.T) {
 	bus := &mockBus{}
 	svc := safety.NewService(bus).WithEscalationDelays(10*time.Millisecond, 15*time.Millisecond)
@@ -332,7 +341,7 @@ func TestSafeStop_EscalatesFamilyNotificationsUntilReset(t *testing.T) {
 	if len(notifications) != 3 {
 		t.Fatalf("expected initial and two escalation notifications, got %d", len(notifications))
 	}
-	first := notifications[0].Payload
+	first := emergencyNotificationPayload(t, notifications[0])
 	if first["broadcast_family"] != true || first["emergency_id"] != "alert-escalation-1" {
 		t.Fatalf("initial emergency notice was not addressed to the family: %#v", first)
 	}
@@ -340,11 +349,12 @@ func TestSafeStop_EscalatesFamilyNotificationsUntilReset(t *testing.T) {
 		t.Fatalf("first emergency notice must not be marked as an escalation: %#v", first)
 	}
 	for i := 1; i < len(notifications); i++ {
-		if notifications[i].Payload["escalated"] != true {
-			t.Fatalf("notice %d must be an escalation: %#v", i, notifications[i].Payload)
+		payload := emergencyNotificationPayload(t, notifications[i])
+		if payload["escalated"] != true {
+			t.Fatalf("notice %d must be an escalation: %#v", i, payload)
 		}
-		if notifications[i].Payload["emergency_id"] != "alert-escalation-1" {
-			t.Fatalf("escalation was attached to the wrong incident: %#v", notifications[i].Payload)
+		if payload["emergency_id"] != "alert-escalation-1" {
+			t.Fatalf("escalation was attached to the wrong incident: %#v", payload)
 		}
 	}
 
