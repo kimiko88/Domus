@@ -48,6 +48,42 @@ describe('HomeCareView maintenance automation', () => {
     return form
   }
 
+  it('creates no linked tasks, events or shopping items unless explicitly selected', async () => {
+    const requests: string[] = []
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+      requests.push(url)
+      return { id: 'maintenance-opt-in' } as any
+    })
+
+    const { wrapper, success } = await mountMaintenanceForm()
+    const form = await fillMaintenanceForm(wrapper)
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(requests).toEqual(['/api/v1/home-care/maintenance'])
+    expect(success).toHaveBeenCalledWith(
+      'Manutenzione pianificata',
+      'I collegamenti automatici selezionati sono stati creati.',
+    )
+  })
+
+  it('requires a due date before automatically creating a family chore', async () => {
+    const post = vi.spyOn(apiClient, 'post')
+    const { wrapper, error } = await mountMaintenanceForm()
+    const form = await fillMaintenanceForm(wrapper)
+    await form.get('input[name="auto_create_chore"]').setValue(true)
+    const dueDate = form.findAll('input[type="datetime-local"]')[0]
+    await dueDate.setValue('')
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(post).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith(
+      'Scadenza necessaria',
+      'Imposta una scadenza per creare la faccenda familiare.',
+    )
+  })
+
   it('creates only the explicitly selected family, calendar and shopping links', async () => {
     const requests: string[] = []
     vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
