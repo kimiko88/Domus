@@ -3201,7 +3201,7 @@
     "noTrackedPeople": "Nessun membro ha un device tracker assegnato.",
     "vacationAria": "Simulatore di presenza vacanza",
     "vacationTitle": "Simulatore di Presenza — Modalità Vacanza",
-    "vacationDesc": "Riproduce le abitudini quotidiane (luci, tapparelle e TV) con ±{minutes} minuti di jitter gaussiano per scoraggiare le intrusioni durante l'assenza.",
+    "vacationDesc": "Riproduce le abitudini quotidiane (luci, tapparelle e TV) con una variazione deterministica di ±{minutes} minuti, stabile per ogni routine nella giornata, per simulare la presenza durante l'assenza.",
     "active": "Attiva",
     "inactive": "Disattiva",
     "toggleVacationAria": "Attiva o disattiva la Modalità Vacanza",
