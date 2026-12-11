@@ -96,14 +96,13 @@ function therapiesForMedicine(medicineId: string): MedicineTherapy[] {
 
 async function openTherapyModal(medicine: Medicine) {
   therapyMedicine.value = medicine
-  therapyAssigneeId.value = authStore.user?.id || familyStore.members.find(member => member.enabled && !member.is_guest)?.id || ''
+  therapyAssigneeId.value = ''
   therapyDose.value = medicine.dosage ? `1 dose (${medicine.dosage})` : '1 dose'
   therapyInstructions.value = ''
   therapyTimes.value = ['08:00']
   therapyStartDate.value = localDateString()
-  const end = new Date()
-  end.setDate(end.getDate() + 6)
-  therapyEndDate.value = localDateString(end)
+  // Never preselect a multi-day course: the operator must confirm its end date.
+  therapyEndDate.value = therapyStartDate.value
   therapyNotifyFamily.value = true
   therapyError.value = ''
   if (familyStore.members.length === 0) {
