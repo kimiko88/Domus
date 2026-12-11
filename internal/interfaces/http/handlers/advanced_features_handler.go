@@ -835,6 +835,8 @@ func (h *AdvancedFeaturesHandler) RegisterVacationAction(w http.ResponseWriter, 
 	if act.ID == "" {
 		act.ID = uuid.NewString()
 	}
+	act.EntityID = strings.TrimSpace(act.EntityID)
+	act.Command = strings.ToLower(strings.TrimSpace(act.Command))
 	if err := presence.ValidateSimulatedAction(act); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "entity, command, time, jitter or weekdays are invalid")
 		return
