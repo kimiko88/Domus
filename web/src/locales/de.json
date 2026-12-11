@@ -4001,4 +4001,23 @@
     "heatingRate": "Heizrate",
     "coolingRate": "Abkühlrate"
   }
+  "maintenanceAutomation": {
+    "title": "Automatische Verknüpfungen",
+    "createChore": "Familienaufgabe automatisch erstellen",
+    "createAppointment": "Termin automatisch in den Kalender eintragen",
+    "addShoppingItem": "Benötigtes Material automatisch zur Einkaufsliste hinzufügen",
+    "chore": "Familienaufgabe",
+    "appointment": "Kalendereintrag",
+    "shopping": "Eintrag auf der Einkaufsliste",
+    "invalidChoreTitle": "Ein Fälligkeitsdatum ist erforderlich",
+    "invalidChoreDesc": "Lege ein Fälligkeitsdatum fest, bevor die Familienaufgabe erstellt wird.",
+    "invalidAppointmentTitle": "Ein Termindatum ist erforderlich",
+    "invalidAppointmentDesc": "Lege zuerst den Termin für den Techniker fest.",
+    "invalidShoppingTitle": "Materialangaben fehlen",
+    "invalidShoppingDesc": "Gib das benötigte Material oder Ersatzteil ein.",
+    "successTitle": "Wartung geplant",
+    "successDesc": "Die ausgewählten automatischen Verknüpfungen wurden erstellt.",
+    "partialTitle": "Wartung gespeichert, Verknüpfungen teilweise fehlgeschlagen",
+    "partialDesc": "Nicht abgeschlossen: {items}. Du kannst es über den Wartungseintrag erneut versuchen."
+  },
 }
