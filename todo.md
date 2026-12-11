@@ -7,7 +7,10 @@ Questo documento traccia lo stato reale di avanzamento, le funzionalità impleme
 Il lavoro incrementale sul branch `feat/domus-household-automation-roadmap` ha aggiunto:
 - [x] Modalità Vacanza con routine persistenti, ripetizione settimanale, jitter stabile, retry e validazione dei comandi ammessi.
 - [x] Collegamenti manutentivi opt-in verso Faccende, Calendario e Lista della spesa, con gestione dei fallimenti parziali.
-- [x] Test backend, SQLite, HTTP, frontend e controlli di localizzazione per le nuove funzionalità.
+- [x] Armadietto Farmaci: terapie assegnate ai familiari, orari multipli, date di validità, storico delle dosi e chiusura della terapia.
+- [x] Notifiche Farmaci a doppio livello: avviso informativo agli altri familiari e pulsanti Assunto/Non assunto esclusivi dell'assegnatario, con verifica server-side.
+- [x] Preferenza personale per i promemoria Farmaci e fallback di conferma dall'app quando le azioni native Push non sono disponibili.
+- [x] Test backend, SQLite, HTTP, middleware, notifiche, frontend e controlli di localizzazione per le nuove funzionalità.
 - [x] Nuove stringhe tradotte nei sei cataloghi: italiano, inglese, francese, spagnolo, tedesco e russo.
 - [ ] Validazione CI completa del branch prima del rilascio.
 - [ ] Promemoria manutentivi automatici 30/7/1 giorni: incremento successivo, non ancora incluso.
