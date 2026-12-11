@@ -119,6 +119,10 @@ type MaintenanceRecord struct {
 	Status      MaintenanceStatus    `json:"status"`
 	Recurrence  MaintenanceRecurrence `json:"recurrence"`
 	ChoreID     string               `json:"chore_id,omitempty"`
+	AppointmentAt *time.Time         `json:"appointment_at,omitempty"`
+	CalendarEventID string            `json:"calendar_event_id,omitempty"`
+	PurchaseItem string               `json:"purchase_item,omitempty"`
+	ShoppingItemID string             `json:"shopping_item_id,omitempty"`
 	SourceType  string               `json:"source_type,omitempty"`
 	SourceID    string               `json:"source_id,omitempty"`
 	CreatedAt   time.Time            `json:"created_at"`
@@ -130,7 +134,7 @@ func (m *MaintenanceRecord) Validate() error {
 	m.Kind = strings.TrimSpace(m.Kind)
 	m.Provider = strings.TrimSpace(m.Provider)
 	m.AssetID = strings.TrimSpace(m.AssetID)
-	if m.Title == "" || len(m.Title) > 180 || math.IsNaN(m.CostEUR) || math.IsInf(m.CostEUR, 0) || m.CostEUR < 0 {
+	if m.Title == "" || len(m.Title) > 180 || len(m.PurchaseItem) > 180 || math.IsNaN(m.CostEUR) || math.IsInf(m.CostEUR, 0) || m.CostEUR < 0 {
 		return ErrInvalidMaintenance
 	}
 	if m.Status == "" {
@@ -206,6 +210,8 @@ type Repository interface {
 	UpdateMaintenance(context.Context, *MaintenanceRecord) error
 	DeleteMaintenance(context.Context, string) error
 	SetMaintenanceTask(context.Context, string, string) error
+	SetMaintenanceCalendarEvent(context.Context, string, string) error
+	SetMaintenanceShoppingItem(context.Context, string, string) error
 
 	CreateDocument(context.Context, *Document) error
 	GetDocument(context.Context, string) (*Document, error)
