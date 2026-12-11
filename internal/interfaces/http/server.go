@@ -1563,7 +1563,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				if srv.repos.Medicines != nil {
 					medSvc := appmed.NewService(srv.repos.Medicines, srv.bus)
-					medH := handlers.NewMedicineHandler(medSvc)
+					medH := handlers.NewMedicineHandler(medSvc).WithTherapies(srv.repos.MedicineTherapies, srv.repos.Users)
 					medH.RegisterRoutes(domainRouter)
 				}
 
