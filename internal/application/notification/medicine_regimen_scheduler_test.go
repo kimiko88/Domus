@@ -96,3 +96,36 @@ func TestMedicineRegimenSchedulerSkipsNonexistentDSTWallTime(t *testing.T) {
  require.NoError(t, err)
  require.Empty(t, intakes, "02:30 does not exist when the clock jumps forward")
 }
+
+func TestMedicineRegimenSchedulerFailsClosedForInvalidTimezone(t *testing.T) {
+ ctx := context.Background()
+ db, err := sqlite.Open(config.DatabaseConfig{Path: ":memory:", WALMode: false})
+ require.NoError(t, err)
+ defer db.Close()
+ require.NoError(t, sqlite.Migrate(ctx, db))
+
+ now := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+ users := sqlite.NewUserRepository(db)
+ patient := &user.User{ID: "bad-zone-patient", Username: "bad-zone-patient", PasswordHash: "test-hash", Role: user.RoleKid, Enabled: true, CreatedAt: now, UpdatedAt: now}
+ require.NoError(t, users.Create(ctx, patient))
+ medicines := sqlite.NewMedicineRepository(db)
+ med := &domainmedicine.Medicine{ID: "bad-zone-medicine", Name: "Timezone test", ExpirationDate: "2028-12-31", Quantity: 10, Unit: domainmedicine.UnitTablets}
+ require.NoError(t, med.Validate())
+ require.NoError(t, medicines.Create(ctx, med))
+
+ regimens := sqlite.NewMedicineRegimenRepository(db)
+ regimen := &domainmedicine.Regimen{
+  ID: "bad-zone-regimen", MedicineID: med.ID, PatientUserID: patient.ID, CreatedByUserID: patient.ID,
+  StartsOn: "2026-01-05", DoseAmount: 1, DoseUnit: domainmedicine.UnitTablets,
+  Schedule: domainmedicine.RegimenSchedule{Times: []string{"08:00"}},
+  DeliveryScope: domainmedicine.DeliveryScopePatient, Timezone: "Not/A_Real_Zone", Active: true,
+ }
+ require.NoError(t, regimens.CreateRegimen(ctx, regimen))
+
+ scheduler := appnotification.NewMedicineRegimenScheduler(regimens, users, nil, time.Minute, slog.Default())
+ err = scheduler.Check(ctx, now)
+ require.Error(t, err, "invalid saved timezones must not silently fall back to UTC")
+ intakes, err := regimens.ListIntakes(ctx, 10)
+ require.NoError(t, err)
+ require.Empty(t, intakes)
+}
