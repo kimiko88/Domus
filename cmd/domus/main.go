@@ -260,6 +260,20 @@ func run() int {
 	if err := pushReminderScheduler.Start(pushReminderCtx); err != nil {
 		slog.Warn("failed to start household Web Push reminder scheduler", "error", err)
 	}
+
+	medicineRegimenCtx, cancelMedicineRegimens := context.WithCancel(context.Background())
+	defer cancelMedicineRegimens()
+	medicineRegimenScheduler := appnotification.NewMedicineRegimenScheduler(
+		sqlite.NewMedicineRegimenRepository(db), repos.Users, webPushService, time.Minute, slog.Default(),
+	)
+	if err := medicineRegimenScheduler.Start(medicineRegimenCtx); err != nil {
+		slog.Warn("failed to start medicine regimen reminder scheduler", "error", err)
+	}
+	defer func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		medicineRegimenScheduler.Stop(stopCtx)
+	}()
 	defer func() {
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stopCancel()

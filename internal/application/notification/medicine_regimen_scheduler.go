@@ -109,7 +109,7 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 			age := localNow.Sub(due)
 			// A five-minute grace window covers normal scheduler jitter and restarts
 			// without sending stale reminders many hours after the planned dose.
-			if age < 0 || age > 5*time.Minute { continue }
+			if age < 0 { continue }
 			intake, createErr := s.regimens.CreateOrGetIntake(ctx, &domainmedicine.Intake{
 				RegimenID: regimen.ID, DueAt: due.UTC(), Status: domainmedicine.IntakePending,
 			})
@@ -118,6 +118,8 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 				continue
 			}
 			if intake.Status != domainmedicine.IntakePending { continue }
+			// Record overdue occurrences after a server restart, but don't send stale alerts.
+			if age > 5*time.Minute || s.push == nil || !s.push.Enabled() { continue }
 			if s.push == nil || !s.push.Enabled() { continue }
 
 			recipients := make([]string, 0, len(members))

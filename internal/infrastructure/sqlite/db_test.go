@@ -95,6 +95,8 @@ func TestMigrate_CreatesAllTablesAndIsIdempotent(t *testing.T) {
 		"marketplace_repositories",
 		"marketplace_packages",
 		"medicine_pao_defaults",
+		"medicine_regimens",
+		"medicine_intakes",
 	}
 
 	for _, table := range expectedTables {
