@@ -35,6 +35,7 @@ type AdvancedFeaturesHandler struct {
 	ocppCtrl       *ocpp.Controller
 	ocppCentral    *ocpp.CentralSystem
 	matterAdapter  *matter.Adapter
+	vacationMu     sync.Mutex
 	vacationSim    *presence.VacationSimulator
 	commuteTracker *presence.CommuteTracker
 	wallboxRepo    *sqlite.WallboxRepository
@@ -87,9 +88,14 @@ func (h *AdvancedFeaturesHandler) GetOCPPStatus(w http.ResponseWriter, r *http.R
 	})
 }
 
-// WithVacationSimulator attaches the smart presence habit replay simulator.
+// WithVacationSimulator attaches the persistent smart presence habit replay simulator.
 func (h *AdvancedFeaturesHandler) WithVacationSimulator(sim *presence.VacationSimulator) *AdvancedFeaturesHandler {
+	h.vacationMu.Lock()
+	defer h.vacationMu.Unlock()
 	h.vacationSim = sim
+	if h.vacationSim != nil && h.vacationRepo != nil {
+		h.vacationSim.WithActionStore(h.vacationRepo)
+	}
 	return h
 }
 
@@ -125,7 +131,12 @@ func (h *AdvancedFeaturesHandler) WithWallboxRepository(repo *sqlite.WallboxRepo
 
 // WithVacationRepository attaches the SQLite Vacation simulator persistence repository.
 func (h *AdvancedFeaturesHandler) WithVacationRepository(repo *sqlite.VacationRepository) *AdvancedFeaturesHandler {
+	h.vacationMu.Lock()
+	defer h.vacationMu.Unlock()
 	h.vacationRepo = repo
+	if h.vacationSim != nil && repo != nil {
+		h.vacationSim.WithActionStore(repo)
+	}
 	return h
 }
 
@@ -651,35 +662,92 @@ func (h *AdvancedFeaturesHandler) CalculateOptimalWallboxCurrent(w http.Response
 
 // --- Vacation Presence Simulator ---
 
+type vacationActionRequest struct {
+	ID           string         `json:"id"`
+	EntityID     string         `json:"entity_id"`
+	Command      string         `json:"command"`
+	TypicalTime  string         `json:"typical_time"`
+	TimeOfDaySec *int           `json:"time_of_day_s,omitempty"`
+	JitterMin    *int           `json:"jitter_min,omitempty"`
+	DaysOfWeek   []time.Weekday `json:"days_of_week,omitempty"`
+}
+
+type vacationActionResponse struct {
+	ID           string         `json:"id"`
+	EntityID     string         `json:"entity_id"`
+	Command      string         `json:"command"`
+	TypicalTime  string         `json:"typical_time"`
+	TimeOfDaySec int            `json:"time_of_day_s"`
+	JitterMin    int            `json:"jitter_min"`
+	DaysOfWeek   []time.Weekday `json:"days_of_week,omitempty"`
+	LastExecuted time.Time      `json:"last_executed,omitempty"`
+}
+
+func toVacationActionResponse(act presence.SimulatedAction) vacationActionResponse {
+	hour := act.TimeOfDaySec / 3600
+	minute := (act.TimeOfDaySec % 3600) / 60
+	return vacationActionResponse{
+		ID: act.ID, EntityID: act.EntityID, Command: act.Command,
+		TypicalTime: fmt.Sprintf("%02d:%02d", hour, minute),
+		TimeOfDaySec: act.TimeOfDaySec, JitterMin: act.JitterMin,
+		DaysOfWeek: append([]time.Weekday(nil), act.DaysOfWeek...), LastExecuted: act.LastExecuted,
+	}
+}
+
+func (h *AdvancedFeaturesHandler) ensureVacationSimulator() (*presence.VacationSimulator, error) {
+	h.vacationMu.Lock()
+	defer h.vacationMu.Unlock()
+	if h.vacationSim != nil {
+		return h.vacationSim, nil
+	}
+
+	enabled, jitterMinutes := false, 15
+	if h.vacationRepo != nil {
+		var err error
+		enabled, jitterMinutes, err = h.vacationRepo.GetConfig(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("load vacation configuration: %w", err)
+		}
+	}
+	sim := presence.NewVacationSimulator(nil, presence.VacationSimulatorConfig{
+		Enabled: enabled, JitterMinutes: jitterMinutes,
+	})
+	if h.vacationRepo != nil {
+		actions, err := h.vacationRepo.ListActions(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("load vacation actions: %w", err)
+		}
+		sim.WithActionStore(h.vacationRepo)
+		for _, action := range actions {
+			if err := sim.RegisterAction(action); err != nil {
+				return nil, fmt.Errorf("load vacation action %s: %w", action.ID, err)
+			}
+		}
+	}
+	h.vacationSim = sim
+	return h.vacationSim, nil
+}
+
 // GetVacationMode handles GET /api/v1/presence/vacation.
 func (h *AdvancedFeaturesHandler) GetVacationMode(w http.ResponseWriter, r *http.Request) {
-	enabled := false
-	jitterMinutes := 15
+	enabled, jitterMinutes := false, 15
 	if h.vacationRepo != nil {
-		dbEnabled, dbJitter, err := h.vacationRepo.GetConfig(r.Context())
-		if err == nil {
-			enabled = dbEnabled
-			jitterMinutes = dbJitter
+		var err error
+		enabled, jitterMinutes, err = h.vacationRepo.GetConfig(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not load vacation settings")
+			return
 		}
 	} else if h.vacationSim != nil {
 		enabled = h.vacationSim.IsEnabled()
 	}
-
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":        enabled,
-		"jitter_minutes": jitterMinutes,
+		"enabled": enabled, "jitter_minutes": jitterMinutes,
 	})
 }
 
 // SetVacationMode handles POST /api/v1/presence/vacation.
 func (h *AdvancedFeaturesHandler) SetVacationMode(w http.ResponseWriter, r *http.Request) {
-	if h.vacationSim == nil {
-		h.vacationSim = presence.NewVacationSimulator(nil, presence.VacationSimulatorConfig{
-			Enabled:       false,
-			JitterMinutes: 15,
-		})
-	}
-
 	var req struct {
 		Enabled bool `json:"enabled"`
 	}
@@ -687,43 +755,123 @@ func (h *AdvancedFeaturesHandler) SetVacationMode(w http.ResponseWriter, r *http
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
 		return
 	}
-
-	h.vacationSim.SetVacationMode(req.Enabled)
-	if h.vacationRepo != nil {
-		_ = h.vacationRepo.SetConfig(r.Context(), req.Enabled, 15)
+	sim, err := h.ensureVacationSimulator()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not initialize vacation mode")
+		return
 	}
-
+	jitterMinutes := 15
+	if h.vacationRepo != nil {
+		if _, configuredJitter, configErr := h.vacationRepo.GetConfig(r.Context()); configErr == nil {
+			jitterMinutes = configuredJitter
+		}
+		if err := h.vacationRepo.SetConfig(r.Context(), req.Enabled, jitterMinutes); err != nil {
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not save vacation settings")
+			return
+		}
+	}
+	sim.SetVacationMode(req.Enabled)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled": req.Enabled,
-		"status":  "updated",
+		"enabled": req.Enabled, "jitter_minutes": jitterMinutes, "status": "updated",
 	})
+}
+
+// ListVacationActions handles GET /api/v1/presence/vacation/actions.
+func (h *AdvancedFeaturesHandler) ListVacationActions(w http.ResponseWriter, r *http.Request) {
+	sim, err := h.ensureVacationSimulator()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not load vacation actions")
+		return
+	}
+	actions := sim.ListActions()
+	response := make([]vacationActionResponse, 0, len(actions))
+	for _, action := range actions {
+		response = append(response, toVacationActionResponse(action))
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // RegisterVacationAction handles POST /api/v1/presence/vacation/actions.
 func (h *AdvancedFeaturesHandler) RegisterVacationAction(w http.ResponseWriter, r *http.Request) {
-	if h.vacationSim == nil {
-		h.vacationSim = presence.NewVacationSimulator(nil, presence.VacationSimulatorConfig{
-			Enabled:       false,
-			JitterMinutes: 15,
-		})
-	}
-
-	var act presence.SimulatedAction
-	if err := json.NewDecoder(r.Body).Decode(&act); err != nil || act.EntityID == "" {
-		writeError(w, http.StatusBadRequest, "INVALID_JSON", "valid entity_id and command required")
+	var req vacationActionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed vacation action")
 		return
 	}
 
+	act := presence.SimulatedAction{
+		ID: req.ID, EntityID: req.EntityID, Command: req.Command,
+		JitterMin: -1, DaysOfWeek: req.DaysOfWeek,
+	}
+	if req.JitterMin != nil {
+		act.JitterMin = *req.JitterMin
+	}
+	switch {
+	case strings.TrimSpace(req.TypicalTime) != "":
+		parsed, err := time.Parse("15:04", strings.TrimSpace(req.TypicalTime))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_TIME", "typical_time must use HH:MM")
+			return
+		}
+		act.TimeOfDaySec = parsed.Hour()*3600 + parsed.Minute()*60
+	case req.TimeOfDaySec != nil:
+		act.TimeOfDaySec = *req.TimeOfDaySec
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_TIME", "typical_time or time_of_day_s is required")
+		return
+	}
+	sim, err := h.ensureVacationSimulator()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not initialize vacation simulator")
+		return
+	}
 	if act.ID == "" {
-		act.ID = "act_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+		act.ID = uuid.NewString()
 	}
-
-	h.vacationSim.RegisterAction(act)
+	if err := presence.ValidateSimulatedAction(act); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "entity, command, time, jitter or weekdays are invalid")
+		return
+	}
 	if h.vacationRepo != nil {
-		_ = h.vacationRepo.SaveAction(r.Context(), act)
+		if err := h.vacationRepo.SaveAction(r.Context(), act); err != nil {
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not save vacation action")
+			return
+		}
 	}
+	if err := sim.RegisterAction(act); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "vacation action could not be registered")
+		return
+	}
+	writeJSON(w, http.StatusCreated, toVacationActionResponse(act))
+}
 
-	writeJSON(w, http.StatusCreated, act)
+// DeleteVacationAction handles DELETE /api/v1/presence/vacation/actions/{id}.
+func (h *AdvancedFeaturesHandler) DeleteVacationAction(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_ID", "action id is required")
+		return
+	}
+	sim, err := h.ensureVacationSimulator()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not initialize vacation simulator")
+		return
+	}
+	if h.vacationRepo != nil {
+		if err := h.vacationRepo.DeleteAction(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeError(w, http.StatusNotFound, "NOT_FOUND", "vacation action was not found")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not delete vacation action")
+			return
+		}
+	}
+	if !sim.RemoveAction(id) && h.vacationRepo == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "vacation action was not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // --- Commute Tracker & Early ETA Conditioning ---
