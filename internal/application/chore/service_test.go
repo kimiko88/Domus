@@ -267,3 +267,20 @@ func TestChoreService_RotateAssignmentBalancesFamilyWorkload(t *testing.T) {
     assert.Equal(t,"bob",assigned.AssignedUserID,"member with the lowest active workload should receive the task")
     assert.Equal(t,"alice",repo.items["assigned-a"].AssignedUserID,"unrelated chores must not be modified")
 }
+
+
+func TestChoreService_RotateAssignmentWeightsUrgentWorkload(t *testing.T) {
+    ctx:=context.Background()
+    repo:=newMockChoreRepo()
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"alice-urgent",Title:"Urgent repair",AssignedUserID:"alice",Priority:domainchore.PriorityUrgent,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"bob-low-1",Title:"Light task 1",AssignedUserID:"bob",Priority:domainchore.PriorityLow,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"bob-low-2",Title:"Light task 2",AssignedUserID:"bob",Priority:domainchore.PriorityLow,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"rotate-weighted",Title:"New task",AssignedUserID:"alice",Priority:domainchore.PriorityMedium,Status:domainchore.StatusPending}))
+    members:=&mockFamilyUserRepo{members:[]*user.User{
+        {ID:"alice",Username:"alice",Role:user.RoleAdmin,Enabled:true},
+        {ID:"bob",Username:"bob",Role:user.RoleOperator,Enabled:true},
+    }}
+    assigned,err:=NewService(repo,nil).WithFamilyMembers(members).RotateAssignment(ctx,"rotate-weighted")
+    require.NoError(t,err)
+    require.Equal(t,"bob",assigned.AssignedUserID,"two low-priority tasks should weigh less than one urgent task")
+}
