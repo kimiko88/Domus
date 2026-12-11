@@ -75,7 +75,7 @@ const therapyDose = ref('1 dose')
 const therapyInstructions = ref('')
 const therapyTimes = ref<string[]>(['08:00'])
 const therapyStartDate = ref(localDateString())
-const therapyEndDate = ref(localDateString())
+const therapyEndDate = ref('')
 const therapyNotifyFamily = ref(true)
 const therapySaving = ref(false)
 const therapyError = ref('')
@@ -101,8 +101,8 @@ async function openTherapyModal(medicine: Medicine) {
   therapyInstructions.value = ''
   therapyTimes.value = ['08:00']
   therapyStartDate.value = localDateString()
-  // Never preselect a multi-day course: the operator must confirm its end date.
-  therapyEndDate.value = therapyStartDate.value
+  // The operator must explicitly choose the end of the course.
+  therapyEndDate.value = ''
   therapyNotifyFamily.value = true
   therapyError.value = ''
   if (familyStore.members.length === 0) {
