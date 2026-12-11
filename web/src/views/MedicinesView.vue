@@ -1037,7 +1037,7 @@ onMounted(async () => {
             </div>
             <div class="form-group">
               <label class="form-label" for="therapy-instructions">{{ t('medicines.therapyInstructions') }}</label>
-              <textarea id="therapy-instructions" v-model="therapyInstructions" class="form-input" rows="2" maxlength="500" />
+              <textarea id="therapy-instructions" v-model="therapyInstructions" class="form-input" rows="2" maxlength="500"></textarea>
             </div>
             <label class="therapy-family-toggle">
               <input v-model="therapyNotifyFamily" type="checkbox" />
