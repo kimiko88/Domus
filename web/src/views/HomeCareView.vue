@@ -90,8 +90,6 @@ const documentForm = ref({
   title: '', category: 'manual' as HomeCareDocument['category'], asset_id: '', maintenance_id: ''
 })
 
-const openMaintenance = computed(() => maintenance.value.filter(item => item.status === 'planned'))
-const overdueMaintenance = computed(() => openMaintenance.value.filter(item => item.due_at && Date.parse(item.due_at) < Date.now()))
 const offlineDevices = computed(() => devices.value.filter(device => device.status === 'offline' || device.online === false))
 const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity, battery: batteryLevel(entity) }))
   .filter((entry): entry is { entity: Entity; battery: number } => entry.battery !== undefined && entry.battery <= 20)
@@ -784,7 +782,7 @@ onMounted(loadData)
 .page-header h1 { margin:.25rem 0; font-size:clamp(1.55rem,3vw,2.1rem); }
 .page-header p, .section-heading p, .meter-panel-heading p, .modal-heading p { margin:.25rem 0 0; color:var(--text-muted); }
 .eyebrow { color:var(--text-muted); font-size:.72rem; font-weight:800; letter-spacing:.14em; }
-.summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.8rem; margin-bottom:1.2rem; }
+.summary-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.8rem; margin-bottom:1.2rem; }
 .summary-card, .content-card { background:var(--bg-glass-card); border:1px solid var(--border-subtle,rgba(148,163,184,.18)); border-radius:15px; }
 .summary-card { min-height:104px; padding:1rem; display:grid; grid-template-columns:auto 1fr; align-items:center; gap:.3rem .8rem; }
 .summary-card > div { display:flex; flex-direction:column; gap:.2rem; }
