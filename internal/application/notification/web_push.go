@@ -427,6 +427,7 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 	case "home_maintenance_due":
         switch lang {
         case "en": return "Home maintenance reminder", fmt.Sprintf("%s is due in %d days.", name, days)
+        case "es": return "Recordatorio de mantenimiento del hogar", fmt.Sprintf("%s vence en %d días.", name, days)
         case "fr": return "Rappel d’entretien du logement", fmt.Sprintf("%s est à effectuer dans %d jours.", name, days)
         case "de": return "Wartungserinnerung", fmt.Sprintf("%s ist in %d Tagen fällig.", name, days)
         case "tr": return "Ev bakım hatırlatması", fmt.Sprintf("%s için son tarih %d gün sonra.", name, days)
