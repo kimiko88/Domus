@@ -205,6 +205,7 @@
               <span class="va-cmd">{{ action.command }}</span>
             </div>
             <span class="va-time">{{ action.typical_time }}</span>
+            <small class="va-days">{{ actionDaysSummary(action) }}</small>
             <button
               v-if="action.id"
               type="button"
@@ -395,6 +396,17 @@ async function saveSimulatedAction() {
   } finally {
     savingAction.value = false
   }
+}
+
+function actionDaysSummary(action: VacationSimulatedAction): string {
+  const days = action.days_of_week || []
+  if (days.length === 0) return t('zones.everyDay')
+  const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+  return [...days]
+    .sort((a, b) => a - b)
+    .map(day => keys[day] ? t(`zones.weekdays.${keys[day]}`) : '')
+    .filter(Boolean)
+    .join(' · ')
 }
 
 async function removeSimulatedAction(action: VacationSimulatedAction) {
@@ -897,6 +909,11 @@ h1 {
   font-size: 0.875rem;
 }
 
+.va-days {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
 .va-remove-btn {
   border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
   border-radius: var(--radius-sm, 6px);
