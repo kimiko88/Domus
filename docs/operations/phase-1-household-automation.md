@@ -38,6 +38,39 @@ Il record manutentivo viene salvato per primo. I tre collegamenti vengono poi ri
 
 Le opzioni sono solo stato transitorio del form e non vengono inviate al modello di dominio HomeCare. L'utente deve selezionare esplicitamente ciascuna automazione.
 
+## Armadietto Farmaci: terapie familiari e conferma delle dosi
+
+La confezione registrata nell'inventario resta distinta dal piano terapeutico. Una terapia collega un farmaco a un membro della famiglia e conserva dose, istruzioni, uno o più orari giornalieri, data iniziale e data finale (entrambe incluse). La data finale deve essere scelta esplicitamente; non viene applicata una durata farmacologica predefinita.
+
+Caratteristiche:
+
+- Creazione del piano da una scheda farmaco, con scelta del familiare destinatario.
+- Da uno a otto orari giornalieri distinti, normalizzati in ordine cronologico.
+- Periodo di validità con controllo delle date e termine esplicito della terapia.
+- Storico distinto per ogni occorrenza: in attesa, assunto, non assunto.
+- Conferma possibile una sola volta; una seconda richiesta restituisce un conflitto e non sovrascrive l'esito.
+- Scheduler al minuto sul fuso `Europe/Rome`. Ogni occorrenza è creata una sola volta; le dosi rimaste in attesa durante un'interruzione restano consultabili nell'app senza inviare notifiche tardive.
+- Le conferme rappresentano una dichiarazione dell'utente, non una verifica fisica dell'assunzione.
+
+### Destinatari delle notifiche
+
+Il piano offre due modalità:
+
+1. **Avviso alla famiglia:** l'assegnatario riceve il promemoria azionabile; gli altri membri con notifiche Farmaci abilitate ricevono un messaggio soltanto informativo, senza pulsanti e senza identificativi utilizzabili per confermare la dose.
+2. **Solo assegnatario:** il promemoria viene inviato esclusivamente all'assegnatario.
+
+La preferenza Push `medicine_intake_alerts` è configurabile per ogni utente. Il service worker aggiunge i pulsanti nativi solo al payload `medicine_intake_due`. Se il browser non supporta le azioni native, la persona assegnataria trova nella schermata Farmaci le dosi di oggi ancora in attesa e può confermarle da lì.
+
+L'autorizzazione non dipende dal contenuto della notifica: l'API verifica l'utente autenticato, l'assegnatario della terapia e la corrispondenza tra occorrenza e terapia. I profili familiari non amministrativi vedono soltanto i piani assegnati al proprio account; solo amministratori/operatori possono creare, modificare o terminare i piani.
+
+API:
+- `GET/POST /api/v1/medicines/therapies`
+- `GET/PUT/DELETE /api/v1/medicines/therapies/{id}`
+- `GET /api/v1/medicines/therapies/{id}/intakes`
+- `POST /api/v1/medicines/therapies/{id}/intakes/{intakeID}/action`
+
+Migrazioni: `000033_medicine_therapies` e `000034_medicine_intake_notifications`.
+
 ## Test e lingue
 
 La copertura aggiunta comprende:
@@ -47,6 +80,7 @@ La copertura aggiunta comprende:
 - test SQLite per ripristino di orario, giorni, jitter e checkpoint, aggiornamento, cancellazione e rifiuto di dati non validi;
 - test HTTP per CRUD, validazione dell'orario, ID server-side e contratto `typical_time`;
 - test Vue per caricamento, creazione, cancellazione ed errori delle routine;
+- test per piani terapeutici, persistenza delle occorrenze, idempotenza delle conferme, privacy delle notifiche e autorizzazione esclusiva dell'assegnatario;
 - test Vue per link manutentivi opt-in, fallimento parziale e prerequisiti;
 - test i18n per le nuove stringhe.
 
