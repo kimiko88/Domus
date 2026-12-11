@@ -559,6 +559,7 @@ type MealSuggestion struct {
     IsCookable bool `json:"is_cookable"`
     AvailablePercent float64 `json:"available_percent"`
     MissingIngredients []domain.ScaledIngredient `json:"missing_ingredients,omitempty"`
+    ExpiringIngredients []string `json:"expiring_ingredients,omitempty"`
 }
 
 type SuggestedShoppingItem struct {
@@ -597,12 +598,13 @@ func (s *Service) SuggestMealPlans(ctx context.Context, startDate string, days, 
         byID[item.ID] = item
         byName[strings.ToLower(strings.TrimSpace(item.Name))] = item
     }
-    type ranked struct { recipe domain.Recipe; available float64; cookable bool; missing []domain.ScaledIngredient; prep int }
+    type ranked struct { recipe domain.Recipe; available float64; cookable bool; missing []domain.ScaledIngredient; expiring []string; prep int }
     rankedRecipes := make([]ranked,0,len(recipes))
     for _, recipe := range recipes {
         scaled := recipe.ScaleIngredients(persons)
         matched, required := 0,0
         missing := make([]domain.ScaledIngredient,0)
+        expiring := make([]string,0)
         for _, ingredient := range scaled {
             if ingredient.IsOptional { continue }
             required++
@@ -612,17 +614,19 @@ func (s *Service) SuggestMealPlans(ctx context.Context, startDate string, days, 
             if !found { item, found = byName[strings.ToLower(strings.TrimSpace(ingredient.Name))] }
             if found && item.Quantity >= ingredient.Quantity && item.Unit == ingredient.Unit {
                 matched++
+                if item.IsExpiringSoon(time.Now(), 7) { expiring = append(expiring, ingredient.Name) }
             } else {
                 missing = append(missing,ingredient)
             }
         }
         available := 100.0
         if required > 0 { available = float64(matched)/float64(required)*100 }
-        rankedRecipes = append(rankedRecipes,ranked{recipe:recipe,available:available,cookable:matched==required,missing:missing,prep:recipe.PrepTimeMinutes+recipe.CookTimeMinutes})
+        rankedRecipes = append(rankedRecipes,ranked{recipe:recipe,available:available,cookable:matched==required,missing:missing,expiring:expiring,prep:recipe.PrepTimeMinutes+recipe.CookTimeMinutes})
     }
     sort.SliceStable(rankedRecipes,func(i,j int) bool {
         a,b := rankedRecipes[i],rankedRecipes[j]
         if a.cookable != b.cookable { return a.cookable }
+        if len(a.expiring) != len(b.expiring) { return len(a.expiring) > len(b.expiring) }
         if a.available != b.available { return a.available > b.available }
         if a.prep != b.prep { return a.prep < b.prep }
         return strings.ToLower(a.recipe.Title) < strings.ToLower(b.recipe.Title)
@@ -651,6 +655,7 @@ func (s *Service) SuggestMealPlans(ctx context.Context, startDate string, days, 
                 PlanDate:date,MealType:slot,Recipe:selected.recipe,PersonsCount:persons,
                 IsCookable:selected.cookable,AvailablePercent:math.Round(selected.available*10)/10,
                 MissingIngredients:append([]domain.ScaledIngredient(nil),selected.missing...),
+                ExpiringIngredients:append([]string(nil),selected.expiring...),
             })
             for _, missing := range selected.missing {
                 key:=strings.ToLower(strings.TrimSpace(missing.Name))+":"+string(missing.Unit)
