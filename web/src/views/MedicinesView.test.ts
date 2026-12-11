@@ -253,6 +253,36 @@ describe('MedicinesView.vue', () => {
     expect(wrapper.text()).toContain('Anna')
   })
 
+
+  it('requires an explicit end date before saving a therapy', async () => {
+    const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
+      return Promise.resolve([])
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'parent', username: 'parent', role: 'admin', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    await wrapper.find('.btn-therapy-plan').trigger('click')
+    await flushPromises()
+    await wrapper.find('#therapy-assignee').setValue(member.id)
+    await wrapper.find('#therapy-dose').setValue('1 compressa')
+    await wrapper.find('#therapy-start-date').setValue('2026-12-11')
+    await wrapper.find('.therapy-modal-card form').trigger('submit')
+    await flushPromises()
+
+    expect(apiClient.post).not.toHaveBeenCalledWith(
+      '/api/v1/medicines/therapies',
+      expect.anything()
+    )
+    expect(wrapper.text()).toContain('Completa destinatario, dose, orari e periodo.')
+  })
+
   it('handles a medication action returned by a push notification and clears its URL payload', async () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/api/v1/medicines') return Promise.resolve([])
