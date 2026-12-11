@@ -8,6 +8,7 @@ INSTALLER="${REPO_ROOT}/deployments/scripts/install.sh"
 
 [[ -f "${INSTALLER}" ]] || { echo "missing installer: ${INSTALLER}" >&2; exit 1; }
 
+grep -Fq "set -Eeuo pipefail" "${INSTALLER}"
 bash -n "${INSTALLER}"
 grep -Fq 'INSTALL_LOG="${DOMUS_INSTALL_LOG:-/var/log/domus-installer.log}"' "${INSTALLER}"
 grep -Fq 'trap '''on_error "$?" "$LINENO" "$BASH_COMMAND"''' ERR' "${INSTALLER}"
