@@ -99,14 +99,28 @@ const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity,
 const staleSensors = computed(() => entities.value.filter(entity => {
   if (!['sensor', 'binary_sensor'].includes(entity.domain)) return false
   if (['unknown', 'unavailable'].includes(String(entity.state).toLowerCase())) return false
-  const updated = Date.parse(entity.last_updated || entity.last_changed || '')
+  const updated = Date.parse(entity.last_updated_at || entity.last_updated || entity.last_changed_at || entity.last_changed || '')
   return Number.isFinite(updated) && Date.now() - updated > 24 * 60 * 60 * 1000
 }))
 const lastBackup = computed(() => backupRecords.value[0] || null)
 const selectedMeter = computed(() => meters.value.find(item => item.id === selectedMeterId.value) || null)
 
+function entityAttributes(entity: Entity): Record<string, any> {
+  const raw = entity.attributes as unknown
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, any> : {}
+}
+
 function batteryLevel(entity: Entity): number | undefined {
-  const raw = entity.attributes?.battery ?? entity.attributes?.battery_level ?? entity.attributes?.battery_soc
+  const attributes = entityAttributes(entity)
+  const raw = attributes.battery ?? attributes.battery_level ?? attributes.battery_soc
   const value = Number(raw)
   return raw !== undefined && raw !== null && Number.isFinite(value) ? value : undefined
 }
@@ -678,7 +692,7 @@ onMounted(loadData)
         <article class="content-card">
           <h3>Ultime misure sensori</h3>
           <div v-if="staleSensors.length" class="health-list">
-            <div v-for="entity in staleSensors.slice(0, 8)" :key="entity.id"><AlertTriangle :size="16" /><span>{{ entity.name }}</span><small>{{ formatDate(entity.last_updated) }}</small></div>
+            <div v-for="entity in staleSensors.slice(0, 8)" :key="entity.id"><AlertTriangle :size="16" /><span>{{ entity.name }}</span><small>{{ formatDate(entity.last_updated_at || entity.last_updated || entity.last_changed_at || entity.last_changed) }}</small></div>
           </div>
           <div v-else class="healthy-state"><CheckCircle2 :size="18" /> Nessun sensore supera la soglia di 24 ore.</div>
         </article>
