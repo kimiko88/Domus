@@ -3229,7 +3229,15 @@
     "saveZone": "Enregistrer la zone",
     "invalidCoordinates": "Saisissez des coordonnées valides : latitude de -90 à 90 et longitude de -180 à 180.",
     "confirmDelete": "Voulez-vous vraiment supprimer cette zone ?",
-    "zoneAria": "Zone {name}, rayon de {radius} mètres"
+    "zoneAria": "Zone {name}, rayon de {radius} mètres",
+    "vacationLoadFailed": "Impossible de charger les paramètres du mode vacances.",
+    "actionsLoadFailed": "Impossible de charger les routines de vacances enregistrées.",
+    "vacationSaveFailed": "Impossible de mettre à jour le mode vacances.",
+    "actionSaveFailed": "Impossible d'enregistrer l'action simulée.",
+    "actionDeleteFailed": "Impossible de supprimer l'action simulée.",
+    "confirmDeleteAction": "Supprimer cette routine simulée ?",
+    "deleteActionAria": "Supprimer la routine pour {entity}",
+    "removeAction": "Supprimer"
   },
   "templates": {
     "title": "Entités template et capteurs virtuels",
