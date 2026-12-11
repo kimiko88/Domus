@@ -82,7 +82,7 @@ describe('ZonesView.vue', () => {
 
     expect(wrapper.text()).toContain('Simulatore di Presenza')
     expect(wrapper.text()).toContain('Modalità Vacanza')
-    expect(wrapper.text()).toContain('jitter gaussiano')
+    expect(wrapper.text()).toContain('variazione deterministica')
     expect(wrapper.text()).toContain('Azioni Simulate Registrate')
     expect(wrapper.find('.vacation-toggle').exists()).toBe(true)
     expect(wrapper.find('.vacation-toggle[aria-checked="false"]').exists()).toBe(true)
