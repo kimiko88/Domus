@@ -33,8 +33,9 @@ func TestMedicineIntakeHTTPEnforcesRecipientAndHouseholdVisibility(t *testing.T)
  patient := &domainuser.User{ID: "med-patient", Username: "medpatient", PasswordHash: "test-hash", Role: domainuser.RoleKid, Enabled: true, CreatedAt: now, UpdatedAt: now}
  familyMember := &domainuser.User{ID: "med-family", Username: "medfamily", PasswordHash: "test-hash", Role: domainuser.RoleViewer, Enabled: true, CreatedAt: now, UpdatedAt: now}
  outsider := &domainuser.User{ID: "med-outsider", Username: "medoutsider", PasswordHash: "test-hash", Role: domainuser.RoleViewer, Enabled: true, CreatedAt: now, UpdatedAt: now}
+ operator := &domainuser.User{ID: "med-operator", Username: "medoperator", PasswordHash: "test-hash", Role: domainuser.RoleOperator, Enabled: true, CreatedAt: now, UpdatedAt: now}
  guest := &domainuser.User{ID: "med-guest", Username: "medguest", PasswordHash: "test-hash", Role: domainuser.RoleGuest, Enabled: true, IsGuest: true, CreatedAt: now, UpdatedAt: now}
- for _, member := range []*domainuser.User{admin, patient, familyMember, outsider, guest} {
+ for _, member := range []*domainuser.User{admin, operator, patient, familyMember, outsider, guest} {
   require.NoError(t, users.Create(ctx, member))
  }
 
@@ -90,6 +91,23 @@ func TestMedicineIntakeHTTPEnforcesRecipientAndHouseholdVisibility(t *testing.T)
  }
 
  // A patient and a household member may open a household-scoped reminder.
+ regimenPayload := map[string]any{
+  "medicine_id": med.ID,
+  "patient_user_id": patient.ID,
+  "starts_on": "2026-12-11",
+  "dose_amount": 1,
+  "dose_unit": string(domainmedicine.UnitTablets),
+  "schedule": map[string]any{"times": []string{"08:00"}},
+  "delivery_scope": string(domainmedicine.DeliveryScopePatient),
+  "timezone": "Europe/Rome",
+ }
+ // Non-operators cannot create or change a medication plan, even when the
+ // handler is invoked without the outer router middleware (defense in depth).
+ require.Equal(t, http.StatusForbidden, request(familyMember, http.MethodPost, "/medicines/regimens", regimenPayload).Code)
+ require.Equal(t, http.StatusForbidden, request(patient, http.MethodPost, "/medicines/regimens", regimenPayload).Code)
+ require.Equal(t, http.StatusForbidden, request(guest, http.MethodPost, "/medicines/regimens", regimenPayload).Code)
+ require.Equal(t, http.StatusCreated, request(operator, http.MethodPost, "/medicines/regimens", regimenPayload).Code)
+
  require.Equal(t, http.StatusOK, request(patient, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
  require.Equal(t, http.StatusOK, request(familyMember, http.MethodGet, "/medicines/intakes/"+householdIntake.ID, nil).Code)
 

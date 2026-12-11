@@ -22,6 +22,7 @@ func(h *MedicineRegimenHandler)CreateRegimen(w http.ResponseWriter,r *http.Reque
  current:=domusmw.GetUser(r.Context());if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
  var req appmedicine.CreateRegimenRequest;if err:=json.NewDecoder(r.Body).Decode(&req);err!=nil{writeError(w,http.StatusBadRequest,"INVALID_JSON","malformed regimen payload");return}
  item,err:=h.service.CreateRegimen(r.Context(),current.ID,req);if err!=nil{
+  if errors.Is(err,domainmedicine.ErrRegimenForbidden){writeError(w,http.StatusForbidden,"REGIMEN_FORBIDDEN","only an administrator or operator can create a medicine regimen");return}
   if errors.Is(err,domainmedicine.ErrInvalidRegimen){writeError(w,http.StatusBadRequest,"INVALID_REGIMEN","check the medicine, patient, dates, dose, timezone and schedule");return}
   if errors.Is(err,domainmedicine.ErrMedicineNotFound){writeError(w,http.StatusNotFound,"MEDICINE_NOT_FOUND","medicine not found");return}
   writeError(w,http.StatusInternalServerError,"REGIMEN_CREATE_FAILED","could not create medicine regimen");return

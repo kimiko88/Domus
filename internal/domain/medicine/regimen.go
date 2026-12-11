@@ -8,6 +8,7 @@ import (
 
 var (
  ErrInvalidRegimen=errors.New("medicine: invalid regimen")
+ ErrRegimenForbidden=errors.New("medicine: only administrators and operators can create medicine regimens")
  ErrRegimenNotFound=errors.New("medicine: regimen not found")
  ErrIntakeNotFound=errors.New("medicine: intake not found")
  ErrIntakeAlreadyResolved=errors.New("medicine: intake has already been resolved")

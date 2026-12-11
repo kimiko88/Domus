@@ -2,6 +2,8 @@ package notification_test
 import (
  "context"
  "log/slog"
+ "path/filepath"
+ "database/sql"
  "testing"
  "time"
  domainmedicine "github.com/domus-hub/domus/internal/domain/medicine"
@@ -128,4 +130,58 @@ func TestMedicineRegimenSchedulerFailsClosedForInvalidTimezone(t *testing.T) {
  intakes, err := regimens.ListIntakes(ctx, 10)
  require.NoError(t, err)
  require.Empty(t, intakes)
+}
+
+func TestMedicineRegimenSchedulerKeepsOccurrenceIdempotentAfterDatabaseRestart(t *testing.T) {
+ ctx := context.Background()
+ databasePath := filepath.Join(t.TempDir(), "domus-medicine-restart.db")
+ openDatabase := func() *sql.DB {
+  db, err := sqlite.Open(config.DatabaseConfig{Path: databasePath, WALMode: false})
+  require.NoError(t, err)
+  return db
+ }
+
+ db := openDatabase()
+ require.NoError(t, sqlite.Migrate(ctx, db))
+ now := time.Date(2026, 12, 11, 6, 59, 0, 0, time.UTC) // 07:59 in Europe/Rome.
+ users := sqlite.NewUserRepository(db)
+ patient := &user.User{ID: "restart-patient", Username: "restart-patient", PasswordHash: "test-hash", Role: user.RoleKid, Enabled: true, CreatedAt: now, UpdatedAt: now}
+ require.NoError(t, users.Create(ctx, patient))
+ medicines := sqlite.NewMedicineRepository(db)
+ med := &domainmedicine.Medicine{ID: "restart-medicine", Name: "Restart tablets", ExpirationDate: "2028-12-31", Quantity: 10, Unit: domainmedicine.UnitTablets}
+ require.NoError(t, med.Validate())
+ require.NoError(t, medicines.Create(ctx, med))
+ regimens := sqlite.NewMedicineRegimenRepository(db)
+ regimen := &domainmedicine.Regimen{
+  ID: "restart-regimen", MedicineID: med.ID, PatientUserID: patient.ID, CreatedByUserID: patient.ID,
+  StartsOn: "2026-12-11", DoseAmount: 1, DoseUnit: domainmedicine.UnitTablets,
+  Schedule: domainmedicine.RegimenSchedule{Times: []string{"07:30", "08:00"}},
+  DeliveryScope: domainmedicine.DeliveryScopeHousehold, Timezone: "Europe/Rome", Active: true,
+ }
+ require.NoError(t, regimens.CreateRegimen(ctx, regimen))
+ location, err := time.LoadLocation("Europe/Rome")
+ require.NoError(t, err)
+ scheduler := appnotification.NewMedicineRegimenScheduler(regimens, users, nil, time.Minute, slog.Default())
+ beforeRestart := time.Date(2026, 12, 11, 8, 2, 0, 0, location)
+ require.NoError(t, scheduler.Check(ctx, beforeRestart))
+ first, err := regimens.ListIntakes(ctx, 10)
+ require.NoError(t, err)
+ require.Len(t, first, 2)
+ require.NoError(t, db.Close())
+
+ // Reopen the same SQLite file with entirely new repositories and scheduler.
+ db = openDatabase()
+ defer db.Close()
+ require.NoError(t, sqlite.Migrate(ctx, db))
+ reopenedUsers := sqlite.NewUserRepository(db)
+ reopenedRegimens := sqlite.NewMedicineRegimenRepository(db)
+ restarted := appnotification.NewMedicineRegimenScheduler(reopenedRegimens, reopenedUsers, nil, time.Minute, slog.Default())
+ require.NoError(t, restarted.Check(ctx, beforeRestart))
+ second, err := reopenedRegimens.ListIntakes(ctx, 10)
+ require.NoError(t, err)
+ require.Len(t, second, 2, "the persisted occurrence unique key prevents duplicates after restart")
+ for i := range first {
+  require.Equal(t, first[i].ID, second[i].ID)
+  require.Equal(t, first[i].DueAt, second[i].DueAt)
+ }
 }

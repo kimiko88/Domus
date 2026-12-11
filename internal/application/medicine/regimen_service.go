@@ -2,6 +2,7 @@ package medicine
 
 import(
  "context"
+ "errors"
  "fmt"
  "strings"
  "time"
@@ -18,8 +19,16 @@ type CreateRegimenRequest struct{
 }
 func(s *RegimenService)CreateRegimen(ctx context.Context,createdBy string,req CreateRegimenRequest)(*domain.Regimen,error){
  if s.repo==nil||s.medicines==nil||s.users==nil||strings.TrimSpace(createdBy)==""{return nil,domain.ErrInvalidRegimen}
- creator,err:=s.users.GetByID(ctx,strings.TrimSpace(createdBy))
- if err!=nil||creator==nil||!creator.Enabled||creator.IsGuest||creator.Role==domainuser.RoleGuest||creator.IsGuestExpired(){return nil,domain.ErrInvalidRegimen}
+ creatorID:=strings.TrimSpace(createdBy)
+ creator,err:=s.users.GetByID(ctx,creatorID)
+ if err!=nil {
+  if errors.Is(err,domainuser.ErrUserNotFound) { return nil,domain.ErrRegimenForbidden }
+  return nil,fmt.Errorf("medicine regimen: load creator: %w",err)
+ }
+ if creator==nil||!creator.Enabled||creator.IsGuest||creator.IsGuestExpired()||
+  (creator.Role!=domainuser.RoleAdmin&&creator.Role!=domainuser.RoleOperator) {
+  return nil,domain.ErrRegimenForbidden
+ }
  med,err:=s.medicines.GetByID(ctx,strings.TrimSpace(req.MedicineID));if err!=nil{return nil,err}
  patient,err:=s.users.GetByID(ctx,strings.TrimSpace(req.PatientUserID))
  if err!=nil||patient==nil||!patient.Enabled||patient.IsGuest||patient.Role==domainuser.RoleGuest||patient.IsGuestExpired(){return nil,domain.ErrInvalidRegimen}
@@ -35,7 +44,7 @@ func(s *RegimenService)CreateRegimen(ctx context.Context,createdBy string,req Cr
  seenDays:=map[int]bool{};for _,day:=range req.Schedule.Weekdays{if day<1||day>7||seenDays[day]{return nil,domain.ErrInvalidRegimen};seenDays[day]=true}
  zone:=strings.TrimSpace(req.Timezone);if zone==""{zone="UTC"};if _,err:=time.LoadLocation(zone);err!=nil{return nil,domain.ErrInvalidRegimen}
  if len(req.Notes)>4000{return nil,domain.ErrInvalidRegimen}
- item:=&domain.Regimen{MedicineID:med.ID,PatientUserID:patient.ID,CreatedByUserID:createdBy,StartsOn:start,EndsOn:end,DoseAmount:req.DoseAmount,DoseUnit:req.DoseUnit,Schedule:req.Schedule,Notes:strings.TrimSpace(req.Notes),DeliveryScope:req.DeliveryScope,Timezone:zone,Active:true}
+ item:=&domain.Regimen{MedicineID:med.ID,PatientUserID:patient.ID,CreatedByUserID:creatorID,StartsOn:start,EndsOn:end,DoseAmount:req.DoseAmount,DoseUnit:req.DoseUnit,Schedule:req.Schedule,Notes:strings.TrimSpace(req.Notes),DeliveryScope:req.DeliveryScope,Timezone:zone,Active:true}
  if err:=s.repo.CreateRegimen(ctx,item);err!=nil{return nil,fmt.Errorf("medicine regimen: create: %w",err)}
  return s.repo.GetRegimen(ctx,item.ID)
 }
