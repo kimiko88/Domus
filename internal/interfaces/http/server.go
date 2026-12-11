@@ -993,6 +993,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						autoRouter.With(domusmw.RequireAutomationManagement()).Delete("/{id}", autoH.Delete)
 						autoRouter.With(domusmw.RequireAutomationManagement(), domusmw.RequireUnrestrictedDeviceControl()).Post("/{id}/trigger", autoH.Trigger)
 						autoRouter.Post("/{id}/dry-run", autoH.DryRun)
+						autoRouter.Post("/{id}/simulate", autoH.Simulate)
 					} else {
 						autoRouter.Post("/blueprints/{id}/instantiate", autoH.InstantiateBlueprint)
 						autoRouter.Post("/", autoH.Create)
