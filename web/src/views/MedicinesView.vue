@@ -99,12 +99,17 @@ function therapiesForMedicine(medicineId: string): MedicineTherapy[] {
 }
 
 function selectTherapyMedicine(medicineId: string) {
-  therapyMedicineId.value = medicineId
   therapyMedicine.value = medicineStore.medicines.find(item => item.id === medicineId) || null
   therapyDose.value = therapyMedicine.value?.dosage
     ? `1 dose (${therapyMedicine.value.dosage})`
     : '1 dose'
 }
+
+watch(therapyMedicineId, (medicineId) => {
+  if (showTherapyModal.value && !therapyMedicine.value && medicineId) {
+    selectTherapyMedicine(medicineId)
+  }
+})
 
 async function openTherapyModal(medicine?: Medicine) {
   therapyMedicine.value = medicine || null
@@ -1057,7 +1062,6 @@ onMounted(async () => {
               v-model="therapyMedicineId"
               class="form-input"
               required
-              @change="selectTherapyMedicine(therapyMedicineId)"
             >
               <option disabled value="">{{ t('medicines.therapyChooseMedicine') }}</option>
               <option v-for="medicine in medicineStore.medicines" :key="medicine.id" :value="medicine.id">
