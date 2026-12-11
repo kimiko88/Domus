@@ -195,13 +195,20 @@ func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, cate
 			return sent, err
 		}
 		localizedTitle, localizedBody := localizedWebPushMessage(subscription.Locale, title, body, data)
+		localizedData := make(map[string]any, len(data))
+		for key, value := range data {
+			localizedData[key] = value
+		}
+		if kind, _ := data["kind"].(string); kind == "medicine_intake_due" {
+			localizedData["actions"] = localizedMedicineIntakeActions(subscription.Locale)
+		}
 		payload := map[string]any{
 			"title": localizedTitle,
 			"body": localizedBody,
 			"category": category,
 			"url": safeNotificationURL(data),
 			"tag": pushTag(data),
-			"data": data,
+			"data": localizedData,
 		}
 		message, err := json.Marshal(payload)
 		if err != nil {
@@ -393,6 +400,30 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		case "de": return "Aufgabe überfällig", "Die Aufgabe „" + name + "“ ist fällig."
 		case "ru": return "Срок задачи истёк", "Наступил срок выполнения задачи «" + name + "»."
 		}
+	case "medicine_intake_due":
+		dose, _ := data["dose"].(string)
+		timeText, _ := data["scheduled_time"].(string)
+		if strings.TrimSpace(timeText) == "" { timeText = "—" }
+		switch lang {
+		case "en": return "Time to take your medicine", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		case "fr": return "Heure de prendre votre médicament", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		case "es": return "Hora de tomar tu medicamento", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		case "de": return "Zeit für die Medikamenteneinnahme", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		case "ru": return "Пора принять лекарство", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		default: return "È ora di assumere il farmaco", fmt.Sprintf("%s · %s · %s", name, dose, timeText)
+		}
+	case "medicine_intake_family_notice":
+		assigned, _ := data["assigned_name"].(string)
+		dose, _ := data["dose"].(string)
+		timeText, _ := data["scheduled_time"].(string)
+		switch lang {
+		case "en": return "Family medication reminder", fmt.Sprintf("%s should take %s (%s) at %s.", assigned, name, dose, timeText)
+		case "fr": return "Rappel de traitement familial", fmt.Sprintf("%s doit prendre %s (%s) à %s.", assigned, name, dose, timeText)
+		case "es": return "Recordatorio de medicación familiar", fmt.Sprintf("%s debe tomar %s (%s) a las %s.", assigned, name, dose, timeText)
+		case "de": return "Familien-Erinnerung zur Medikamenteneinnahme", fmt.Sprintf("%s soll %s (%s) um %s einnehmen.", assigned, name, dose, timeText)
+		case "ru": return "Напоминание о приёме лекарства в семье", fmt.Sprintf("%s должен принять %s (%s) в %s.", assigned, name, dose, timeText)
+		default: return "Promemoria terapia familiare", fmt.Sprintf("%s deve assumere %s (%s) alle %s.", assigned, name, dose, timeText)
+		}
 	case "medicine_expiry":
 		switch lang {
 		case "en": return "Medicine expiry reminder", fmt.Sprintf("%s expires in %d days.", name, days)
@@ -427,4 +458,20 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		}
 	}
 	return title, body
+}
+
+func localizedMedicineIntakeActions(locale string) []map[string]string {
+	lang := strings.ToLower(strings.Split(locale, "-")[0])
+	taken, notTaken := "Assunto", "Non assunto"
+	switch lang {
+	case "en": taken, notTaken = "Taken", "Not taken"
+	case "fr": taken, notTaken = "Pris", "Non pris"
+	case "es": taken, notTaken = "Tomado", "No tomado"
+	case "de": taken, notTaken = "Eingenommen", "Nicht eingenommen"
+	case "ru": taken, notTaken = "Принято", "Не принято"
+	}
+	return []map[string]string{
+		{"action": "taken", "title": taken},
+		{"action": "not_taken", "title": notTaken},
+	}
 }

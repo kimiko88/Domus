@@ -198,6 +198,8 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 30, file: "migrations/000030_remote_backup_encrypted_credentials.up.sql"},
 		{version: 31, file: "migrations/000031_media_player_transports.up.sql"},
 		{version: 32, file: "migrations/000032_home_care_assets_documents.up.sql"},
+		{version: 33, file: "migrations/000033_medicine_therapies.up.sql"},
+		{version: 34, file: "migrations/000034_medicine_intake_notifications.up.sql"},
 	}
 
 	for _, m := range migrations {

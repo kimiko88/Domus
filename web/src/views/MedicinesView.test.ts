@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import MedicinesView from './MedicinesView.vue'
 import { apiClient } from '../api/client'
+import { useFamilyStore } from '../stores/family'
+import { useAuthStore } from '../stores/auth'
 
 vi.mock('../api/client', () => ({
   apiClient: {
@@ -68,8 +70,7 @@ describe('MedicinesView.vue', () => {
     })
 
     const wrapper = mount(MedicinesView)
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
     expect(wrapper.find('h1.page-title').text()).toBe('Armadietto Farmaci & Scadenze')
     expect(wrapper.find('.search-input-wrap').exists()).toBe(true)
@@ -186,8 +187,7 @@ describe('MedicinesView.vue', () => {
     })
 
     const wrapper = mount(MedicinesView)
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
     const consumeBtn = wrapper.find('.btn-consume-dose')
     expect(consumeBtn.exists()).toBe(true)
@@ -196,4 +196,231 @@ describe('MedicinesView.vue', () => {
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/med-1/consume', { amount: 1 })
   })
+
+  it('creates a therapy for a selected family member with times and a date range', async () => {
+    const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
+      return Promise.resolve([])
+    })
+    const savedTherapy = {
+      id: 'therapy-anna', medicine_id: 'med-1', medicine_name: mockMedicines[0].name,
+      assigned_user_id: member.id, assigned_name: member.username, dose: '1 compressa',
+      instructions: 'Dopo colazione', times: ['08:00', '20:00'], start_date: '2026-12-11',
+      end_date: '2026-12-18', notify_family: true, active: true,
+      created_at: '2026-12-11T00:00:00Z', updated_at: '2026-12-11T00:00:00Z'
+    }
+    vi.mocked(apiClient.post).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve(savedTherapy)
+      return Promise.resolve({})
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'parent', username: 'parent', role: 'admin', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    expect(wrapper.find('.btn-therapy-plan').exists()).toBe(true)
+    await wrapper.find('.btn-therapy-plan').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.therapy-modal-card').exists()).toBe(true)
+    await wrapper.find('#therapy-assignee').setValue(member.id)
+    await wrapper.find('#therapy-dose').setValue('1 compressa')
+    await wrapper.findAll('.therapy-time-row input[type="time"]')[0].setValue('08:00')
+    await wrapper.find('.btn-add-therapy-time').trigger('click')
+    const times = wrapper.findAll('.therapy-time-row input[type="time"]')
+    await times[1].setValue('20:00')
+    await wrapper.find('#therapy-start-date').setValue('2026-12-11')
+    await wrapper.find('#therapy-end-date').setValue('2026-12-18')
+    await wrapper.find('#therapy-instructions').setValue('Dopo colazione')
+    await wrapper.find('.therapy-modal-card input[type="checkbox"]').setValue(true)
+    await wrapper.find('.therapy-modal-card form').trigger('submit')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/therapies', expect.objectContaining({
+      medicine_id: 'med-1',
+      assigned_user_id: 'member-anna',
+      dose: '1 compressa',
+      times: ['08:00', '20:00'],
+      start_date: '2026-12-11',
+      end_date: '2026-12-18',
+      notify_family: true,
+      active: true
+    }))
+    expect(wrapper.text()).toContain('Anna')
+  })
+
+
+  it('opens the therapy planner from the cabinet header and lets an administrator select the medicine', async () => {
+    const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
+      return Promise.resolve([])
+    })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      id: 'therapy-header', medicine_id: 'med-1', medicine_name: mockMedicines[0].name,
+      assigned_user_id: member.id, assigned_name: member.username, dose: '1 compressa',
+      instructions: '', times: ['08:00'], start_date: '2026-12-11', end_date: '2026-12-18',
+      notify_family: true, active: true,
+      created_at: '2026-12-11T00:00:00Z', updated_at: '2026-12-11T00:00:00Z'
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'parent', username: 'parent', role: 'admin', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    expect(wrapper.find('.btn-therapy-plan-header').exists()).toBe(true)
+    await wrapper.find('.btn-therapy-plan-header').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('#therapy-medicine').exists()).toBe(true)
+    await wrapper.find('#therapy-medicine').setValue('med-1')
+    await wrapper.find('#therapy-assignee').setValue(member.id)
+    await wrapper.find('#therapy-dose').setValue('1 compressa')
+    await wrapper.find('#therapy-start-date').setValue('2026-12-11')
+    await wrapper.find('#therapy-end-date').setValue('2026-12-18')
+    await wrapper.find('.therapy-modal-card form').trigger('submit')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/medicines/therapies', expect.objectContaining({
+      medicine_id: 'med-1',
+      assigned_user_id: 'member-anna',
+      times: ['08:00'],
+      start_date: '2026-12-11',
+      end_date: '2026-12-18',
+      notify_family: true
+    }))
+  })
+
+  it('shows intake action buttons only to the assigned family member', async () => {
+    const todayDate = new Date()
+    const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`
+    const therapy = {
+      id: 'therapy-anna', medicine_id: 'med-1', medicine_name: mockMedicines[0].name,
+      assigned_user_id: 'member-anna', assigned_name: 'Anna', dose: '1 compressa',
+      times: ['08:00'], start_date: today, end_date: today,
+      notify_family: true, active: true,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }
+    const intake = {
+      id: 'intake-anna', therapy_id: therapy.id, scheduled_date: today,
+      scheduled_time: '08:00', status: 'pending', created_at: new Date().toISOString()
+    }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([therapy])
+      if (url === `/api/v1/medicines/therapies/${therapy.id}/intakes`) return Promise.resolve([intake])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [], total: 0 })
+      return Promise.resolve([])
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'member-anna', username: 'anna', role: 'viewer', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+
+    expect(apiClient.get).toHaveBeenCalledWith(`/api/v1/medicines/therapies/${therapy.id}/intakes`)
+    expect(wrapper.find('.btn-intake-taken').exists()).toBe(true)
+    expect(wrapper.find('.btn-intake-not-taken').exists()).toBe(true)
+  })
+
+  it('does not load or show intake action buttons for a family member who is not assigned', async () => {
+    const todayDate = new Date()
+    const today = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`
+    const therapy = {
+      id: 'therapy-anna', medicine_id: 'med-1', medicine_name: mockMedicines[0].name,
+      assigned_user_id: 'member-anna', assigned_name: 'Anna', dose: '1 compressa',
+      times: ['08:00'], start_date: today, end_date: today,
+      notify_family: true, active: true,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([therapy])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [], total: 0 })
+      return Promise.resolve([])
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'member-luca', username: 'luca', role: 'viewer', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+
+    expect(apiClient.get).not.toHaveBeenCalledWith(`/api/v1/medicines/therapies/${therapy.id}/intakes`)
+    expect(wrapper.find('.btn-intake-taken').exists()).toBe(false)
+    expect(wrapper.find('.btn-intake-not-taken').exists()).toBe(false)
+  })
+
+  it('requires an explicit end date before saving a therapy', async () => {
+    const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
+      if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
+      return Promise.resolve([])
+    })
+    const authStore = useAuthStore()
+    authStore.user = { id: 'parent', username: 'parent', role: 'admin', enabled: true } as any
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    await wrapper.find('.btn-therapy-plan').trigger('click')
+    await flushPromises()
+    await wrapper.find('#therapy-assignee').setValue(member.id)
+    await wrapper.find('#therapy-dose').setValue('1 compressa')
+    await wrapper.find('#therapy-start-date').setValue('2026-12-11')
+    await wrapper.find('.therapy-modal-card form').trigger('submit')
+    await flushPromises()
+
+    expect(apiClient.post).not.toHaveBeenCalledWith(
+      '/api/v1/medicines/therapies',
+      expect.anything()
+    )
+    expect(wrapper.text()).toContain('Completa destinatario, dose, orari e periodo.')
+  })
+
+  it('handles a medication action returned by a push notification and clears its URL payload', async () => {
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/medicines') return Promise.resolve([])
+      if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
+      if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
+      return Promise.resolve({ members: [], total: 0 })
+    })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      id: 'intake-1', therapy_id: 'therapy-1', scheduled_date: '2026-12-11',
+      scheduled_time: '08:00', status: 'taken', handled_by_user_id: 'assigned-user',
+      created_at: '2026-12-11T08:00:00Z'
+    })
+    window.history.replaceState({}, '', '/medicines?intake_action=taken&therapy_id=therapy-1&intake_id=intake-1')
+
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/api/v1/medicines/therapies/therapy-1/intakes/intake-1/action',
+      { action: 'taken' }
+    )
+    expect(wrapper.text()).toContain('Assunzione registrata come effettuata.')
+    expect(window.location.search).toBe('')
+    window.history.replaceState({}, '', '/medicines')
+  })
+
+  it('does not expose therapy administration controls to read-only members', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([])
+    const authStore = useAuthStore()
+    authStore.user = { id: 'viewer', username: 'viewer', role: 'viewer', enabled: true } as any
+    const wrapper = mount(MedicinesView)
+    await flushPromises()
+    expect(wrapper.find('.btn-therapy-plan').exists()).toBe(false)
+  })
+
 })

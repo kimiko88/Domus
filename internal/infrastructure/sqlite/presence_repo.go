@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/domus-hub/domus/internal/application/presence"
@@ -60,9 +62,31 @@ func (r *VacationRepository) SetConfig(ctx context.Context, enabled bool, jitter
 	return err
 }
 
-// SaveAction stores a simulated vacation habit action in SQLite.
+// SaveAction stores a simulated vacation habit and its last successful execution checkpoint.
 func (r *VacationRepository) SaveAction(ctx context.Context, act presence.SimulatedAction) error {
-	payloadJSON, _ := json.Marshal(map[string]any{"jitter_min": act.JitterMin})
+	act.ID = strings.TrimSpace(act.ID)
+	act.EntityID = strings.TrimSpace(act.EntityID)
+	act.Command = strings.ToLower(strings.TrimSpace(act.Command))
+	if err := presence.ValidateSimulatedAction(act); err != nil {
+		return err
+	}
+	payloadJSON, err := json.Marshal(struct {
+		JitterMin    int            `json:"jitter_min"`
+		DaysOfWeek   []time.Weekday `json:"days_of_week,omitempty"`
+		LastExecuted time.Time      `json:"last_executed,omitempty"`
+	}{
+		JitterMin: act.JitterMin, DaysOfWeek: act.DaysOfWeek, LastExecuted: act.LastExecuted,
+	})
+	if err != nil {
+		return fmt.Errorf("vacation: encode action checkpoint: %w", err)
+	}
+
+	dayOfWeek := -1
+	if len(act.DaysOfWeek) == 1 {
+		dayOfWeek = int(act.DaysOfWeek[0])
+	}
+	timeOfDay := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC).
+		Add(time.Duration(act.TimeOfDaySec) * time.Second).Format("15:04:05")
 	query := `
 		INSERT INTO vacation_actions (id, entity_id, command, time_of_day, day_of_week, payload_json, enabled)
 		VALUES (?, ?, ?, ?, ?, ?, 1)
@@ -70,51 +94,90 @@ func (r *VacationRepository) SaveAction(ctx context.Context, act presence.Simula
 			entity_id = excluded.entity_id,
 			command = excluded.command,
 			time_of_day = excluded.time_of_day,
-			payload_json = excluded.payload_json;
+			day_of_week = excluded.day_of_week,
+			payload_json = excluded.payload_json,
+			enabled = 1;
 	`
-	timeOfDayStr := fmt.Sprintf("%02d:%02d:%02d", act.TimeOfDaySec/3600, (act.TimeOfDaySec%3600)/60, act.TimeOfDaySec%60)
-	_, err := r.db.ExecContext(ctx, query, act.ID, act.EntityID, act.Command, timeOfDayStr, -1, string(payloadJSON))
+	_, err = r.db.ExecContext(ctx, query, act.ID, act.EntityID, act.Command, timeOfDay, dayOfWeek, string(payloadJSON))
 	return err
 }
 
-// ListActions returns all enrolled simulated vacation habit actions.
+// ListActions returns all enabled simulated vacation habits, including their retry checkpoint.
 func (r *VacationRepository) ListActions(ctx context.Context) ([]presence.SimulatedAction, error) {
-	query := `SELECT id, entity_id, command, time_of_day, payload_json FROM vacation_actions WHERE enabled = 1;`
+	query := `SELECT id, entity_id, command, time_of_day, day_of_week, payload_json
+		FROM vacation_actions WHERE enabled = 1 ORDER BY time_of_day, id;`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var actions []presence.SimulatedAction
+	actions := make([]presence.SimulatedAction, 0)
 	for rows.Next() {
 		var (
 			act        presence.SimulatedAction
 			timeStr    string
+			dayOfWeek  int
 			payloadStr string
 		)
-		if err := rows.Scan(&act.ID, &act.EntityID, &act.Command, &timeStr, &payloadStr); err != nil {
+		if err := rows.Scan(&act.ID, &act.EntityID, &act.Command, &timeStr, &dayOfWeek, &payloadStr); err != nil {
 			return nil, err
 		}
-
-		var h, m, s int
-		_, _ = fmt.Sscanf(timeStr, "%d:%d:%d", &h, &m, &s)
-		act.TimeOfDaySec = h*3600 + m*60 + s
-		act.JitterMin = 15
-
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(payloadStr), &payload); err == nil {
-			if j, ok := payload["jitter_min"].(float64); ok {
-				act.JitterMin = int(j)
+		parsedTime, parseErr := time.Parse("15:04:05", timeStr)
+		if parseErr != nil {
+			parsedTime, parseErr = time.Parse("15:04", timeStr) // compatibility with earlier records
+		}
+		if parseErr != nil {
+			return nil, fmt.Errorf("vacation: invalid stored time %q for action %s: %w", timeStr, act.ID, parseErr)
+		}
+		act.TimeOfDaySec = parsedTime.Hour()*3600 + parsedTime.Minute()*60 + parsedTime.Second()
+		act.JitterMin = 15 // legacy default
+		var payload struct {
+			JitterMin    *int           `json:"jitter_min"`
+			DaysOfWeek   []time.Weekday `json:"days_of_week"`
+			LastExecuted time.Time      `json:"last_executed"`
+		}
+		if payloadStr != "" {
+			if err := json.Unmarshal([]byte(payloadStr), &payload); err != nil {
+				return nil, fmt.Errorf("vacation: decode stored action %s: %w", act.ID, err)
 			}
 		}
-
+		if payload.JitterMin != nil {
+			act.JitterMin = *payload.JitterMin
+		}
+		act.DaysOfWeek = payload.DaysOfWeek
+		if len(act.DaysOfWeek) == 0 && dayOfWeek >= 0 {
+			act.DaysOfWeek = []time.Weekday{time.Weekday(dayOfWeek)}
+		}
+		act.LastExecuted = payload.LastExecuted
+		if err := presence.ValidateSimulatedAction(act); err != nil {
+			return nil, fmt.Errorf("vacation: invalid stored action %s: %w", act.ID, err)
+		}
 		actions = append(actions, act)
 	}
-	if actions == nil {
-		actions = []presence.SimulatedAction{}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return actions, nil
+}
+
+// DeleteAction disables a stored routine so it cannot be replayed after restart.
+func (r *VacationRepository) DeleteAction(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return errors.New("vacation: action id is required")
+	}
+	result, err := r.db.ExecContext(ctx, `DELETE FROM vacation_actions WHERE id = ?;`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // CommuteRepository handles SQLite persistence for real-time user commute locations and ETA.

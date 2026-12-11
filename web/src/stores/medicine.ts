@@ -6,6 +6,8 @@ import type {
   Medicine,
   MedicineLocation,
   MedicineAlert,
+  MedicineTherapy,
+  MedicineTherapyIntake,
   AIFARecord,
   DatamatrixParseResult
 } from '../api/types'
@@ -13,6 +15,8 @@ import type {
 export const useMedicineStore = defineStore('medicine', () => {
   const medicines = ref<Medicine[]>([])
   const alerts = ref<MedicineAlert[]>([])
+  const therapies = ref<MedicineTherapy[]>([])
+  const therapyIntakes = ref<Record<string, MedicineTherapyIntake[]>>({})
   const aifaSearchResults = ref<AIFARecord[]>([])
 
   const selectedLocation = ref<MedicineLocation | 'all'>('all')
@@ -119,6 +123,57 @@ export const useMedicineStore = defineStore('medicine', () => {
     } catch (err: any) {
       console.warn('Impossibile recuperare gli alert farmaci:', err)
     }
+  }
+
+  async function fetchTherapies(medicineId?: string): Promise<MedicineTherapy[]> {
+    const params = medicineId ? { medicine_id: medicineId } : {}
+    const data = await apiClient.get<MedicineTherapy[]>('/api/v1/medicines/therapies', params)
+    const received = Array.isArray(data) ? data : []
+    if (medicineId) {
+      therapies.value = [...therapies.value.filter(item => item.medicine_id !== medicineId), ...received]
+    } else {
+      therapies.value = received
+    }
+    return received
+  }
+
+  async function createTherapy(payload: Omit<MedicineTherapy, 'id' | 'medicine_name' | 'assigned_name' | 'created_at' | 'updated_at' | 'created_by'>): Promise<MedicineTherapy> {
+    const created = await apiClient.post<MedicineTherapy>('/api/v1/medicines/therapies', payload)
+    therapies.value = [...therapies.value.filter(item => item.id !== created.id), created]
+    return created
+  }
+
+  async function updateTherapy(id: string, payload: Omit<MedicineTherapy, 'medicine_name' | 'assigned_name' | 'created_at' | 'updated_at' | 'created_by'>): Promise<MedicineTherapy> {
+    const updated = await apiClient.put<MedicineTherapy>(`/api/v1/medicines/therapies/${encodeURIComponent(id)}`, payload)
+    const index = therapies.value.findIndex(item => item.id === id)
+    if (index >= 0) therapies.value[index] = updated
+    else therapies.value.push(updated)
+    return updated
+  }
+
+  async function deleteTherapy(id: string): Promise<void> {
+    await apiClient.delete(`/api/v1/medicines/therapies/${encodeURIComponent(id)}`)
+    therapies.value = therapies.value.filter(item => item.id !== id)
+  }
+
+  async function fetchTherapyIntakes(id: string): Promise<MedicineTherapyIntake[]> {
+    const data = await apiClient.get<MedicineTherapyIntake[]>(
+      `/api/v1/medicines/therapies/${encodeURIComponent(id)}/intakes`
+    )
+    const received = Array.isArray(data) ? data : []
+    therapyIntakes.value[id] = received
+    return received
+  }
+
+  async function resolveTherapyIntake(therapyId: string, intakeId: string, action: 'taken' | 'not_taken'): Promise<MedicineTherapyIntake> {
+    const updated = await apiClient.post<MedicineTherapyIntake>(
+      `/api/v1/medicines/therapies/${encodeURIComponent(therapyId)}/intakes/${encodeURIComponent(intakeId)}/action`,
+      { action }
+    )
+    therapyIntakes.value[therapyId] = (therapyIntakes.value[therapyId] || []).map(item =>
+      item.id === updated.id ? updated : item
+    )
+    return updated
   }
 
   async function fetchPAODefault(name: string): Promise<{ found: boolean; pao_days: number }> {
@@ -246,6 +301,8 @@ export const useMedicineStore = defineStore('medicine', () => {
   return {
     medicines,
     alerts,
+    therapies,
+    therapyIntakes,
     aifaSearchResults,
     selectedLocation,
     selectedStatus,
@@ -260,6 +317,12 @@ export const useMedicineStore = defineStore('medicine', () => {
     filteredMedicines,
     fetchMedicines,
     fetchAlerts,
+    fetchTherapies,
+    createTherapy,
+    updateTherapy,
+    deleteTherapy,
+    fetchTherapyIntakes,
+    resolveTherapyIntake,
     createMedicine,
     createMedicineBatch,
     fetchPAODefault,

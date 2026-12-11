@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	_ "time/tzdata"
 	"time"
 
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
@@ -21,6 +22,7 @@ type ReminderScheduler struct {
 	chores     domainchore.Repository
 	medicines  domainmedicine.Repository
 	pantry     domainpantry.PantryRepository
+	therapies  domainmedicine.TherapyRepository
 	interval   time.Duration
 	logger     *slog.Logger
 	mu         sync.Mutex
@@ -34,11 +36,18 @@ func NewReminderScheduler(push *WebPushService, chores domainchore.Repository, m
 	return &ReminderScheduler{push: push, chores: chores, medicines: medicines, pantry: pantry, interval: interval, logger: logger}
 }
 
+// WithMedicineTherapies attaches the medication plan repository without changing
+// the scheduler constructor used by existing integrations.
+func (s *ReminderScheduler) WithMedicineTherapies(repo domainmedicine.TherapyRepository) *ReminderScheduler {
+	s.therapies = repo
+	return s
+}
+
 func (s *ReminderScheduler) Start(parent context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil { return errors.New("web push reminder scheduler is already running") }
-	if s.push == nil || !s.push.Enabled() { return nil }
+	if (s.push == nil || !s.push.Enabled()) && s.therapies == nil { return nil }
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
 	s.done = make(chan struct{})
@@ -85,8 +94,15 @@ func (s *ReminderScheduler) loop(ctx context.Context, done chan struct{}) {
 
 // Check evaluates household inventory against each subscribed user's preferences.
 func (s *ReminderScheduler) Check(ctx context.Context) error {
-	if s.push == nil || !s.push.Enabled() { return nil }
+	if s.therapies == nil && (s.push == nil || !s.push.Enabled()) { return nil }
 	var failures []error
+
+	if err := s.checkMedicineIntakes(ctx); err != nil {
+		failures = append(failures, err)
+	}
+	if s.push == nil || !s.push.Enabled() {
+		return errors.Join(failures...)
+	}
 
 	if s.chores != nil {
 		overdue, listErr := s.chores.List(ctx, domainchore.Filter{Status: domainchore.StatusOverdue})
@@ -205,3 +221,113 @@ func daysUntil(value string, now time.Time) (int, bool) {
 	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	return int(date.Sub(today).Hours() / 24), true
 }
+
+
+func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
+	if s.therapies == nil {
+		return nil
+	}
+	var failures []error
+	recipientIDs := []string{}
+	if s.push != nil && s.push.Enabled() {
+		recipients, recipientErr := s.push.Recipients(ctx, "medicine_intake_alerts")
+		if recipientErr != nil {
+			failures = append(failures, fmt.Errorf("list medicine intake recipients: %w", recipientErr))
+		} else {
+			recipientIDs = uniqueRecipientIDs(recipients)
+		}
+	}
+	location, err := time.LoadLocation("Europe/Rome")
+	if err != nil {
+		location = time.Local
+	}
+	now := time.Now().In(location)
+	date := now.Format("2006-01-02")
+	therapies, err := s.therapies.ListActiveTherapies(ctx, date)
+	if err != nil {
+		return errors.Join(append(failures, fmt.Errorf("list active medicine therapies: %w", err))...)
+	}
+	for _, therapy := range therapies {
+		if therapy == nil || !therapy.Active {
+			continue
+		}
+		for _, timeText := range therapy.Times {
+			parsed, parseErr := time.Parse("15:04", timeText)
+			if parseErr != nil {
+				failures = append(failures, fmt.Errorf("therapy %s has invalid time %q: %w", therapy.ID, timeText, parseErr))
+				continue
+			}
+			scheduled := time.Date(now.Year(), now.Month(), now.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
+			lateBy := now.Sub(scheduled)
+			if lateBy < 0 {
+				continue
+			}
+			intake, _, intakeErr := s.therapies.CreateIntakeIfAbsent(ctx, therapy.ID, date, timeText)
+			if intakeErr != nil {
+				failures = append(failures, fmt.Errorf("create intake for therapy %s at %s: %w", therapy.ID, timeText, intakeErr))
+				continue
+			}
+			if intake == nil || intake.Status != domainmedicine.IntakePending {
+				continue
+			}
+			// Always retain a pending dose for the assigned member's in-app
+			// history. Push delivery is restricted to a short grace window.
+			if lateBy > 3*time.Minute {
+				continue
+			}
+
+			for _, userID := range recipientIDs {
+				assigned := userID == therapy.AssignedUserID
+				if !assigned && !therapy.NotifyFamily {
+					continue
+				}
+				title, body, data, shouldSend := medicineIntakePushForUser(therapy, intake, userID)
+				if !shouldSend {
+					continue
+				}
+				key := "medicine:intake:" + intake.ID
+				if err := s.push.SendOnce(ctx, userID, key, title, body, "medicine_intake_alerts", data); err != nil {
+					failures = append(failures, fmt.Errorf("send medicine intake reminder for therapy %s to user %s: %w", therapy.ID, userID, err))
+				}
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
+
+func medicineIntakePushForUser(therapy *domainmedicine.Therapy, intake *domainmedicine.TherapyIntake, userID string) (string, string, map[string]any, bool) {
+	if therapy == nil || intake == nil || userID == "" {
+		return "", "", nil, false
+	}
+	assigned := userID == therapy.AssignedUserID
+	if !assigned && !therapy.NotifyFamily {
+		return "", "", nil, false
+	}
+	title := "Promemoria terapia familiare"
+	body := therapy.AssignedName + " deve assumere " + therapy.MedicineName + " (" + therapy.Dose + ")."
+	data := map[string]any{
+		"kind": "medicine_intake_family_notice",
+		"name": therapy.MedicineName,
+		"dose": therapy.Dose,
+		"assigned_name": therapy.AssignedName,
+		"scheduled_date": intake.ScheduledDate,
+		"scheduled_time": intake.ScheduledTime,
+		"medicine_id": therapy.MedicineID,
+		"url": "/medicines",
+	}
+	if assigned {
+		title = "Promemoria assunzione farmaco"
+		body = therapy.MedicineName + " · " + therapy.Dose
+		data["kind"] = "medicine_intake_due"
+		data["therapy_id"] = therapy.ID
+		data["intake_id"] = intake.ID
+		data["assigned_user_id"] = therapy.AssignedUserID
+		data["actions"] = []map[string]string{
+			{"action": domainmedicine.IntakeTaken, "title": "Assunto"},
+			{"action": domainmedicine.IntakeNotTaken, "title": "Non assunto"},
+		}
+	}
+	return title, body, data, true
+}
+

@@ -21,6 +21,7 @@ import (
 	domclimate "github.com/domus-hub/domus/internal/domain/climate_history"
 	"github.com/domus-hub/domus/internal/domain/integration"
 	"github.com/domus-hub/domus/internal/domain/logbook"
+	domainmedicine "github.com/domus-hub/domus/internal/domain/medicine"
 	"github.com/domus-hub/domus/internal/domain/notification"
 	"github.com/domus-hub/domus/internal/domain/scene"
 	"github.com/domus-hub/domus/internal/domain/schedule"
@@ -81,6 +82,7 @@ type Repositories struct {
 	Finance              *FinanceRepository
 	Pantry               *PantryRepository
 	Medicines            *MedicineRepository
+	MedicineTherapies    domainmedicine.TherapyRepository
 	PredictiveClimate    *PredictiveClimateRepository
 	NVR                  *NVRRepository
 	Anomaly              *AnomalyRepository
@@ -142,6 +144,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Finance:              NewFinanceRepository(db),
 		Pantry:               NewPantryRepository(db),
 		Medicines:            NewMedicineRepository(db),
+		MedicineTherapies:    NewMedicineTherapyRepository(db),
 		PredictiveClimate:    NewPredictiveClimateRepository(db),
 		NVR:                  NewNVRRepository(db),
 		Anomaly:              NewAnomalyRepository(db),
@@ -214,6 +217,7 @@ func NewRepositoriesWithPool(pool *DBPool) *Repositories {
 		Finance:              NewFinanceRepository(writeDB),
 		Pantry:               NewPantryRepository(writeDB),
 		Medicines:            NewMedicineRepository(writeDB),
+		MedicineTherapies:    NewMedicineTherapyRepository(writeDB),
 		PredictiveClimate:    NewPredictiveClimateRepository(writeDB),
 		NVR:                  NewNVRRepository(writeDB),
 		Anomaly:              NewAnomalyRepository(writeDB),

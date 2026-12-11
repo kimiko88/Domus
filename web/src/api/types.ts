@@ -1117,6 +1117,37 @@ export interface Medicine {
   updated_at: string
 }
 
+export interface MedicineTherapy {
+  id: string
+  medicine_id: string
+  medicine_name?: string
+  assigned_user_id: string
+  assigned_name?: string
+  dose: string
+  instructions?: string
+  times: string[]
+  start_date: string
+  end_date: string
+  notify_family: boolean
+  active: boolean
+  created_by?: string
+  created_at: string
+  updated_at: string
+}
+
+export type MedicineIntakeStatus = 'pending' | 'taken' | 'not_taken'
+
+export interface MedicineTherapyIntake {
+  id: string
+  therapy_id: string
+  scheduled_date: string
+  scheduled_time: string
+  status: MedicineIntakeStatus
+  handled_by_user_id?: string
+  handled_at?: string
+  created_at: string
+}
+
 export interface DatamatrixParseResult {
   aic?: string
   gtin?: string
@@ -1347,7 +1378,11 @@ export interface VacationSimulatedAction {
   entity_id: string
   command: string
   typical_time: string
-  parameters?: Record<string, any>
+  time_of_day_s?: number
+  jitter_min?: number
+  days_of_week?: number[]
+  last_executed?: string
+  parameters?: Record<string, unknown>
 }
 
 export interface CommuteLocationUpdate {

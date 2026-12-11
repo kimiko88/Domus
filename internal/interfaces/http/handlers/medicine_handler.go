@@ -10,11 +10,15 @@ import (
 
 	appMed "github.com/domus-hub/domus/internal/application/medicine"
 	domainMed "github.com/domus-hub/domus/internal/domain/medicine"
+	"github.com/domus-hub/domus/internal/domain/user"
+	"github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/go-chi/chi/v5"
 )
 
 type MedicineHandler struct {
 	svc *appMed.Service
+	therapies domainMed.TherapyRepository
+	users user.UserRepository
 }
 
 func NewMedicineHandler(svc *appMed.Service) *MedicineHandler {
@@ -31,6 +35,19 @@ func (h *MedicineHandler) RegisterRoutes(r chi.Router) {
 		mr.Get("/pao-default", h.GetPAODefault)
 		mr.Put("/pao-default", h.SavePAODefault)
 		mr.Post("/batch", h.CreateBatch)
+		if h.therapies != nil {
+			mr.Route("/therapies", func(tr chi.Router) {
+				tr.Get("/", h.ListTherapies)
+				tr.Post("/", h.CreateTherapy)
+				tr.Route("/{id}", func(ir chi.Router) {
+					ir.Get("/", h.GetTherapy)
+					ir.Put("/", h.UpdateTherapy)
+					ir.Delete("/", h.DeleteTherapy)
+					ir.Get("/intakes", h.ListTherapyIntakes)
+					ir.Post("/intakes/{intakeID}/action", h.HandleTherapyIntakeAction)
+				})
+			})
+		}
 
 		mr.Route("/{id}", func(idR chi.Router) {
 			idR.Get("/", h.Get)
@@ -319,4 +336,203 @@ func (h *MedicineHandler) CreateBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, items)
+}
+
+ 
+// WithTherapies attaches family medication schedules and user validation.
+func (h *MedicineHandler) WithTherapies(repo domainMed.TherapyRepository, users user.UserRepository) *MedicineHandler {
+	h.therapies = repo
+	h.users = users
+	return h
+}
+
+func (h *MedicineHandler) currentUser(w http.ResponseWriter, r *http.Request) *user.User {
+	current := middleware.GetUser(r.Context())
+	if current == nil {
+		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
+	}
+	return current
+}
+
+func (h *MedicineHandler) canManageTherapies(w http.ResponseWriter, r *http.Request) *user.User {
+	current := h.currentUser(w, r)
+	if current == nil { return nil }
+	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "only an administrator or operator can manage medication therapies")
+		return nil
+	}
+	return current
+}
+
+func (h *MedicineHandler) validateTherapyReferences(w http.ResponseWriter, r *http.Request, therapy *domainMed.Therapy) bool {
+	if _, err := h.svc.GetMedicine(r.Context(), therapy.MedicineID); err != nil {
+		if errors.Is(err, domainMed.ErrMedicineNotFound) {
+			writeError(w, http.StatusNotFound, "MEDICINE_NOT_FOUND", "medicine not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, "MEDICINE_LOOKUP_FAILED", "could not validate medicine")
+		}
+		return false
+	}
+	if h.users == nil {
+		writeError(w, http.StatusServiceUnavailable, "FAMILY_DIRECTORY_UNAVAILABLE", "family directory is not available")
+		return false
+	}
+	member, err := h.users.GetByID(r.Context(), therapy.AssignedUserID)
+	if err != nil || member == nil || !member.Enabled || member.IsGuest {
+		writeError(w, http.StatusBadRequest, "INVALID_ASSIGNEE", "assigned family member is not an active household account")
+		return false
+	}
+	return true
+}
+
+func (h *MedicineHandler) ListTherapies(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
+	items, err := h.therapies.ListTherapies(r.Context(), r.URL.Query().Get("medicine_id"))
+	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_LIST_FAILED", "could not list medication therapies"); return }
+	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator {
+		visible := make([]*domainMed.Therapy, 0, len(items))
+		for _, item := range items {
+			if item != nil && item.AssignedUserID == current.ID {
+				visible = append(visible, item)
+			}
+		}
+		items = visible
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *MedicineHandler) GetTherapy(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
+	item, err := h.therapies.GetTherapy(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_READ_FAILED", "could not load medication therapy"); return }
+	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator && item.AssignedUserID != current.ID {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "only the assigned family member can view this medication therapy")
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *MedicineHandler) CreateTherapy(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.canManageTherapies(w, r)
+	if current == nil { return }
+	var therapy domainMed.Therapy
+	if err := json.NewDecoder(r.Body).Decode(&therapy); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed medication therapy")
+		return
+	}
+	therapy.ID = "" // IDs are generated by the server.
+	therapy.CreatedBy = current.ID
+	therapy.Active = true
+	if !h.validateTherapyReferences(w, r, &therapy) { return }
+	if err := therapy.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if err := h.therapies.SaveTherapy(r.Context(), &therapy); err != nil {
+		writeError(w, http.StatusInternalServerError, "THERAPY_CREATE_FAILED", "could not save medication therapy")
+		return
+	}
+	writeJSON(w, http.StatusCreated, therapy)
+}
+
+func (h *MedicineHandler) UpdateTherapy(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.canManageTherapies(w, r)
+	if current == nil { return }
+	id := chi.URLParam(r, "id")
+	existing, err := h.therapies.GetTherapy(r.Context(), id)
+	if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_READ_FAILED", "could not load medication therapy"); return }
+	var updated domainMed.Therapy
+	if err := json.NewDecoder(r.Body).Decode(&updated); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed medication therapy")
+		return
+	}
+	updated.ID = existing.ID
+	updated.CreatedBy = existing.CreatedBy
+	updated.CreatedAt = existing.CreatedAt
+	if !h.validateTherapyReferences(w, r, &updated) { return }
+	if err := updated.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if err := h.therapies.SaveTherapy(r.Context(), &updated); err != nil {
+		writeError(w, http.StatusInternalServerError, "THERAPY_UPDATE_FAILED", "could not update medication therapy")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *MedicineHandler) DeleteTherapy(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	if h.canManageTherapies(w, r) == nil { return }
+	id := chi.URLParam(r, "id")
+	if err := h.therapies.DeleteTherapy(r.Context(), id); err != nil {
+		if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
+		writeError(w, http.StatusInternalServerError, "THERAPY_DELETE_FAILED", "could not delete medication therapy")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
+}
+
+func (h *MedicineHandler) ListTherapyIntakes(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
+	therapy, err := h.therapies.GetTherapy(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_READ_FAILED", "could not load medication therapy"); return }
+	if current.ID != therapy.AssignedUserID && current.Role != user.RoleAdmin && current.Role != user.RoleOperator {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "only the assigned family member can view dose history")
+		return
+	}
+	items, err := h.therapies.ListIntakes(r.Context(), therapy.ID)
+	if err != nil { writeError(w, http.StatusInternalServerError, "INTAKE_LIST_FAILED", "could not list medication intake history"); return }
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *MedicineHandler) HandleTherapyIntakeAction(w http.ResponseWriter, r *http.Request) {
+	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
+	therapy, err := h.therapies.GetTherapy(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_READ_FAILED", "could not load medication therapy"); return }
+	if current.ID != therapy.AssignedUserID {
+		writeError(w, http.StatusForbidden, "NOT_ASSIGNED_RECIPIENT", "only the family member assigned to this therapy can confirm the dose")
+		return
+	}
+	intakeID := chi.URLParam(r, "intakeID")
+	intake, err := h.therapies.GetIntake(r.Context(), intakeID)
+	if errors.Is(err, domainMed.ErrIntakeNotFound) { writeError(w, http.StatusNotFound, "INTAKE_NOT_FOUND", "scheduled intake not found"); return }
+	if err != nil { writeError(w, http.StatusInternalServerError, "INTAKE_READ_FAILED", "could not load scheduled intake"); return }
+	if intake.TherapyID != therapy.ID {
+		writeError(w, http.StatusNotFound, "INTAKE_NOT_FOUND", "scheduled intake does not belong to this therapy")
+		return
+	}
+	var req struct { Action string `json:"action"` }
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed intake action")
+		return
+	}
+	if req.Action != domainMed.IntakeTaken && req.Action != domainMed.IntakeNotTaken {
+		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "action must be taken or not_taken")
+		return
+	}
+	updated, err := h.therapies.ResolveIntake(r.Context(), intake.ID, req.Action, current.ID)
+	if errors.Is(err, domainMed.ErrIntakeAlreadyResolved) {
+		writeError(w, http.StatusConflict, "INTAKE_ALREADY_RESOLVED", "this dose has already been confirmed")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTAKE_ACTION_FAILED", "could not record medication intake")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }

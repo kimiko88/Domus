@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useNotificationsStore } from '../stores/notifications'
 import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
@@ -45,6 +46,7 @@ interface UtilityMeterList { meters: UtilityMeter[]; total: number }
 
 const notify = useNotificationsStore()
 const auth = useAuthStore()
+const { t } = useI18n()
 const activeTab = ref<Tab>('assets')
 const loading = ref(false)
 const saving = ref(false)
@@ -84,7 +86,8 @@ const assetForm = ref({
 const maintenanceForm = ref({
   asset_id: '', title: '', description: '', kind: 'inspection',
   due_at: '', recurrence: 'none' as HomeMaintenanceRecord['recurrence'],
-  provider: '', cost_eur: 0, appointment_at: '', purchase_item: ''
+  provider: '', cost_eur: 0, appointment_at: '', purchase_item: '',
+  auto_create_chore: false, auto_create_appointment: false, auto_add_shopping_item: false
 })
 const documentForm = ref({
   title: '', category: 'manual' as HomeCareDocument['category'], asset_id: '', maintenance_id: ''
@@ -257,21 +260,79 @@ async function saveAsset() {
 }
 
 async function saveMaintenance() {
-  if (!maintenanceForm.value.title.trim() || saving.value) return
+  const form = maintenanceForm.value
+  if (!form.title.trim() || saving.value) return
+  if (form.auto_create_chore && !form.due_at) {
+    notify.error(t('maintenanceAutomation.invalidChoreTitle'), t('maintenanceAutomation.invalidChoreDesc'))
+    return
+  }
+  if (form.auto_create_appointment && !form.appointment_at) {
+    notify.error(t('maintenanceAutomation.invalidAppointmentTitle'), t('maintenanceAutomation.invalidAppointmentDesc'))
+    return
+  }
+  if (form.auto_add_shopping_item && !form.purchase_item.trim()) {
+    notify.error(t('maintenanceAutomation.invalidShoppingTitle'), t('maintenanceAutomation.invalidShoppingDesc'))
+    return
+  }
+
   saving.value = true
   try {
-    await apiClient.post('/api/v1/home-care/maintenance', {
-      ...maintenanceForm.value,
-      due_at: dateTimeToISO(maintenanceForm.value.due_at),
-      appointment_at: dateTimeToISO(maintenanceForm.value.appointment_at),
+    const created = await apiClient.post<HomeMaintenanceRecord>('/api/v1/home-care/maintenance', {
+      asset_id: form.asset_id,
+      title: form.title,
+      description: form.description,
+      kind: form.kind,
+      due_at: dateTimeToISO(form.due_at),
+      recurrence: form.recurrence,
+      provider: form.provider,
+      cost_eur: form.cost_eur,
+      appointment_at: dateTimeToISO(form.appointment_at),
+      purchase_item: form.purchase_item,
       status: 'planned'
     })
+    if (!created?.id) throw new Error('The maintenance record was saved without an identifier.')
+
+    const linkedOperations: Array<{ key: string; run: () => Promise<unknown> }> = []
+    const base = `/api/v1/home-care/maintenance/${encodeURIComponent(created.id)}`
+    if (form.auto_create_chore) {
+      linkedOperations.push({
+        key: t('maintenanceAutomation.chore'),
+        run: () => apiClient.post(`${base}/task`, {})
+      })
+    }
+    if (form.auto_create_appointment) {
+      linkedOperations.push({
+        key: t('maintenanceAutomation.appointment'),
+        run: () => apiClient.post(`${base}/appointment`, {})
+      })
+    }
+    if (form.auto_add_shopping_item) {
+      linkedOperations.push({
+        key: t('maintenanceAutomation.shopping'),
+        run: () => apiClient.post(`${base}/shopping-item`, {})
+      })
+    }
+
+    const results = await Promise.allSettled(linkedOperations.map(operation => operation.run()))
+    const failed: string[] = []
+    results.forEach((result, index) => {
+      if (result.status === 'rejected' && linkedOperations[index]) {
+        failed.push(linkedOperations[index].key)
+      }
+    })
+
     showMaintenanceForm.value = false
     maintenanceForm.value = {
       asset_id: '', title: '', description: '', kind: 'inspection',
-      due_at: '', recurrence: 'none', provider: '', cost_eur: 0, appointment_at: '', purchase_item: ''
+      due_at: '', recurrence: 'none', provider: '', cost_eur: 0, appointment_at: '', purchase_item: '',
+      auto_create_chore: false, auto_create_appointment: false, auto_add_shopping_item: false
     }
-    notify.success('Intervento pianificato', 'Puoi convertirlo in una faccenda per assegnarlo alla famiglia.')
+    if (failed.length) {
+      notify.error(t('maintenanceAutomation.partialTitle'),
+        t('maintenanceAutomation.partialDesc', { items: failed.join(', ') }))
+    } else {
+      notify.success(t('maintenanceAutomation.successTitle'), t('maintenanceAutomation.successDesc'))
+    }
     await loadData()
   } catch (error: any) {
     notify.error('Salvataggio non riuscito', error?.message || 'Controlla i dati e i permessi.')
@@ -741,7 +802,7 @@ onMounted(loadData)
     </div>
 
     <div v-if="showMaintenanceForm" class="modal-backdrop" @click.self="showMaintenanceForm = false">
-      <form class="modal-card" @submit.prevent="saveMaintenance">
+      <form class="modal-card" data-testid="maintenance-form" @submit.prevent="saveMaintenance">
         <div class="modal-heading"><div><h2>Pianifica manutenzione</h2><p>Definisci scadenza, ricorrenza e costo previsto.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showMaintenanceForm = false"><X :size="18" /></button></div>
         <label>Impianto<select v-model="maintenanceForm.asset_id"><option value="">Generale / non associato</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
         <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="150" placeholder="Es. Revisione annuale caldaia" /></label>
@@ -754,6 +815,21 @@ onMounted(loadData)
           <label>Costo previsto (€)<input v-model.number="maintenanceForm.cost_eur" type="number" min="0" step="0.01" /></label>
           <label>Materiale / ricambio da acquistare<input v-model="maintenanceForm.purchase_item" maxlength="180" placeholder="Es. filtro caldaia modello XYZ" /></label>
         </div>
+        <section class="maintenance-auto-links" :aria-label="t('maintenanceAutomation.title')">
+          <h3>{{ t('maintenanceAutomation.title') }}</h3>
+          <label class="maintenance-auto-link-option">
+            <input v-model="maintenanceForm.auto_create_chore" name="auto_create_chore" type="checkbox" :disabled="!maintenanceForm.due_at && !maintenanceForm.auto_create_chore" />
+            <span>{{ t('maintenanceAutomation.createChore') }}</span>
+          </label>
+          <label class="maintenance-auto-link-option">
+            <input v-model="maintenanceForm.auto_create_appointment" name="auto_create_appointment" type="checkbox" :disabled="!maintenanceForm.appointment_at && !maintenanceForm.auto_create_appointment" />
+            <span>{{ t('maintenanceAutomation.createAppointment') }}</span>
+          </label>
+          <label class="maintenance-auto-link-option">
+            <input v-model="maintenanceForm.auto_add_shopping_item" name="auto_add_shopping_item" type="checkbox" :disabled="!maintenanceForm.purchase_item.trim() && !maintenanceForm.auto_add_shopping_item" />
+            <span>{{ t('maintenanceAutomation.addShoppingItem') }}</span>
+          </label>
+        </section>
         <label>Descrizione<textarea v-model="maintenanceForm.description" rows="3" /></label>
         <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showMaintenanceForm = false">Annulla</button><button class="action-btn primary" :disabled="saving" type="submit">{{ saving ? 'Salvataggio…' : 'Pianifica' }}</button></div>
       </form>
@@ -822,6 +898,24 @@ onMounted(loadData)
 .text-action:hover { text-decoration:underline; }
 .maintenance-heading, .consumption-heading { margin-top:1.25rem; }
 .table-card { padding:.2rem 1rem; }
+.maintenance-auto-links {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+  border-radius: 12px;
+  background: var(--bg-surface-hover);
+}
+.maintenance-auto-links h3 { margin: 0; font-size: 0.9rem; }
+.maintenance-auto-link-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  color: var(--text-main);
+  font-size: 0.85rem;
+}
+.maintenance-auto-link-option input { margin-top: 0.15rem; accent-color: var(--accent, #38bdf8); }
+.maintenance-auto-link-option input:disabled { opacity: 0.45; }
 .maintenance-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(130px,1fr) 100px minmax(145px,auto); align-items:center; gap:.8rem; padding:.8rem 0; border-bottom:1px solid var(--border-subtle,rgba(148,163,184,.14)); }
 .maintenance-row:last-child { border-bottom:0; }
 .maintenance-main { display:flex; align-items:center; gap:.7rem; min-width:0; }

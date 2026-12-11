@@ -141,7 +141,40 @@ describe('Localization (i18n)', () => {
       ['guide', 'sec17H3'],
       ['guide', 'sec18Title'],
       ['automations', 'graphErrors', 'conditionTitles', 'state'],
-      ['pantry', 'view', 'kpis', 'filterExpiring']
+      ['pantry', 'view', 'kpis', 'filterExpiring'],
+      ['zones', 'vacationDesc'],
+      ['zones', 'vacationLoadFailed'],
+      ['zones', 'actionsLoadFailed'],
+      ['zones', 'vacationSaveFailed'],
+      ['zones', 'actionSaveFailed'],
+      ['zones', 'actionDeleteFailed'],
+      ['zones', 'confirmDeleteAction'],
+      ['zones', 'deleteActionAria'],
+      ['zones', 'removeAction'],
+      ['zones', 'commandTurnOn'],
+      ['zones', 'commandTurnOff'],
+      ['zones', 'commandToggle'],
+      ['zones', 'commandOpen'],
+      ['zones', 'commandClose'],
+      ['zones', 'daysOfWeek'],
+      ['zones', 'everyDay'],
+      ['zones', 'safeTargetsHint'],
+      ['zones', 'weekdays', 'mon'],
+      ['zones', 'weekdays', 'tue'],
+      ['zones', 'weekdays', 'wed'],
+      ['zones', 'weekdays', 'thu'],
+      ['zones', 'weekdays', 'fri'],
+      ['zones', 'weekdays', 'sat'],
+      ['zones', 'weekdays', 'sun'],
+      ['maintenanceAutomation', 'title'],
+      ['maintenanceAutomation', 'createChore'],
+      ['maintenanceAutomation', 'createAppointment'],
+      ['maintenanceAutomation', 'addShoppingItem'],
+      ['maintenanceAutomation', 'invalidChoreDesc'],
+      ['maintenanceAutomation', 'invalidAppointmentDesc'],
+      ['maintenanceAutomation', 'invalidShoppingDesc'],
+      ['maintenanceAutomation', 'successDesc'],
+      ['maintenanceAutomation', 'partialDesc']
     ]
 
     for (const { code, catalog } of locales) {
@@ -221,4 +254,34 @@ describe('Localization (i18n)', () => {
       { code: 'ru', name: 'Русский', flag: '🇷🇺' }
     ])
   })
+
+  it('localizes medication therapy and reminder preferences in every supported language', () => {
+    const locales = [
+      { code: 'it', catalog: itLocale },
+      { code: 'en', catalog: enLocale },
+      { code: 'fr', catalog: frLocale },
+      { code: 'es', catalog: esLocale },
+      { code: 'de', catalog: deLocale },
+      { code: 'ru', catalog: ruLocale }
+    ]
+    for (const { code, catalog } of locales) {
+      expect(catalog.medicines.planTherapy, `missing therapy label for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyEndDate, `missing end date for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyActionOnlyAssignee, `missing permission explanation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyPlannerHint, `missing planner explanation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMedicine, `missing medicine selector label for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyChooseMedicine, `missing medicine selector placeholder for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyChooseMedicineError, `missing medicine selection validation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMembersLoading, `missing family loading copy for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMembersLoadFailed, `missing family loading error for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyNoMembers, `missing no family members state for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyManagementPermissionHint, `missing role hint for ${code}`).toBeTruthy()
+      if (code !== 'en') {
+        expect(catalog.medicines.therapyPlannerHint).not.toBe(enLocale.medicines.therapyPlannerHint)
+        expect(catalog.medicines.therapyManagementPermissionHint).not.toBe(enLocale.medicines.therapyManagementPermissionHint)
+      }
+      expect(catalog.settings.webPush.medicineIntake, `missing intake preference for ${code}`).toBeTruthy()
+    }
+  })
+
 })

@@ -174,6 +174,7 @@
           {{ t('zones.inactiveBanner') }}
         </span>
       </div>
+      <p v-if="vacationError" class="vacation-error" role="alert">{{ vacationError }}</p>
 
       <!-- Simulated Actions List -->
       <div class="vacation-actions-wrap">
@@ -195,7 +196,7 @@
         <div v-else class="va-actions-grid">
           <div
             v-for="action in simulatedActions"
-            :key="action.entity_id + action.typical_time"
+            :key="action.id || (action.entity_id + action.typical_time)"
             class="va-action-card"
           >
             <div class="va-action-icon">⏰</div>
@@ -204,6 +205,17 @@
               <span class="va-cmd">{{ action.command }}</span>
             </div>
             <span class="va-time">{{ action.typical_time }}</span>
+            <small class="va-days">{{ actionDaysSummary(action) }}</small>
+            <button
+              v-if="action.id"
+              type="button"
+              class="va-remove-btn"
+              :aria-label="t('zones.deleteActionAria', { entity: action.entity_id })"
+              :disabled="deletingActionId === action.id"
+              @click.stop="removeSimulatedAction(action)"
+            >
+              {{ t('zones.removeAction') }}
+            </button>
           </div>
         </div>
       </div>
@@ -220,11 +232,31 @@
           </div>
           <div class="form-group">
             <label for="va-command">{{ t('zones.command') }}</label>
-            <input id="va-command" v-model="actionForm.command" required :placeholder="t('zones.command')" class="input" />
+            <select id="va-command" v-model="actionForm.command" required class="input">
+              <option value="turn_on">{{ t('zones.commandTurnOn') }}</option>
+              <option value="turn_off">{{ t('zones.commandTurnOff') }}</option>
+              <option value="toggle">{{ t('zones.commandToggle') }}</option>
+              <option value="open">{{ t('zones.commandOpen') }}</option>
+              <option value="close">{{ t('zones.commandClose') }}</option>
+            </select>
+            <small class="muted">{{ t('zones.safeTargetsHint') }}</small>
           </div>
           <div class="form-group">
             <label for="va-time">{{ t('zones.typicalTime') }}</label>
             <input id="va-time" v-model="actionForm.typical_time" type="time" required class="input" />
+          </div>
+          <div class="form-group">
+            <label for="va-days">{{ t('zones.daysOfWeek') }}</label>
+            <select id="va-days" v-model="actionForm.days_of_week" class="input" multiple>
+              <option :value="1">{{ t('zones.weekdays.mon') }}</option>
+              <option :value="2">{{ t('zones.weekdays.tue') }}</option>
+              <option :value="3">{{ t('zones.weekdays.wed') }}</option>
+              <option :value="4">{{ t('zones.weekdays.thu') }}</option>
+              <option :value="5">{{ t('zones.weekdays.fri') }}</option>
+              <option :value="6">{{ t('zones.weekdays.sat') }}</option>
+              <option :value="0">{{ t('zones.weekdays.sun') }}</option>
+            </select>
+            <small class="muted">{{ t('zones.allDaysHelp') }}</small>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" @click="showActionModal = false">{{ t('zones.cancel') }}</button>
@@ -306,40 +338,89 @@ const simulatedActions = ref<VacationSimulatedAction[]>([])
 const isTogglingVacation = ref(false)
 const showActionModal = ref(false)
 const savingAction = ref(false)
-const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00' })
+const deletingActionId = ref('')
+const vacationError = ref('')
+const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] })
 
 async function fetchVacationStatus() {
   try {
     const res = await apiClient.get<VacationModeStatus>('/api/v1/presence/vacation')
     if (res) vacationStatus.value = res
-  } catch {}
+  } catch {
+    vacationError.value = t('zones.vacationLoadFailed')
+  }
+}
+
+async function fetchVacationActions() {
+  try {
+    const actions = await apiClient.get<VacationSimulatedAction[]>('/api/v1/presence/vacation/actions')
+    simulatedActions.value = Array.isArray(actions) ? actions : []
+  } catch {
+    vacationError.value = t('zones.actionsLoadFailed')
+  }
 }
 
 async function toggleVacationMode() {
   isTogglingVacation.value = true
+  vacationError.value = ''
   try {
     const newState = !vacationStatus.value.enabled
     const res = await apiClient.post<VacationModeStatus>('/api/v1/presence/vacation', { enabled: newState })
-    if (res) vacationStatus.value = { ...vacationStatus.value, enabled: res.enabled ?? newState }
-  } catch {} finally {
+    if (!res) throw new Error('Empty response')
+    vacationStatus.value = { ...vacationStatus.value, enabled: res.enabled ?? newState }
+    vacationStatus.value.jitter_minutes = res.jitter_minutes ?? vacationStatus.value.jitter_minutes
+  } catch {
+    vacationError.value = t('zones.vacationSaveFailed')
+  } finally {
     isTogglingVacation.value = false
   }
 }
 
 function openAddActionModal() {
-  actionForm.value = { entity_id: '', command: 'turn_on', typical_time: '20:00' }
+  actionForm.value = { entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] }
   showActionModal.value = true
 }
 
 async function saveSimulatedAction() {
-  if (!actionForm.value.entity_id || !actionForm.value.command) return
+  if (!actionForm.value.entity_id.trim() || !actionForm.value.command.trim()) return
   savingAction.value = true
+  vacationError.value = ''
   try {
-    const res = await apiClient.post<VacationSimulatedAction>('/api/v1/presence/vacation/actions', actionForm.value)
-    if (res) simulatedActions.value.push(res)
+    const saved = await apiClient.post<VacationSimulatedAction>('/api/v1/presence/vacation/actions', actionForm.value)
+    if (!saved?.id) throw new Error('The server did not return the saved routine')
+    simulatedActions.value = [...simulatedActions.value.filter(item => item.id !== saved.id), saved]
+      .sort((a, b) => a.typical_time.localeCompare(b.typical_time) || (a.id || '').localeCompare(b.id || ''))
     showActionModal.value = false
-  } catch {} finally {
+  } catch {
+    vacationError.value = t('zones.actionSaveFailed')
+  } finally {
     savingAction.value = false
+  }
+}
+
+function actionDaysSummary(action: VacationSimulatedAction): string {
+  const days = action.days_of_week || []
+  if (days.length === 0) return t('zones.everyDay')
+  const keys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+  return [...days]
+    .sort((a, b) => a - b)
+    .map(day => keys[day] ? t(`zones.weekdays.${keys[day]}`) : '')
+    .filter(Boolean)
+    .join(' · ')
+}
+
+async function removeSimulatedAction(action: VacationSimulatedAction) {
+  if (!action.id || deletingActionId.value) return
+  if (!window.confirm(t('zones.confirmDeleteAction'))) return
+  deletingActionId.value = action.id
+  vacationError.value = ''
+  try {
+    await apiClient.delete<void>(`/api/v1/presence/vacation/actions/${encodeURIComponent(action.id)}`)
+    simulatedActions.value = simulatedActions.value.filter(item => item.id !== action.id)
+  } catch {
+    vacationError.value = t('zones.actionDeleteFailed')
+  } finally {
+    deletingActionId.value = ''
   }
 }
 // ────────────────────────────────────────────────────────────────────────────
@@ -347,7 +428,7 @@ async function saveSimulatedAction() {
 onMounted(async () => {
   await store.fetchZones()
   await store.fetchPersons()
-  await fetchVacationStatus()
+  await Promise.all([fetchVacationStatus(), fetchVacationActions()])
   if (store.zones.length > 0) {
     selectedZone.value = store.zones[0]
   }
@@ -818,6 +899,42 @@ h1 {
 }
 
 /* Status Banner */
+.vacation-error {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-danger-border, rgba(239, 68, 68, 0.35));
+  border-radius: var(--radius-md, 8px);
+  color: var(--color-danger, #ef4444);
+  background: var(--surface-danger, rgba(239, 68, 68, 0.08));
+  font-size: 0.875rem;
+}
+
+.va-days {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+.va-remove-btn {
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.35rem 0.6rem;
+  color: var(--text-secondary, #94a3b8);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.va-remove-btn:hover:not(:disabled) {
+  color: var(--color-danger, #ef4444);
+  border-color: var(--color-danger, #ef4444);
+}
+
+.va-remove-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .vacation-status-banner {
   display: flex;
   align-items: center;

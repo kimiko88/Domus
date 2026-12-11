@@ -209,7 +209,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To32(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -254,6 +254,21 @@ func TestMigrate_UpgradesSchemaVersion27To32(t *testing.T) {
 			current_title TEXT, current_artist TEXT,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE web_push_preferences (
+			user_id TEXT PRIMARY KEY,
+			alarm_alerts INTEGER NOT NULL DEFAULT 1,
+			emergency_alerts INTEGER NOT NULL DEFAULT 1,
+			device_offline_alerts INTEGER NOT NULL DEFAULT 1,
+			automation_failure_alerts INTEGER NOT NULL DEFAULT 1,
+			command_failure_alerts INTEGER NOT NULL DEFAULT 0,
+			network_alerts INTEGER NOT NULL DEFAULT 1,
+			camera_alerts INTEGER NOT NULL DEFAULT 0,
+			doorbell_alerts INTEGER NOT NULL DEFAULT 1,
+			pantry_alerts INTEGER NOT NULL DEFAULT 0,
+			finance_alerts INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
 	`)
 	require.NoError(t, err)
 	for version := 1; version <= 27; version++ {
@@ -262,7 +277,7 @@ func TestMigrate_UpgradesSchemaVersion27To32(t *testing.T) {
 	}
 
 	require.NoError(t, sqlite.Migrate(ctx, db))
-	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "home_assets", "home_maintenance", "home_documents", "energy_utility_meter_readings"} {
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "home_assets", "home_maintenance", "home_documents", "energy_utility_meter_readings", "medicine_therapies"} {
 		var found string
 		require.NoError(t, db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
@@ -270,7 +285,21 @@ func TestMigrate_UpgradesSchemaVersion27To32(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 32, maxVersion)
+	assert.Equal(t, 34, maxVersion)
+
+	preferenceColumns := map[string]bool{}
+	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")
+	require.NoError(t, err)
+	for preferenceRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, preferenceRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		preferenceColumns[name] = true
+	}
+	require.NoError(t, preferenceRows.Err())
+	require.NoError(t, preferenceRows.Close())
+	assert.True(t, preferenceColumns["medicine_intake_alerts"])
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
