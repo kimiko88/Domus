@@ -109,19 +109,19 @@ func (r *WebPushRepository) ListWebPushSubscriptions(ctx context.Context, userID
 func (r *WebPushRepository) GetWebPushPreferences(ctx context.Context, userID string) (notification.WebPushPreferences, error) {
 	p := notification.DefaultWebPushPreferences()
 	var alarm, emergency, offline, automation, command, network, camera, doorbell, pantry, finance int
-	var tasks, medicineExpiry, medicineLowStock, medicineIntake, foodExpiry, foodLowStock int
+	var maintenance, tasks, medicineExpiry, medicineLowStock, medicineIntake, foodExpiry, foodLowStock int
 	var medicineDays, foodDays int
 	err := r.db.QueryRowContext(ctx, `
 		SELECT alarm_alerts, emergency_alerts, device_offline_alerts,
 			automation_failure_alerts, command_failure_alerts, network_alerts,
-			camera_alerts, doorbell_alerts, pantry_alerts, finance_alerts,
+			camera_alerts, doorbell_alerts, pantry_alerts, finance_alerts, maintenance_alerts,
 			task_alerts, medicine_expiry_alerts, medicine_low_stock_alerts, medicine_intake_alerts,
 			medicine_expiry_days, food_expiry_alerts, food_low_stock_alerts,
 			food_expiry_days
 		FROM web_push_preferences WHERE user_id = ?
 	`, userID).Scan(
 		&alarm, &emergency, &offline, &automation, &command, &network, &camera, &doorbell, &pantry, &finance,
-		&tasks, &medicineExpiry, &medicineLowStock, &medicineIntake, &medicineDays, &foodExpiry, &foodLowStock, &foodDays,
+		&maintenance, &tasks, &medicineExpiry, &medicineLowStock, &medicineIntake, &medicineDays, &foodExpiry, &foodLowStock, &foodDays,
 	)
 	if err == sql.ErrNoRows {
 		return p, nil
@@ -139,6 +139,7 @@ func (r *WebPushRepository) GetWebPushPreferences(ctx context.Context, userID st
 	p.DoorbellAlerts = doorbell == 1
 	p.PantryAlerts = pantry == 1
 	p.FinanceAlerts = finance == 1
+	p.MaintenanceAlerts = maintenance == 1
 	p.TaskAlerts = tasks == 1
 	p.MedicineExpiryAlerts = medicineExpiry == 1
 	p.MedicineLowStockAlerts = medicineLowStock == 1
@@ -164,11 +165,11 @@ func (r *WebPushRepository) SaveWebPushPreferences(ctx context.Context, userID s
 		INSERT INTO web_push_preferences (
 			user_id, alarm_alerts, emergency_alerts, device_offline_alerts,
 			automation_failure_alerts, command_failure_alerts, network_alerts,
-			camera_alerts, doorbell_alerts, pantry_alerts, finance_alerts,
+			camera_alerts, doorbell_alerts, pantry_alerts, finance_alerts, maintenance_alerts,
 			task_alerts, medicine_expiry_alerts, medicine_low_stock_alerts, medicine_intake_alerts,
 			medicine_expiry_days, food_expiry_alerts, food_low_stock_alerts,
 			food_expiry_days, updated_at
-		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET
 			alarm_alerts = excluded.alarm_alerts,
 			emergency_alerts = excluded.emergency_alerts,
@@ -180,6 +181,7 @@ func (r *WebPushRepository) SaveWebPushPreferences(ctx context.Context, userID s
 			doorbell_alerts = excluded.doorbell_alerts,
 			pantry_alerts = excluded.pantry_alerts,
 			finance_alerts = excluded.finance_alerts,
+			maintenance_alerts = excluded.maintenance_alerts,
 			task_alerts = excluded.task_alerts,
 			medicine_expiry_alerts = excluded.medicine_expiry_alerts,
 			medicine_low_stock_alerts = excluded.medicine_low_stock_alerts,
@@ -193,7 +195,7 @@ func (r *WebPushRepository) SaveWebPushPreferences(ctx context.Context, userID s
 		userID, boolInt(p.AlarmAlerts), boolInt(p.EmergencyAlerts), boolInt(p.DeviceOfflineAlerts),
 		boolInt(p.AutomationFailureAlerts), boolInt(p.CommandFailureAlerts), boolInt(p.NetworkAlerts),
 		boolInt(p.CameraAlerts), boolInt(p.DoorbellAlerts), boolInt(p.PantryAlerts), boolInt(p.FinanceAlerts),
-		boolInt(p.TaskAlerts), boolInt(p.MedicineExpiryAlerts), boolInt(p.MedicineLowStockAlerts), boolInt(p.MedicineIntakeAlerts),
+		boolInt(p.MaintenanceAlerts), boolInt(p.TaskAlerts), boolInt(p.MedicineExpiryAlerts), boolInt(p.MedicineLowStockAlerts), boolInt(p.MedicineIntakeAlerts),
 		p.MedicineExpiryDays, boolInt(p.FoodExpiryAlerts), boolInt(p.FoodLowStockAlerts),
 		p.FoodExpiryDays, time.Now().UTC().Format(time.RFC3339),
 	)
@@ -216,6 +218,7 @@ func (r *WebPushRepository) ListWebPushRecipients(ctx context.Context, category 
 		"doorbell_alerts": "doorbell_alerts",
 		"pantry_alerts": "pantry_alerts",
 		"finance_alerts": "finance_alerts",
+		"maintenance_alerts": "maintenance_alerts",
 		"task_alerts": "task_alerts",
 		"medicine_expiry_alerts": "medicine_expiry_alerts",
 		"medicine_low_stock_alerts": "medicine_low_stock_alerts",
