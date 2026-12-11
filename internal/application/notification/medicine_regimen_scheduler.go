@@ -33,7 +33,7 @@ func (s *MedicineRegimenScheduler) Start(parent context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil { return errors.New("medicine regimen scheduler is already running") }
-	if s.push == nil || !s.push.Enabled() || s.regimens == nil || s.users == nil { return nil }
+	if s.regimens == nil || s.users == nil { return nil }
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
 	s.done = make(chan struct{})
@@ -79,7 +79,7 @@ func (s *MedicineRegimenScheduler) loop(ctx context.Context, done chan struct{})
 // either the patient alone or all enabled household members. Only the patient
 // receives actionable buttons; the confirmation endpoint enforces the same rule.
 func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) error {
-	if s.push == nil || !s.push.Enabled() || s.regimens == nil || s.users == nil { return nil }
+	if s.regimens == nil || s.users == nil { return nil }
 	items, err := s.regimens.ListRegimens(ctx)
 	if err != nil { return fmt.Errorf("list medicine regimens: %w", err) }
 	members, err := s.users.List(ctx)
@@ -118,6 +118,7 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 				continue
 			}
 			if intake.Status != domainmedicine.IntakePending { continue }
+			if s.push == nil || !s.push.Enabled() { continue }
 
 			recipients := make([]string, 0, len(members))
 			for _, member := range members {

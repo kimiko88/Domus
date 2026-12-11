@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS medicine_regimens (
     id TEXT PRIMARY KEY,
     medicine_id TEXT NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
     patient_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_by_user_id TEXT NOT NULL,
     starts_on TEXT NOT NULL,
     ends_on TEXT,
     dose_amount REAL NOT NULL CHECK (dose_amount > 0),

@@ -21,12 +21,6 @@ self.addEventListener('push', (event) => {
     renotify: false,
     data: { url: target, category: payload.category || 'general', payload: payload.data || {} }
   };
-  if (Array.isArray(payload.actions)) {
-    options.actions = payload.actions
-      .filter((action) => action && typeof action.action === 'string' && typeof action.title === 'string')
-      .slice(0, 2)
-      .map((action) => ({ action: action.action, title: action.title }));
-  }
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -42,9 +36,6 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil((async () => {
     const target = new URL(safePath, self.location.origin);
-    if (event.action === 'taken' || event.action === 'not_taken') {
-      target.searchParams.set('intake_action', event.action);
-    }
     if (target.origin !== self.location.origin) return;
     const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of clientsList) {

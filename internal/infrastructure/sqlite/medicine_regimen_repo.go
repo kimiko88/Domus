@@ -229,10 +229,11 @@ func (r *MedicineRegimenRepository) ConfirmIntake(ctx context.Context, id, actor
 	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE medicine_intakes
-		SET status = ?, confirmed_by_user_id = ?, confirmed_at = ?,
-		    notes = CASE WHEN ? = '' THEN notes ELSE ? END
+		SET status = ?, confirmed_by_user_id = ?,
+		    confirmed_by_username = COALESCE((SELECT username FROM users WHERE id = ?), ''),
+		    confirmed_at = ?, notes = CASE WHEN ? = '' THEN notes ELSE ? END
 		WHERE id = ? AND status = 'pending'`,
-		string(status), actorUserID, now, notes, notes, id)
+		string(status), actorUserID, actorUserID, now, notes, notes, id)
 	if err != nil { return nil, err }
 	affected, err := result.RowsAffected()
 	if err != nil { return nil, err }

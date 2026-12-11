@@ -184,12 +184,6 @@ func RequireOperatorForWrites() func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-
-			medicineIntakeConfirmation := strings.Contains(path, "/medicines/intakes/") && strings.HasSuffix(path, "/confirm")
-			if medicineIntakeConfirmation {
-				next.ServeHTTP(w, r)
-				return
-			}
 			if u.Role != user.RoleOperator && u.Role != user.RoleAdmin {
 				writeJSONError(w, http.StatusForbidden, "forbidden", "operator or admin role required")
 				return

@@ -1528,13 +1528,6 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					medH.RegisterRoutes(domainRouter)
 				}
 
-				if srv.repos.Medicines != nil && srv.repos.DB != nil && srv.repos.Users != nil {
-					regimenRepo := sqlite.NewMedicineRegimenRepository(srv.repos.DB)
-					regimenSvc := appmed.NewRegimenService(regimenRepo, srv.repos.Medicines, srv.repos.Users)
-					regimenHandler := handlers.NewMedicineRegimenHandler(regimenSvc)
-					regimenHandler.RegisterRoutes(domainRouter)
-				}
-
 				// Security Alarm Control Panel & Zigbee Direct Binding & Inbound Webhooks
 				if srv.repos.DB != nil {
 					alarmSvc := appalarm.NewService(srv.repos.DB, srv.bus, nil).
