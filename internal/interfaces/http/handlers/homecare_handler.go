@@ -276,6 +276,30 @@ func (h *HomeCareHandler) CreateMaintenanceTask(w http.ResponseWriter, r *http.R
 
 // CreateAnomalyTask converts a persisted anomaly into one linked maintenance record
 // and one ordinary household chore. The original anomaly is never silently discarded.
+func (h *HomeCareHandler) CreateMaintenanceAppointment(w http.ResponseWriter, r *http.Request) {
+	if !h.available(w) {
+		return
+	}
+	result, err := h.service.CreateAppointmentForMaintenance(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeHomeCareError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h *HomeCareHandler) CreateMaintenanceShoppingItem(w http.ResponseWriter, r *http.Request) {
+	if !h.available(w) {
+		return
+	}
+	result, err := h.service.CreateShoppingItemForMaintenance(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeHomeCareError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (h *HomeCareHandler) CreateAnomalyTask(w http.ResponseWriter, r *http.Request) {
 	if !h.available(w) {
 		return
@@ -450,10 +474,16 @@ func writeHomeCareError(w http.ResponseWriter, err error) {
 		errors.Is(err, domainhome.ErrMaintenanceNotFound),
 		errors.Is(err, domainhome.ErrDocumentNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
-	case errors.Is(err, apphome.ErrTaskServiceUnavailable):
+	case errors.Is(err, apphome.ErrTaskServiceUnavailable),
+		errors.Is(err, apphome.ErrCalendarServiceUnavailable),
+		errors.Is(err, apphome.ErrShoppingServiceUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", err.Error())
+	case errors.Is(err, apphome.ErrAppointmentDateRequired), errors.Is(err, apphome.ErrPurchaseItemRequired):
+		writeError(w, http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error())
 	case errors.Is(err, apphome.ErrMaintenanceHasNoDueDate),
-		errors.Is(err, domainhome.ErrMaintenanceTaskAlreadySet):
+		errors.Is(err, domainhome.ErrMaintenanceTaskAlreadySet),
+		errors.Is(err, domainhome.ErrAppointmentAlreadyLinked),
+		errors.Is(err, domainhome.ErrShoppingItemAlreadyLinked):
 		writeError(w, http.StatusConflict, "CONFLICT", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "HOME_CARE_ERROR", "household operation failed")
