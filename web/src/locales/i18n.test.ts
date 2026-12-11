@@ -268,6 +268,18 @@ describe('Localization (i18n)', () => {
       expect(catalog.medicines.planTherapy, `missing therapy label for ${code}`).toBeTruthy()
       expect(catalog.medicines.therapyEndDate, `missing end date for ${code}`).toBeTruthy()
       expect(catalog.medicines.therapyActionOnlyAssignee, `missing permission explanation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyPlannerHint, `missing planner explanation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMedicine, `missing medicine selector label for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyChooseMedicine, `missing medicine selector placeholder for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyChooseMedicineError, `missing medicine selection validation for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMembersLoading, `missing family loading copy for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyMembersLoadFailed, `missing family loading error for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyNoMembers, `missing no family members state for ${code}`).toBeTruthy()
+      expect(catalog.medicines.therapyManagementPermissionHint, `missing role hint for ${code}`).toBeTruthy()
+      if (code !== 'en') {
+        expect(catalog.medicines.therapyPlannerHint).not.toBe(enLocale.medicines.therapyPlannerHint)
+        expect(catalog.medicines.therapyManagementPermissionHint).not.toBe(enLocale.medicines.therapyManagementPermissionHint)
+      }
       expect(catalog.settings.webPush.medicineIntake, `missing intake preference for ${code}`).toBeTruthy()
     }
   })
