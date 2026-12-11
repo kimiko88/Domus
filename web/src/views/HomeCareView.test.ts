@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import HomeCareView from './HomeCareView.vue'
 import { useAuthStore } from '../stores/auth'
@@ -38,7 +38,7 @@ describe('HomeCareView maintenance automation', () => {
     return { wrapper, success, error }
   }
 
-  async function fillMaintenanceForm(wrapper: ReturnType<typeof mount>) {
+  async function fillMaintenanceForm(wrapper: VueWrapper) {
     const form = wrapper.get('[data-testid="maintenance-form"]')
     await form.get('input[placeholder="Es. Revisione annuale caldaia"]').setValue('Revisione caldaia')
     const dates = form.findAll('input[type="datetime-local"]')
@@ -106,7 +106,7 @@ describe('HomeCareView maintenance automation', () => {
 
   it('does not send automatic-link options as maintenance-domain fields', async () => {
     let maintenancePayload: Record<string, unknown> | undefined
-    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, payload?: Record<string, unknown>) => {
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, payload?: any) => {
       if (url === '/api/v1/home-care/maintenance') {
         maintenancePayload = payload
         return { id: 'maintenance-3' } as any
