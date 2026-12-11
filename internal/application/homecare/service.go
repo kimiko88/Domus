@@ -13,11 +13,17 @@ import (
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
 	"github.com/google/uuid"
+	domaincalendar "github.com/domus-hub/domus/internal/domain/calendar"
+	domainshopping "github.com/domus-hub/domus/internal/domain/shopping"
 )
 
 var (
 	ErrTaskServiceUnavailable = errors.New("homecare: chore service is unavailable")
 	ErrMaintenanceHasNoDueDate = errors.New("homecare: a due date is required before creating a chore")
+	ErrCalendarServiceUnavailable = errors.New("homecare: calendar service is unavailable")
+	ErrShoppingServiceUnavailable = errors.New("homecare: shopping service is unavailable")
+	ErrAppointmentDateRequired = errors.New("homecare: an appointment date is required")
+	ErrPurchaseItemRequired = errors.New("homecare: an item to buy must be specified")
 )
 
 type Repository interface {
@@ -28,14 +34,35 @@ type ChoreCreator interface {
 	CreateTask(context.Context, *domainchore.Chore) error
 }
 
+type CalendarEventCreator interface {
+	CreateCalendarEvent(context.Context, string, string, time.Time, time.Time, string) (*domaincalendar.Event, error)
+}
+
+type ShoppingItemCreator interface {
+	AddItem(context.Context, string, string, domainshopping.Category, string) (*domainshopping.Item, error)
+}
+
 type Service struct {
-	repo   Repository
-	chores ChoreCreator
+	repo     Repository
+	chores   ChoreCreator
+	calendar CalendarEventCreator
+	shopping ShoppingItemCreator
 }
 
 func NewService(repo Repository, chores ChoreCreator) *Service {
 	return &Service{repo: repo, chores: chores}
 }
+
+func (s *Service) WithCalendar(calendar CalendarEventCreator) *Service {
+	s.calendar = calendar
+	return s
+}
+
+func (s *Service) WithShopping(shopping ShoppingItemCreator) *Service {
+	s.shopping = shopping
+	return s
+}
+
 
 func (s *Service) ListAssets(ctx context.Context, category string) ([]*domainhome.Asset, error) {
 	return s.repo.ListAssets(ctx, category)
@@ -121,6 +148,8 @@ func (s *Service) UpdateMaintenance(ctx context.Context, record *domainhome.Main
 	}
 	record.CreatedAt = current.CreatedAt
 	record.ChoreID = current.ChoreID
+	record.CalendarEventID = current.CalendarEventID
+	record.ShoppingItemID = current.ShoppingItemID
 	record.SourceType = current.SourceType
 	record.SourceID = current.SourceID
 	record.UpdatedAt = time.Now().UTC()
@@ -181,6 +210,96 @@ func (s *Service) DeleteDocument(ctx context.Context, id string) error {
 type LinkedTask struct {
 	TaskID  string `json:"task_id"`
 	Created bool   `json:"created"`
+}
+
+type LinkedResource struct {
+	ID      string `json:"id"`
+	Created bool   `json:"created"`
+}
+
+// CreateAppointmentForMaintenance sends a scheduled service appointment to the
+// existing Domus calendar. Repeated requests reuse the persisted calendar event.
+func (s *Service) CreateAppointmentForMaintenance(ctx context.Context, maintenanceID string) (*LinkedResource, error) {
+	record, err := s.repo.GetMaintenance(ctx, maintenanceID)
+	if err != nil {
+		return nil, err
+	}
+	if record.CalendarEventID != "" {
+		return &LinkedResource{ID: record.CalendarEventID, Created: false}, nil
+	}
+	if record.AppointmentAt == nil {
+		return nil, ErrAppointmentDateRequired
+	}
+	if s.calendar == nil {
+		return nil, ErrCalendarServiceUnavailable
+	}
+
+	location := ""
+	summary := record.Title
+	if record.AssetID != "" {
+		if asset, assetErr := s.repo.GetAsset(ctx, record.AssetID); assetErr == nil && asset != nil {
+			location = asset.Location
+			summary = asset.Name + " · " + record.Title
+		}
+	}
+	description := strings.TrimSpace(record.Description)
+	if record.Provider != "" {
+		if description != "" {
+			description += "
+
+"
+		}
+		description += "Tecnico/fornitore: " + record.Provider
+	}
+	if description != "" {
+		description += "
+
+"
+	}
+	description += "Intervento Domus: " + record.ID
+
+	start := record.AppointmentAt.UTC()
+	event, err := s.calendar.CreateCalendarEvent(ctx, summary, description, start, start.Add(time.Hour), location)
+	if err != nil {
+		return nil, fmt.Errorf("homecare: create calendar appointment: %w", err)
+	}
+	if event == nil || strings.TrimSpace(event.ID) == "" {
+		return nil, errors.New("homecare: calendar service returned an empty event id")
+	}
+	if err := s.repo.SetMaintenanceCalendarEvent(ctx, record.ID, event.ID); err != nil {
+		return nil, fmt.Errorf("homecare: link calendar appointment: %w", err)
+	}
+	return &LinkedResource{ID: event.ID, Created: true}, nil
+}
+
+// CreateShoppingItemForMaintenance transfers a declared required item into the
+// existing shared shopping list and stores the link to make retries idempotent.
+func (s *Service) CreateShoppingItemForMaintenance(ctx context.Context, maintenanceID string) (*LinkedResource, error) {
+	record, err := s.repo.GetMaintenance(ctx, maintenanceID)
+	if err != nil {
+		return nil, err
+	}
+	if record.ShoppingItemID != "" {
+		return &LinkedResource{ID: record.ShoppingItemID, Created: false}, nil
+	}
+	purchaseItem := strings.TrimSpace(record.PurchaseItem)
+	if purchaseItem == "" {
+		return nil, ErrPurchaseItemRequired
+	}
+	if s.shopping == nil {
+		return nil, ErrShoppingServiceUnavailable
+	}
+	item, err := s.shopping.AddItem(ctx, purchaseItem, "1", domainshopping.CategoryHome, "Domus")
+	if err != nil {
+		return nil, fmt.Errorf("homecare: add required item to shopping list: %w", err)
+	}
+	if item == nil || strings.TrimSpace(item.ID) == "" {
+		return nil, errors.New("homecare: shopping service returned an empty item id")
+	}
+	if err := s.repo.SetMaintenanceShoppingItem(ctx, record.ID, item.ID); err != nil {
+		return nil, fmt.Errorf("homecare: link shopping item: %w", err)
+	}
+	return &LinkedResource{ID: item.ID, Created: true}, nil
 }
 
 // CreateTaskForMaintenance links a maintenance deadline to Domus' existing
