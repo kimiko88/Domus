@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"context"
 	"strings"
+	"time"
 
 	appPantry "github.com/domus-hub/domus/internal/application/pantry"
 	domainPantry "github.com/domus-hub/domus/internal/domain/pantry"
@@ -51,6 +52,7 @@ func (h *PantryHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/meals", func(mr chi.Router) {
 		mr.Get("/", h.ListMealPlans)
 		mr.Post("/", h.CreateMealPlan)
+		mr.Get("/suggestions", h.SuggestMeals)
 		mr.Get("/{id}", h.GetMealPlan)
 		mr.Put("/{id}", h.UpdateMealPlan)
 		mr.Delete("/{id}", h.DeleteMealPlan)
@@ -306,6 +308,29 @@ func (h *PantryHandler) FindCookableRecipes(w http.ResponseWriter, r *http.Reque
 }
 
 // --- MEAL PLANS ---
+
+// SuggestMeals proposes a date-bounded meal plan using pantry stock and existing bookings.
+func (h *PantryHandler) SuggestMeals(w http.ResponseWriter, r *http.Request) {
+    startDate := strings.TrimSpace(r.URL.Query().Get("start_date"))
+    if startDate == "" { startDate = time.Now().Format("2006-01-02") }
+    days, persons := 7, 2
+    if value := r.URL.Query().Get("days"); value != "" {
+        parsed, err := strconv.Atoi(value)
+        if err != nil { writeError(w,http.StatusBadRequest,"VALIDATION_ERROR","days must be an integer between 1 and 14"); return }
+        days = parsed
+    }
+    if value := r.URL.Query().Get("persons"); value != "" {
+        parsed, err := strconv.Atoi(value)
+        if err != nil { writeError(w,http.StatusBadRequest,"VALIDATION_ERROR","persons must be an integer between 1 and 20"); return }
+        persons = parsed
+    }
+    result, err := h.svc.SuggestMealPlans(r.Context(),startDate,days,persons)
+    if err != nil {
+        writeError(w,http.StatusBadRequest,"VALIDATION_ERROR",err.Error())
+        return
+    }
+    writeJSON(w,http.StatusOK,result)
+}
 
 func (h *PantryHandler) ListMealPlans(w http.ResponseWriter, r *http.Request) {
 	startDate := r.URL.Query().Get("start_date")
