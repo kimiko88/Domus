@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -113,4 +112,3 @@ func TestMedicineTherapyAction_RejectsIntakeFromDifferentTherapy(t *testing.T) {
 }
 
 var _ domain.TherapyRepository = (*medicineTherapyRepoStub)(nil)
-var _ = errors.Is
