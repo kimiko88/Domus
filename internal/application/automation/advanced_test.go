@@ -216,3 +216,21 @@ func TestSimulator_DryRunScenarioMatchesEventsWithoutDispatch(t *testing.T) {
         t.Fatal("unmatched trigger must fail closed without actions")
     }
 }
+
+
+func TestSimulator_DisabledAutomationDoesNotReturnActions(t *testing.T) {
+    sim := NewSimulator(nil, nil)
+    rule := &domauto.Automation{
+        ID: "disabled-rule",
+        Enabled: false,
+        Triggers: []domauto.Trigger{{ID:"alarm",Platform:"event",EventType:string(events.AlarmTriggered)}},
+        Actions: []domauto.Action{{Type:"service",Service:"turn_on",TargetEntityKey:"switch.test"}},
+    }
+    result,err:=sim.DryRunScenario(context.Background(),rule,time.Now(),SimulationScenario{
+        Events:[]events.Event{{ID:"alarm-event",Type:events.AlarmTriggered}},
+    })
+    if err!=nil { t.Fatalf("scenario failed: %v",err) }
+    if result.Passed || len(result.Actions)!=0 {
+        t.Fatalf("disabled automation must not be reported executable: %+v",result)
+    }
+}
