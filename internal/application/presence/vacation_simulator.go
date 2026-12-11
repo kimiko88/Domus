@@ -99,9 +99,10 @@ func (v *VacationSimulator) WithCommandSink(sink func(ctx context.Context, entit
 
 // ValidateSimulatedAction checks the inputs before an action is stored or made executable.
 func ValidateSimulatedAction(act SimulatedAction) error {
+	act.ID = strings.TrimSpace(act.ID)
 	act.EntityID = strings.TrimSpace(act.EntityID)
 	act.Command = strings.ToLower(strings.TrimSpace(act.Command))
-	if act.EntityID == "" || len(act.EntityID) > 255 || !strings.Contains(act.EntityID, ".") {
+	if act.ID == "" || act.EntityID == "" || len(act.EntityID) > 255 || !strings.Contains(act.EntityID, ".") {
 		return ErrInvalidSimulatedAction
 	}
 	switch act.Command {
@@ -264,14 +265,19 @@ func (v *VacationSimulator) EvaluateNow(ctx context.Context, now time.Time) []Si
 			continue
 		}
 
-		act.LastExecuted = now
 		v.mu.Lock()
-		if current, exists := v.actions[act.ID]; exists {
+		current, stillConfigured := v.actions[act.ID]
+		if stillConfigured {
 			current.LastExecuted = now
 			v.actions[act.ID] = current
 			act = current
 		}
 		v.mu.Unlock()
+		if !stillConfigured {
+			// The routine was removed while its device command was in flight.
+			// Do not recreate it by writing a stale checkpoint.
+			continue
+		}
 		if store != nil {
 			if err := store.SaveAction(ctx, act); err != nil {
 				slog.ErrorContext(ctx, "vacation action executed but its checkpoint could not be persisted",
