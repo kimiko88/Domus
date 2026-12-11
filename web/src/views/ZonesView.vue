@@ -196,7 +196,7 @@
         <div v-else class="va-actions-grid">
           <div
             v-for="action in simulatedActions"
-            :key="action.entity_id + action.typical_time"
+            :key="action.id || (action.entity_id + action.typical_time)"
             class="va-action-card"
           >
             <div class="va-action-icon">⏰</div>
