@@ -314,10 +314,12 @@ async function saveMaintenance() {
     }
 
     const results = await Promise.allSettled(linkedOperations.map(operation => operation.run()))
-    const failed = results
-      .map((result, index) => ({ result, key: linkedOperations[index]?.key }))
-      .filter((entry): entry is { result: PromiseRejectedResult; key: string } => entry.result.status === 'rejected')
-      .map(entry => entry.key)
+    const failed: string[] = []
+    results.forEach((result, index) => {
+      if (result.status === 'rejected' && linkedOperations[index]) {
+        failed.push(linkedOperations[index].key)
+      }
+    })
 
     showMaintenanceForm.value = false
     maintenanceForm.value = {
