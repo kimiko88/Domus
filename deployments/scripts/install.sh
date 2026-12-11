@@ -69,10 +69,37 @@ fi
 
 BOLD=$'\033[1m'; GREEN=$'\033[0;32m'; CYAN=$'\033[0;36m'
 YELLOW=$'\033[1;33m'; RED=$'\033[0;31m'; NC=$'\033[0m'
-log_info()    { echo -e "${CYAN}[INFO]${NC} $*"; }
-log_success() { echo -e "${GREEN}[ OK ]${NC} $*"; }
-log_warn()    { echo -e "${YELLOW}[WARN]${NC} $*"; }
-log_error()   { echo -e "${RED}[FAIL]${NC} $*" >&2; }
+timestamp() { date '+%Y-%m-%dT%H:%M:%S%z'; }
+log_info()    { printf '%s ${CYAN}[INFO]${NC} %s\n' "$(timestamp)" "$*"; }
+log_success() { printf '%s ${GREEN}[ OK ]${NC} %s\n' "$(timestamp)" "$*"; }
+log_warn()    { printf '%s ${YELLOW}[WARN]${NC} %s\n' "$(timestamp)" "$*"; }
+log_error()   { printf '%s ${RED}[FAIL]${NC} %s\n' "$(timestamp)" "$*" >&2; }
+INSTALL_LOG="${DOMUS_INSTALL_LOG:-/var/log/domus-installer.log}"
+PHASE="preflight"
+PHASE_STARTED=$SECONDS
+ERROR_REPORTED=0
+set_phase() {
+    local next="$1" elapsed=$((SECONDS - PHASE_STARTED))
+    log_info "Phase completed: ${PHASE} (${elapsed}s)"
+    PHASE="$next"; PHASE_STARTED=$SECONDS
+    log_info "Phase started: ${PHASE}"
+}
+on_error() {
+    local rc="$1" line="$2" command="$3"
+    if (( ERROR_REPORTED )); then return; fi
+    ERROR_REPORTED=1
+    log_error "Command failed (exit ${rc}) at line ${line}"
+    log_error "Phase: ${PHASE}; elapsed in phase: $((SECONDS - PHASE_STARTED))s"
+    log_error "Command: ${command}"
+    if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+        log_error "systemd state:"
+        systemctl show domus.service -p ActiveState -p SubState -p MainPID -p ExecMainStatus --no-pager 2>&1 || true
+        if command -v journalctl >/dev/null 2>&1; then
+            log_error "Last 60 Domus service journal lines:"
+            journalctl -u domus.service -n 60 --no-pager -o short-iso 2>&1 || true
+        fi
+    fi
+}
 
 # Apple Push rejects localhost and .local VAPID subjects. Require a
 # contact URI with a fully-qualified, non-local hostname.
@@ -108,16 +135,26 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 WORK_DIR=""
 
+if [[ "$(id -u)" -eq 0 ]]; then
+    install -d -m 0755 "$(dirname "${INSTALL_LOG}")"
+    if [[ -f "${INSTALL_LOG}" ]] && [[ $(stat -c %s "${INSTALL_LOG}" 2>/dev/null || echo 0) -gt 5242880 ]]; then
+        tail -c 2097152 "${INSTALL_LOG}" > "${INSTALL_LOG}.tmp" && mv "${INSTALL_LOG}.tmp" "${INSTALL_LOG}"
+        chmod 0640 "${INSTALL_LOG}"
+    fi
+    exec > >(tee -a "${INSTALL_LOG}") 2>&1
+fi
 cleanup() {
     local rc=$?
-    if [[ -n "${WORK_DIR}" && -d "${WORK_DIR}" ]]; then
-        rm -rf "${WORK_DIR}"
-    fi
+    if [[ -n "${WORK_DIR}" && -d "${WORK_DIR}" ]]; then rm -rf "${WORK_DIR}"; fi
     if [[ ${rc} -ne 0 ]]; then
-        log_error "Installation failed (exit code ${rc}). Check the messages above and the service logs."
+        log_error "Installation failed (exit code ${rc}); phase=${PHASE}; log=${INSTALL_LOG}"
+        if (( ! ERROR_REPORTED )); then log_error "No failing command was captured; inspect the preceding output."; fi
+    else
+        log_success "Installer completed successfully; log: ${INSTALL_LOG}"
     fi
 }
 trap cleanup EXIT
+trap 'on_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 # ── 0. Preconditions ───────────────────────────────────────────────────────────
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -130,6 +167,9 @@ if [[ ! -f "${PROJECT_ROOT}/go.mod" ]]; then
 fi
 
 echo -e "${BOLD}=== Domus installer ===${NC}"
+log_info "Installer log: ${INSTALL_LOG}"
+log_info "Project root: ${PROJECT_ROOT}"
+log_info "Configured service endpoint: ${DOMUS_HOST}:${DOMUS_PORT}"
 
 # Version: env > git tag > go.mod-independent fallback
 if [[ -z "${DOMUS_VERSION:-}" ]]; then
@@ -155,6 +195,7 @@ if (( MEM_MB < 1500 )); then
 fi
 
 # ── 2. System packages ─────────────────────────────────────────────────────────
+set_phase "system dependencies"
 need_pkgs=()
 for bin in curl tar xz git openssl; do
     command -v "${bin}" >/dev/null 2>&1 || need_pkgs+=("$([[ ${bin} == xz ]] && echo xz-utils || echo "${bin}")")
@@ -213,9 +254,9 @@ else
 fi
 if (( ${#need_pkgs[@]} > 0 )); then
     if command -v apt-get >/dev/null 2>&1; then
-        log_info "Installing packages: ${need_pkgs[*]}"
-        DEBIAN_FRONTEND=noninteractive apt-get update -qq
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${need_pkgs[@]}"
+        log_info "Installing missing packages only: ${need_pkgs[*]}"
+        DEBIAN_FRONTEND=noninteractive apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${need_pkgs[@]}"
 
     else
         log_error "Missing tools (${need_pkgs[*]}) and apt-get not available. Install them manually."
@@ -306,8 +347,8 @@ install_go() {
     local name="go${want}.linux-${GO_DL_ARCH}.tar.gz"
     log_info "Downloading Go ${want} (${GO_DL_ARCH}) into ${GO_INSTALL_DIR}..."
     mkdir -p "${GO_INSTALL_DIR}"
-    curl -fsSL "https://dl.google.com/go/${name}" -o "${WORK_DIR}/${name}"
-    local sum; sum="$(curl -fsSL "https://dl.google.com/go/${name}.sha256" | awk '{print $1}')"
+    curl --fail --show-error --location --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 300 "https://dl.google.com/go/${name}" -o "${WORK_DIR}/${name}"
+    local sum; sum="$(curl --fail --show-error --location --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 30 "https://dl.google.com/go/${name}.sha256" | awk '{print $1}')"
     sha256_check "${WORK_DIR}/${name}" "${sum}"
 
     local unpack_dir="${WORK_DIR}/go-${want}"
@@ -339,14 +380,14 @@ install_node() {
     ensure_workdir
     local base="https://nodejs.org/dist/latest-v${NODE_MAJOR}.x"
     log_info "Resolving Node.js ${NODE_MAJOR}.x (${NODE_ARCH})..."
-    curl -fsSL "${base}/SHASUMS256.txt" -o "${WORK_DIR}/SHASUMS256.txt"
+    curl --fail --show-error --location --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 60 "${base}/SHASUMS256.txt" -o "${WORK_DIR}/SHASUMS256.txt"
     local line file sum
     line="$(grep -E "node-v[0-9.]+-linux-${NODE_ARCH}\.tar\.xz$" "${WORK_DIR}/SHASUMS256.txt" | head -1)"
     [[ -n "${line}" ]] || { log_error "No Node ${NODE_MAJOR}.x build for linux-${NODE_ARCH}"; exit 1; }
     sum="${line%% *}"; file="${line##* }"
     if [[ ! -x "${tdir}/${file%.tar.xz}/bin/node" ]]; then
         log_info "Downloading ${file}..."
-        curl -fsSL "${base}/${file}" -o "${WORK_DIR}/${file}"
+        curl --fail --show-error --location --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 300 "${base}/${file}" -o "${WORK_DIR}/${file}"
         sha256_check "${WORK_DIR}/${file}" "${sum}"
         tar -C "${tdir}" -xJf "${WORK_DIR}/${file}"
         rm -f "${WORK_DIR}/${file}"
@@ -355,6 +396,7 @@ install_node() {
 }
 
 # ── 3. Backend binaries ────────────────────────────────────────────────────────
+set_phase "backend build/toolchain"
 STAGE_BIN=""
 if [[ -f "${PROJECT_ROOT}/domus" && -f "${PROJECT_ROOT}/domus-cli" ]]; then
     log_info "Using prebuilt binaries from ${PROJECT_ROOT}"
@@ -396,9 +438,8 @@ else
         cd "${PROJECT_ROOT}"
         export CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH_T}"
         [[ "${GOARCH_T}" == "arm" ]] && export GOARM=7
-        # Resolve and authenticate all direct/indirect modules before compiling.
-        # This also writes any newly required checksums for newly added drivers.
-        go mod tidy
+        # go build resolves the required module graph; do not rewrite project
+        # manifests with go mod tidy during installation.
         LD="-s -w -X main.Version=${DOMUS_VERSION} -X main.BuildTime=${BUILD_TIME}"
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus"     ./cmd/domus
         go build -trimpath -ldflags="${LD}" -o "${WORK_DIR}/bin/domus-cli" ./cmd/domus-cli
@@ -407,6 +448,7 @@ else
 fi
 
 # ── 4. Frontend ────────────────────────────────────────────────────────────────
+set_phase "frontend build"
 STAGE_WEB=""
 if [[ "${DOMUS_USE_PREBUILT_WEB}" == "1" ]]; then
     if [[ ! -f "${PROJECT_ROOT}/web/dist/index.html" ]]; then
@@ -432,16 +474,10 @@ else
     tar -C "${PROJECT_ROOT}/web" --exclude=node_modules --exclude=dist -cf - . | tar -C "${WORK_DIR}/web" -xf -
     (
         cd "${WORK_DIR}/web"
-        # npm's content-addressed cache is persistent. Prefer a fully offline
-        # install first; contact the registry only if this lockfile needs uncached packages.
+        # One prefer-offline pass uses cached tarballs and fetches only cache misses.
         export npm_config_cache="${DOMUS_BUILD_CACHE_DIR}/npm" npm_config_update_notifier=false
         mkdir -p "${npm_config_cache}"
-        if npm ci --offline --ignore-scripts --no-audit --no-fund; then
-            log_success "Frontend dependencies restored entirely from the local npm cache"
-        else
-            log_warn "npm cache is incomplete for this lockfile; downloading only missing packages"
-            npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
-        fi
+        npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
         npm run build
     )
     [[ -f "${WORK_DIR}/web/dist/index.html" ]] || { log_error "Frontend build produced no dist/index.html"; exit 1; }
@@ -449,6 +485,7 @@ else
 fi
 
 # ── 5. User, directories ───────────────────────────────────────────────────────
+set_phase "system user and directories"
 getent group "${DOMUS_GROUP}" >/dev/null 2>&1 || groupadd --system "${DOMUS_GROUP}"
 if ! id -u "${DOMUS_USER}" >/dev/null 2>&1; then
     log_info "Creating system user '${DOMUS_USER}'"
@@ -462,6 +499,7 @@ chown root:"${DOMUS_GROUP}" "${DOMUS_CONFIG_DIR}"
 chmod 0750 "${DOMUS_CONFIG_DIR}"
 
 # ── 6. Stop service (if upgrading), install files ──────────────────────────────
+set_phase "install files and configuration"
 HAVE_SYSTEMD=0
 if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then HAVE_SYSTEMD=1; fi
 if (( HAVE_SYSTEMD )) && systemctl is-active --quiet domus.service 2>/dev/null; then
@@ -843,16 +881,19 @@ fi
 chown root:"${DOMUS_GROUP}" "${ENV_FILE}"
 chmod 0640 "${ENV_FILE}"
 
-# Install pyatv in an isolated runtime so the Go service does not depend on
-# Debian's externally-managed system Python packages. RAOP credentials are
-# stored under the Domus data directory, writable only by the service user.
+# Install the pinned pyatv runtime only when missing or outdated.
 log_info "Preparing local audio and AirPlay runtime"
 mkdir -p "$(dirname "${DOMUS_MEDIA_VENV_DIR}")"
 python3 -m venv "${DOMUS_MEDIA_VENV_DIR}"
-if [[ -n "${MEDIA_PIP_NO_BINARY}" ]]; then
-    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "${MEDIA_PIP_NO_BINARY}" "pyatv==0.18.0"
+if ! "${DOMUS_MEDIA_VENV_DIR}/bin/python" -c 'import importlib.metadata as m; assert m.version("pyatv") == "0.18.0"' >/dev/null 2>&1; then
+    log_info "Installing pinned pyatv 0.18.0 into the media virtualenv"
+    if [[ -n "${MEDIA_PIP_NO_BINARY}" ]]; then
+        "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "${MEDIA_PIP_NO_BINARY}" "pyatv==0.18.0"
+    else
+        "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "pyatv==0.18.0"
+    fi
 else
-    "${DOMUS_MEDIA_VENV_DIR}/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "pyatv==0.18.0"
+    log_success "Pinned pyatv 0.18.0 already present; skipping pip"
 fi
 chown -R root:"${DOMUS_GROUP}" "${DOMUS_MEDIA_VENV_DIR}"
 chmod -R g+rX "${DOMUS_MEDIA_VENV_DIR}"
@@ -1064,6 +1105,7 @@ chmod 0640 "${ENV_FILE}"
 log_success "VAPID Web Push keys are configured in ${ENV_FILE} (private key is not displayed)"
 
 # ── 8. systemd unit (generated from the repo template) ─────────────────────────
+set_phase "systemd activation and health checks"
 if (( HAVE_SYSTEMD )); then
     TEMPLATE="${PROJECT_ROOT}/deployments/systemd/domus.service"
     [[ -f "${TEMPLATE}" ]] || { log_error "Missing ${TEMPLATE}"; exit 1; }
@@ -1099,46 +1141,58 @@ if (( HAVE_SYSTEMD )); then
     log_info "Starting domus.service"
     systemctl restart domus.service
 
-    log_info "Waiting for health endpoint (up to 30 s)..."
-    healthy=0
-    listener_info=""
-    for _ in $(seq 1 30); do
+    # Poll at 500 ms intervals against a monotonic deadline. Accept health only
+    # when systemd is active and the listening socket belongs to its MainPID.
+    local_deadline=$((SECONDS + 30))
+    healthy=0; listener_info=""; main_pid=""
+    health_http_code="000"; health_curl_error=""
+    service_active=0; service_owns_port=0
+    while (( SECONDS < local_deadline )); do
+        service_active=1
+        systemctl is-active --quiet domus.service || service_active=0
+        main_pid="$(systemctl show domus.service --property=MainPID --value 2>/dev/null || true)"
         service_owns_port=1
         if command -v ss >/dev/null 2>&1; then
-            main_pid="$(systemctl show domus.service --property=MainPID --value)"
-            listener_info="$(ss -H -ltnp "sport = :${DOMUS_PORT}" 2>/dev/null || true)"
-            if [[ ! "${main_pid}" =~ ^[1-9][0-9]*$ ]] || ! grep -Fq "pid=${main_pid}," <<< "${listener_info}"; then
-                service_owns_port=0
-            fi
+            listener_info="$(ss -H -ltnp "sport = :${DOMUS_PORT}" 2>&1 || true)"
+            if [[ ! "${main_pid}" =~ ^[1-9][0-9]*$ ]] || ! grep -Fq "pid=${main_pid}," <<< "${listener_info}"; then service_owns_port=0; fi
         fi
-        if (( service_owns_port )) && curl -fsS "http://127.0.0.1:${DOMUS_PORT}/health" >/dev/null 2>&1; then
-            healthy=1
-            break
+        health_http_code="000"; health_curl_error=""
+        if (( service_active && service_owns_port )); then
+            health_result="$(curl --silent --show-error --connect-timeout 1 --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${DOMUS_PORT}/health" 2>&1 || true)"
+            health_http_code="${health_result##*$'\n'}"
+            if [[ ! "${health_http_code}" =~ ^[0-9]{3}$ ]]; then health_curl_error="${health_result}"; health_http_code="000"; fi
+            if [[ "${health_http_code}" == "200" ]]; then healthy=1; break; fi
         fi
-        sleep 1
+        sleep 0.5
     done
     if (( healthy )); then
-        log_success "Domus is up"
-        ui_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${DOMUS_PORT}/" || true)"
+        log_success "Domus health endpoint returned HTTP 200 (MainPID=${main_pid})"
+        ui_result="$(curl --silent --show-error --connect-timeout 1 --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${DOMUS_PORT}/" 2>&1 || true)"
+        ui_code="${ui_result##*$'\n'}"
+        [[ "${ui_code}" =~ ^[0-9]{3}$ ]] || ui_code="000"
         if [[ "${ui_code}" != "200" ]]; then
-            log_error "Frontend health check failed: GET / returned ${ui_code} (expected 200)."
-            log_error "Recent service logs:"
-            journalctl -u domus -n 100 --no-pager >&2 || true
-            log_warn "Stopping Domus because the web interface is not available."
-            systemctl stop domus.service || true
+            log_error "Frontend check failed: GET / returned '${ui_code}' (expected 200)."
+            [[ -n "${ui_result}" ]] && log_error "curl: ${ui_result}"
+            log_error "Backend health passed; Domus will be left running for diagnosis."
+            journalctl -u domus.service -n 100 --no-pager -o short-iso >&2 || true
             exit 1
         fi
-        log_success "Web interface responds with HTTP 200"
+        log_success "Frontend responds with HTTP 200"
     else
-        log_error "Domus did not become healthy within 30 seconds."
+        log_error "Health check timed out after 30 seconds."
+        log_error "Last state: active=${service_active}, MainPID=${main_pid:-unknown}, listener_pid_match=${service_owns_port}, GET /health HTTP=${health_http_code}"
+        [[ -n "${health_curl_error}" ]] && log_error "curl: ${health_curl_error}"
         if [[ -n "${listener_info}" ]]; then
-            log_error "Current TCP listener on port ${DOMUS_PORT}:"
+            log_error "TCP listeners on configured port ${DOMUS_PORT}:"
             printf '%s\n' "${listener_info}" >&2
+        else
+            log_error "No TCP listener details available for port ${DOMUS_PORT}."
         fi
-        log_error "Recent service logs:"
-        journalctl -u domus -n 100 --no-pager >&2 || true
-        log_warn "Stopping the unhealthy service. Fix the reported error, then run: systemctl start domus"
-        systemctl stop domus.service || true
+        log_error "systemd status:"
+        systemctl status domus.service --no-pager -l >&2 || true
+        log_error "Recent service logs (last 120 lines):"
+        journalctl -u domus.service -n 120 --no-pager -o short-iso >&2 || true
+        log_warn "Domus is deliberately NOT stopped; preserve the process and journal for diagnosis."
         exit 1
     fi
 else
@@ -1147,6 +1201,7 @@ fi
 
 LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
+set_phase "complete"
 echo -e "${GREEN}${BOLD}=== Domus installed ===${NC}"
 if [[ "${cfg_host}" == "127.0.0.1" || "${cfg_host}" == "localhost" ]]; then
     echo -e "Web UI    : ${CYAN}http://127.0.0.1:${DOMUS_PORT}/${NC} (solo locale)"
