@@ -218,7 +218,7 @@ describe('ZonesView.vue', () => {
     await flushPromises()
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Impossibile eliminare l'azione simulata.')
+    expect(wrapper.text()).toContain("Impossibile eliminare l'azione simulata.")
   })
 
 })
