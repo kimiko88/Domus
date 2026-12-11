@@ -350,23 +350,25 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		case "ru": return "Срок задачи истёк", "Наступил срок выполнения задачи «" + name + "»."
 		}
 	case "medicine_expiry":
-	case "medicine_intake":
-		amount,_:=data["amount"].(float64);unit,_:=data["unit"].(string);patient,_:=data["patient_name"].(string)
-		dose:=fmt.Sprintf("%g %s",amount,unit)
-		switch lang {
-		case "en": return "Medicine reminder","It is time for "+patient+" to take "+dose+" of "+name+"."
-		case "fr": return "Rappel de médicament","C'est l'heure pour "+patient+" de prendre "+dose+" de "+name+"."
-		case "es": return "Recordatorio de medicamento","Es hora de que "+patient+" tome "+dose+" de "+name+"."
-		case "de": return "Medikamentenerinnerung","Es ist Zeit für "+patient+", "+dose+" von "+name+" einzunehmen."
-		case "ru": return "Напоминание о лекарстве","Пора принять "+patient+": "+dose+" препарата «"+name+"»."
-		default: return "Promemoria farmaco","È ora che "+patient+" assuma "+dose+" di "+name+"."
-		}
 		switch lang {
 		case "en": return "Medicine expiry reminder", fmt.Sprintf("%s expires in %d days.", name, days)
 		case "fr": return "Rappel de péremption du médicament", fmt.Sprintf("%s expire dans %d jours.", name, days)
 		case "es": return "Aviso de caducidad del medicamento", fmt.Sprintf("%s caduca en %d días.", name, days)
 		case "de": return "Arzneimittel läuft ab", fmt.Sprintf("%s läuft in %d Tagen ab.", name, days)
 		case "ru": return "Срок годности лекарства", fmt.Sprintf("Срок годности «%s» истекает через %d дн.", name, days)
+		}
+	case "medicine_intake":
+		amount, _ := data["amount"].(float64)
+		unit, _ := data["unit"].(string)
+		patient, _ := data["patient_name"].(string)
+		dose := fmt.Sprintf("%g %s", amount, unit)
+		switch lang {
+		case "en": return "Medicine reminder", "It is time for " + patient + " to take " + dose + " of " + name + "."
+		case "fr": return "Rappel de médicament", "C'est l'heure pour " + patient + " de prendre " + dose + " de " + name + "."
+		case "es": return "Recordatorio de medicamento", "Es hora de que " + patient + " tome " + dose + " de " + name + "."
+		case "de": return "Medikamentenerinnerung", "Es ist Zeit für " + patient + ", " + dose + " von " + name + " einzunehmen."
+		case "ru": return "Напоминание о лекарстве", "Пора принять " + patient + ": " + dose + " препарата «" + name + "»."
+		default: return "Promemoria farmaco", "È ora che " + patient + " assuma " + dose + " di " + name + "."
 		}
 	case "food_expiry":
 		switch lang {
