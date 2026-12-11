@@ -3,6 +3,8 @@ package homecare
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -54,8 +56,8 @@ func (s *Service) CreateAsset(ctx context.Context, asset *domainhome.Asset) erro
 		asset.CreatedAt = now
 		// New assets are active unless the caller explicitly supplies an inactive
 		// record through an update operation.
-		asset.Active = true
 	}
+	asset.Active = true
 	asset.UpdatedAt = now
 	return s.repo.CreateAsset(ctx, asset)
 }
@@ -141,6 +143,10 @@ func (s *Service) CreateDocument(ctx context.Context, document *domainhome.Docum
 		return err
 	}
 	if len(document.Content) == 0 || int64(len(document.Content)) != document.SizeBytes {
+		return domainhome.ErrInvalidDocument
+	}
+	sum := sha256.Sum256(document.Content)
+	if !strings.EqualFold(document.SHA256, hex.EncodeToString(sum[:])) {
 		return domainhome.ErrInvalidDocument
 	}
 	if document.ID == "" {
