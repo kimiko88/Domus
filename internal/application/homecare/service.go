@@ -250,9 +250,7 @@ func (s *Service) CreateAppointmentForMaintenance(ctx context.Context, maintenan
 		description += "Tecnico/fornitore: " + record.Provider
 	}
 	if description != "" {
-		description += "
-
-"
+		description += "\n\n"
 	}
 	description += "Intervento Domus: " + record.ID
 
