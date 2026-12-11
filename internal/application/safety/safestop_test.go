@@ -289,3 +289,102 @@ func TestSafeStop_FastChannel(t *testing.T) {
 		t.Errorf("expected fast-alert-01 to be active")
 	}
 }
+
+func collectEmergencyNotifications(bus *mockBus) []events.Event {
+	bus.mu.Lock()
+	defer bus.mu.Unlock()
+	result := make([]events.Event, 0)
+	for _, event := range bus.events {
+		if event.Type == events.NotificationCreated && event.Source == "safety.escalation" {
+			result = append(result, event)
+		}
+	}
+	return result
+}
+
+func waitForEmergencyNotifications(t *testing.T, bus *mockBus, expected int) []events.Event {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		notifications := collectEmergencyNotifications(bus)
+		if len(notifications) >= expected {
+			return notifications
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	return collectEmergencyNotifications(bus)
+}
+
+func emergencyNotificationPayload(t *testing.T, event events.Event) map[string]any {
+	t.Helper()
+	payload, ok := event.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("emergency notification payload must be map[string]any, got %T: %#v", event.Payload, event.Payload)
+	}
+	return payload
+}
+
+func TestSafeStop_EscalatesFamilyNotificationsUntilReset(t *testing.T) {
+	bus := &mockBus{}
+	svc := safety.NewService(bus).WithEscalationDelays(10*time.Millisecond, 15*time.Millisecond)
+	defer svc.Stop()
+
+	_, err := svc.TriggerSafeStop(context.Background(), safety.EmergencyAlert{
+		ID: "alert-escalation-1", Hazard: safety.HazardGasLeak,
+		SourceSensor: "sensor.gas", Location: "Locale tecnico", Severity: "critical",
+	})
+	if err != nil {
+		t.Fatalf("TriggerSafeStop failed: %v", err)
+	}
+
+	notifications := waitForEmergencyNotifications(t, bus, 3)
+	if len(notifications) != 3 {
+		t.Fatalf("expected initial and two escalation notifications, got %d", len(notifications))
+	}
+	first := emergencyNotificationPayload(t, notifications[0])
+	if first["broadcast_family"] != true || first["emergency_id"] != "alert-escalation-1" {
+		t.Fatalf("initial emergency notice was not addressed to the family: %#v", first)
+	}
+	if first["escalated"] != false {
+		t.Fatalf("first emergency notice must not be marked as an escalation: %#v", first)
+	}
+	for i := 1; i < len(notifications); i++ {
+		payload := emergencyNotificationPayload(t, notifications[i])
+		if payload["escalated"] != true {
+			t.Fatalf("notice %d must be an escalation: %#v", i, payload)
+		}
+		if payload["emergency_id"] != "alert-escalation-1" {
+			t.Fatalf("escalation was attached to the wrong incident: %#v", payload)
+		}
+	}
+
+	if err := svc.ResetEmergency(context.Background(), "operator", "incident checked"); err != nil {
+		t.Fatalf("ResetEmergency failed: %v", err)
+	}
+}
+
+func TestSafeStop_ResetStopsPendingEscalations(t *testing.T) {
+	bus := &mockBus{}
+	svc := safety.NewService(bus).WithEscalationDelays(80 * time.Millisecond)
+	defer svc.Stop()
+
+	_, err := svc.TriggerSafeStop(context.Background(), safety.EmergencyAlert{
+		ID: "alert-escalation-reset", Hazard: safety.HazardWaterLeak,
+		SourceSensor: "sensor.water", Location: "Cucina", Severity: "critical",
+	})
+	if err != nil {
+		t.Fatalf("TriggerSafeStop failed: %v", err)
+	}
+	notifications := waitForEmergencyNotifications(t, bus, 1)
+	if len(notifications) != 1 {
+		t.Fatalf("expected initial emergency notice, got %d", len(notifications))
+	}
+	if err := svc.ResetEmergency(context.Background(), "operator", "area verified safe"); err != nil {
+		t.Fatalf("ResetEmergency failed: %v", err)
+	}
+	time.Sleep(120 * time.Millisecond)
+	notifications = collectEmergencyNotifications(bus)
+	if len(notifications) != 1 {
+		t.Fatalf("expected no escalation after reset, got %d notifications", len(notifications))
+	}
+}

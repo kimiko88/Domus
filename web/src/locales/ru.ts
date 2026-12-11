@@ -40,7 +40,7 @@ let ru = {
     customDashboards: 'Панели для планшетов', energy: 'Энергия и солнечная энергия',
     helpers: 'Виртуальные помощники', cameras: 'Камеры', schedules: 'Расписания',
     media: 'Мультирум-аудио', mesh: 'Карта Mesh', store: 'Магазин Domus',
-    floorplan: 'План дома', chores: 'Домашние дела', shopping: 'Список покупок',
+    floorplan: 'План дома', chores: 'Домашние дела', homeCare: 'Системы и обслуживание', shopping: 'Список покупок',
     medicines: 'Домашняя аптечка', predictiveClimate: 'Прогноз климата',
     areas: 'Помещения', devices: 'Устройства', integrations: 'Интеграции',
     automations: 'Автоматизация', scenes: 'Сценарии', history: 'История и показатели',

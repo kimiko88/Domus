@@ -26,6 +26,7 @@ import (
 	appcal "github.com/domus-hub/domus/internal/application/calendar"
 	appcamera "github.com/domus-hub/domus/internal/application/camera"
 	appchore "github.com/domus-hub/domus/internal/application/chore"
+	apphome "github.com/domus-hub/domus/internal/application/homecare"
 	appclimate "github.com/domus-hub/domus/internal/application/climate"
 	appclimatehistory "github.com/domus-hub/domus/internal/application/climate_history"
 	appcloudassistant "github.com/domus-hub/domus/internal/application/cloud_assistant"
@@ -1052,10 +1053,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						eRouter.Put("/load-shedding", advH.UpdateLoadShedding)
 					}
 					if srv.repos.UtilityMeters != nil {
-						umH := handlers.NewUtilityMeterHandler(srv.repos.UtilityMeters, srv.repos.Entities)
+						umH := handlers.NewUtilityMeterHandler(srv.repos.UtilityMeters, srv.repos.Entities).WithReadings(srv.repos.UtilityMeterReadings)
 						eRouter.Get("/utility-meters", umH.List)
 						eRouter.With(domusmw.RequireSettingsPermission()).Post("/utility-meters", umH.Create)
 						eRouter.Get("/utility-meters/{id}", umH.Get)
+						eRouter.Get("/utility-meters/{id}/readings", umH.ListReadings)
+						eRouter.With(domusmw.RequireSettingsPermission()).Post("/utility-meters/{id}/readings", umH.RecordReading)
 						eRouter.With(domusmw.RequireSettingsPermission()).Put("/utility-meters/{id}", umH.Update)
 						eRouter.With(domusmw.RequireSettingsPermission()).Delete("/utility-meters/{id}", umH.Delete)
 						eRouter.Get("/multi-utility-summary", umH.Summary)
@@ -1624,6 +1627,25 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				domainRouter.Route("/safety", func(safRouter chi.Router) {
 					safetyH.RegisterRoutes(safRouter)
 				})
+
+				// Household asset registry, maintenance, document vault and anomaly-to-chore links.
+				if srv.repos.HomeCare != nil {
+					var choreCreator apphome.ChoreCreator
+					if srv.repos.Chores != nil {
+						choreCreator = appchore.NewService(srv.repos.Chores, srv.bus)
+					}
+					homeCareService := apphome.NewService(srv.repos.HomeCare, choreCreator)
+					if srv.repos.Calendar != nil {
+						homeCareService.WithCalendar(appcal.NewService(srv.repos.Calendar, srv.bus))
+					}
+					if srv.repos.Shopping != nil {
+						homeCareService.WithShopping(appshop.NewService(srv.repos.Shopping, srv.bus))
+					}
+					homeCareHandler := handlers.NewHomeCareHandler(homeCareService, anomalySvc)
+					domainRouter.Route("/home-care", func(homeRouter chi.Router) {
+						homeCareHandler.RegisterRoutes(homeRouter)
+					})
+				}
 			})
 		}
 	})

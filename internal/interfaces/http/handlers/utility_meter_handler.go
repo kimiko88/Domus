@@ -4,8 +4,10 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	domenergy "github.com/domus-hub/domus/internal/domain/energy"
 	"github.com/domus-hub/domus/internal/domain/entity"
@@ -16,6 +18,7 @@ import (
 type UtilityMeterHandler struct {
 	repo       domenergy.UtilityMeterRepository
 	entityRepo entity.Repository
+	readings   domenergy.UtilityMeterReadingRepository
 }
 
 // NewUtilityMeterHandler constructs a UtilityMeterHandler.
@@ -24,6 +27,89 @@ func NewUtilityMeterHandler(repo domenergy.UtilityMeterRepository, entityRepo en
 		repo:       repo,
 		entityRepo: entityRepo,
 	}
+}
+
+// WithReadings attaches historical meter samples without widening the base meter repository contract.
+func (h *UtilityMeterHandler) WithReadings(repo domenergy.UtilityMeterReadingRepository) *UtilityMeterHandler {
+	h.readings = repo
+	return h
+}
+
+func (h *UtilityMeterHandler) ListReadings(w http.ResponseWriter, r *http.Request) {
+	if h.readings == nil {
+		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "utility meter history is not configured")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if _, err := h.repo.Get(r.Context(), id); err != nil {
+		if errors.Is(err, domenergy.ErrMeterNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "utility meter not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load utility meter")
+		return
+	}
+	limit := 100
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed <= 0 {
+			writeError(w, http.StatusBadRequest, "INVALID_LIMIT", "limit must be a positive integer")
+			return
+		}
+		limit = parsed
+	}
+	items, err := h.readings.List(r.Context(), id, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list meter readings")
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *UtilityMeterHandler) RecordReading(w http.ResponseWriter, r *http.Request) {
+	if h.readings == nil {
+		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "utility meter history is not configured")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	var req struct {
+		Reading    float64    `json:"reading"`
+		RecordedAt *time.Time `json:"recorded_at,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed meter reading")
+		return
+	}
+	if math.IsNaN(req.Reading) || math.IsInf(req.Reading, 0) || req.Reading < 0 {
+		writeError(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", "reading must be a finite non-negative number")
+		return
+	}
+	if _, err := h.repo.Get(r.Context(), id); err != nil {
+		if errors.Is(err, domenergy.ErrMeterNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "utility meter not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load utility meter")
+		return
+	}
+	recordedAt := time.Now().UTC()
+	if req.RecordedAt != nil {
+		recordedAt = *req.RecordedAt
+	}
+	item, err := h.readings.Record(r.Context(), id, req.Reading, recordedAt)
+	if err != nil {
+		if errors.Is(err, domenergy.ErrMeterNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "utility meter not found")
+			return
+		}
+		if errors.Is(err, domenergy.ErrInvalidMeterReading) || errors.Is(err, domenergy.ErrMeterReadingFuture) || errors.Is(err, domenergy.ErrMeterReadingOutOfOrder) {
+			writeError(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to record utility reading")
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
 }
 
 // List handles GET /api/v1/energy/utility-meters.

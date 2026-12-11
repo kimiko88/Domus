@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"strings"
 	"time"
 
 	"github.com/domus-hub/domus/internal/domain/events"
@@ -110,6 +111,7 @@ type Service struct {
 	fastQueue    chan EmergencyAlert
 	shutdownCh   chan struct{}
 	stopOnce     sync.Once
+	escalationDelays []time.Duration
 }
 
 // NewService instantiates a SafeStop Service.
@@ -119,6 +121,7 @@ func NewService(bus events.Bus) *Service {
 		bus:        bus,
 		fastQueue:  make(chan EmergencyAlert, 128),
 		shutdownCh: make(chan struct{}),
+		escalationDelays: []time.Duration{time.Minute, 2 * time.Minute, 2 * time.Minute},
 	}
 
 	go s.fastQueueWorker()
@@ -134,6 +137,21 @@ func (d *DefaultLoopbackActuator) CloseValve(ctx context.Context, valveID string
 
 func (d *DefaultLoopbackActuator) OpenValve(ctx context.Context, valveID string) error {
 	return nil
+}
+
+// WithEscalationDelays configures the time between family-wide emergency notices.
+// Delays are relative to the preceding notice. Non-positive values are ignored.
+func (s *Service) WithEscalationDelays(delays ...time.Duration) *Service {
+	valid := make([]time.Duration, 0, len(delays))
+	for _, delay := range delays {
+		if delay > 0 {
+			valid = append(valid, delay)
+		}
+	}
+	s.mu.Lock()
+	s.escalationDelays = valid
+	s.mu.Unlock()
+	return s
 }
 
 // WithRepository connects SQLite database persistence and preloads configured emergency valves.
@@ -321,6 +339,7 @@ func (s *Service) TriggerSafeStop(ctx context.Context, alert EmergencyAlert) (Em
 				},
 			})
 		}(res, alert)
+		go s.dispatchEmergencyNotifications(alert, res)
 	}
 
 	slog.Info("safe-stop pipeline completed",
@@ -331,6 +350,88 @@ func (s *Service) TriggerSafeStop(ctx context.Context, alert EmergencyAlert) (Em
 	)
 
 	return res, nil
+}
+
+// dispatchEmergencyNotifications emits an immediate family-wide notification, then
+// escalates at 1, 3 and 5 minutes by default while the same emergency remains latched.
+// ResetEmergency and Stop both terminate the escalation sequence.
+func (s *Service) dispatchEmergencyNotifications(alert EmergencyAlert, result EmergencyResult) {
+	publish := func(level int, escalated bool) {
+		s.mu.RLock()
+		active := s.isLatched && s.activeAlert != nil && s.activeAlert.ID == alert.ID
+		s.mu.RUnlock()
+		if !active || s.bus == nil {
+			return
+		}
+
+		title := fmt.Sprintf("EMERGENZA DOMUS: %s", alert.Hazard)
+		message := fmt.Sprintf("Rilevata un'emergenza in %s (sensore: %s). Segui le procedure di sicurezza e verifica lo stato del luogo.",
+			nonEmptySafetyLocation(alert.Location), nonEmptySafetyLocation(alert.SourceSensor))
+		if escalated {
+			title = fmt.Sprintf("EMERGENZA NON CONFERMATA · livello %d: %s", level, alert.Hazard)
+			message = fmt.Sprintf("L'allarme %s è ancora attivo e non risulta resettato. Verifica che i familiari siano al sicuro; chiama i soccorsi se c'è pericolo.",
+				alert.ID)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		err := s.bus.Publish(ctx, events.Event{
+			ID:         uuid.NewString(),
+			Type:       events.NotificationCreated,
+			OccurredAt: time.Now().UTC(),
+			Source:     "safety.escalation",
+			Payload: map[string]any{
+				"title":            title,
+				"message":          message,
+				"type":             "warning",
+				"priority":         "urgent",
+				"user_id":          "",
+				"broadcast_family": true,
+				"emergency_id":     alert.ID,
+				"hazard":           string(alert.Hazard),
+				"escalation_level": level,
+				"escalated":        escalated,
+				"valves_targeted":  result.ValvesTargeted,
+				"valves_closed":    result.ValvesClosed,
+				"valves_failed":    result.ValvesFailed,
+			},
+		})
+		if err != nil {
+			slog.Warn("failed to publish emergency notification", "alert_id", alert.ID, "level", level, "error", err)
+		}
+	}
+
+	publish(0, false)
+	s.mu.RLock()
+	delays := append([]time.Duration(nil), s.escalationDelays...)
+	s.mu.RUnlock()
+	for index, delay := range delays {
+		timer := time.NewTimer(delay)
+		select {
+		case <-s.shutdownCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return
+		case <-timer.C:
+		}
+		publish(index+1, true)
+		s.mu.RLock()
+		active := s.isLatched && s.activeAlert != nil && s.activeAlert.ID == alert.ID
+		s.mu.RUnlock()
+		if !active {
+			return
+		}
+	}
+}
+
+func nonEmptySafetyLocation(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "posizione non disponibile"
+	}
+	return strings.TrimSpace(value)
 }
 
 // ResetEmergency disarms the emergency latch after verification by an authorized operator.

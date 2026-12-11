@@ -94,8 +94,10 @@ export interface Entity {
   name: string
   state: string
   attributes: EntityAttributes
-  last_changed: string
-  last_updated: string
+  last_changed?: string
+  last_updated?: string
+  last_changed_at?: string
+  last_updated_at?: string
 }
 
 export interface Device {
@@ -561,6 +563,93 @@ export interface StatisticsRecord {
 
 // 8. Multi-Utility Energy Tracking (Electricity, Gas, Water)
 export type UtilityType = 'electricity' | 'gas' | 'water'
+
+export type HomeAssetCategory =
+  | 'boiler' | 'air_conditioner' | 'filter' | 'appliance'
+  | 'photovoltaic' | 'electrical' | 'plumbing' | 'safety' | 'other'
+
+export interface HomeAsset {
+  id: string
+  name: string
+  category: HomeAssetCategory
+  manufacturer?: string
+  model?: string
+  serial_number?: string
+  location?: string
+  area_id?: string
+  device_id?: string
+  installer?: string
+  installed_at?: string
+  purchased_at?: string
+  warranty_until?: string
+  expected_life_years?: number
+  notes?: string
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type HomeMaintenanceStatus = 'planned' | 'completed' | 'cancelled'
+export type HomeMaintenanceRecurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+
+export interface HomeMaintenanceRecord {
+  id: string
+  asset_id?: string
+  title: string
+  description?: string
+  kind?: string
+  due_at?: string
+  completed_at?: string
+  provider?: string
+  cost_eur: number
+  status: HomeMaintenanceStatus
+  recurrence: HomeMaintenanceRecurrence
+  chore_id?: string
+  appointment_at?: string
+  calendar_event_id?: string
+  purchase_item?: string
+  shopping_item_id?: string
+  source_type?: string
+  source_id?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface HomeCareDocument {
+  id: string
+  asset_id?: string
+  maintenance_id?: string
+  title: string
+  category: 'manual' | 'invoice' | 'warranty' | 'certificate' | 'installation' | 'other'
+  filename: string
+  content_type: string
+  size_bytes: number
+  sha256: string
+  created_at: string
+}
+
+export interface HomeCareSummary {
+  assets_total: number
+  assets_active: number
+  maintenance_open: number
+  maintenance_overdue: number
+  maintenance_due_30_days: number
+  documents_total: number
+  warranty_expired: number
+  warranty_due_30_days: number
+  generated_at: string
+}
+
+export interface UtilityMeterReading {
+  id: string
+  meter_id: string
+  reading: number
+  consumption_delta: number
+  cost_eur: number
+  unit: string
+  recorded_at: string
+  reset_detected: boolean
+}
 
 export interface UtilityMeter {
   id: string

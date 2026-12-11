@@ -4,6 +4,7 @@ package energy
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"time"
 )
@@ -29,7 +30,7 @@ type UtilityMeter struct {
 
 // Validate checks meter structural invariants.
 func (m *UtilityMeter) Validate() error {
-	if strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.SourceEntityID) == "" {
+	if strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.SourceEntityID) == "" || math.IsNaN(m.CostPerUnit) || math.IsInf(m.CostPerUnit, 0) || m.CostPerUnit < 0 {
 		return ErrInvalidMeter
 	}
 	m.UtilityType = strings.ToLower(strings.TrimSpace(m.UtilityType))

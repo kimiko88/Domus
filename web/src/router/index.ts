@@ -16,6 +16,7 @@ import RegisterView from '../views/RegisterView.vue'
 import SetupView from '../views/SetupView.vue'
 import FloorplanView from '../views/FloorplanView.vue'
 import ChoresView from '../views/ChoresView.vue'
+import HomeCareView from '../views/HomeCareView.vue'
 import CustomDashboardView from '../views/CustomDashboardView.vue'
 import EnergyDashboardView from '../views/EnergyDashboardView.vue'
 import HelpersView from '../views/HelpersView.vue'
@@ -103,6 +104,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'floorplan',
     component: FloorplanView,
     meta: { requiresAuth: true, title: 'Mappa Piani' }
+  },
+  {
+    path: '/home-care',
+    name: 'home-care',
+    component: HomeCareView,
+    meta: { requiresAuth: true, title: 'Impianti e manutenzioni' }
   },
   {
     path: '/chores',
