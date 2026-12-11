@@ -3237,7 +3237,25 @@
     "actionDeleteFailed": "Simulierte Aktion konnte nicht gelöscht werden.",
     "confirmDeleteAction": "Diese simulierte Routine löschen?",
     "deleteActionAria": "Routine für {entity} löschen",
-    "removeAction": "Entfernen"
+    "removeAction": "Entfernen",
+    "commandTurnOn": "Einschalten",
+    "commandTurnOff": "Ausschalten",
+    "commandToggle": "Umschalten",
+    "commandOpen": "Öffnen",
+    "commandClose": "Schließen",
+    "daysOfWeek": "Wiederholungstage",
+    "allDaysHelp": "Leer lassen, um die Routine täglich auszuführen.",
+    "everyDay": "Jeden Tag",
+    "safeTargetsHint": "Nur Lichter, Schalter, Abdeckungen und Mediaplayer sind zulässig.",
+    "weekdays": {
+      "mon": "Montag",
+      "tue": "Dienstag",
+      "wed": "Mittwoch",
+      "thu": "Donnerstag",
+      "fri": "Freitag",
+      "sat": "Samstag",
+      "sun": "Sonntag"
+    }
   },
   "templates": {
     "title": "Template-Entitäten und virtuelle Sensoren",
