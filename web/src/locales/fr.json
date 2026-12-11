@@ -1103,6 +1103,7 @@
       "doorbellAlerts": "Interphone et sonnette",
       "financeAlerts": "Alertes financières",
       "zeroDaysHint": "Définissez 0 jour pour désactiver le délai de rappel avant péremption.",
+      "maintenance": "Rappels d’entretien du logement",
       "medicineIntake": "Rappels de prise des médicaments"
 },
     "updated": "Mis à jour",
