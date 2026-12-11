@@ -3201,7 +3201,7 @@
     "noTrackedPeople": "No family member has an assigned device tracker.",
     "vacationAria": "Vacation presence simulator",
     "vacationTitle": "Presence Simulator — Vacation Mode",
-    "vacationDesc": "Replays daily habits (lights, blinds and TV) with ±{minutes} minutes of Gaussian jitter to discourage intrusions while you are away.",
+    "vacationDesc": "Replays daily habits (lights, covers and TV) with a deterministic ±{minutes}-minute offset that stays stable for each routine throughout the day, helping simulate occupancy while you are away.",
     "active": "Active",
     "inactive": "Inactive",
     "toggleVacationAria": "Enable or disable Vacation Mode",
