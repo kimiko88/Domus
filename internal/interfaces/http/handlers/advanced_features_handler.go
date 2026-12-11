@@ -571,6 +571,10 @@ func (h *AdvancedFeaturesHandler) EvaluateTariffs(w http.ResponseWriter, r *http
 
 // GetBESSSchedule handles GET /api/v1/energy/bess/schedule.
 func (h *AdvancedFeaturesHandler) GetBESSSchedule(w http.ResponseWriter, r *http.Request) {
+	if err := h.ensureTariffSchedule(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "TARIFF_STORAGE_FAILED", "could not load the saved tariff schedule")
+		return
+	}
 	if h.bessOpt == nil {
 		h.bessOpt = energy.NewBESSArbitrageOptimizer(energy.BESSConfig{}, h.tariffOpt, nil)
 	}
@@ -579,6 +583,10 @@ func (h *AdvancedFeaturesHandler) GetBESSSchedule(w http.ResponseWriter, r *http
 
 // OptimizeBESS handles POST /api/v1/energy/bess/optimize.
 func (h *AdvancedFeaturesHandler) OptimizeBESS(w http.ResponseWriter, r *http.Request) {
+	if err := h.ensureTariffSchedule(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "TARIFF_STORAGE_FAILED", "could not load the saved tariff schedule")
+		return
+	}
 	if h.bessOpt == nil {
 		h.bessOpt = energy.NewBESSArbitrageOptimizer(energy.BESSConfig{}, h.tariffOpt, nil)
 	}
