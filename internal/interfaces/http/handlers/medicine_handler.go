@@ -390,15 +390,29 @@ func (h *MedicineHandler) ListTherapies(w http.ResponseWriter, r *http.Request) 
 	if h.currentUser(w, r) == nil { return }
 	items, err := h.therapies.ListTherapies(r.Context(), r.URL.Query().Get("medicine_id"))
 	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_LIST_FAILED", "could not list medication therapies"); return }
+	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator {
+		visible := make([]*domainMed.Therapy, 0, len(items))
+		for _, item := range items {
+			if item != nil && item.AssignedUserID == current.ID {
+				visible = append(visible, item)
+			}
+		}
+		items = visible
+	}
 	writeJSON(w, http.StatusOK, items)
 }
 
 func (h *MedicineHandler) GetTherapy(w http.ResponseWriter, r *http.Request) {
 	if h.therapies == nil { writeError(w, http.StatusServiceUnavailable, "THERAPY_UNAVAILABLE", "medication therapies are not configured"); return }
-	if h.currentUser(w, r) == nil { return }
+	current := h.currentUser(w, r)
+	if current == nil { return }
 	item, err := h.therapies.GetTherapy(r.Context(), chi.URLParam(r, "id"))
 	if errors.Is(err, domainMed.ErrTherapyNotFound) { writeError(w, http.StatusNotFound, "THERAPY_NOT_FOUND", "therapy not found"); return }
 	if err != nil { writeError(w, http.StatusInternalServerError, "THERAPY_READ_FAILED", "could not load medication therapy"); return }
+	if current.Role != user.RoleAdmin && current.Role != user.RoleOperator && item.AssignedUserID != current.ID {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "only the assigned family member can view this medication therapy")
+		return
+	}
 	writeJSON(w, http.StatusOK, item)
 }
 
