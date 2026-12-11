@@ -126,6 +126,11 @@ func (s *Service) CreateMaintenance(ctx context.Context, record *domainhome.Main
 	if err := record.Validate(); err != nil {
 		return err
 	}
+	if record.AssetID != "" {
+		if _, err := s.repo.GetAsset(ctx, record.AssetID); err != nil {
+			return err
+		}
+	}
 	if record.ID == "" {
 		record.ID = uuid.NewString()
 	}
@@ -147,6 +152,11 @@ func (s *Service) UpdateMaintenance(ctx context.Context, record *domainhome.Main
 	}
 	if err := record.Validate(); err != nil {
 		return err
+	}
+	if record.AssetID != "" {
+		if _, err := s.repo.GetAsset(ctx, record.AssetID); err != nil {
+			return err
+		}
 	}
 	record.CreatedAt = current.CreatedAt
 	record.ChoreID = current.ChoreID
@@ -172,6 +182,16 @@ func (s *Service) CreateDocument(ctx context.Context, document *domainhome.Docum
 	}
 	if err := document.Validate(); err != nil {
 		return err
+	}
+	if document.AssetID != "" {
+		if _, err := s.repo.GetAsset(ctx, document.AssetID); err != nil {
+			return err
+		}
+	}
+	if document.MaintenanceID != "" {
+		if _, err := s.repo.GetMaintenance(ctx, document.MaintenanceID); err != nil {
+			return err
+		}
 	}
 	if len(document.Content) == 0 || int64(len(document.Content)) != document.SizeBytes {
 		return domainhome.ErrInvalidDocument
@@ -397,8 +417,8 @@ func (s *Service) CreateTaskFromAnomaly(ctx context.Context, sourceID, title, de
 			due = now.Add(time.Hour)
 		}
 		record = &domainhome.MaintenanceRecord{
-			Title:       "Verifica anomalia: " + strings.TrimSpace(title),
-			Description: strings.TrimSpace(description),
+			Title:       "Verifica anomalia",
+			Description: strings.TrimSpace(title) + "\n\n" + strings.TrimSpace(description),
 			Kind:        kind,
 			DueAt:       &due,
 			Status:      domainhome.MaintenancePlanned,
