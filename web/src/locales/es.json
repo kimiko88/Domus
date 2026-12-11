@@ -3201,7 +3201,7 @@
     "noTrackedPeople": "Ningún miembro tiene asignado un rastreador de dispositivo.",
     "vacationAria": "Simulador de presencia durante vacaciones",
     "vacationTitle": "Simulador de presencia — Modo vacaciones",
-    "vacationDesc": "Reproduce los hábitos diarios (luces, persianas y TV) con ±{minutes} minutos de variación gaussiana para disuadir intrusiones durante tu ausencia.",
+    "vacationDesc": "Reproduce los hábitos diarios (luces, persianas y TV) con una variación determinista de ±{minutes} minutos, estable para cada rutina durante el día, para simular presencia durante tu ausencia.",
     "active": "Activo",
     "inactive": "Inactivo",
     "toggleVacationAria": "Activar o desactivar el modo vacaciones",
