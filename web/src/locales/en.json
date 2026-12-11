@@ -3203,7 +3203,7 @@
       "maintenance_asset_outage": "Maintenance and asset outage",
       "safety_cross_signal": "Correlated safety signal",
       "meal_inventory_pressure": "Meal and low pantry stock",
-      "household_spend_stock_signal": "Household expense and low stock",
+      "household_spend_stock_signal": "Household expense and low stock"
     }
   },
   "logbook": {
