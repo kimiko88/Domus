@@ -89,7 +89,10 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 	for _, regimen := range items {
 		if regimen == nil || !regimen.Active { continue }
 		location, locErr := time.LoadLocation(regimen.Timezone)
-		if locErr != nil { location = time.UTC }
+		if locErr != nil {
+			failures = append(failures, fmt.Errorf("invalid timezone %q for regimen %s: %w", regimen.Timezone, regimen.ID, locErr))
+			continue
+		}
 		localNow := now.In(location)
 		today := localNow.Format("2006-01-02")
 		if today < regimen.StartsOn || (regimen.EndsOn != nil && today > *regimen.EndsOn) { continue }
@@ -106,6 +109,8 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 			parsed, parseErr := time.Parse("15:04", rawTime)
 			if parseErr != nil { continue }
 			due := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
+			// Skip wall-clock times that do not exist during the spring DST jump.
+			if due.In(location).Format("15:04") != rawTime { continue }
 			age := localNow.Sub(due)
 			// A five-minute grace window covers normal scheduler jitter and restarts
 			// without sending stale reminders many hours after the planned dose.
@@ -120,16 +125,21 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 			if intake.Status != domainmedicine.IntakePending { continue }
 			// Record overdue occurrences after a server restart, but don't send stale alerts.
 			if age > 5*time.Minute || s.push == nil || !s.push.Enabled() { continue }
-			if s.push == nil || !s.push.Enabled() { continue }
 
 			recipients := make([]string, 0, len(members))
 			for _, member := range members {
-				if member == nil || !member.Enabled || member.IsGuest || member.IsGuestExpired() { continue }
+				if member == nil || !member.Enabled || member.IsGuest || member.Role == domainuser.RoleGuest || member.IsGuestExpired() { continue }
 				if regimen.DeliveryScope == domainmedicine.DeliveryScopePatient && member.ID != regimen.PatientUserID { continue }
 				recipients = append(recipients, member.ID)
 			}
 			for _, recipientID := range recipients {
-				data := map[string]any{
+				data := map[string]any{				preferences, preferenceErr := s.push.Preferences(ctx, recipientID)
+				if preferenceErr != nil {
+					failures = append(failures, fmt.Errorf("load medicine intake notification preference for %s: %w", recipientID, preferenceErr))
+					continue
+				}
+				if !preferences.MedicineIntakeAlerts { continue }
+
 					"kind": "medicine_intake",
 					"name": intake.MedicineName,
 					"amount": intake.Amount,

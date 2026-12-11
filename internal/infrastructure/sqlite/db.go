@@ -199,6 +199,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 31, file: "migrations/000031_media_player_transports.up.sql"},
 		{version: 32, file: "migrations/000032_medicine_regimens.up.sql"},
 		{version: 33, file: "migrations/000033_medicine_intake_delivery_scope.up.sql"},
+		{version: 34, file: "migrations/000034_medicine_intake_push_preference.up.sql"},
 	}
 
 	for _, m := range migrations {
