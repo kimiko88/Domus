@@ -238,6 +238,7 @@ func (s *Simulator) evaluateCondition(ctx context.Context, c domauto.Condition, 
 
 type SimulationScenario struct {
     Events []events.Event `json:"events,omitempty"`
+    TimeZone string `json:"time_zone,omitempty"`
 }
 
 // DryRunScenario evaluates configured trigger types against supplied synthetic
@@ -245,7 +246,14 @@ type SimulationScenario struct {
 // dispatched, no automation run is persisted, and no entity is mutated.
 func (s *Simulator) DryRunScenario(ctx context.Context, a *domauto.Automation, evalTime time.Time, scenario SimulationScenario) (*DryRunResult, error) {
     if a == nil { return nil, fmt.Errorf("automation: scenario requires an automation") }
-    if evalTime.IsZero() { evalTime = time.Now().UTC() }
+    location := time.Local
+    if scenario.TimeZone != "" {
+        loaded, err := time.LoadLocation(scenario.TimeZone)
+        if err != nil { return nil, fmt.Errorf("automation: invalid scenario time zone: %w", err) }
+        location = loaded
+    }
+    if evalTime.IsZero() { evalTime = time.Now() }
+    evalTime = evalTime.In(location)
     evaluator := NewEvaluator()
     matched := make(map[string]bool, len(a.Triggers)*2)
     result := &DryRunResult{
@@ -304,11 +312,14 @@ func (s *Simulator) DryRunScenario(ctx context.Context, a *domauto.Automation, e
         result.Traces = append(result.Traces, trace)
         if !trace.Passed { allConditionsPassed = false }
     }
-    result.Passed = anyTriggerMatched && allConditionsPassed
+    result.Passed = a.Enabled && anyTriggerMatched && allConditionsPassed
+    if !a.Enabled {
+        result.Warnings = append(result.Warnings, "The automation is disabled; actions will not execute.")
+    }
     if !anyTriggerMatched {
         result.Warnings = append(result.Warnings, "No configured trigger matched the supplied events or scenario time.")
     }
-    if anyTriggerMatched && allConditionsPassed {
+    if a.Enabled && anyTriggerMatched && allConditionsPassed {
         result.Actions = append(result.Actions, a.Actions...)
     }
     return result, nil
