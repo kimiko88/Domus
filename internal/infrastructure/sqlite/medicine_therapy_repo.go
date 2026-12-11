@@ -150,8 +150,7 @@ func (r *MedicineTherapyRepository) CreateIntakeIfAbsent(ctx context.Context, th
 }
 
 func (r *MedicineTherapyRepository) getIntakeBySchedule(ctx context.Context, therapyID, date, scheduledTime string) (*domain.TherapyIntake, error) {
-	return scanMedicineIntake(r.db.QueryRowContext(ctx, intakeSelect+"
-		WHERE therapy_id = ? AND scheduled_date = ? AND scheduled_time = ?",
+	return scanMedicineIntake(r.db.QueryRowContext(ctx, intakeSelect+"\nWHERE therapy_id = ? AND scheduled_date = ? AND scheduled_time = ?",
 		therapyID, date, scheduledTime))
 }
 
