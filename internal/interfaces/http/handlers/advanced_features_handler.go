@@ -4,8 +4,8 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"errors"
 	"math"
 	"net/http"
@@ -807,7 +807,9 @@ func (h *AdvancedFeaturesHandler) RegisterVacationAction(w http.ResponseWriter, 
 	}
 
 	act := presence.SimulatedAction{
-		ID: req.ID, EntityID: req.EntityID, Command: req.Command,
+		// Routine IDs are server-owned. A client cannot overwrite another saved
+		// routine by supplying an existing ID in a create request.
+		ID: uuid.NewString(), EntityID: req.EntityID, Command: req.Command,
 		JitterMin: -1, DaysOfWeek: req.DaysOfWeek,
 	}
 	if req.JitterMin != nil {
@@ -831,9 +833,6 @@ func (h *AdvancedFeaturesHandler) RegisterVacationAction(w http.ResponseWriter, 
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "PERSISTENCE_FAILED", "could not initialize vacation simulator")
 		return
-	}
-	if act.ID == "" {
-		act.ID = uuid.NewString()
 	}
 	act.EntityID = strings.TrimSpace(act.EntityID)
 	act.Command = strings.ToLower(strings.TrimSpace(act.Command))
