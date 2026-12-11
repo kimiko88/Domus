@@ -3201,7 +3201,7 @@
     "noTrackedPeople": "Keinem Familienmitglied ist ein Geräte-Tracker zugewiesen.",
     "vacationAria": "Urlaubs-Anwesenheitssimulator",
     "vacationTitle": "Anwesenheitssimulator — Urlaubsmodus",
-    "vacationDesc": "Spielt tägliche Gewohnheiten (Lichter, Jalousien und TV) mit ±{minutes} Minuten gaußscher Abweichung ab, um Einbrüche während Ihrer Abwesenheit zu erschweren.",
+    "vacationDesc": "Wiederholt tägliche Gewohnheiten (Lichter, Rollläden und Fernseher) mit einer deterministischen Abweichung von ±{minutes} Minuten, die für jede Routine am selben Tag stabil bleibt, um während Ihrer Abwesenheit Anwesenheit zu simulieren.",
     "active": "Aktiv",
     "inactive": "Inaktiv",
     "toggleVacationAria": "Urlaubsmodus aktivieren oder deaktivieren",
