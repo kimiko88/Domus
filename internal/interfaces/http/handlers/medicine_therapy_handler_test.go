@@ -112,3 +112,33 @@ func TestMedicineTherapyAction_RejectsIntakeFromDifferentTherapy(t *testing.T) {
 }
 
 var _ domain.TherapyRepository = (*medicineTherapyRepoStub)(nil)
+func TestMedicineTherapyReadAccess_IsScopedToAssignee(t *testing.T) {
+	repo := newMedicineTherapyRepoStub()
+	handler := NewMedicineHandler(nil).WithTherapies(repo, nil)
+
+	listRequest := httptest.NewRequest(http.MethodGet, "/api/v1/medicines/therapies", nil)
+	listRequest = listRequest.WithContext(middleware.WithUser(listRequest.Context(), &user.User{
+		ID: "other-family-member", Role: user.RoleViewer, Enabled: true,
+	}))
+	listResponse := httptest.NewRecorder()
+	handler.ListTherapies(listResponse, listRequest)
+	if listResponse.Code != http.StatusOK {
+		t.Fatalf("expected 200 for scoped therapy list, got %d", listResponse.Code)
+	}
+	if strings.TrimSpace(listResponse.Body.String()) != "[]" {
+		t.Fatalf("another family member must not see the assigned person's therapy: %s", listResponse.Body.String())
+	}
+
+	getRequest := httptest.NewRequest(http.MethodGet, "/api/v1/medicines/therapies/therapy-1", nil)
+	route := chi.NewRouteContext()
+	route.URLParams.Add("id", "therapy-1")
+	getRequest = getRequest.WithContext(context.WithValue(getRequest.Context(), chi.RouteCtxKey, route))
+	getRequest = getRequest.WithContext(middleware.WithUser(getRequest.Context(), &user.User{
+		ID: "other-family-member", Role: user.RoleViewer, Enabled: true,
+	}))
+	getResponse := httptest.NewRecorder()
+	handler.GetTherapy(getResponse, getRequest)
+	if getResponse.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unassigned member reading therapy detail, got %d", getResponse.Code)
+	}
+}
