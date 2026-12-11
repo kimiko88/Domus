@@ -22,10 +22,15 @@ import {
   MinusCircle
 } from '@lucide/vue'
 import { useMedicineStore } from '../stores/medicine'
-import type { Medicine, MedicineLocation, MedicineUnit } from '../api/types'
+import { useFamilyStore } from '../stores/family'
+import { useAuthStore } from '../stores/auth'
+import type { Medicine, MedicineLocation, MedicineUnit, MedicineTherapy } from '../api/types'
 
 const { t } = useI18n()
 const medicineStore = useMedicineStore()
+const familyStore = useFamilyStore()
+const authStore = useAuthStore()
+const canManageTherapies = computed(() => authStore.user?.role === "admin" || authStore.user?.role === "operator")
 
 // --- MODAL STATE ---
 const showAddModal = ref(false)
@@ -61,6 +66,139 @@ const formUnit = ref<MedicineUnit>('compresse')
 const formMinThreshold = ref(0)
 const formPrescriptionRequired = ref(false)
 const formNotes = ref('')
+
+// Medication therapy planning is independent from package inventory.
+const showTherapyModal = ref(false)
+const therapyMedicine = ref<Medicine | null>(null)
+const therapyAssigneeId = ref('')
+const therapyDose = ref('1 dose')
+const therapyInstructions = ref('')
+const therapyTimes = ref<string[]>(['08:00'])
+const therapyStartDate = ref(localDateString())
+const therapyEndDate = ref(localDateString())
+const therapyNotifyFamily = ref(true)
+const therapySaving = ref(false)
+const therapyError = ref('')
+const intakeActionFeedback = ref('')
+
+function localDateString(date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function therapiesForMedicine(medicineId: string): MedicineTherapy[] {
+  return medicineStore.therapies
+    .filter(item => item.medicine_id === medicineId)
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.start_date.localeCompare(b.start_date))
+}
+
+async function openTherapyModal(medicine: Medicine) {
+  therapyMedicine.value = medicine
+  therapyAssigneeId.value = authStore.user?.id || familyStore.members.find(member => member.enabled && !member.is_guest)?.id || ''
+  therapyDose.value = medicine.dosage ? `1 dose (${medicine.dosage})` : '1 dose'
+  therapyInstructions.value = ''
+  therapyTimes.value = ['08:00']
+  therapyStartDate.value = localDateString()
+  const end = new Date()
+  end.setDate(end.getDate() + 6)
+  therapyEndDate.value = localDateString(end)
+  therapyNotifyFamily.value = true
+  therapyError.value = ''
+  if (familyStore.members.length === 0) {
+    try { await familyStore.fetchMembers() } catch { /* The form will display the available state. */ }
+  }
+  showTherapyModal.value = true
+}
+
+function addTherapyTime() {
+  if (therapyTimes.value.length < 8) therapyTimes.value.push('')
+}
+
+function removeTherapyTime(index: number) {
+  if (therapyTimes.value.length > 1) therapyTimes.value.splice(index, 1)
+}
+
+async function saveTherapy() {
+  if (therapySaving.value || !therapyMedicine.value) return
+  therapyError.value = ''
+  const times = therapyTimes.value.map(value => value.trim()).filter(Boolean)
+  if (!therapyAssigneeId.value || !therapyDose.value.trim() || times.length === 0 ||
+      !therapyStartDate.value || !therapyEndDate.value || therapyEndDate.value < therapyStartDate.value) {
+    therapyError.value = t('medicines.therapyValidation')
+    return
+  }
+  if (new Set(times).size !== times.length) {
+    therapyError.value = t('medicines.therapyDuplicateTime')
+    return
+  }
+  therapySaving.value = true
+  try {
+    await medicineStore.createTherapy({
+      medicine_id: therapyMedicine.value.id,
+      assigned_user_id: therapyAssigneeId.value,
+      dose: therapyDose.value.trim(),
+      instructions: therapyInstructions.value.trim(),
+      times,
+      start_date: therapyStartDate.value,
+      end_date: therapyEndDate.value,
+      notify_family: therapyNotifyFamily.value,
+      active: true
+    })
+    showTherapyModal.value = false
+  } catch {
+    therapyError.value = t('medicines.therapySaveFailed')
+  } finally {
+    therapySaving.value = false
+  }
+}
+
+async function stopTherapy(therapy: MedicineTherapy) {
+  if (!confirm(t('medicines.therapyStopConfirm', { name: therapy.medicine_name || therapyMedicine.value?.name || '' }))) return
+  try {
+    await medicineStore.updateTherapy(therapy.id, {
+      id: therapy.id,
+      medicine_id: therapy.medicine_id,
+      assigned_user_id: therapy.assigned_user_id,
+      dose: therapy.dose,
+      instructions: therapy.instructions || '',
+      times: therapy.times,
+      start_date: therapy.start_date,
+      end_date: therapy.end_date,
+      notify_family: therapy.notify_family,
+      active: false
+    })
+  } catch {
+    therapyError.value = t('medicines.therapyUpdateFailed')
+  }
+}
+
+async function handleNotificationIntakeAction() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  const action = url.searchParams.get('intake_action')
+  const therapyId = url.searchParams.get('therapy_id')
+  const intakeId = url.searchParams.get('intake_id')
+  if (!action && !therapyId && !intakeId) return
+  try {
+    if ((action === 'taken' || action === 'not_taken') && therapyId && intakeId) {
+      await medicineStore.resolveTherapyIntake(therapyId, intakeId, action)
+      intakeActionFeedback.value = action === 'taken'
+        ? t('medicines.intakeMarkedTaken')
+        : t('medicines.intakeMarkedNotTaken')
+    } else {
+      intakeActionFeedback.value = t('medicines.intakeActionInvalid')
+    }
+  } catch {
+    intakeActionFeedback.value = t('medicines.intakeActionFailed')
+  } finally {
+    url.searchParams.delete('intake_action')
+    url.searchParams.delete('therapy_id')
+    url.searchParams.delete('intake_id')
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+  }
+}
 
 // AIFA Autocomplete state
 const aifaSearchInput = ref('')
@@ -330,8 +468,13 @@ function getExpirationStatus(med: Medicine): { label: string; class: string; isU
 }
 
 onMounted(async () => {
-  await medicineStore.fetchMedicines()
-  await medicineStore.fetchAlerts()
+  await handleNotificationIntakeAction()
+  await Promise.all([
+    medicineStore.fetchMedicines(),
+    medicineStore.fetchAlerts(),
+    medicineStore.fetchTherapies().catch(() => []),
+    familyStore.fetchMembers().catch(() => undefined)
+  ])
 })
 </script>
 
@@ -480,6 +623,10 @@ onMounted(async () => {
       </button>
     </div>
 
+    <div v-if="intakeActionFeedback" class="intake-action-feedback" role="status">
+      {{ intakeActionFeedback }}
+    </div>
+
     <!-- Medicines Grid -->
     <div v-else class="medicines-grid">
       <article
@@ -552,8 +699,28 @@ onMounted(async () => {
           </div>
         </div>
 
+        <div v-if="therapiesForMedicine(med.id).length > 0" class="medicine-therapy-list">
+          <h4>{{ t('medicines.therapySection') }}</h4>
+          <div v-for="therapy in therapiesForMedicine(med.id)" :key="therapy.id" class="medicine-therapy-row">
+            <div class="medicine-therapy-summary">
+              <strong>{{ therapy.assigned_name }}</strong>
+              <span>{{ therapy.dose }} · {{ therapy.times.join(' / ') }}</span>
+              <small>{{ therapy.start_date }} – {{ therapy.end_date }}</small>
+              <small>{{ therapy.notify_family ? t('medicines.familyReceivesInfo') : t('medicines.onlyAssignedReceives') }}</small>
+              <small v-if="!therapy.active" class="therapy-inactive">{{ t('medicines.therapyStopped') }}</small>
+            </div>
+            <button v-if="therapy.active && canManageTherapies" class="btn-therapy-stop" type="button" @click="stopTherapy(therapy)">
+              {{ t('medicines.stopTherapy') }}
+            </button>
+          </div>
+        </div>
+
         <footer class="med-card-footer">
           <div class="footer-quick-actions">
+            <button v-if="canManageTherapies" class="btn-therapy-plan" type="button" @click="openTherapyModal(med)">
+              <Clock :size="14" />
+              <span>{{ t('medicines.planTherapy') }}</span>
+            </button>
             <button
               class="btn-consume-dose"
               @click="handleConsume(med)"
@@ -787,6 +954,76 @@ onMounted(async () => {
               <button type="submit" class="btn-save" :disabled="isSubmitting">
                 <Check :size="16" />
                 <span>{{ isSubmitting ? t('medicines.saving') : editingId ? t('medicines.saveChanges') : t('medicines.register') }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <!-- MODAL: Medication therapy plan -->
+    <div v-if="showTherapyModal" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="showTherapyModal = false">
+      <div class="modal-card glass-panel therapy-modal-card">
+        <header class="modal-header">
+          <div class="modal-title-box">
+            <Clock :size="20" class="text-primary" />
+            <h2 class="modal-title">{{ t('medicines.therapyTitle') }}</h2>
+          </div>
+          <button class="btn-close-modal" type="button" @click="showTherapyModal = false"><X :size="20" /></button>
+        </header>
+        <div class="modal-body">
+          <p v-if="therapyMedicine" class="therapy-medicine-name">{{ therapyMedicine.name }}</p>
+          <form class="med-form" @submit.prevent="saveTherapy">
+            <div class="form-group">
+              <label class="form-label" for="therapy-assignee">{{ t('medicines.therapyAssignee') }}</label>
+              <select id="therapy-assignee" v-model="therapyAssigneeId" class="form-input" required>
+                <option disabled value="">{{ t('medicines.therapyChooseMember') }}</option>
+                <option v-for="member in familyStore.members.filter(item => item.enabled && !item.is_guest)" :key="member.id" :value="member.id">
+                  {{ member.username }}
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="therapy-dose">{{ t('medicines.therapyDose') }}</label>
+              <input id="therapy-dose" v-model="therapyDose" class="form-input" type="text" maxlength="120" required :placeholder="t('medicines.therapyDosePlaceholder')" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">{{ t('medicines.therapyTimes') }}</label>
+              <div v-for="(time, index) in therapyTimes" :key="index" class="therapy-time-row">
+                <input v-model="therapyTimes[index]" type="time" class="form-input" required />
+                <button v-if="therapyTimes.length > 1" type="button" class="btn-icon text-danger" :aria-label="t('medicines.therapyRemoveTime')" @click="removeTherapyTime(index)"><Trash2 :size="14" /></button>
+              </div>
+              <button v-if="therapyTimes.length < 8" type="button" class="btn-add-therapy-time" @click="addTherapyTime">{{ t('medicines.therapyAddTime') }}</button>
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="therapy-start-date">{{ t('medicines.therapyStartDate') }}</label>
+                <input id="therapy-start-date" v-model="therapyStartDate" class="form-input date-form-input" type="date" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="therapy-end-date">{{ t('medicines.therapyEndDate') }}</label>
+                <input id="therapy-end-date" v-model="therapyEndDate" class="form-input date-form-input" type="date" :min="therapyStartDate" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="therapy-instructions">{{ t('medicines.therapyInstructions') }}</label>
+              <textarea id="therapy-instructions" v-model="therapyInstructions" class="form-input" rows="2" maxlength="500" />
+            </div>
+            <label class="therapy-family-toggle">
+              <input v-model="therapyNotifyFamily" type="checkbox" />
+              <span>
+                <strong>{{ t('medicines.therapyNotifyFamily') }}</strong>
+                <small>{{ t('medicines.therapyNotifyFamilyHint') }}</small>
+              </span>
+            </label>
+            <p class="therapy-notification-rule">
+              {{ therapyNotifyFamily ? t('medicines.familyReceivesInfo') : t('medicines.onlyAssignedReceives') }}
+              {{ t('medicines.therapyActionOnlyAssignee') }}
+            </p>
+            <p v-if="therapyError" class="parse-error-text" role="alert">{{ therapyError }}</p>
+            <div class="modal-footer">
+              <button type="button" class="btn-cancel" :disabled="therapySaving" @click="showTherapyModal = false">{{ t('medicines.cancel') }}</button>
+              <button type="submit" class="btn-save" :disabled="therapySaving">
+                <Check :size="16" /><span>{{ therapySaving ? t('medicines.saving') : t('medicines.therapySave') }}</span>
               </button>
             </div>
           </form>
@@ -2149,5 +2386,35 @@ onMounted(async () => {
 :root[data-theme="light"] .btn-save:hover,
 [data-theme="light"] .btn-save:hover {
   background: #0369a1;
+}
+
+.medicine-therapy-list {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-card, rgba(15, 23, 42, 0.25));
+}
+.medicine-therapy-list h4 { margin: 0 0 8px; font-size: .82rem; font-weight: 700; }
+.medicine-therapy-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-color); }
+.medicine-therapy-summary { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: .8rem; }
+.medicine-therapy-summary small { color: var(--text-muted); }
+.therapy-inactive { color: var(--color-danger) !important; }
+.btn-therapy-plan, .btn-therapy-stop, .btn-add-therapy-time { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border-color); border-radius: 8px; padding: 7px 10px; cursor: pointer; color: var(--text-main); background: var(--surface-card); font-size: .8rem; }
+.btn-therapy-stop { color: var(--color-danger); white-space: nowrap; }
+.therapy-time-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.therapy-time-row .form-input { max-width: 180px; }
+.btn-add-therapy-time { margin-top: 3px; }
+.therapy-family-toggle { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border-color); border-radius: 10px; }
+.therapy-family-toggle span { display: flex; flex-direction: column; gap: 4px; }
+.therapy-family-toggle small, .therapy-notification-rule { color: var(--text-muted); font-size: .8rem; line-height: 1.4; }
+.therapy-notification-rule { margin: 8px 0; }
+.therapy-medicine-name { font-weight: 700; margin: 0 0 14px; }
+.therapy-modal-card { max-width: 620px; }
+.intake-action-feedback { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 16px; font-weight: 600; }
+@media (max-width: 640px) {
+  .medicine-therapy-row { align-items: flex-start; flex-direction: column; }
+  .btn-therapy-stop { align-self: flex-start; }
+  .therapy-modal-card { max-height: 92dvh; overflow-y: auto; }
 }
 </style>
