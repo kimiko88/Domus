@@ -3237,7 +3237,25 @@
     "actionDeleteFailed": "No se pudo eliminar la acción simulada.",
     "confirmDeleteAction": "¿Eliminar esta rutina simulada?",
     "deleteActionAria": "Eliminar la rutina de {entity}",
-    "removeAction": "Eliminar"
+    "removeAction": "Eliminar",
+    "commandTurnOn": "Encender",
+    "commandTurnOff": "Apagar",
+    "commandToggle": "Alternar",
+    "commandOpen": "Abrir",
+    "commandClose": "Cerrar",
+    "daysOfWeek": "Días de repetición",
+    "allDaysHelp": "Déjalo vacío para repetir todos los días.",
+    "everyDay": "Todos los días",
+    "safeTargetsHint": "Solo se permiten luces, interruptores, persianas y reproductores multimedia.",
+    "weekdays": {
+      "mon": "Lunes",
+      "tue": "Martes",
+      "wed": "Miércoles",
+      "thu": "Jueves",
+      "fri": "Viernes",
+      "sat": "Sábado",
+      "sun": "Domingo"
+    }
   },
   "templates": {
     "title": "Entidades de plantilla y sensores virtuales",
