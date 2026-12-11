@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	appFinance "github.com/domus-hub/domus/internal/application/finance"
 	appPantry "github.com/domus-hub/domus/internal/application/pantry"
@@ -341,8 +342,9 @@ TOTALE COMPLESSIVO EURO 2.84
 func TestPantryHandler_MealSuggestionsUseStockAndSkipBookedSlots(t *testing.T) {
     r, pantrySvc, _ := setupPantryHandlerTest(t)
     ctx := context.Background()
+    expiration := time.Now().AddDate(0,0,3).Format("2006-01-02")
     pasta, err := pantrySvc.CreatePantryItem(ctx, appPantry.CreatePantryItemRequest{
-        Name:"Pasta",Category:domainPantry.CategoryPantry,Quantity:1000,Unit:domainPantry.UnitGram,Location:domainPantry.LocationPantry,
+        Name:"Pasta",Category:domainPantry.CategoryPantry,Quantity:1000,Unit:domainPantry.UnitGram,Location:domainPantry.LocationPantry,ExpirationDate:&expiration,
     })
     require.NoError(t,err)
     _, err = pantrySvc.CreateRecipe(ctx,appPantry.CreateRecipeRequest{
@@ -368,6 +370,7 @@ func TestPantryHandler_MealSuggestionsUseStockAndSkipBookedSlots(t *testing.T) {
     require.NoError(t,json.Unmarshal(rr.Body.Bytes(),&result))
     assert.Len(t,result.Suggestions,3,"the existing lunch slot must not be suggested again")
     assert.True(t,result.Suggestions[0].IsCookable,"fully stocked recipes should rank first")
+    assert.Contains(t,result.Suggestions[0].ExpiringIngredients,"Pasta","recipes should surface stock nearing expiry")
     require.NotEmpty(t,result.ShoppingList,"missing recipe ingredients should become a consolidated shopping list")
     assert.Equal(t,"Riso",result.ShoppingList[0].Name)
 }
