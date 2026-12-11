@@ -2,11 +2,18 @@ package energy
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
 // UtilityMeterReading is an immutable cumulative-meter sample with the consumption
 // delta and cost calculated against the previous recorded sample.
+var (
+	ErrInvalidMeterReading = errors.New("utility meter reading: a finite non-negative value is required")
+	ErrMeterReadingFuture = errors.New("utility meter reading: timestamp cannot be in the future")
+	ErrMeterReadingOutOfOrder = errors.New("utility meter reading: timestamp must not precede the latest sample")
+)
+
 type UtilityMeterReading struct {
 	ID                string    `json:"id"`
 	MeterID           string    `json:"meter_id"`
