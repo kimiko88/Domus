@@ -146,9 +146,9 @@ func (c *Correlator) Recent(limit int) []Insight {
     defer c.mu.RUnlock()
     if limit<=0 || limit>maxStoredInsights { limit= maxStoredInsights }
     result:=make([]Insight,0,limit)
-    cutoff:=time.Now().UTC().Add(-24*time.Hour)
+    now:=time.Now().UTC()
     for i:=len(c.insights)-1;i>=0 && len(result)<limit;i-- {
-        if c.insights[i].ExpiresAt.After(cutoff) { result=append(result,c.insights[i]) }
+        if c.insights[i].ExpiresAt.After(now) { result=append(result,c.insights[i]) }
     }
     return result
 }
