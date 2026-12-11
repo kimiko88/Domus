@@ -21,6 +21,7 @@ type ReminderScheduler struct {
 	chores     domainchore.Repository
 	medicines  domainmedicine.Repository
 	pantry     domainpantry.PantryRepository
+	therapies  domainmedicine.TherapyRepository
 	interval   time.Duration
 	logger     *slog.Logger
 	mu         sync.Mutex
@@ -32,6 +33,13 @@ func NewReminderScheduler(push *WebPushService, chores domainchore.Repository, m
 	if interval <= 0 { interval = time.Hour }
 	if logger == nil { logger = slog.Default() }
 	return &ReminderScheduler{push: push, chores: chores, medicines: medicines, pantry: pantry, interval: interval, logger: logger}
+}
+
+// WithMedicineTherapies attaches the medication plan repository without changing
+// the scheduler constructor used by existing integrations.
+func (s *ReminderScheduler) WithMedicineTherapies(repo domainmedicine.TherapyRepository) *ReminderScheduler {
+	s.therapies = repo
+	return s
 }
 
 func (s *ReminderScheduler) Start(parent context.Context) error {
@@ -87,6 +95,10 @@ func (s *ReminderScheduler) loop(ctx context.Context, done chan struct{}) {
 func (s *ReminderScheduler) Check(ctx context.Context) error {
 	if s.push == nil || !s.push.Enabled() { return nil }
 	var failures []error
+
+	if err := s.checkMedicineIntakes(ctx); err != nil {
+		failures = append(failures, err)
+	}
 
 	if s.chores != nil {
 		overdue, listErr := s.chores.List(ctx, domainchore.Filter{Status: domainchore.StatusOverdue})
@@ -204,4 +216,97 @@ func daysUntil(value string, now time.Time) (int, bool) {
 	if err != nil { return 0, false }
 	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
 	return int(date.Sub(today).Hours() / 24), true
+}
+
+
+func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
+	if s.therapies == nil || s.push == nil || !s.push.Enabled() {
+		return nil
+	}
+	recipients, err := s.push.Recipients(ctx, "medicine_intake_alerts")
+	if err != nil {
+		return fmt.Errorf("list medicine intake recipients: %w", err)
+	}
+	recipientIDs := uniqueRecipientIDs(recipients)
+	if len(recipientIDs) == 0 {
+		return nil
+	}
+	location, err := time.LoadLocation("Europe/Rome")
+	if err != nil {
+		location = time.Local
+	}
+	now := time.Now().In(location)
+	date := now.Format("2006-01-02")
+	therapies, err := s.therapies.ListActiveTherapies(ctx, date)
+	if err != nil {
+		return fmt.Errorf("list active medicine therapies: %w", err)
+	}
+
+	var failures []error
+	for _, therapy := range therapies {
+		if therapy == nil || !therapy.Active {
+			continue
+		}
+		for _, timeText := range therapy.Times {
+			parsed, parseErr := time.Parse("15:04", timeText)
+			if parseErr != nil {
+				failures = append(failures, fmt.Errorf("therapy %s has invalid time %q: %w", therapy.ID, timeText, parseErr))
+				continue
+			}
+			scheduled := time.Date(now.Year(), now.Month(), now.Day(), parsed.Hour(), parsed.Minute(), 0, 0, location)
+			lateBy := now.Sub(scheduled)
+			// A short catch-up window prevents missing a dose when the scheduler
+			// starts a little late, without sending stale reminders after downtime.
+			if lateBy < 0 || lateBy > 3*time.Minute {
+				continue
+			}
+			intake, _, intakeErr := s.therapies.CreateIntakeIfAbsent(ctx, therapy.ID, date, timeText)
+			if intakeErr != nil {
+				failures = append(failures, fmt.Errorf("create intake for therapy %s at %s: %w", therapy.ID, timeText, intakeErr))
+				continue
+			}
+			if intake == nil || intake.Status != domainmedicine.IntakePending {
+				continue
+			}
+
+			for _, userID := range recipientIDs {
+				assigned := userID == therapy.AssignedUserID
+				if !assigned && !therapy.NotifyFamily {
+					continue
+				}
+				kind := "medicine_intake_family_notice"
+				data := map[string]any{
+					"kind": kind,
+					"name": therapy.MedicineName,
+					"dose": therapy.Dose,
+					"assigned_name": therapy.AssignedName,
+					"scheduled_date": date,
+					"scheduled_time": timeText,
+					"medicine_id": therapy.MedicineID,
+					"url": "/medicines",
+				}
+				if assigned {
+					data["kind"] = "medicine_intake_due"
+					data["therapy_id"] = therapy.ID
+					data["intake_id"] = intake.ID
+					data["assigned_user_id"] = therapy.AssignedUserID
+					data["actions"] = []map[string]string{
+						{"action": domainmedicine.IntakeTaken, "title": "Assunto"},
+						{"action": domainmedicine.IntakeNotTaken, "title": "Non assunto"},
+					}
+				}
+				key := "medicine:intake:" + intake.ID
+				title := "Promemoria assunzione farmaco"
+				body := therapy.MedicineName + " · " + therapy.Dose
+				if !assigned {
+					title = "Promemoria terapia familiare"
+					body = therapy.AssignedName + " deve assumere " + therapy.MedicineName + " (" + therapy.Dose + ")."
+				}
+				if err := s.push.SendOnce(ctx, userID, key, title, body, "medicine_intake_alerts", data); err != nil {
+					failures = append(failures, fmt.Errorf("send medicine intake reminder for therapy %s to user %s: %w", therapy.ID, userID, err))
+				}
+			}
+		}
+	}
+	return errors.Join(failures...)
 }
