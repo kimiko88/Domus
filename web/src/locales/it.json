@@ -4000,7 +4000,7 @@
     },
     "heatingRate": "Velocità di riscaldamento",
     "coolingRate": "Velocità di raffreddamento"
-  }
+  },
   "maintenanceAutomation": {
     "title": "Collegamenti automatici",
     "createChore": "Crea automaticamente una faccenda familiare",
@@ -4019,5 +4019,5 @@
     "successDesc": "I collegamenti automatici selezionati sono stati creati.",
     "partialTitle": "Manutenzione salvata con collegamenti parziali",
     "partialDesc": "Non è stato possibile completare: {items}. Puoi riprovare dalla scheda manutenzione."
-  },
+  }
 }
