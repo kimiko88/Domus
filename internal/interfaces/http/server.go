@@ -1077,12 +1077,15 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithWallboxRepository(srv.repos.Wallbox).
 					WithVacationSimulator(srv.vacationSim).
 					WithVacationRepository(srv.repos.Vacation).
-					WithCommuteRepository(srv.repos.Commute)
+					WithCommuteRepository(srv.repos.Commute).
+					WithTariffOptimizer(energy.NewTariffOptimizer(energy.MarketPUN, srv.bus)).
+					WithTariffScheduleStore(srv.repos.EnergyTariffs)
 				domainRouter.Route("/energy", func(eRouter chi.Router) {
 					eRouter.Get("/load-shedding", advH.GetLoadSheddingStatus)
 					eRouter.Get("/flow", advH.GetEnergyFlow)
 					eRouter.Get("/tariffs", advH.GetTariffs)
 					eRouter.Get("/dynamic-tariffs", advH.GetDynamicTariffs)
+					eRouter.With(domusmw.RequireSettingsPermission()).Post("/tariffs/import", advH.ImportTariffSchedule)
 					eRouter.With(domusmw.RequireSettingsPermission()).Put("/flexible-loads", advH.UpdateFlexibleLoad)
 					eRouter.Post("/evaluate-tariffs", advH.EvaluateTariffs)
 					eRouter.Get("/bess/schedule", advH.GetBESSSchedule)
