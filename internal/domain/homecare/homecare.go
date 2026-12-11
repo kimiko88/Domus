@@ -19,6 +19,7 @@ var (
 	ErrInvalidAsset              = errors.New("homecare: asset name and a supported category are required")
 	ErrInvalidMaintenance        = errors.New("homecare: maintenance title, status and valid recurrence are required")
 	ErrInvalidDocument           = errors.New("homecare: document metadata is invalid")
+	ErrDocumentIntegrity          = errors.New("homecare: document checksum verification failed")
 )
 
 type AssetCategory string
