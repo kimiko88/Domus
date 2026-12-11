@@ -80,6 +80,10 @@ func (s *Service) DeleteAsset(ctx context.Context, id string) error {
 	return s.repo.DeleteAsset(ctx, id)
 }
 
+func (s *Service) GetAsset(ctx context.Context, id string) (*domainhome.Asset, error) {
+	return s.repo.GetAsset(ctx, id)
+}
+
 func (s *Service) ListMaintenance(ctx context.Context, assetID, status string) ([]*domainhome.MaintenanceRecord, error) {
 	return s.repo.ListMaintenance(ctx, assetID, status)
 }
@@ -123,6 +127,10 @@ func (s *Service) UpdateMaintenance(ctx context.Context, record *domainhome.Main
 
 func (s *Service) DeleteMaintenance(ctx context.Context, id string) error {
 	return s.repo.DeleteMaintenance(ctx, id)
+}
+
+func (s *Service) GetMaintenance(ctx context.Context, id string) (*domainhome.MaintenanceRecord, error) {
+	return s.repo.GetMaintenance(ctx, id)
 }
 
 func (s *Service) CreateDocument(ctx context.Context, document *domainhome.Document) error {
