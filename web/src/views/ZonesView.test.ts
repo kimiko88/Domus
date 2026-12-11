@@ -238,7 +238,7 @@ describe('ZonesView.vue', () => {
       if (url.endsWith('/api/v1/presence/vacation')) return { enabled: false, jitter_minutes: 15 } as any
       return null as any
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal('confirm', vi.fn(() => true))
     vi.mocked(apiClient.delete).mockRejectedValue(new Error('network unavailable'))
 
     const wrapper = mount(ZonesView)
