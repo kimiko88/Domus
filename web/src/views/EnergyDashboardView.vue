@@ -166,6 +166,26 @@ const dynamicTariffSchedule = ref<{
 
 const flexibleLoads = ref<FlexibleLoad[]>([])
 
+interface SolarForecastSummary {
+  installed_kw_peak: number
+  source: string
+  is_estimate: boolean
+  today_total_kwh: number
+  tomorrow_total_kwh: number
+}
+const solarForecast = ref<SolarForecastSummary | null>(null)
+const solarForecastUnavailable = ref(false)
+
+async function fetchSolarForecast() {
+  try {
+    solarForecast.value = await apiClient.get<SolarForecastSummary>('/api/v1/weather/solar-forecast')
+    solarForecastUnavailable.value = !solarForecast.value
+  } catch {
+    solarForecast.value = null
+    solarForecastUnavailable.value = true
+  }
+}
+
 const evaluating = ref(false)
 
 const tariffImportSource = ref('supplier-file-import')
@@ -314,6 +334,7 @@ onMounted(async () => {
   }
 
   await fetchDynamicTariffs()
+  await fetchSolarForecast()
   await fetchMultiUtility()
   await fetchBESSSchedule()
   await fetchWallboxStatus()
@@ -852,6 +873,26 @@ async function handleOptimizeBESS() {
           <span class="stat-pill">{{ t('energy.homeLoads') }}: {{ Math.round(wallboxData.modulation.home_grid_power_w) }} W</span>
         </div>
       </div>
+    </section>
+
+    <section class="solar-forecast-panel glass-panel">
+      <div class="solar-forecast-heading">
+        <div>
+          <h2>{{ t('energy.solarForecastTitle') }}</h2>
+          <p>{{ t('energy.solarForecastSubtitle') }}</p>
+        </div>
+        <Sun :size="21" class="text-warning" />
+      </div>
+      <template v-if="solarForecast">
+        <div class="solar-forecast-values">
+          <div><span>{{ t('energy.solarForecastToday') }}</span><strong>{{ solarForecast.today_total_kwh.toFixed(1) }} kWh</strong></div>
+          <div><span>{{ t('energy.solarForecastTomorrow') }}</span><strong>{{ solarForecast.tomorrow_total_kwh.toFixed(1) }} kWh</strong></div>
+          <div><span>{{ t('energy.solarInstalledCapacity') }}</span><strong>{{ solarForecast.installed_kw_peak.toFixed(2) }} kWp</strong></div>
+        </div>
+        <p v-if="solarForecast.is_estimate" class="energy-data-placeholder">{{ t('energy.solarForecastEstimated') }}</p>
+        <small>{{ t('energy.solarForecastSource') }}: {{ solarForecast.source }}</small>
+      </template>
+      <p v-else-if="solarForecastUnavailable" class="energy-data-placeholder">{{ t('energy.solarForecastConfigure') }}</p>
     </section>
 
     <!-- Dynamic Tariffs (PUN / Nord Pool / Octopus) & Flexible Loads Scheduler -->
@@ -1651,6 +1692,17 @@ async function handleOptimizeBESS() {
   flex: 0 0 auto;
   margin-top: 0.1rem;
 }
+
+.solar-forecast-panel { margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--border-color); border-radius: 1rem; background: var(--surface-card); }
+.solar-forecast-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.solar-forecast-heading h2 { margin:0; color:var(--text-main); font-size:15px; }
+.solar-forecast-heading p { margin:4px 0 0; color:var(--text-muted); font-size:11px; }
+.solar-forecast-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.solar-forecast-values > div { display:flex; flex-direction:column; gap:4px; padding:10px; border:1px solid var(--border-color); border-radius:10px; }
+.solar-forecast-values span { color:var(--text-muted); font-size:10px; }
+.solar-forecast-values strong { color:var(--text-main); font-size:17px; }
+.solar-forecast-panel small { color:var(--text-muted); font-size:10px; }
+@media (max-width:620px) { .solar-forecast-values { grid-template-columns:1fr; } }
 
 .dynamic-tariffs-section {
   padding: 1.5rem;
