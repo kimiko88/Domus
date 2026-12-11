@@ -97,6 +97,7 @@ func TestMigrate_CreatesAllTablesAndIsIdempotent(t *testing.T) {
 		"medicine_pao_defaults",
 		"medicine_regimens",
 		"medicine_intakes",
+		"web_push_preferences",
 	}
 
 	for _, table := range expectedTables {
@@ -207,7 +208,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To33(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -230,6 +231,30 @@ func TestMigrate_UpgradesSchemaVersion27To33(t *testing.T) {
 		CREATE TABLE users (
 			id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1
 		);
+		CREATE TABLE web_push_preferences (
+			user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			alarm_alerts INTEGER NOT NULL DEFAULT 1,
+			emergency_alerts INTEGER NOT NULL DEFAULT 1,
+			device_offline_alerts INTEGER NOT NULL DEFAULT 1,
+			automation_failure_alerts INTEGER NOT NULL DEFAULT 1,
+			command_failure_alerts INTEGER NOT NULL DEFAULT 0,
+			network_alerts INTEGER NOT NULL DEFAULT 1,
+			camera_alerts INTEGER NOT NULL DEFAULT 0,
+			doorbell_alerts INTEGER NOT NULL DEFAULT 1,
+			pantry_alerts INTEGER NOT NULL DEFAULT 0,
+			finance_alerts INTEGER NOT NULL DEFAULT 0,
+			task_alerts INTEGER NOT NULL DEFAULT 1,
+			medicine_expiry_alerts INTEGER NOT NULL DEFAULT 1,
+			medicine_low_stock_alerts INTEGER NOT NULL DEFAULT 1,
+			medicine_expiry_days INTEGER NOT NULL DEFAULT 7,
+			food_expiry_alerts INTEGER NOT NULL DEFAULT 1,
+			food_low_stock_alerts INTEGER NOT NULL DEFAULT 1,
+			food_expiry_days INTEGER NOT NULL DEFAULT 3,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		INSERT INTO users(id, enabled) VALUES ('legacy-push-user', 1);
+		INSERT INTO web_push_preferences(user_id) VALUES ('legacy-push-user');
 		CREATE TABLE medicines (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, active_ingredient TEXT, dosage TEXT, form TEXT,
 			aic TEXT, barcode TEXT, lot_number TEXT, expiration_date TEXT NOT NULL,
@@ -271,7 +296,7 @@ func TestMigrate_UpgradesSchemaVersion27To33(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 33, maxVersion)
+	assert.Equal(t, 34, maxVersion)
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
@@ -315,6 +340,23 @@ func TestMigrate_UpgradesSchemaVersion27To33(t *testing.T) {
 	require.NoError(t, intakeRows.Err())
 	require.NoError(t, intakeRows.Close())
 	assert.True(t, intakeColumns["delivery_scope"])
+
+	pushColumns := map[string]bool{}
+	pushRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")
+	require.NoError(t, err)
+	for pushRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, pushRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		pushColumns[name] = true
+	}
+	require.NoError(t, pushRows.Err())
+	require.NoError(t, pushRows.Close())
+	assert.True(t, pushColumns["medicine_intake_alerts"])
+	var existingPreference int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT medicine_intake_alerts FROM web_push_preferences WHERE user_id = ?", "legacy-push-user").Scan(&existingPreference))
+	assert.Equal(t, 1, existingPreference, "v27 subscribers keep the enabled default after upgrade")
 }
 
 func TestRepositories_DualPoolAndWarmUp(t *testing.T) {

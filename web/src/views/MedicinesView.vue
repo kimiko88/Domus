@@ -352,14 +352,14 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
-        <a class="btn-primary-add" href="/medicines/regimens">
-          <Clock :size="16" />
-          <span>{{ t('medicineRegimens.manage') }}</span>
-        </a>
         <button class="btn-primary-add" @click="openAddModal">
           <Plus :size="16" />
           <span>{{ t('medicines.quickEntry') }}</span>
         </button>
+        <a class="btn-primary-add" href="/medicines/regimens">
+          <Clock :size="16" />
+          <span>{{ t('medicineRegimens.manage') }}</span>
+        </a>
       </div>
     </header>
 
