@@ -72,7 +72,7 @@ async function loadMealSuggestions() {
       { start_date: localDateKey(new Date()), days: '7', persons: '2' }
     )
   } catch {
-    showToast(t('pantry.view.suggestionsFailed'))
+    showToast(t('pantry.suggestionsFailed'))
   } finally {
     suggestionsLoading.value = false
   }
@@ -90,10 +90,10 @@ async function scheduleSuggestion(item: MealSuggestion) {
       persons_count: item.persons_count
     })
     await pantryStore.fetchMealPlans()
-    showToast(t('pantry.view.suggestionScheduled'))
+    showToast(t('pantry.suggestionScheduled'))
     await loadMealSuggestions()
   } catch {
-    showToast(t('pantry.view.suggestionScheduleFailed'))
+    showToast(t('pantry.suggestionScheduleFailed'))
   } finally {
     schedulingSuggestionKey.value = null
   }
@@ -259,38 +259,38 @@ async function handleDeleteMeal(id: string) {
       </div>
       <button class="meal-suggestions-trigger" type="button" :disabled="suggestionsLoading" @click="loadMealSuggestions">
         <Sparkles :size="16" />
-        {{ suggestionsLoading ? t('pantry.view.suggestionsLoading') : t('pantry.view.mealSuggestionsButton') }}
+        {{ suggestionsLoading ? t('pantry.suggestionsLoading') : t('pantry.mealSuggestionsButton') }}
       </button>
     </header>
 
     <section v-if="mealSuggestions" class="meal-suggestions-panel glass-panel" aria-live="polite">
       <div class="meal-suggestions-heading">
         <div>
-          <h2>{{ t('pantry.view.mealSuggestionsTitle') }}</h2>
-          <p>{{ t('pantry.view.mealSuggestionsSubtitle', { days: mealSuggestions.days, persons: mealSuggestions.persons_count }) }}</p>
+          <h2>{{ t('pantry.mealSuggestionsTitle') }}</h2>
+          <p>{{ t('pantry.mealSuggestionsSubtitle', { days: mealSuggestions.days, persons: mealSuggestions.persons_count }) }}</p>
         </div>
         <span>{{ mealSuggestions.suggestions.length }}</span>
       </div>
-      <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.view.noMealSuggestions') }}</p>
+      <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.noMealSuggestions') }}</p>
       <div v-else class="meal-suggestion-list">
         <article v-for="item in mealSuggestions.suggestions" :key="`${item.plan_date}:${item.meal_type}:${item.recipe.id}`" class="meal-suggestion-row">
           <div class="meal-suggestion-main">
             <strong>{{ item.recipe.title }}</strong>
             <span>{{ item.plan_date }} · {{ t(`pantry.mealTypes.${item.meal_type}`) }}</span>
             <span :class="item.is_cookable ? 'suggestion-ready' : 'suggestion-missing'">
-              {{ item.is_cookable ? t('pantry.view.allIngredientsAvailable') : t('pantry.view.ingredientsAvailable', { percent: Math.round(item.available_percent) }) }}
+              {{ item.is_cookable ? t('pantry.allIngredientsAvailable') : t('pantry.ingredientsAvailable', { percent: Math.round(item.available_percent) }) }}
             </span>
             <small v-if="item.missing_ingredients.length">
-              {{ t('pantry.view.missingIngredients') }}: {{ item.missing_ingredients.map(ingredient => ingredient.name + ' (' + ingredient.quantity + ' ' + ingredient.unit + ')').join(', ') }}
+              {{ t('pantry.missingIngredients') }}: {{ item.missing_ingredients.map(ingredient => ingredient.name + ' (' + ingredient.quantity + ' ' + ingredient.unit + ')').join(', ') }}
             </small>
           </div>
           <button type="button" class="meal-suggestion-action" :disabled="schedulingSuggestionKey !== null" @click="scheduleSuggestion(item)">
-            {{ schedulingSuggestionKey === `${item.plan_date}:${item.meal_type}:${item.recipe.id}` ? t('pantry.view.schedulingSuggestion') : t('pantry.view.scheduleSuggestion') }}
+            {{ schedulingSuggestionKey === `${item.plan_date}:${item.meal_type}:${item.recipe.id}` ? t('pantry.schedulingSuggestion') : t('pantry.scheduleSuggestion') }}
           </button>
         </article>
       </div>
       <div v-if="mealSuggestions.shopping_list.length" class="suggested-shopping-list">
-        <strong>{{ t('pantry.view.suggestedShoppingList') }}</strong>
+        <strong>{{ t('pantry.suggestedShoppingList') }}</strong>
         <span>{{ mealSuggestions.shopping_list.map(item => item.name + ' · ' + item.quantity + ' ' + item.unit).join(' · ') }}</span>
       </div>
     </section>
