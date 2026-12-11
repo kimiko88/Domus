@@ -121,6 +121,14 @@ func WithAdvancedFeatures(energyCtrl *energy.Controller, presenceSvc *presence.S
 	}
 }
 
+// WithSolarSystemConfig attaches the configured home coordinates used by solar forecast endpoints.
+func WithSolarSystemConfig(latitude, longitude float64) ServerOption {
+	return func(s *Server) {
+		s.homeLatitude = latitude
+		s.homeLongitude = longitude
+	}
+}
+
 // WithBackupScheduler attaches the encrypted remote backup scheduler.
 func WithBackupScheduler(scheduler *appbackup.Scheduler) ServerOption {
 	return func(s *Server) { s.backupScheduler = scheduler }
@@ -188,6 +196,8 @@ type Server struct {
 	energyCtrl     *energy.Controller
 	presenceSvc    *presence.Service
 	sunEngine      *appauto.SunEngine
+	homeLatitude   float64
+	homeLongitude  float64
 	commuteTracker *presence.CommuteTracker
 	vacationSim *presence.VacationSimulator
 	vacationCancel context.CancelFunc
@@ -782,12 +792,6 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 		// Domain repository routes (Areas, Devices, Entities)
 		if srv.repos != nil {
-			if srv.intelligence != nil {
-				intelligenceH := handlers.NewIntelligenceHandler(srv.intelligence)
-				domainRouter.Route("/intelligence", func(iRouter chi.Router) {
-					iRouter.Get("/insights", intelligenceH.ListRecent)
-				})
-			}
 			areaH := handlers.NewAreaHandler(srv.repos.Areas)
 			deviceH := handlers.NewDeviceHandler(srv.repos.Devices).
 				WithEntities(srv.repos.Entities).
@@ -819,6 +823,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 			api.Group(func(domainRouter chi.Router) {
 				domainRouter.Use(domusmw.RequireAuth(), domusmw.RequireViewAccess(), domusmw.RequireOperatorForWrites())
+				if srv.intelligence != nil {
+					intelligenceH := handlers.NewIntelligenceHandler(srv.intelligence)
+					domainRouter.Route("/intelligence", func(iRouter chi.Router) {
+						iRouter.Get("/insights", intelligenceH.ListRecent)
+					})
+				}
 
 				domainRouter.Route("/integrations", func(intRouter chi.Router) {
 					intRouter.Get("/", integrationH.List)
@@ -1306,7 +1316,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
-					WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude, configuredSolarCapacityKW()).
+					WithSolarSystemConfig(srv.homeLatitude, srv.homeLongitude, configuredSolarCapacityKW()).
 					WithBackupService(appbackup.NewService(), srv.backupScheduler).
 					WithVoicePipeline(voicePipeline).
 					WithBus(srv.bus)
