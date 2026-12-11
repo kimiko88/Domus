@@ -84,7 +84,7 @@ const assetForm = ref({
 const maintenanceForm = ref({
   asset_id: '', title: '', description: '', kind: 'inspection',
   due_at: '', recurrence: 'none' as HomeMaintenanceRecord['recurrence'],
-  provider: '', cost_eur: 0
+  provider: '', cost_eur: 0, appointment_at: '', purchase_item: ''
 })
 const documentForm = ref({
   title: '', category: 'manual' as HomeCareDocument['category'], asset_id: '', maintenance_id: ''
@@ -251,12 +251,13 @@ async function saveMaintenance() {
     await apiClient.post('/api/v1/home-care/maintenance', {
       ...maintenanceForm.value,
       due_at: dateTimeToISO(maintenanceForm.value.due_at),
+      appointment_at: dateTimeToISO(maintenanceForm.value.appointment_at),
       status: 'planned'
     })
     showMaintenanceForm.value = false
     maintenanceForm.value = {
       asset_id: '', title: '', description: '', kind: 'inspection',
-      due_at: '', recurrence: 'none', provider: '', cost_eur: 0
+      due_at: '', recurrence: 'none', provider: '', cost_eur: 0, appointment_at: '', purchase_item: ''
     }
     notify.success('Intervento pianificato', 'Puoi convertirlo in una faccenda per assegnarlo alla famiglia.')
     await loadData()
@@ -277,6 +278,31 @@ async function createMaintenanceChore(item: HomeMaintenanceRecord) {
     await loadData()
   } catch (error: any) {
     notify.error('Conversione non riuscita', error?.message || 'Verifica che l’intervento abbia una scadenza.')
+  }
+}
+
+
+async function createMaintenanceAppointment(item: HomeMaintenanceRecord) {
+  try {
+    const url = '/api/v1/home-care/maintenance/' + encodeURIComponent(item.id) + '/appointment'
+    const result = await apiClient.post<{ id: string; created: boolean }>(url, {})
+    notify.success(result.created ? 'Appuntamento inserito' : 'Appuntamento già collegato',
+      'L’evento è stato registrato nel calendario Domus.')
+    await loadData()
+  } catch (error: any) {
+    notify.error('Creazione appuntamento non riuscita', error?.message || 'Verifica la data appuntamento.')
+  }
+}
+
+async function createMaintenanceShoppingItem(item: HomeMaintenanceRecord) {
+  try {
+    const url = '/api/v1/home-care/maintenance/' + encodeURIComponent(item.id) + '/shopping-item'
+    const result = await apiClient.post<{ id: string; created: boolean }>(url, {})
+    notify.success(result.created ? 'Aggiunto alla lista della spesa' : 'Articolo già collegato',
+      'Apri la lista acquisti per gestire il materiale.')
+    await loadData()
+  } catch (error: any) {
+    notify.error('Aggiunta non riuscita', error?.message || 'Verifica il materiale da acquistare.')
   }
 }
 
@@ -479,13 +505,17 @@ onMounted(loadData)
               <AlertTriangle v-else-if="isOverdue(item)" :size="16" />
               <CalendarClock v-else :size="16" />
             </span>
-            <div><strong>{{ item.title }}</strong><small>{{ assetName(item.asset_id) }} · {{ item.kind || 'Intervento' }}</small></div>
+            <div><strong>{{ item.title }}</strong><small>{{ assetName(item.asset_id) }} · {{ item.kind || 'Intervento' }}</small><small v-if="item.purchase_item">Da acquistare: {{ item.purchase_item }}</small></div>
           </div>
-          <div class="maintenance-date">{{ item.due_at ? formatDate(item.due_at) : 'Senza scadenza' }}</div>
+          <div class="maintenance-date">{{ item.due_at ? formatDate(item.due_at) : 'Senza scadenza' }}<small v-if="item.appointment_at">Appuntamento: {{ formatDate(item.appointment_at) }}</small></div>
           <div class="maintenance-cost">{{ euro(item.cost_eur) }}</div>
           <div class="maintenance-actions">
             <span v-if="item.chore_id" class="linked-pill"><CheckCircle2 :size="13" /> Faccenda collegata</span>
             <button v-else-if="auth.isAdmin && item.status === 'planned' && item.due_at" class="small-action" type="button" @click="createMaintenanceChore(item)">Crea faccenda</button>
+            <span v-if="item.calendar_event_id" class="linked-pill"><CheckCircle2 :size="13" /> Calendario</span>
+            <button v-else-if="auth.isAdmin && item.status === 'planned' && item.appointment_at" class="small-action" type="button" @click="createMaintenanceAppointment(item)">Crea appuntamento</button>
+            <span v-if="item.shopping_item_id" class="linked-pill"><CheckCircle2 :size="13" /> Acquisto</span>
+            <button v-else-if="auth.isAdmin && item.status === 'planned' && item.purchase_item" class="small-action" type="button" @click="createMaintenanceShoppingItem(item)">Aggiungi alla spesa</button>
             <button v-if="auth.isAdmin && item.status === 'planned'" class="icon-action" type="button" :aria-label="`Completa ${item.title}`" @click="completeMaintenance(item)"><CheckCircle2 :size="17" /></button>
           </div>
         </div>
@@ -698,9 +728,11 @@ onMounted(loadData)
         <div class="form-grid">
           <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">Garanzia</option><option value="other">Altro</option></select></label>
           <label>Scadenza<input v-model="maintenanceForm.due_at" type="datetime-local" /></label>
+          <label>Appuntamento tecnico<input v-model="maintenanceForm.appointment_at" type="datetime-local" /></label>
           <label>Ricorrenza<select v-model="maintenanceForm.recurrence"><option value="none">Nessuna</option><option value="monthly">Mensile</option><option value="yearly">Annuale</option><option value="weekly">Settimanale</option><option value="daily">Giornaliera</option></select></label>
           <label>Fornitore / tecnico<input v-model="maintenanceForm.provider" /></label>
           <label>Costo previsto (€)<input v-model.number="maintenanceForm.cost_eur" type="number" min="0" step="0.01" /></label>
+          <label>Materiale / ricambio da acquistare<input v-model="maintenanceForm.purchase_item" maxlength="180" placeholder="Es. filtro caldaia modello XYZ" /></label>
         </div>
         <label>Descrizione<textarea v-model="maintenanceForm.description" rows="3" /></label>
         <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showMaintenanceForm = false">Annulla</button><button class="action-btn primary" :disabled="saving" type="submit">{{ saving ? 'Salvataggio…' : 'Pianifica' }}</button></div>
