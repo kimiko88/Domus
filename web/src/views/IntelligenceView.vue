@@ -93,7 +93,7 @@ onMounted(refresh)
         </div>
         <div class="insight-content">
           <div class="insight-title-row">
-            <h2>{{ t(`intelligence.kinds.${insight.kind}`, insight.kind.replaceAll('_', ' ')) }}</h2>
+            <h2>{{ t(`intelligence.kinds.${insight.kind}`) }}</h2>
             <span class="severity-pill" :class="insight.severity">{{ severityLabel(insight.severity) }}</span>
           </div>
           <p class="insight-explanation">{{ insight.explanation }}</p>
