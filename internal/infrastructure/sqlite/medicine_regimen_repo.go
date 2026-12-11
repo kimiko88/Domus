@@ -123,7 +123,7 @@ func (r *MedicineRegimenRepository) DeleteRegimen(ctx context.Context, id string
 func intakeSelect() string {
 	return `SELECT i.id, COALESCE(i.regimen_id, ''), COALESCE(i.medicine_id, ''),
 		COALESCE(i.medicine_name, m.name, ''), COALESCE(i.patient_user_id, ''),
-		COALESCE(i.patient_username, u.username, ''), i.due_at, i.status,
+		COALESCE(i.patient_username, u.username, ''), i.due_at, i.delivery_scope, i.status,
 		i.amount, i.unit, COALESCE(i.confirmed_by_user_id, ''),
 		COALESCE(i.confirmed_by_username, confirmer.username, ''), i.confirmed_at,
 		i.notes, i.created_at
@@ -141,7 +141,7 @@ func scanIntake(row medicineRegimenRowScanner) (*domain.Intake, error) {
 	)
 	if err := row.Scan(
 		&item.ID, &item.RegimenID, &item.MedicineID, &item.MedicineName,
-		&item.PatientUserID, &item.PatientUsername, &dueAt, &item.Status,
+		&item.PatientUserID, &item.PatientUsername, &dueAt, &item.DeliveryScope, &item.Status,
 		&item.Amount, &item.Unit, &item.ConfirmedByUserID,
 		&item.ConfirmedByUsername, &confirmedAt, &item.Notes, &createdAt,
 	); err != nil {
@@ -163,9 +163,9 @@ func (r *MedicineRegimenRepository) CreateOrGetIntake(ctx context.Context, item 
 	_, err := r.db.ExecContext(ctx, `
 		INSERT OR IGNORE INTO medicine_intakes (
 			id, regimen_id, medicine_id, medicine_name, patient_user_id, patient_username,
-			due_at, status, amount, unit, notes, created_at
+			due_at, delivery_scope, status, amount, unit, notes, created_at
 		) SELECT ?, r.id, r.medicine_id, COALESCE(m.name, ''), r.patient_user_id,
-			COALESCE(u.username, ''), ?, 'pending', r.dose_amount, r.dose_unit,
+			COALESCE(u.username, ''), ?, r.delivery_scope, 'pending', r.dose_amount, r.dose_unit,
 			r.notes, ?
 		FROM medicine_regimens r
 		LEFT JOIN medicines m ON m.id = r.medicine_id
@@ -216,7 +216,7 @@ func (r *MedicineRegimenRepository) ConfirmIntake(ctx context.Context, id, actor
 	if currentStatus != string(domain.IntakePending) { return nil, domain.ErrIntakeAlreadyResolved }
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if status == domain.IntakeTaken {
+	if status == domain.IntakeTaken && medicineID != "" {
 		result, updateErr := tx.ExecContext(ctx, `
 			UPDATE medicines
 			SET quantity = CASE WHEN quantity >= ? THEN quantity - ? ELSE 0 END,

@@ -18,8 +18,11 @@ type CreateRegimenRequest struct{
 }
 func(s *RegimenService)CreateRegimen(ctx context.Context,createdBy string,req CreateRegimenRequest)(*domain.Regimen,error){
  if s.repo==nil||s.medicines==nil||s.users==nil||strings.TrimSpace(createdBy)==""{return nil,domain.ErrInvalidRegimen}
+ creator,err:=s.users.GetByID(ctx,strings.TrimSpace(createdBy))
+ if err!=nil||creator==nil||!creator.Enabled||creator.IsGuest||creator.Role==domainuser.RoleGuest||creator.IsGuestExpired(){return nil,domain.ErrInvalidRegimen}
  med,err:=s.medicines.GetByID(ctx,strings.TrimSpace(req.MedicineID));if err!=nil{return nil,err}
- patient,err:=s.users.GetByID(ctx,strings.TrimSpace(req.PatientUserID));if err!=nil||patient==nil||!patient.Enabled||patient.IsGuest||patient.IsGuestExpired(){return nil,domain.ErrInvalidRegimen}
+ patient,err:=s.users.GetByID(ctx,strings.TrimSpace(req.PatientUserID))
+ if err!=nil||patient==nil||!patient.Enabled||patient.IsGuest||patient.Role==domainuser.RoleGuest||patient.IsGuestExpired(){return nil,domain.ErrInvalidRegimen}
  start:=strings.TrimSpace(req.StartsOn);if _,err:=time.Parse("2006-01-02",start);err!=nil{return nil,domain.ErrInvalidRegimen}
  var end *string
  if strings.TrimSpace(req.EndsOn)!=""{v:=strings.TrimSpace(req.EndsOn);if _,err:=time.Parse("2006-01-02",v);err!=nil||v<start{return nil,domain.ErrInvalidRegimen};end=&v}

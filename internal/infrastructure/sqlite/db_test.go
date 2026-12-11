@@ -207,7 +207,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To33(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -227,6 +227,9 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	// Seed the tables expected in a valid v27 database; migrations 29 and 30
 	// alter these existing tables in-place.
 	_, err = db.ExecContext(ctx, `
+		CREATE TABLE users (
+			id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1
+		);
 		CREATE TABLE medicines (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, active_ingredient TEXT, dosage TEXT, form TEXT,
 			aic TEXT, barcode TEXT, lot_number TEXT, expiration_date TEXT NOT NULL,
@@ -260,7 +263,7 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	}
 
 	require.NoError(t, sqlite.Migrate(ctx, db))
-	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults"} {
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "medicine_regimens", "medicine_intakes"} {
 		var found string
 		require.NoError(t, db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
@@ -268,7 +271,7 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 31, maxVersion)
+	assert.Equal(t, 33, maxVersion)
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")
@@ -299,6 +302,19 @@ func TestMigrate_UpgradesSchemaVersion27To30(t *testing.T) {
 	require.NoError(t, mediaRows.Close())
 	assert.True(t, mediaColumns["endpoint"])
 	assert.True(t, mediaColumns["current_url"])
+	intakeColumns := map[string]bool{}
+	intakeRows, err := db.QueryContext(ctx, "PRAGMA table_info(medicine_intakes)")
+	require.NoError(t, err)
+	for intakeRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, intakeRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		intakeColumns[name] = true
+	}
+	require.NoError(t, intakeRows.Err())
+	require.NoError(t, intakeRows.Close())
+	assert.True(t, intakeColumns["delivery_scope"])
 }
 
 func TestRepositories_DualPoolAndWarmUp(t *testing.T) {

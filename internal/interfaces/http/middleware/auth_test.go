@@ -150,6 +150,10 @@ func TestRequireOperatorForWrites(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, request(http.MethodPost, "/api/v1/shopping", kid).Code)
 	assert.Equal(t, http.StatusForbidden, request(http.MethodPost, "/api/v1/chores/123/complete", viewer).Code)
 	assert.Equal(t, http.StatusNoContent, request(http.MethodPost, "/api/v1/chores/123/complete", kid).Code)
+	assert.Equal(t, http.StatusNoContent, request(http.MethodPost, "/api/v1/medicines/intakes/intake-1/confirm", kid).Code)
+	assert.Equal(t, http.StatusNoContent, request(http.MethodPost, "/api/v1/medicines/intakes/intake-1/confirm", viewer).Code)
+	assert.Equal(t, http.StatusForbidden, request(http.MethodPost, "/api/v1/medicines/intakes/intake-1/confirm", guest).Code)
+	assert.Equal(t, http.StatusForbidden, request(http.MethodPost, "/api/v1/medicines/regimens", kid).Code)
 	assert.Equal(t, http.StatusForbidden, request(http.MethodPost, "/api/v1/presence/gps", guest).Code)
 	assert.Equal(t, http.StatusNoContent, request(http.MethodGet, "/api/v1/scenes", viewer).Code)
 }
@@ -172,6 +176,17 @@ func TestRequireViewAccessHonorsMemberAllowList(t *testing.T) {
 	dashboardRecorder := httptest.NewRecorder()
 	handler.ServeHTTP(dashboardRecorder, allowedDashboard)
 	assert.Equal(t, http.StatusNoContent, dashboardRecorder.Code)
+	intakeDetail := httptest.NewRequest(http.MethodGet, "/api/v1/medicines/intakes/intake-1", nil)
+	intakeDetail = intakeDetail.WithContext(domusmw.WithUser(intakeDetail.Context(), kid))
+	intakeDetailRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(intakeDetailRecorder, intakeDetail)
+	assert.Equal(t, http.StatusNoContent, intakeDetailRecorder.Code)
+
+	intakeList := httptest.NewRequest(http.MethodGet, "/api/v1/medicines/intakes", nil)
+	intakeList = intakeList.WithContext(domusmw.WithUser(intakeList.Context(), kid))
+	intakeListRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(intakeListRecorder, intakeList)
+	assert.Equal(t, http.StatusForbidden, intakeListRecorder.Code)
 }
 
 func TestRequireDeviceControlUsesExplicitGrant(t *testing.T) {

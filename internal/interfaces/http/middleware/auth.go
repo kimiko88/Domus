@@ -180,15 +180,18 @@ func RequireOperatorForWrites() func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if (choreCompletion || shoppingMutation) && u.Role == user.RoleKid {
-			// Confirming one's own medicine intake is a personal authenticated action.
-			// The handler and repository both enforce that the actor is the assigned patient.
-			medicineIntakeConfirmation := strings.Contains(path, "/medicines/intakes/") && strings.HasSuffix(path, "/confirm")
+			medicineIntakeConfirmation := r.Method == http.MethodPost &&
+				strings.Contains(path, "/medicines/intakes/") && strings.HasSuffix(path, "/confirm")
 			if medicineIntakeConfirmation {
+				if u.Role == user.RoleGuest || u.IsGuest {
+					writeJSONError(w, http.StatusForbidden, "forbidden", "guest accounts cannot confirm medicine intake")
+					return
+				}
+				// The handler and transaction verify the actor is the assigned patient.
 				next.ServeHTTP(w, r)
 				return
 			}
-
+			if (choreCompletion || shoppingMutation) && u.Role == user.RoleKid {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -217,6 +220,19 @@ func RequireViewAccess() func(http.Handler) http.Handler {
 			}
 			path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1"), "/")
 			required := ""
+			// Allow notification deep links to fetch one event only. The handler
+			// checks patient identity or the event's household delivery scope.
+			intakeDetail := strings.TrimPrefix(path, "/medicines/intakes/")
+			if r.Method == http.MethodGet && strings.HasPrefix(path, "/medicines/intakes/") &&
+				intakeDetail != "" && !strings.Contains(intakeDetail, "/") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if r.Method == http.MethodPost && strings.HasPrefix(path, "/medicines/intakes/") &&
+				strings.HasSuffix(path, "/confirm") {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if path == "/presence/gps" || path == "/presence/room" {
 				next.ServeHTTP(w, r)
 				return

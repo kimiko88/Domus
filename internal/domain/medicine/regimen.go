@@ -28,6 +28,7 @@ type Regimen struct{
 type Intake struct{
  ID string `json:"id"`;RegimenID string `json:"regimen_id"`;MedicineID string `json:"medicine_id"`;MedicineName string `json:"medicine_name,omitempty"`
  PatientUserID string `json:"patient_user_id"`;PatientUsername string `json:"patient_username,omitempty"`;DueAt time.Time `json:"due_at"`
+ DeliveryScope DeliveryScope `json:"delivery_scope"`
  Status IntakeStatus `json:"status"`;Amount float64 `json:"amount"`;Unit Unit `json:"unit"`;ConfirmedByUserID string `json:"confirmed_by_user_id,omitempty"`
  ConfirmedByUsername string `json:"confirmed_by_username,omitempty"`;ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`;Notes string `json:"notes,omitempty"`;CreatedAt time.Time `json:"created_at"`
 }

@@ -42,7 +42,20 @@ func(h *MedicineRegimenHandler)DeleteRegimen(w http.ResponseWriter,r *http.Reque
  if err:=h.service.DeleteRegimen(r.Context(),id);err!=nil{writeError(w,http.StatusInternalServerError,"REGIMEN_DELETE_FAILED","could not delete medicine regimen");return};writeJSON(w,http.StatusOK,map[string]string{"deleted":id})
 }
 func(h *MedicineRegimenHandler)ListIntakes(w http.ResponseWriter,r *http.Request){items,err:=h.service.ListIntakes(r.Context(),200);if err!=nil{writeError(w,http.StatusInternalServerError,"INTAKE_LIST_FAILED","could not load medicine intake history");return};writeJSON(w,http.StatusOK,items)}
-func(h *MedicineRegimenHandler)GetIntake(w http.ResponseWriter,r *http.Request){item,err:=h.service.GetIntake(r.Context(),chi.URLParam(r,"intake_id"));if err!=nil{if errors.Is(err,domainmedicine.ErrIntakeNotFound){writeError(w,http.StatusNotFound,"INTAKE_NOT_FOUND","medicine intake not found");return};writeError(w,http.StatusInternalServerError,"INTAKE_READ_FAILED","could not load medicine intake");return};writeJSON(w,http.StatusOK,item)}
+func(h *MedicineRegimenHandler)GetIntake(w http.ResponseWriter,r *http.Request){
+ current:=domusmw.GetUser(r.Context())
+ if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
+ item,err:=h.service.GetIntake(r.Context(),chi.URLParam(r,"intake_id"))
+ if err!=nil{
+  if errors.Is(err,domainmedicine.ErrIntakeNotFound){writeError(w,http.StatusNotFound,"INTAKE_NOT_FOUND","medicine intake not found");return}
+  writeError(w,http.StatusInternalServerError,"INTAKE_READ_FAILED","could not load medicine intake");return
+ }
+ if current.Role==domainuser.RoleGuest||current.IsGuest||
+  (current.Role!=domainuser.RoleAdmin&&current.ID!=item.PatientUserID&&item.DeliveryScope!=domainmedicine.DeliveryScopeHousehold){
+  writeError(w,http.StatusForbidden,"INTAKE_FORBIDDEN","this medicine reminder is not shared with your account");return
+ }
+ writeJSON(w,http.StatusOK,item)
+}
 func(h *MedicineRegimenHandler)ConfirmIntake(w http.ResponseWriter,r *http.Request){
  current:=domusmw.GetUser(r.Context());if current==nil{writeError(w,http.StatusUnauthorized,"UNAUTHENTICATED","authentication required");return}
  var req struct{Status domainmedicine.IntakeStatus `json:"status"`;Notes string `json:"notes,omitempty"`}
