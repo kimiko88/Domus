@@ -12,6 +12,7 @@ var (
 	ErrInvalidMeterReading = errors.New("utility meter reading: a finite non-negative value is required")
 	ErrMeterReadingFuture = errors.New("utility meter reading: timestamp cannot be in the future")
 	ErrMeterReadingOutOfOrder = errors.New("utility meter reading: timestamp must not precede the latest sample")
+	ErrInvalidMeterCost = errors.New("utility meter reading: configured cost per unit must be finite and non-negative")
 )
 
 type UtilityMeterReading struct {
