@@ -208,7 +208,7 @@ func (r *MedicineRegimenRepository) ConfirmIntake(ctx context.Context, id, actor
 
 	var currentStatus, patientID, medicineID string
 	var amount float64
-	err = tx.QueryRowContext(ctx, `SELECT status, patient_user_id, medicine_id, amount FROM medicine_intakes WHERE id = ?`, id).
+	err = tx.QueryRowContext(ctx, `SELECT status, COALESCE(patient_user_id, ''), COALESCE(medicine_id, ''), amount FROM medicine_intakes WHERE id = ?`, id).
 		Scan(&currentStatus, &patientID, &medicineID, &amount)
 	if errors.Is(err, sql.ErrNoRows) { return nil, domain.ErrIntakeNotFound }
 	if err != nil { return nil, err }

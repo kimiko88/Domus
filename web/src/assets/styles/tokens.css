@@ -1,0 +1,208 @@
+:root {
+  /* Color Palette - Premium Slate & Cyan/Blue Dark Theme */
+  --bg-primary: #0b1120;
+  --bg-secondary: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-surface-hover: #273549;
+  --bg-card: rgba(30, 41, 59, 0.7);
+  --bg-card-hover: rgba(39, 53, 73, 0.85);
+  --bg-glass: rgba(15, 23, 42, 0.75);
+  --bg-glass-card: rgba(30, 41, 59, 0.65);
+  --bg-overlay: rgba(0, 0, 0, 0.65);
+
+  /* Primary Accent & Glow */
+  --primary: #0ea5e9;
+  --primary-hover: #38bdf8;
+  --primary-light: rgba(14, 165, 233, 0.15);
+  --primary-glow: rgba(14, 165, 233, 0.35);
+  --primary-foreground: #0f172a;
+
+  /* Status Colors */
+  --color-success: #10b981;
+  --color-success-bg: rgba(16, 185, 129, 0.15);
+  --color-success-glow: rgba(16, 185, 129, 0.3);
+
+  --color-warning: #f59e0b;
+  --color-warning-bg: rgba(245, 158, 11, 0.15);
+  --color-warning-glow: rgba(245, 158, 11, 0.3);
+
+  --color-danger: #f43f5e;
+  --color-danger-bg: rgba(244, 63, 94, 0.15);
+  --color-danger-glow: rgba(244, 63, 94, 0.3);
+
+  --color-info: #6366f1;
+  --color-info-bg: rgba(99, 102, 241, 0.15);
+
+  /* Domain-specific Accents */
+  --accent-light: #fbbf24;
+  --accent-light-glow: rgba(251, 191, 36, 0.35);
+  --accent-switch: #0ea5e9;
+  --accent-temp: #f97316;
+  --accent-humidity: #06b6d4;
+  --accent-motion: #a855f7;
+
+  /* Typography Colors */
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-dim: #8492a6;
+  --text-inverse: #0f172a;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-card: rgba(255, 255, 255, 0.12);
+  --border-focus: rgba(14, 165, 233, 0.6);
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Shadows & Elevations */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 20px var(--primary-glow);
+  --shadow-glow-active: 0 0 25px rgba(251, 191, 36, 0.4);
+
+  /* Blur */
+  --blur-glass: blur(16px);
+  --blur-card: blur(12px);
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-spring: 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Typography */
+  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Layout */
+  --sidebar-width: 260px;
+  --topbar-height: 64px;
+  --bottombar-height: 68px;
+
+  /* Elevated Surface & Utility Aliases */
+  --bg-surface-elevated: #1e293b;
+  --text-primary: var(--text-main);
+  --text-secondary: var(--text-muted);
+  --color-text: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --surface-card: var(--bg-card);
+  --card-bg: var(--bg-card);
+  --border-color: var(--border-card);
+
+  /* Modal Dialog High-Contrast Tokens */
+  --modal-bg: linear-gradient(155deg, #1e293b 0%, #0f172a 100%);
+  --modal-border: 1.5px solid rgba(255, 255, 255, 0.22);
+  --modal-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.16), 0 0 35px rgba(14, 165, 233, 0.18);
+}
+
+/* ── Light Theme ─────────────────────────────────────────────────────────── */
+:root[data-theme="light"] {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1f5f9;
+  --bg-surface-elevated: #e2e8f0;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8fafc;
+  --bg-glass: rgba(255, 255, 255, 0.94);
+  --bg-glass-card: rgba(255, 255, 255, 0.98);
+  --bg-overlay: rgba(15, 23, 42, 0.45);
+
+  /* Accessible primary contrast on light surfaces. */
+  --primary: #0369a1;
+  --primary-hover: #075985;
+  --primary-light: rgba(3, 105, 161, 0.12);
+  --primary-glow: rgba(3, 105, 161, 0.22);
+  --primary-foreground: #ffffff;
+
+  /* Semantic foregrounds must remain readable on light surfaces and badges. */
+  --color-success: #047857;
+  --color-warning: #92400e;
+  --color-danger: #b91c1c;
+  --color-info: #4338ca;
+  --success: #047857;
+  --warning: #92400e;
+  --danger: #b91c1c;
+  --info: #4338ca;
+  --accent-temp: #c2410c;
+  --accent-humidity: #0e7490;
+  --accent-motion: #7e22ce;
+
+  --text-main: #0f172a;
+  --text-muted: #334155;
+  --text-dim: #475569;
+  --text-inverse: #ffffff;
+
+  --border-subtle: rgba(15, 23, 42, 0.10);
+  --border-card: rgba(15, 23, 42, 0.14);
+  --border-focus: rgba(14, 165, 233, 0.6);
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 8px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 20px -3px rgba(15, 23, 42, 0.12), 0 4px 6px -4px rgba(15, 23, 42, 0.05);
+  --shadow-glow: 0 0 20px rgba(14, 165, 233, 0.2);
+
+  --blur-card: blur(4px);
+  --blur-glass: blur(8px);
+
+  /* Elevated Surface & Utility Aliases in Light Theme */
+  --text-primary: var(--text-main);
+  --text-secondary: var(--text-muted);
+  --color-text: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --surface-card: var(--bg-card);
+  --card-bg: var(--bg-card);
+  --border-color: var(--border-card);
+
+  /* Modal Dialog High-Contrast Tokens */
+  --modal-bg: #ffffff;
+  --modal-border: 1.5px solid rgba(15, 23, 42, 0.18);
+  --modal-shadow: 0 20px 45px -8px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.12), 0 0 30px rgba(14, 165, 233, 0.12);
+}
+
+/* ── Midnight OLED (True Black) Theme ────────────────────────────────────── */
+:root[data-theme="oled"] {
+  --bg-primary: #000000;
+  --bg-secondary: #050505;
+  --bg-surface: #0a0a0a;
+  --bg-surface-hover: #171717;
+  --bg-surface-elevated: #1a1a1a;
+  --bg-card: #080808;
+  --bg-card-hover: #121212;
+  --bg-glass: rgba(0, 0, 0, 0.95);
+  --bg-glass-card: rgba(10, 10, 10, 0.95);
+  --bg-overlay: rgba(0, 0, 0, 0.85);
+
+  --text-main: #ffffff;
+  --text-muted: #a1a1aa;
+  --text-dim: #94a3b8;
+  --text-inverse: #000000;
+
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-card: rgba(255, 255, 255, 0.18);
+  --border-focus: rgba(14, 165, 233, 0.8);
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.8);
+  --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.9);
+  --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.95);
+  --shadow-glow: 0 0 20px var(--primary-glow);
+
+  /* Elevated Surface & Utility Aliases in OLED Theme */
+  --text-primary: var(--text-main);
+  --text-secondary: var(--text-muted);
+  --color-text: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --surface-card: var(--bg-card);
+  --card-bg: var(--bg-card);
+  --border-color: var(--border-card);
+
+  /* Modal Dialog High-Contrast Tokens */
+  --modal-bg: linear-gradient(155deg, #11141a 0%, #07090d 100%);
+  --modal-border: 1.5px solid rgba(255, 255, 255, 0.28);
+  --modal-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.98), 0 0 0 1px rgba(255, 255, 255, 0.22), 0 0 40px rgba(14, 165, 233, 0.22);
+}

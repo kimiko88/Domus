@@ -1,0 +1,1310 @@
+openapi: 3.1.0
+info:
+  title: Domus API
+  version: "1.0.0"
+  description: REST API for the Domus local-first smart home hub running on Raspberry Pi.
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development hub
+
+security:
+  - cookieAuth: []
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: domus_session
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+
+    Entity:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        entity_key:
+          type: string
+          example: "light.living_room"
+        domain:
+          type: string
+          example: "light"
+        name:
+          type: string
+        icon:
+          type: string
+        unit_of_measurement:
+          type: string
+          nullable: true
+        writable:
+          type: boolean
+        state:
+          type: object
+        attributes:
+          type: object
+        available:
+          type: boolean
+        area_id:
+          type: string
+          nullable: true
+        device_id:
+          type: string
+          nullable: true
+        last_changed_at:
+          type: string
+          format: date-time
+        last_updated_at:
+          type: string
+          format: date-time
+
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        integration_id:
+          type: string
+        external_id:
+          type: string
+        name:
+          type: string
+        manufacturer:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        area_id:
+          type: string
+          nullable: true
+        online:
+          type: boolean
+        entities:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entity"
+
+    Area:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+          nullable: true
+        parent_area_id:
+          type: string
+          nullable: true
+        sort_order:
+          type: integer
+
+    Automation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        trigger:
+          type: object
+        conditions:
+          type: array
+          items:
+            type: object
+        actions:
+          type: array
+          items:
+            type: object
+        execution_mode:
+          type: string
+          enum: [single, restart, queued]
+        cooldown_seconds:
+          type: integer
+        last_run_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_status:
+          type: string
+          nullable: true
+
+    AutomationRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        automation_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          enum: [running, success, failed, cancelled]
+        trigger_context:
+          type: object
+        log:
+          type: string
+
+    Scene:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        icon:
+          type: string
+          nullable: true
+        actions:
+          type: array
+          items:
+            type: object
+
+    CommandRequest:
+      type: object
+      required: [service]
+      properties:
+        service:
+          type: string
+          example: "turn_on"
+        params:
+          type: object
+          example:
+            brightness: 200
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        email:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+        enabled:
+          type: boolean
+
+    FamilyInvite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        token:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+        expires_at:
+          type: string
+          format: date-time
+        used_at:
+          type: string
+          format: date-time
+          nullable: true
+        used_by:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    DynamicTariff:
+      type: object
+      properties:
+        source: { type: string, example: "PUN" }
+        currency: { type: string, example: "EUR/MWh" }
+        current_price: { type: number, example: 104.5 }
+        hourly_prices:
+          type: array
+          items:
+            type: object
+            properties:
+              hour: { type: integer, example: 14 }
+              price: { type: number, example: 89.2 }
+              category: { type: string, enum: [low, medium, high] }
+
+    FlexibleLoad:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        entity_id: { type: string }
+        power_w: { type: integer }
+        duration_minutes: { type: integer }
+        deadline_hour: { type: integer }
+        enabled: { type: boolean }
+
+    Camera:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        stream_url: { type: string }
+        area_id: { type: string, nullable: true }
+        ai_enabled: { type: boolean }
+        status: { type: string }
+
+    CameraZone:
+      type: object
+      properties:
+        id: { type: string }
+        camera_id: { type: string }
+        name: { type: string }
+        polygon:
+          type: array
+          items:
+            type: object
+            properties:
+              x: { type: number }
+              y: { type: number }
+
+    CameraEvent:
+      type: object
+      properties:
+        id: { type: string }
+        camera_id: { type: string }
+        label: { type: string, example: "person" }
+        confidence: { type: number, example: 0.94 }
+        timestamp: { type: string, format: date-time }
+        clip_url: { type: string, nullable: true }
+
+    FirmwareManifest:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        chip: { type: string, example: "ESP32" }
+        baud_rate: { type: integer, example: 460800 }
+        bin_url: { type: string }
+
+    FailoverStatus:
+      type: object
+      properties:
+        node_role: { type: string, enum: [primary, secondary] }
+        peer_address: { type: string }
+        peer_alive: { type: boolean }
+        vip_address: { type: string }
+        wal_sync_lag_bytes: { type: integer }
+        last_heartbeat_at: { type: string, format: date-time }
+
+    Satellite:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        area_id: { type: string }
+        ip_address: { type: string }
+        wake_word: { type: string, example: "Ehi Domus" }
+        muted: { type: boolean }
+        status: { type: string }
+
+    AlarmPanel:
+      type: object
+      properties:
+        state: { type: string, enum: [disarmed, armed_home, armed_away, armed_night, triggered, pending] }
+        changed_at: { type: string, format: date-time }
+        entry_delay_seconds: { type: integer }
+        exit_delay_seconds: { type: integer }
+
+    DeviceBinding:
+      type: object
+      properties:
+        id: { type: string }
+        source_device_id: { type: string }
+        target_device_id: { type: string }
+        cluster: { type: string, example: "on_off" }
+        created_at: { type: string, format: date-time }
+
+    ShoppingItem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string, example: "produce" }
+        quantity: { type: string, example: "1 kg" }
+        completed: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    DiscoveredDevice:
+      type: object
+      properties:
+        id: { type: string }
+        brand: { type: string, example: "shelly" }
+        name: { type: string }
+        ip_address: { type: string }
+        mac_address: { type: string }
+        paired: { type: boolean }
+
+    MediaPlayer:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        device_id: { type: string, nullable: true }
+        endpoint: { type: string, description: "LAN endpoint; local ALSA endpoints use alsa:<pcm-name>" }
+        area_id: { type: string, nullable: true }
+        platform: { type: string, enum: [cast, airplay, dlna, local] }
+        state: { type: string, enum: [idle, playing, paused, stopped, buffering] }
+        volume: { type: number, minimum: 0, maximum: 1 }
+        muted: { type: boolean }
+        control_available: { type: boolean }
+        pairing_required: { type: boolean }
+        capabilities:
+          type: array
+          items: { type: string }
+        current_title: { type: string }
+        current_artist: { type: string }
+        position_seconds: { type: number }
+        duration_seconds: { type: number }
+        created_at: { type: string, format: date-time }
+    MediaDiscoveryReport:
+      type: object
+      properties:
+        devices:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              platform: { type: string, enum: [cast, airplay, dlna, local] }
+              endpoint: { type: string }
+              device_id: { type: string }
+              pairing_required: { type: boolean }
+              capabilities:
+                type: array
+                items: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+    MediaPlayRequest:
+      type: object
+      required: [media_url]
+      properties:
+        media_url: { type: string, format: uri }
+        title: { type: string }
+        artist: { type: string }
+        content_type: { type: string, example: audio/mpeg }
+    MediaPlayerRegistration:
+      type: object
+      required: [name, platform]
+      properties:
+        name: { type: string }
+        platform: { type: string, enum: [cast, airplay, dlna, local] }
+        device_id: { type: string }
+        endpoint: { type: string }
+        area_id: { type: string, nullable: true }
+
+paths:
+  /system/metrics:
+    get:
+      summary: Live hub operational metrics
+      tags: [System]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  uptime_s: { type: integer }
+                  entity_count: { type: integer }
+                  device_count: { type: integer }
+                  mqtt_connected: { type: boolean }
+                  ws_clients: { type: integer }
+                  db_size_bytes: { type: integer }
+
+  # ── AUDIT ───────────────────────────────────────────────────────
+  /audit:
+    get:
+      summary: Security audit log entries
+      tags: [Audit]
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        actor_type: { type: string }
+                        actor_id: { type: string, nullable: true }
+                        action: { type: string }
+                        target_type: { type: string, nullable: true }
+                        target_id: { type: string, nullable: true }
+                        payload: { type: object }
+                        created_at: { type: string, format: date-time }
+                  total: { type: integer }
+
+  # ── ENERGY & DYNAMIC TARIFFS ───────────────────────────────────
+  /energy/tariffs:
+    get:
+      summary: Get active dynamic electricity tariffs
+      tags: [Energy]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DynamicTariff"
+
+  /energy/dynamic-tariffs:
+    get:
+      summary: Get 24-hour hourly dynamic prices curve
+      tags: [Energy]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    hour: { type: integer }
+                    price: { type: number }
+                    category: { type: string }
+
+  /energy/flexible-loads:
+    put:
+      summary: Update flexible appliance load schedules
+      tags: [Energy]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/FlexibleLoad"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "updated" }
+
+  /energy/evaluate-tariffs:
+    post:
+      summary: Manually trigger tariff evaluation and load rescheduling
+      tags: [Energy]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scheduled_loads: { type: integer }
+
+  # ── CAMERAS & AI COMPUTER VISION NVR ───────────────────────────
+  /cameras:
+    get:
+      summary: List registered cameras
+      tags: [Cameras]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Camera"
+    post:
+      summary: Register a new RTSP / WebRTC camera
+      tags: [Cameras]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Camera"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+
+  /cameras/nvr/status:
+    get:
+      summary: Get local AI NVR pipeline status and statistics
+      tags: [Cameras]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  running: { type: boolean }
+                  model: { type: string, example: "onnx-yolo-nano" }
+                  fps: { type: number }
+                  active_streams: { type: integer }
+
+  /cameras/{id}/webrtc:
+    post:
+      summary: Negotiate WebRTC session description (SDP)
+      tags: [Cameras]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sdp: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sdp: { type: string }
+
+  /cameras/{id}/zones:
+    get:
+      summary: List motion zones for a camera
+      tags: [Cameras]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CameraZone"
+    post:
+      summary: Save a motion zone for a camera
+      tags: [Cameras]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CameraZone"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CameraZone"
+
+  /cameras/events:
+    get:
+      summary: List AI detection vision events
+      tags: [Cameras]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CameraEvent"
+
+  /cameras/events/{id}/clip:
+    get:
+      summary: Download or view animated event snapshot clip
+      tags: [Cameras]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+            video/mp4:
+              schema: { type: string, format: binary }
+
+  # ── OTA & WEBSERIAL FIRMWARE FLASHER ───────────────────────────
+  /ota/devices:
+    get:
+      summary: List OTA-capable microcontrollers
+      tags: [OTA]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    current_version: { type: string }
+                    latest_version: { type: string }
+
+  /ota/flasher/catalog:
+    get:
+      summary: List firmwares supported by in-browser WebSerial flasher
+      tags: [OTA]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FirmwareManifest"
+
+  /ota/flasher/{id}/manifest:
+    get:
+      summary: Get binary manifest and flash partition offsets
+      tags: [OTA]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirmwareManifest"
+
+  /ota/flasher/provision:
+    post:
+      summary: Generate Wi-Fi and MQTT provisioning payload for flashed MCU
+      tags: [OTA]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ssid, password]
+              properties:
+                ssid: { type: string }
+                password: { type: string }
+                hub_ip: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  config_payload: { type: string }
+
+  # ── FAILOVER DUAL-HUB ──────────────────────────────────────────
+  /system/failover/status:
+    get:
+      summary: Get cluster high availability failover status
+      tags: [System]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailoverStatus"
+
+  /system/failover/heartbeat:
+    post:
+      summary: Receive peer heartbeat ping
+      tags: [System]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ack: { type: boolean }
+
+  /system/failover/promote:
+    post:
+      summary: Manually promote node to active cluster leader
+      tags: [System]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  promoted: { type: boolean }
+                  role: { type: string, example: "primary" }
+
+  # ── VOICE ASSISTANT & SATELLITES ───────────────────────────────
+  /assistant/chat:
+    post:
+      summary: Send prompt to local voice/text assistant
+      tags: [Assistant]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  response: { type: string }
+
+  /assistant/config:
+    get:
+      summary: Get assistant configuration
+      tags: [Assistant]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  wake_word: { type: string }
+    put:
+      summary: Update assistant configuration
+      tags: [Assistant]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                wake_word: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+
+  /assistant/satellites:
+    get:
+      summary: List registered multi-room voice satellites
+      tags: [Assistant]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Satellite"
+    post:
+      summary: Register a new voice satellite
+      tags: [Assistant]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Satellite"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Satellite"
+
+  # ── ALARM CONTROL PANEL ────────────────────────────────────────
+  /alarm:
+    get:
+      summary: Get security alarm control panel state
+      tags: [Alarm]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlarmPanel"
+
+  /alarm/arm:
+    post:
+      summary: Arm alarm in specified mode
+      tags: [Alarm]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, pin]
+              properties:
+                mode: { type: string, enum: [armed_home, armed_away, armed_night] }
+                pin: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlarmPanel"
+
+  /alarm/disarm:
+    post:
+      summary: Disarm alarm using PIN
+      tags: [Alarm]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlarmPanel"
+
+  /alarm/trigger:
+    post:
+      summary: Trigger emergency panic alarm
+      tags: [Alarm]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlarmPanel"
+
+  # ── MESH DIRECT BINDINGS ───────────────────────────────────────
+  /devices/bindings:
+    get:
+      summary: List Zigbee direct bindings
+      tags: [Mesh]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceBinding"
+    post:
+      summary: Create a direct device-to-device Zigbee binding
+      tags: [Mesh]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceBinding"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceBinding"
+
+  /devices/bindings/{id}:
+    delete:
+      summary: Remove a Zigbee direct binding
+      tags: [Mesh]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Binding deleted
+
+  # ── SHARED SHOPPING LIST ───────────────────────────────────────
+  /shopping:
+    get:
+      summary: List shared family shopping items
+      tags: [Shopping]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShoppingItem"
+    post:
+      summary: Add an item to the shopping list
+      tags: [Shopping]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShoppingItem"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingItem"
+
+  /shopping/{id}/toggle:
+    post:
+      summary: Toggle bought status of a shopping item
+      tags: [Shopping]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingItem"
+
+  /shopping/{id}:
+    delete:
+      summary: Remove an item from the shopping list
+      tags: [Shopping]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Item removed
+
+  /shopping/clear-completed:
+    post:
+      summary: Remove all completed items from the shopping list
+      tags: [Shopping]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  removed: { type: integer }
+
+  # ── BRAND DISCOVERY & 1-CLICK LAN PAIRING ──────────────────────
+  /integrations/catalog:
+    get:
+      summary: List supported brand integrations catalog
+      tags: [Integrations]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    brand: { type: string }
+                    name: { type: string }
+                    category: { type: string }
+                    icon: { type: string }
+
+  /integrations/discovery/devices:
+    get:
+      summary: List discovered LAN devices awaiting pairing
+      tags: [Integrations]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiscoveredDevice"
+
+  /integrations/discovery/scan:
+    post:
+      summary: Trigger active network scan for smart home devices
+      tags: [Integrations]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  discovered_count: { type: integer }
+
+  /integrations/discovery/pair:
+    post:
+      summary: Pair a discovered LAN device with 1-click
+      tags: [Integrations]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string }
+                area_id: { type: string, nullable: true }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paired: { type: boolean }
+                  device_id: { type: string }
+
+  # ── MULTI-ROOM MEDIA PLAYBACK ─────────────────────────────────────
+  /media/discover:
+    post:
+      summary: Discover real Cast, AirPlay/RAOP, DLNA and local ALSA renderers
+      tags: [Media]
+      responses:
+        "200":
+          description: Discovery results and per-protocol scan errors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaDiscoveryReport"
+
+  /media/pair-airplay:
+    post:
+      summary: Pair an AirPlay RAOP receiver using its displayed PIN
+      tags: [Media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, pin]
+              properties:
+                endpoint: { type: string, example: "192.168.1.35" }
+                pin: { type: string, minLength: 1, maxLength: 16 }
+      responses:
+        "200":
+          description: Pairing completed and credentials stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paired: { type: boolean }
+        "400":
+          description: Invalid pairing input
+        "501":
+          description: AirPlay transport unavailable
+
+  /media/players:
+    get:
+      summary: List registered renderers and probe their live connectivity
+      tags: [Media]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MediaPlayer"
+    post:
+      summary: Register a discovered or manually specified renderer
+      tags: [Media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaPlayerRegistration"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaPlayer"
+        "400":
+          description: Invalid player registration
+        "501":
+          description: Requested transport is unavailable
+
+  /media/players/{id}/play:
+    post:
+      summary: Play a directly reachable HTTP(S) media URL on a renderer
+      tags: [Media]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaPlayRequest"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaPlayer"
+        "400":
+          description: Invalid media URL or request
+        "409":
+          description: Requested operation is unsupported by the renderer
+        "501":
+          description: Transport is unavailable
+        "502":
+          description: Renderer rejected playback or could not be reached
+
+  /media/players/{id}/state:
+    post:
+      summary: Set renderer playback state
+      tags: [Media]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { type: string, enum: [playing, paused, stopped] }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaPlayer"
+        "409":
+          description: Renderer does not support the requested state
+        "501":
+          description: Transport is unavailable
+        "502":
+          description: Renderer control failed
+
+  /media/players/{id}/volume:
+    post:
+      summary: Set renderer volume
+      tags: [Media]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volume]
+              properties:
+                volume: { type: number, minimum: 0, maximum: 1 }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaPlayer"
+        "409":
+          description: Renderer does not support volume control
+        "501":
+          description: Transport is unavailable
+        "502":
+          description: Renderer volume control failed
+
+  /media/players/{id}:
+    delete:
+      summary: Stop a Domus-owned local or RAOP session and remove a renderer
+      tags: [Media]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Renderer removed
+

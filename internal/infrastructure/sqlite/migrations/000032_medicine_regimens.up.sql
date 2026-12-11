@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS medicine_intakes (
     amount REAL NOT NULL CHECK (amount > 0),
     unit TEXT NOT NULL,
     confirmed_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    confirmed_by_username TEXT NOT NULL DEFAULT '',
     confirmed_at TEXT,
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
