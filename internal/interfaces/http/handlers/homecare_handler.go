@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-		"mime"
+	"mime"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -524,7 +524,7 @@ func safeHomeFilename(filename string) string {
 		base := strings.TrimSuffix(result, ext)
 		maxBase := 180 - len(ext)
 		if maxBase <= 0 {
-			result = result[:180]
+			result = "document"
 		} else {
 			base = base[:min(len(base), maxBase)]
 			for len(base) > 0 && !utf8.ValidString(base) {
