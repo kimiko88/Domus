@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -643,4 +644,49 @@ func TestAdvancedFeaturesHandler_RoomPresenceRequiresIdentityAndFusesSensorState
 	person, _ = svc.GetPersonState("user-1")
 	assert.False(t, person.RoomOccupied)
 	assert.Equal(t, presence.StateJustLeft, person.State)
+}
+
+
+type memoryTariffScheduleStore struct { byDate map[string][]byte; source string }
+func (m *memoryTariffScheduleStore) Get(_ context.Context,date string) ([]byte,error) {
+    value,ok:=m.byDate[date]
+    if !ok { return nil,sql.ErrNoRows }
+    return value,nil
+}
+func (m *memoryTariffScheduleStore) Save(_ context.Context,date,source string,payload []byte) error {
+    if m.byDate==nil { m.byDate=make(map[string][]byte) }
+    m.byDate[date]=append([]byte(nil),payload...)
+    m.source=source
+    return nil
+}
+
+func TestAdvancedFeaturesHandler_ImportTariffSchedulePersistsCompleteSourceCurve(t *testing.T) {
+    store:=&memoryTariffScheduleStore{}
+    h:=NewAdvancedFeaturesHandler(nil,nil,nil).WithTariffScheduleStore(store)
+    prices:=make([]energy.HourlyTariff,24)
+    for hour:=0;hour<24;hour++ { prices[hour]=energy.HourlyTariff{Hour:hour,PricePerKWh:0.14+float64(hour)*0.001} }
+    schedule:=energy.DailyTariffSchedule{Date:time.Now().Format("2006-01-02"),Market:energy.MarketCustomSlots,Currency:"EUR",Source:"supplier-csv-import",HourlyPrices:prices}
+    body,err:=json.Marshal(schedule)
+    require.NoError(t,err)
+    req:=httptest.NewRequest(http.MethodPost,"/api/v1/energy/tariffs/import",bytes.NewReader(body))
+    rr:=httptest.NewRecorder()
+    h.ImportTariffSchedule(rr,req)
+    require.Equal(t,http.StatusOK,rr.Code,rr.Body.String())
+    assert.Equal(t,"supplier-csv-import",store.source)
+    assert.NotEmpty(t,store.byDate[schedule.Date])
+    assert.Contains(t,rr.Body.String(),"\"source_label_verified\":false")
+    require.NotNil(t,h.tariffOpt)
+    assert.False(t,h.tariffOpt.GetSchedule().IsEstimate)
+}
+
+func TestAdvancedFeaturesHandler_ImportTariffScheduleRejectsSyntheticOrIncompleteData(t *testing.T) {
+    store:=&memoryTariffScheduleStore{}
+    h:=NewAdvancedFeaturesHandler(nil,nil,nil).WithTariffScheduleStore(store)
+    schedule:=energy.DailyTariffSchedule{Date:time.Now().Format("2006-01-02"),Market:energy.MarketCustomSlots,Currency:"EUR",Source:"synthetic_estimate",HourlyPrices:[]energy.HourlyTariff{{Hour:0,PricePerKWh:0.1}}}
+    body,_:=json.Marshal(schedule)
+    req:=httptest.NewRequest(http.MethodPost,"/api/v1/energy/tariffs/import",bytes.NewReader(body))
+    rr:=httptest.NewRecorder()
+    h.ImportTariffSchedule(rr,req)
+    assert.Equal(t,http.StatusBadRequest,rr.Code)
+    assert.Empty(t,store.byDate)
 }
