@@ -1103,6 +1103,7 @@
       "doorbellAlerts": "Videoportero y timbre",
       "financeAlerts": "Alertas financieras",
       "zeroDaysHint": "Establece 0 días para desactivar el aviso anticipado de caducidad.",
+      "maintenance": "Recordatorios de mantenimiento del hogar",
       "medicineIntake": "Recordatorios de toma de medicamentos"
 },
     "updated": "Actualizado",
