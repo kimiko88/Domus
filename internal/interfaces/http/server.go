@@ -242,6 +242,15 @@ func (s *Server) initializeVacationSimulator() {
 }
 
 // NewServer builds and configures the HTTP server and router.
+// configuredSolarCapacityKW reads the explicitly configured installed PV peak power.
+func configuredSolarCapacityKW() float64 {
+    value, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("DOMUS_PV_CAPACITY_KWP")), 64)
+    if err != nil || value != value || value <= 0 || value > 1000 {
+        return 0
+    }
+    return value
+}
+
 func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pinger handlers.Pinger, opts ...ServerOption) *Server {
 	srv := &Server{
 		cfg:       cfg,
@@ -1283,7 +1292,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
-					WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude, solarCapacityKW()) .
+					WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude, configuredSolarCapacityKW()).
 					WithBackupService(appbackup.NewService(), srv.backupScheduler).
 					WithVoicePipeline(voicePipeline).
 					WithBus(srv.bus)
