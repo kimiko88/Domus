@@ -3201,7 +3201,7 @@
     "noTrackedPeople": "Aucun membre de la famille n'a de traceur attribué.",
     "vacationAria": "Simulateur de présence en vacances",
     "vacationTitle": "Simulateur de présence — Mode vacances",
-    "vacationDesc": "Reproduit les habitudes quotidiennes (éclairages, volets et TV) avec ±{minutes} minutes de jitter gaussien pour décourager les intrusions pendant votre absence.",
+    "vacationDesc": "Reproduit les habitudes quotidiennes (éclairages, volets et télévision) avec un décalage déterministe de ±{minutes} minutes, stable pour chaque routine pendant la journée, afin de simuler une présence durant votre absence.",
     "active": "Activée",
     "inactive": "Désactivée",
     "toggleVacationAria": "Activer ou désactiver le mode vacances",
