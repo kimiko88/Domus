@@ -33,6 +33,7 @@ import {
   UtensilsCrossed,
   Pill,
   Thermometer,
+  Sparkles,
   Wrench,
   ChevronDown,
   X
@@ -136,6 +137,7 @@ const macroSections: NavMacroSection[] = [
     items: [
       { name: 'Storico', labelKey: 'nav.history', path: '/history', icon: Activity },
       { name: 'Registro Eventi', labelKey: 'nav.logbook', path: '/logbook', icon: ScrollText },
+      { name: 'Domus Intelligence', labelKey: 'nav.intelligence', path: '/intelligence', icon: Sparkles },
       { name: 'Audit', labelKey: 'nav.audit', path: '/audit', icon: ShieldCheck },
       { name: 'Domus Store', labelKey: 'nav.store', path: '/store', icon: ShoppingBag },
       { name: 'Guida & Manuale', labelKey: 'nav.guide', path: '/guide', icon: BookOpen },

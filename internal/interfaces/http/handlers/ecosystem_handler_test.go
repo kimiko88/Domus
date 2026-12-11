@@ -149,7 +149,7 @@ func TestEcosystemHandler_WeatherAndMesh(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code)
 
 	// Solar
-	req = httptest.NewRequest(http.MethodGet, "/weather/solar-forecast?kwp=6", nil)
+	req = httptest.NewRequest(http.MethodGet, "/weather/solar-forecast?lat=45.4&lon=9.1&kwp=6", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
@@ -365,4 +365,25 @@ func TestEcosystemHandler_FailoverHeartbeatRequiresSharedSecret(t *testing.T) {
 	rr = httptest.NewRecorder()
 	h.ReceiveHeartbeat(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
+}
+
+
+func TestEcosystemHandler_SolarForecastRequiresInstalledPVConfiguration(t *testing.T) {
+    _, h := setupEcosystemRouter()
+    h.WithSolarSystemConfig(44.5, 11.3, 0)
+    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
+    rr := httptest.NewRecorder()
+    h.GetSolarForecast(rr,req)
+    assert.Equal(t,http.StatusBadRequest,rr.Code)
+    assert.Contains(t,rr.Body.String(),"PV_CAPACITY_REQUIRED")
+}
+
+func TestEcosystemHandler_SolarForecastDoesNotDefaultToMilan(t *testing.T) {
+    _, h := setupEcosystemRouter()
+    h.WithSolarSystemConfig(0,0,6)
+    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
+    rr := httptest.NewRecorder()
+    h.GetSolarForecast(rr,req)
+    assert.Equal(t,http.StatusBadRequest,rr.Code)
+    assert.Contains(t,rr.Body.String(),"SOLAR_LOCATION_REQUIRED")
 }

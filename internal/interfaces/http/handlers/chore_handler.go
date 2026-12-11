@@ -206,6 +206,20 @@ func (h *ChoreHandler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, existing)
 }
 
+// Rotate reassigns a chore to the least-loaded eligible family member.
+func (h *ChoreHandler) Rotate(w http.ResponseWriter, r *http.Request) {
+    task, err := h.service.RotateAssignment(r.Context(), chi.URLParam(r, "id"))
+    if err != nil {
+        if errors.Is(err, domainchore.ErrChoreNotFound) {
+            writeError(w, http.StatusNotFound, "not_found", "chore not found")
+            return
+        }
+        writeError(w, http.StatusConflict, "assignment_unavailable", "family assignment is unavailable; check eligible family members and retry")
+        return
+    }
+    writeJSON(w, http.StatusOK, task)
+}
+
 // Complete marks a chore as completed and reschedules if recurring.
 func (h *ChoreHandler) Complete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")

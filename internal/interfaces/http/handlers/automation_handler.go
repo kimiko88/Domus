@@ -13,6 +13,7 @@ import (
 	appauto "github.com/domus-hub/domus/internal/application/automation"
 	"github.com/domus-hub/domus/internal/domain/automation"
 	"github.com/domus-hub/domus/internal/domain/entity"
+	"github.com/domus-hub/domus/internal/domain/events"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -21,6 +22,7 @@ type AutomationHandler struct {
 	repo       automation.Repository
 	engine     *appauto.Engine
 	entityRepo entity.Repository
+	sunEngine *appauto.SunEngine
 }
 
 // NewAutomationHandler constructs an AutomationHandler.
@@ -34,6 +36,11 @@ func NewAutomationHandler(repo automation.Repository, engine *appauto.Engine) *A
 // WithEntities attaches the entity repository for simulation.
 func (h *AutomationHandler) WithEntities(entities entity.Repository) *AutomationHandler {
 	h.entityRepo = entities
+	return h
+}
+
+func (h *AutomationHandler) WithSunEngine(sun *appauto.SunEngine) *AutomationHandler {
+	h.sunEngine = sun
 	return h
 }
 
@@ -199,6 +206,38 @@ func (h *AutomationHandler) Trigger(w http.ResponseWriter, r *http.Request) {
 		"status":  "accepted",
 		"message": "automation triggered",
 	})
+}
+
+// Simulate handles POST /api/v1/automations/{id}/simulate. The request
+// supplies synthetic domain events and an optional clock override; it never
+// invokes the automation engine or dispatches device actions.
+func (h *AutomationHandler) Simulate(w http.ResponseWriter, r *http.Request) {
+    id := chi.URLParam(r, "id")
+    a, err := h.repo.GetByID(r.Context(), id)
+    if err != nil {
+        if errors.Is(err, automation.ErrAutomationNotFound) {
+            writeError(w, http.StatusNotFound, "NOT_FOUND", "automation not found")
+            return
+        }
+        writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+        return
+    }
+    var req struct {
+        EvaluatedAt time.Time `json:"evaluated_at,omitempty"`
+        Events []events.Event `json:"events,omitempty"`
+        TimeZone string `json:"time_zone,omitempty"`
+    }
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+        writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed simulation scenario")
+        return
+    }
+    sim := appauto.NewSimulator(h.entityRepo, h.sunEngine)
+    result, err := sim.DryRunScenario(r.Context(), a, req.EvaluatedAt, appauto.SimulationScenario{Events: req.Events, TimeZone: req.TimeZone})
+    if err != nil {
+        writeError(w, http.StatusUnprocessableEntity, "SIMULATION_ERROR", err.Error())
+        return
+    }
+    writeJSON(w, http.StatusOK, result)
 }
 
 // ListRuns handles GET /api/v1/automations/{id}/runs.

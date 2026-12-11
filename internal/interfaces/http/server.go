@@ -34,6 +34,7 @@ import (
 	"github.com/domus-hub/domus/internal/application/energy"
 	appfinance "github.com/domus-hub/domus/internal/application/finance"
 	apphelper "github.com/domus-hub/domus/internal/application/helper"
+	appintelligence "github.com/domus-hub/domus/internal/application/intelligence"
 	apphist "github.com/domus-hub/domus/internal/application/history"
 	applogbook "github.com/domus-hub/domus/internal/application/logbook"
 	appmedia "github.com/domus-hub/domus/internal/application/media"
@@ -120,6 +121,14 @@ func WithAdvancedFeatures(energyCtrl *energy.Controller, presenceSvc *presence.S
 	}
 }
 
+// WithSolarSystemConfig attaches the configured home coordinates used by solar forecast endpoints.
+func WithSolarSystemConfig(latitude, longitude float64) ServerOption {
+	return func(s *Server) {
+		s.homeLatitude = latitude
+		s.homeLongitude = longitude
+	}
+}
+
 // WithBackupScheduler attaches the encrypted remote backup scheduler.
 func WithBackupScheduler(scheduler *appbackup.Scheduler) ServerOption {
 	return func(s *Server) { s.backupScheduler = scheduler }
@@ -187,6 +196,8 @@ type Server struct {
 	energyCtrl     *energy.Controller
 	presenceSvc    *presence.Service
 	sunEngine      *appauto.SunEngine
+	homeLatitude   float64
+	homeLongitude  float64
 	commuteTracker *presence.CommuteTracker
 	vacationSim *presence.VacationSimulator
 	vacationCancel context.CancelFunc
@@ -209,6 +220,7 @@ type Server struct {
 	matterAdapter *matterplugin.Adapter
 	waterMonitor *appanomaly.WaterMonitor
 	waterMonitorCancel context.CancelFunc
+	intelligence *appintelligence.Correlator
 }
 
 
@@ -242,6 +254,15 @@ func (s *Server) initializeVacationSimulator() {
 }
 
 // NewServer builds and configures the HTTP server and router.
+// configuredSolarCapacityKW reads the explicitly configured installed PV peak power.
+func configuredSolarCapacityKW() float64 {
+    value, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("DOMUS_PV_CAPACITY_KWP")), 64)
+    if err != nil || value != value || value <= 0 || value > 1000 {
+        return 0
+    }
+    return value
+}
+
 func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pinger handlers.Pinger, opts ...ServerOption) *Server {
 	srv := &Server{
 		cfg:       cfg,
@@ -250,6 +271,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	for _, opt := range opts {
 		opt(srv)
+	}
+	if srv.bus != nil {
+		srv.intelligence = appintelligence.NewCorrelator(srv.bus)
 	}
 	srv.initializeVacationSimulator()
 	srv.matterAdapter = matterplugin.NewAdapter("matter", srv.bus)
@@ -799,6 +823,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 			api.Group(func(domainRouter chi.Router) {
 				domainRouter.Use(domusmw.RequireAuth(), domusmw.RequireViewAccess(), domusmw.RequireOperatorForWrites())
+				if srv.intelligence != nil {
+					intelligenceH := handlers.NewIntelligenceHandler(srv.intelligence)
+					domainRouter.Route("/intelligence", func(iRouter chi.Router) {
+						iRouter.Get("/insights", intelligenceH.ListRecent)
+					})
+				}
 
 				domainRouter.Route("/integrations", func(intRouter chi.Router) {
 					intRouter.Get("/", integrationH.List)
@@ -980,7 +1010,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					domainRouter.Post("/services/{domain}/{service}", entityH.CallService)
 				}
 
-				autoH := handlers.NewAutomationHandler(srv.repos.Automations, srv.autoEngine).WithEntities(srv.repos.Entities)
+				autoH := handlers.NewAutomationHandler(srv.repos.Automations, srv.autoEngine).WithEntities(srv.repos.Entities).WithSunEngine(srv.sunEngine)
 				domainRouter.Route("/automations", func(autoRouter chi.Router) {
 					autoRouter.Use(domusmw.RequireAutomationManagement())
 					autoRouter.Get("/", autoH.List)
@@ -993,6 +1023,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						autoRouter.With(domusmw.RequireAutomationManagement()).Delete("/{id}", autoH.Delete)
 						autoRouter.With(domusmw.RequireAutomationManagement(), domusmw.RequireUnrestrictedDeviceControl()).Post("/{id}/trigger", autoH.Trigger)
 						autoRouter.Post("/{id}/dry-run", autoH.DryRun)
+						autoRouter.Post("/{id}/simulate", autoH.Simulate)
 					} else {
 						autoRouter.Post("/blueprints/{id}/instantiate", autoH.InstantiateBlueprint)
 						autoRouter.Post("/", autoH.Create)
@@ -1041,7 +1072,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				// Chores & Reminders
 				if srv.repos.Chores != nil {
-					choreService := appchore.NewService(srv.repos.Chores, srv.bus)
+					choreService := appchore.NewService(srv.repos.Chores, srv.bus).WithFamilyMembers(srv.repos.Users)
 					choreH := handlers.NewChoreHandler(srv.repos.Chores, choreService)
 					domainRouter.Route("/chores", func(chRouter chi.Router) {
 						chRouter.Get("/", choreH.List)
@@ -1053,6 +1084,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						chRouter.Delete("/{id}", choreH.Delete)
 						chRouter.Post("/{id}/complete", choreH.Complete)
 						chRouter.Post("/{id}/reopen", choreH.Reopen)
+						chRouter.With(domusmw.RequireSettingsPermission()).Post("/{id}/rotate", choreH.Rotate)
 					})
 				}
 
@@ -1066,12 +1098,15 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithWallboxRepository(srv.repos.Wallbox).
 					WithVacationSimulator(srv.vacationSim).
 					WithVacationRepository(srv.repos.Vacation).
-					WithCommuteRepository(srv.repos.Commute)
+					WithCommuteRepository(srv.repos.Commute).
+					WithTariffOptimizer(energy.NewTariffOptimizer(energy.MarketPUN, srv.bus)).
+					WithTariffScheduleStore(srv.repos.EnergyTariffs)
 				domainRouter.Route("/energy", func(eRouter chi.Router) {
 					eRouter.Get("/load-shedding", advH.GetLoadSheddingStatus)
 					eRouter.Get("/flow", advH.GetEnergyFlow)
 					eRouter.Get("/tariffs", advH.GetTariffs)
 					eRouter.Get("/dynamic-tariffs", advH.GetDynamicTariffs)
+					eRouter.With(domusmw.RequireSettingsPermission()).Post("/tariffs/import", advH.ImportTariffSchedule)
 					eRouter.With(domusmw.RequireSettingsPermission()).Put("/flexible-loads", advH.UpdateFlexibleLoad)
 					eRouter.Post("/evaluate-tariffs", advH.EvaluateTariffs)
 					eRouter.Get("/bess/schedule", advH.GetBESSSchedule)
@@ -1281,6 +1316,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
+					WithSolarSystemConfig(srv.homeLatitude, srv.homeLongitude, configuredSolarCapacityKW()).
 					WithBackupService(appbackup.NewService(), srv.backupScheduler).
 					WithVoicePipeline(voicePipeline).
 					WithBus(srv.bus)
@@ -1897,6 +1933,7 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopPredictiveClimateScheduler(ctx)
+	if s.intelligence != nil { s.intelligence.Close(); s.intelligence = nil }
 	if s.vacationSim != nil {
 		s.vacationSim.Stop()
 		if s.vacationCancel != nil {

@@ -3,6 +3,7 @@ package weather_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/domus-hub/domus/internal/application/weather"
 	"github.com/stretchr/testify/assert"
@@ -32,4 +33,28 @@ func TestSolarForecast_Computation(t *testing.T) {
 	assert.True(t, solar.TodayTotalKwh >= 0)
 	assert.True(t, solar.TomorrowTotalKwh >= 0)
 	assert.NotEmpty(t, solar.Hourly)
+}
+
+
+func TestSolarForecast_ReportsProvenanceAndDoesNotConfuseSameDayNextMonth(t *testing.T) {
+    now := time.Now().UTC()
+    sameDayNextMonth := now.AddDate(0, 1, 0)
+    report := &weather.WeatherReport{
+        Source: "fallback_estimate",
+        IsEstimate: true,
+        Hourly: []weather.HourlyForecast{
+            {Time:sameDayNextMonth,DirectRadiation:800},
+            {Time:sameDayNextMonth.Add(24*time.Hour),DirectRadiation:700},
+        },
+    }
+    forecast := weather.ComputeSolarForecast(report, 5, 30, 0.85)
+    require.NotNil(t,forecast)
+    assert.Equal(t,"fallback_estimate",forecast.Source)
+    assert.True(t,forecast.IsEstimate)
+    assert.Zero(t,forecast.TodayTotalKwh,"a forecast for the same day number in another month is not today's production")
+    assert.Zero(t,forecast.TomorrowTotalKwh,"a forecast outside the next calendar day must not be added to tomorrow")
+}
+
+func TestSolarForecast_NilReport(t *testing.T) {
+    assert.Nil(t,weather.ComputeSolarForecast(nil,5,30,0.85))
 }

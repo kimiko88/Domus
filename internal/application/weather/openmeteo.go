@@ -23,6 +23,8 @@ type WeatherReport struct {
 	WindSpeed          float64          `json:"wind_speed"`
 	Hourly             []HourlyForecast `json:"hourly"`
 	FetchedAt          time.Time        `json:"fetched_at"`
+	Source             string           `json:"source"`
+	IsEstimate         bool             `json:"is_estimate"`
 }
 
 // ForecastProvider is the narrow contract consumed by climate services.
@@ -71,8 +73,12 @@ func (c *Client) FetchForecast(ctx context.Context, lat, lon float64) (*WeatherR
 		}
 	}
 
-	// Fallback deterministic simulation based on coordinates and current time
-	return c.fallbackForecast(lat, lon), nil
+	// Fallback is deliberately identified as an estimate; consumers must not
+	// mistake synthetic irradiance for a live weather forecast.
+	fallback := c.fallbackForecast(lat, lon)
+	fallback.Source = "fallback_estimate"
+	fallback.IsEstimate = true
+	return fallback, nil
 }
 
 func (c *Client) mapResponse(om *openMeteoResponse) *WeatherReport {
@@ -83,6 +89,8 @@ func (c *Client) mapResponse(om *openMeteoResponse) *WeatherReport {
 		Humidity:           65,
 		Hourly:             make([]HourlyForecast, 0, len(om.Hourly.Time)),
 		FetchedAt:          time.Now().UTC(),
+		Source:             "open_meteo",
+		IsEstimate:         false,
 	}
 
 	for i, tStr := range om.Hourly.Time {
@@ -128,6 +136,8 @@ func (c *Client) fallbackForecast(lat, lon float64) *WeatherReport {
 		WindSpeed:          12.0 + math.Mod(math.Abs(lon), 5.0),
 		Hourly:             make([]HourlyForecast, 0, 48),
 		FetchedAt:          now,
+		Source:             "fallback_estimate",
+		IsEstimate:         true,
 	}
 
 	for i := 0; i < 48; i++ {

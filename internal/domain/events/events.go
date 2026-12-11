@@ -113,6 +113,11 @@ const (
 	// MealPlanConsumed fires when a planned meal is prepared and pantry stocks are scaled and deducted.
 	MealPlanConsumed EventType = "meal_plan.consumed"
 
+	// HomeMaintenanceDue marks a configured maintenance milestone notification.
+	HomeMaintenanceDue EventType = "home_maintenance.due"
+	// IntelligenceCorrelationDetected reports a deterministic cross-module signal correlation.
+	IntelligenceCorrelationDetected EventType = "intelligence.correlation_detected"
+
 	// ReceiptProcessed fires when a scanned receipt is parsed and imported into pantry and finance.
 	ReceiptProcessed EventType = "receipt.processed"
 

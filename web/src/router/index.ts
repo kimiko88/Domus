@@ -33,6 +33,7 @@ import ClimateHistoryView from '../views/ClimateHistoryView.vue'
 import FinanceView from '../views/FinanceView.vue'
 import GuideView from '../views/GuideView.vue'
 import LogbookView from '../views/LogbookView.vue'
+import IntelligenceView from '../views/IntelligenceView.vue'
 import ZonesView from '../views/ZonesView.vue'
 import TemplateEntitiesView from '../views/TemplateEntitiesView.vue'
 import SharedDashboardView from '../views/SharedDashboardView.vue'
@@ -218,6 +219,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'logbook',
     component: LogbookView,
     meta: { requiresAuth: true, title: 'Registro Eventi' }
+  },
+  {
+    path: '/intelligence',
+    name: 'intelligence',
+    component: IntelligenceView,
+    meta: { requiresAuth: true, title: 'Domus Intelligence' }
   },
   {
     path: '/zones',

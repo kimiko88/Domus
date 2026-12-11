@@ -424,6 +424,17 @@ func localizedWebPushMessage(locale, title, body string, data map[string]any) (s
 		case "ru": return "Напоминание о приёме лекарства в семье", fmt.Sprintf("%s должен принять %s (%s) в %s.", assigned, name, dose, timeText)
 		default: return "Promemoria terapia familiare", fmt.Sprintf("%s deve assumere %s (%s) alle %s.", assigned, name, dose, timeText)
 		}
+	case "home_maintenance_due":
+        switch lang {
+        case "en": return "Home maintenance reminder", fmt.Sprintf("%s is due in %d days.", name, days)
+        case "es": return "Recordatorio de mantenimiento del hogar", fmt.Sprintf("%s vence en %d días.", name, days)
+        case "fr": return "Rappel d’entretien du logement", fmt.Sprintf("%s est à effectuer dans %d jours.", name, days)
+        case "de": return "Wartungserinnerung", fmt.Sprintf("%s ist in %d Tagen fällig.", name, days)
+        case "tr": return "Ev bakım hatırlatması", fmt.Sprintf("%s için son tarih %d gün sonra.", name, days)
+        case "ru": return "Напоминание об обслуживании дома", fmt.Sprintf("Срок выполнения «%s» наступит через %d дн.", name, days)
+        case "zh": return "家庭维护提醒", fmt.Sprintf("%s 将于 %d 天后到期。", name, days)
+        default: return "Promemoria manutenzione casa", fmt.Sprintf("%s è in scadenza tra %d giorni.", name, days)
+        }
 	case "medicine_expiry":
 		switch lang {
 		case "en": return "Medicine expiry reminder", fmt.Sprintf("%s expires in %d days.", name, days)

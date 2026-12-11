@@ -12,6 +12,8 @@ import (
 	"time"
 
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
+	"github.com/domus-hub/domus/internal/domain/events"
+	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	domainmedicine "github.com/domus-hub/domus/internal/domain/medicine"
 	domainnotification "github.com/domus-hub/domus/internal/domain/notification"
 	domainpantry "github.com/domus-hub/domus/internal/domain/pantry"
@@ -20,6 +22,8 @@ import (
 type ReminderScheduler struct {
 	push       *WebPushService
 	chores     domainchore.Repository
+	homeCare   domainhome.Repository
+	bus        events.Bus
 	medicines  domainmedicine.Repository
 	pantry     domainpantry.PantryRepository
 	therapies  domainmedicine.TherapyRepository
@@ -43,11 +47,22 @@ func (s *ReminderScheduler) WithMedicineTherapies(repo domainmedicine.TherapyRep
 	return s
 }
 
+// WithHomeCare enables the 30, 7 and 1 day maintenance reminders.
+func (s *ReminderScheduler) WithHomeCare(repo domainhome.Repository) *ReminderScheduler {
+	s.homeCare = repo
+	return s
+}
+
+func (s *ReminderScheduler) WithEventBus(bus events.Bus) *ReminderScheduler {
+    s.bus = bus
+    return s
+}
+
 func (s *ReminderScheduler) Start(parent context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil { return errors.New("web push reminder scheduler is already running") }
-	if (s.push == nil || !s.push.Enabled()) && s.therapies == nil { return nil }
+	if (s.push == nil || !s.push.Enabled()) && s.therapies == nil && (s.homeCare == nil || s.bus == nil) { return nil }
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
 	s.done = make(chan struct{})
@@ -94,10 +109,13 @@ func (s *ReminderScheduler) loop(ctx context.Context, done chan struct{}) {
 
 // Check evaluates household inventory against each subscribed user's preferences.
 func (s *ReminderScheduler) Check(ctx context.Context) error {
-	if s.therapies == nil && (s.push == nil || !s.push.Enabled()) { return nil }
+	if s.therapies == nil && (s.push == nil || !s.push.Enabled()) && (s.homeCare == nil || s.bus == nil) { return nil }
 	var failures []error
 
 	if err := s.checkMedicineIntakes(ctx); err != nil {
+		failures = append(failures, err)
+	}
+	if err := s.checkMaintenanceReminders(ctx); err != nil {
 		failures = append(failures, err)
 	}
 	if s.push == nil || !s.push.Enabled() {
@@ -331,3 +349,95 @@ func medicineIntakePushForUser(therapy *domainmedicine.Therapy, intake *domainme
 	return title, body, data, true
 }
 
+
+
+// maintenanceReminderThreshold returns one of the three exact calendar-day
+// milestones. Exact matching avoids emitting several stale notifications at
+// once after a prolonged shutdown; delivery retries are handled by SendOnce.
+func maintenanceReminderThreshold(dueAt, now time.Time) int {
+    dueDate, err := time.Parse("2006-01-02", dueAt.In(mustRomeLocation()).Format("2006-01-02"))
+    if err != nil { return 0 }
+    today, err := time.Parse("2006-01-02", now.In(mustRomeLocation()).Format("2006-01-02"))
+    if err != nil { return 0 }
+    days := int(dueDate.Sub(today).Hours() / 24)
+    switch days {
+    case 30, 7, 1:
+        return days
+    default:
+        return 0
+    }
+}
+
+func mustRomeLocation() *time.Location {
+    location, err := time.LoadLocation("Europe/Rome")
+    if err != nil { return time.UTC }
+    return location
+}
+
+func (s *ReminderScheduler) checkMaintenanceReminders(ctx context.Context) error {
+    if s.homeCare == nil { return nil }
+    records, err := s.homeCare.ListMaintenance(ctx, "", "planned")
+    if err != nil {
+        return fmt.Errorf("list planned maintenance: %w", err)
+    }
+    var recipients []domainnotification.WebPushSubscription
+    pushEnabled := s.push != nil && s.push.Enabled()
+    if pushEnabled {
+        recipients, err = s.push.Recipients(ctx, "maintenance_alerts")
+        if err != nil {
+            return fmt.Errorf("list maintenance reminder recipients: %w", err)
+        }
+    }
+    now := time.Now().UTC()
+    for _, record := range records {
+        if record == nil || record.DueAt == nil || record.Status != "planned" {
+            continue
+        }
+        milestone := maintenanceReminderThreshold(*record.DueAt, now)
+        if milestone == 0 { continue }
+        due := record.DueAt.UTC().Format(time.RFC3339Nano)
+        dedupe := fmt.Sprintf("home-maintenance:%s:%s:%d", record.ID, due, milestone)
+
+        payload := map[string]any{
+            "maintenance_id": record.ID,
+            "asset_id": record.AssetID,
+            "name": record.Title,
+            "days_remaining": milestone,
+            "due_at": due,
+        }
+        if record.AssetID != "" {
+            if asset, assetErr := s.homeCare.GetAsset(ctx, record.AssetID); assetErr == nil && asset != nil {
+                if asset.DeviceID != "" { payload["device_id"] = asset.DeviceID }
+                if asset.AreaID != "" { payload["area_id"] = asset.AreaID }
+            }
+        }
+        if s.bus != nil {
+            _ = s.bus.Publish(ctx, events.Event{
+                ID: dedupe,
+                Type: events.HomeMaintenanceDue,
+                OccurredAt: now,
+                Source: "domus.homecare.scheduler",
+                Payload: payload,
+            })
+        }
+        if !pushEnabled { continue }
+        data := map[string]any{
+            "kind": "home_maintenance_due",
+            "maintenance_id": record.ID,
+            "name": record.Title,
+            "days_remaining": milestone,
+            "due_at": due,
+            "url": "/home-care",
+        }
+        if record.AssetID != "" { data["asset_id"] = record.AssetID }
+        for _, recipient := range recipients {
+            if recipient.UserID == "" { continue }
+            if err := s.push.SendOnce(ctx, recipient.UserID, dedupe,
+                "Promemoria manutenzione", record.Title, "maintenance_alerts", data); err != nil {
+                s.logger.WarnContext(ctx, "maintenance reminder delivery failed",
+                    "maintenance_id", record.ID, "user_id", recipient.UserID, "days", milestone, "error", err)
+            }
+        }
+    }
+    return nil
+}

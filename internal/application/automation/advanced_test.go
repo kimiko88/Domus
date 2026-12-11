@@ -7,6 +7,7 @@ import (
 
 	domauto "github.com/domus-hub/domus/internal/domain/automation"
 	"github.com/domus-hub/domus/internal/domain/entity"
+	"github.com/domus-hub/domus/internal/domain/events"
 )
 
 type mockEntityRepo struct {
@@ -168,7 +169,7 @@ func TestSimulator_TimeConditionAcrossMidnight(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Date(2026, time.January, 2, tc.hour, 0, 0, 0, time.UTC)
-			trace := sim.evaluateCondition(context.Background(), condition, now)
+			trace := sim.evaluateCondition(context.Background(), condition, now, nil)
 			if trace.Passed != tc.want {
 				t.Fatalf("expected passed=%v, got %v (%s)", tc.want, trace.Passed, trace.Reason)
 			}
@@ -181,10 +182,55 @@ func TestSimulator_EmptyLogicalGroupsFailClosed(t *testing.T) {
 	sim := NewSimulator(nil, nil)
 	for _, kind := range []string{"and", "or", "not"} {
 		t.Run(kind, func(t *testing.T) {
-			trace := sim.evaluateCondition(context.Background(), domauto.Condition{Condition: kind}, time.Now())
+			trace := sim.evaluateCondition(context.Background(), domauto.Condition{Condition: kind}, time.Now(), nil)
 			if trace.Passed {
 				t.Fatalf("empty %s condition must fail closed", kind)
 			}
 		})
 	}
+}
+
+
+func TestSimulator_DryRunScenarioMatchesEventsWithoutDispatch(t *testing.T) {
+    sim := NewSimulator(nil, nil)
+    rule := &domauto.Automation{
+        ID: "event-scenario",
+        Enabled: true,
+        Triggers: []domauto.Trigger{{ID:"alarm", Platform:"event", EventType:string(events.AlarmTriggered)}},
+        Conditions: []domauto.Condition{{Condition:"trigger", TriggerID:"alarm"}},
+        Actions: []domauto.Action{{Type:"service", Service:"turn_on", TargetEntityKey:"switch.test"}},
+    }
+    result, err := sim.DryRunScenario(context.Background(), rule, time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC),
+        SimulationScenario{Events: []events.Event{{ID:"event-1", Type:events.AlarmTriggered}}})
+    if err != nil { t.Fatalf("scenario failed: %v", err) }
+    if !result.TriggersEvaluated || !result.Passed || len(result.Actions) != 1 {
+        t.Fatalf("expected trigger and action simulation to pass: %+v", result)
+    }
+    if result.TriggerTraces[0].EventID != "event-1" {
+        t.Fatalf("expected trace to identify matched event, got %+v", result.TriggerTraces[0])
+    }
+
+    result, err = sim.DryRunScenario(context.Background(), rule, time.Now(), SimulationScenario{})
+    if err != nil { t.Fatalf("empty scenario failed: %v", err) }
+    if result.Passed || len(result.Actions) != 0 {
+        t.Fatal("unmatched trigger must fail closed without actions")
+    }
+}
+
+
+func TestSimulator_DisabledAutomationDoesNotReturnActions(t *testing.T) {
+    sim := NewSimulator(nil, nil)
+    rule := &domauto.Automation{
+        ID: "disabled-rule",
+        Enabled: false,
+        Triggers: []domauto.Trigger{{ID:"alarm",Platform:"event",EventType:string(events.AlarmTriggered)}},
+        Actions: []domauto.Action{{Type:"service",Service:"turn_on",TargetEntityKey:"switch.test"}},
+    }
+    result,err:=sim.DryRunScenario(context.Background(),rule,time.Now(),SimulationScenario{
+        Events:[]events.Event{{ID:"alarm-event",Type:events.AlarmTriggered}},
+    })
+    if err!=nil { t.Fatalf("scenario failed: %v",err) }
+    if result.Passed || len(result.Actions)!=0 {
+        t.Fatalf("disabled automation must not be reported executable: %+v",result)
+    }
 }

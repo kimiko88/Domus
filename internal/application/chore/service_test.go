@@ -7,6 +7,7 @@ import (
 
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
 	"github.com/domus-hub/domus/internal/domain/events"
+	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -232,4 +233,54 @@ func TestChoreScheduler_LifecycleAndDueCheck(t *testing.T) {
 	payload, ok := bus.events[0].Payload.(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, past.Format(time.RFC3339Nano), payload["due_date"])
+}
+
+
+type mockFamilyUserRepo struct { members []*user.User }
+func (m *mockFamilyUserRepo) Create(context.Context, *user.User) error { return nil }
+func (m *mockFamilyUserRepo) GetByID(context.Context, string) (*user.User, error) { return nil, user.ErrUserNotFound }
+func (m *mockFamilyUserRepo) GetByUsername(context.Context, string) (*user.User, error) { return nil, user.ErrUserNotFound }
+func (m *mockFamilyUserRepo) GetByPinCode(context.Context, string) (*user.User, error) { return nil, user.ErrUserNotFound }
+func (m *mockFamilyUserRepo) List(context.Context) ([]*user.User, error) { return m.members, nil }
+func (m *mockFamilyUserRepo) UpdateRole(context.Context, string, user.Role) error { return nil }
+func (m *mockFamilyUserRepo) UpdatePermissions(context.Context, string, *user.UserPermissions) error { return nil }
+func (m *mockFamilyUserRepo) Delete(context.Context, string) error { return nil }
+func (m *mockFamilyUserRepo) Count(context.Context) (int, error) { return len(m.members), nil }
+
+func TestChoreService_RotateAssignmentBalancesFamilyWorkload(t *testing.T) {
+    ctx := context.Background()
+    repo := newMockChoreRepo()
+    now := time.Now().UTC()
+    require.NoError(t, repo.Create(ctx, &domainchore.Chore{ID:"assigned-a",Title:"A",AssignedUserID:"alice",Status:domainchore.StatusPending,CreatedAt:now.Add(-3*time.Hour)}))
+    require.NoError(t, repo.Create(ctx, &domainchore.Chore{ID:"assigned-b",Title:"B",AssignedUserID:"alice",Status:domainchore.StatusOverdue,CreatedAt:now.Add(-2*time.Hour)}))
+    require.NoError(t, repo.Create(ctx, &domainchore.Chore{ID:"rotate-me",Title:"Rotate me",AssignedUserID:"alice",Status:domainchore.StatusPending}))
+    members := &mockFamilyUserRepo{members: []*user.User{
+        {ID:"alice",Username:"alice",Role:user.RoleAdmin,Enabled:true},
+        {ID:"bob",Username:"bob",Role:user.RoleOperator,Enabled:true},
+        {ID:"disabled",Username:"disabled",Role:user.RoleViewer,Enabled:false},
+        {ID:"guest",Username:"guest",Role:user.RoleGuest,Enabled:true,IsGuest:true},
+    }}
+    svc := NewService(repo,nil).WithFamilyMembers(members)
+    assigned, err := svc.RotateAssignment(ctx,"rotate-me")
+    require.NoError(t,err)
+    require.NotNil(t,assigned)
+    assert.Equal(t,"bob",assigned.AssignedUserID,"member with the lowest active workload should receive the task")
+    assert.Equal(t,"alice",repo.items["assigned-a"].AssignedUserID,"unrelated chores must not be modified")
+}
+
+
+func TestChoreService_RotateAssignmentWeightsUrgentWorkload(t *testing.T) {
+    ctx:=context.Background()
+    repo:=newMockChoreRepo()
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"alice-urgent",Title:"Urgent repair",AssignedUserID:"alice",Priority:domainchore.PriorityUrgent,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"bob-low-1",Title:"Light task 1",AssignedUserID:"bob",Priority:domainchore.PriorityLow,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"bob-low-2",Title:"Light task 2",AssignedUserID:"bob",Priority:domainchore.PriorityLow,Status:domainchore.StatusPending}))
+    require.NoError(t,repo.Create(ctx,&domainchore.Chore{ID:"rotate-weighted",Title:"New task",AssignedUserID:"alice",Priority:domainchore.PriorityMedium,Status:domainchore.StatusPending}))
+    members:=&mockFamilyUserRepo{members:[]*user.User{
+        {ID:"alice",Username:"alice",Role:user.RoleAdmin,Enabled:true},
+        {ID:"bob",Username:"bob",Role:user.RoleOperator,Enabled:true},
+    }}
+    assigned,err:=NewService(repo,nil).WithFamilyMembers(members).RotateAssignment(ctx,"rotate-weighted")
+    require.NoError(t,err)
+    require.Equal(t,"bob",assigned.AssignedUserID,"two low-priority tasks should weigh less than one urgent task")
 }

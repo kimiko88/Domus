@@ -277,7 +277,7 @@ func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	}
 
 	require.NoError(t, sqlite.Migrate(ctx, db))
-	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "home_assets", "home_maintenance", "home_documents", "energy_utility_meter_readings", "medicine_therapies"} {
+	for _, table := range []string{"marketplace_repositories", "marketplace_packages", "medicine_pao_defaults", "home_assets", "home_maintenance", "home_documents", "energy_utility_meter_readings", "medicine_therapies", "energy_tariff_schedules"} {
 		var found string
 		require.NoError(t, db.QueryRowContext(ctx,
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
@@ -285,7 +285,7 @@ func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 34, maxVersion)
+	assert.Equal(t, 36, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")
@@ -300,6 +300,7 @@ func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	require.NoError(t, preferenceRows.Err())
 	require.NoError(t, preferenceRows.Close())
 	assert.True(t, preferenceColumns["medicine_intake_alerts"])
+	assert.True(t, preferenceColumns["maintenance_alerts"])
 
 	columns := map[string]bool{}
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info(remote_backup_configs)")

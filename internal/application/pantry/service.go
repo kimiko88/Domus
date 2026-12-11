@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -547,6 +548,125 @@ func (s *Service) ConsumeMealPlan(ctx context.Context, id string) (*domain.MealP
 	}
 
 	return plan, nil
+}
+
+
+type MealSuggestion struct {
+    PlanDate string `json:"plan_date"`
+    MealType domain.MealType `json:"meal_type"`
+    Recipe domain.Recipe `json:"recipe"`
+    PersonsCount int `json:"persons_count"`
+    IsCookable bool `json:"is_cookable"`
+    AvailablePercent float64 `json:"available_percent"`
+    MissingIngredients []domain.ScaledIngredient `json:"missing_ingredients,omitempty"`
+    ExpiringIngredients []string `json:"expiring_ingredients,omitempty"`
+}
+
+type SuggestedShoppingItem struct {
+    Name string `json:"name"`
+    Quantity float64 `json:"quantity"`
+    Unit domain.Unit `json:"unit"`
+}
+
+type MealPlanningSuggestions struct {
+    StartDate string `json:"start_date"`
+    Days int `json:"days"`
+    PersonsCount int `json:"persons_count"`
+    Suggestions []MealSuggestion `json:"suggestions"`
+    ShoppingList []SuggestedShoppingItem `json:"shopping_list"`
+}
+
+// SuggestMealPlans proposes lunch and dinner slots without creating plans or
+// consuming stock. It ranks complete recipes first, then ingredient coverage,
+// and exposes the missing quantities as an actionable shopping list.
+func (s *Service) SuggestMealPlans(ctx context.Context, startDate string, days, persons int) (*MealPlanningSuggestions, error) {
+    start, err := time.Parse("2006-01-02", strings.TrimSpace(startDate))
+    if err != nil { return nil, domain.ErrInvalidMealDate }
+    if days < 1 || days > 14 { return nil, fmt.Errorf("pantry: planning horizon must be between 1 and 14 days") }
+    if persons < 1 || persons > 20 { return nil, domain.ErrInvalidPersonsCount }
+    end := start.AddDate(0,0,days-1)
+    recipes, err := s.repo.ListRecipes(ctx, "")
+    if err != nil { return nil, fmt.Errorf("pantry: list recipes for suggestions: %w", err) }
+    items, err := s.repo.ListPantryItems(ctx, "", "")
+    if err != nil { return nil, fmt.Errorf("pantry: list stock for suggestions: %w", err) }
+    plans, err := s.repo.ListMealPlans(ctx, start.Format("2006-01-02"), end.Format("2006-01-02"))
+    if err != nil { return nil, fmt.Errorf("pantry: list existing meal plans: %w", err) }
+
+    byID := make(map[string]domain.PantryItem,len(items))
+    byName := make(map[string]domain.PantryItem,len(items))
+    for _, item := range items {
+        byID[item.ID] = item
+        byName[strings.ToLower(strings.TrimSpace(item.Name))] = item
+    }
+    type ranked struct { recipe domain.Recipe; available float64; cookable bool; missing []domain.ScaledIngredient; expiring []string; prep int }
+    rankedRecipes := make([]ranked,0,len(recipes))
+    for _, recipe := range recipes {
+        scaled := recipe.ScaleIngredients(persons)
+        matched, required := 0,0
+        missing := make([]domain.ScaledIngredient,0)
+        expiring := make([]string,0)
+        for _, ingredient := range scaled {
+            if ingredient.IsOptional { continue }
+            required++
+            var item domain.PantryItem
+            found := false
+            if ingredient.PantryItemID != nil { item, found = byID[*ingredient.PantryItemID] }
+            if !found { item, found = byName[strings.ToLower(strings.TrimSpace(ingredient.Name))] }
+            if found && item.Quantity >= ingredient.Quantity && item.Unit == ingredient.Unit {
+                matched++
+                if item.IsExpiringSoon(time.Now(), 7) { expiring = append(expiring, ingredient.Name) }
+            } else {
+                missing = append(missing,ingredient)
+            }
+        }
+        available := 100.0
+        if required > 0 { available = float64(matched)/float64(required)*100 }
+        rankedRecipes = append(rankedRecipes,ranked{recipe:recipe,available:available,cookable:matched==required,missing:missing,expiring:expiring,prep:recipe.PrepTimeMinutes+recipe.CookTimeMinutes})
+    }
+    sort.SliceStable(rankedRecipes,func(i,j int) bool {
+        a,b := rankedRecipes[i],rankedRecipes[j]
+        if a.cookable != b.cookable { return a.cookable }
+        if len(a.expiring) != len(b.expiring) { return len(a.expiring) > len(b.expiring) }
+        if a.available != b.available { return a.available > b.available }
+        if a.prep != b.prep { return a.prep < b.prep }
+        return strings.ToLower(a.recipe.Title) < strings.ToLower(b.recipe.Title)
+    })
+    existing := make(map[string]bool,len(plans))
+    for _, plan := range plans {
+        if plan.Status == domain.MealStatusPlanned { existing[plan.PlanDate+":"+string(plan.MealType)] = true }
+    }
+    result := &MealPlanningSuggestions{StartDate:start.Format("2006-01-02"),Days:days,PersonsCount:persons,
+        Suggestions:make([]MealSuggestion,0,days*2),ShoppingList:make([]SuggestedShoppingItem,0)}
+    shoppingIndex := make(map[string]int)
+    used := make(map[string]bool)
+    slots := []domain.MealType{domain.MealLunch,domain.MealDinner}
+    for day := 0; day < days; day++ {
+        date := start.AddDate(0,0,day).Format("2006-01-02")
+        for _, slot := range slots {
+            if existing[date+":"+string(slot)] || len(rankedRecipes)==0 { continue }
+            choice := -1
+            for i, candidate := range rankedRecipes {
+                if !used[candidate.recipe.ID] { choice=i; break }
+            }
+            if choice < 0 { choice = day % len(rankedRecipes) }
+            selected := rankedRecipes[choice]
+            used[selected.recipe.ID]=true
+            result.Suggestions=append(result.Suggestions,MealSuggestion{
+                PlanDate:date,MealType:slot,Recipe:selected.recipe,PersonsCount:persons,
+                IsCookable:selected.cookable,AvailablePercent:math.Round(selected.available*10)/10,
+                MissingIngredients:append([]domain.ScaledIngredient(nil),selected.missing...),
+                ExpiringIngredients:append([]string(nil),selected.expiring...),
+            })
+            for _, missing := range selected.missing {
+                key:=strings.ToLower(strings.TrimSpace(missing.Name))+":"+string(missing.Unit)
+                if i,ok:=shoppingIndex[key];ok { result.ShoppingList[i].Quantity+=missing.Quantity } else {
+                    shoppingIndex[key]=len(result.ShoppingList)
+                    result.ShoppingList=append(result.ShoppingList,SuggestedShoppingItem{Name:missing.Name,Quantity:missing.Quantity,Unit:missing.Unit})
+                }
+            }
+        }
+    }
+    return result,nil
 }
 
 // --- RECEIPT OCR & IMPORT ---

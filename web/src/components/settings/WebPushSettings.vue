@@ -15,6 +15,7 @@ interface WebPushPreferences {
   doorbell_alerts: boolean
   pantry_alerts: boolean
   finance_alerts: boolean
+  maintenance_alerts: boolean
   task_alerts: boolean
   medicine_expiry_alerts: boolean
   medicine_low_stock_alerts: boolean
@@ -29,7 +30,7 @@ const defaults: WebPushPreferences = {
   alarm_alerts: true, emergency_alerts: true, device_offline_alerts: true,
   automation_failure_alerts: true, command_failure_alerts: false,
   network_alerts: true, camera_alerts: false, doorbell_alerts: true,
-  pantry_alerts: false, finance_alerts: false, task_alerts: true,
+  pantry_alerts: false, finance_alerts: false, maintenance_alerts: true, task_alerts: true,
   medicine_expiry_alerts: true, medicine_low_stock_alerts: true,
   medicine_intake_alerts: true, medicine_expiry_days: 7, food_expiry_alerts: true,
   food_low_stock_alerts: true, food_expiry_days: 3
@@ -268,6 +269,7 @@ onMounted(loadSettings)
       <div class="push-preferences" :class="{ 'is-disabled': !isSubscribed }">
         <div class="push-section-heading">{{ t('settings.webPush.householdReminders') }}</div>
         <label class="push-check"><input v-model="preferences.task_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.tasks') }}</span></label>
+        <label class="push-check"><input v-model="preferences.maintenance_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.maintenance') }}</span></label>
 
         <div class="push-reminder-row">
           <label class="push-check"><input v-model="preferences.medicine_expiry_alerts" type="checkbox" :disabled="!isSubscribed" /><span>{{ t('settings.webPush.medicineExpiry') }}</span></label>

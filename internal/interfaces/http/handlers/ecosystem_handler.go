@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"crypto/subtle"
 	"crypto/sha256"
 	"encoding/base64"
@@ -61,6 +63,9 @@ type EcosystemHandler struct {
 	backupSvc       *appBackup.Service
 	backupScheduler *appBackup.Scheduler
 	backupRepo      *sqlite.BackupRepository
+	homeLatitude    float64
+	homeLongitude   float64
+	pvCapacityKW    float64
 }
 
 func NewEcosystemHandler(
@@ -133,6 +138,12 @@ func (h *EcosystemHandler) WithBackupRepository(repo *sqlite.BackupRepository) *
 
 func (h *EcosystemHandler) WithBus(bus events.Bus) *EcosystemHandler {
 	h.bus = bus
+	return h
+}
+
+// WithSolarSystemConfig supplies the saved home location and installed PV capacity.
+func (h *EcosystemHandler) WithSolarSystemConfig(latitude, longitude, capacityKW float64) *EcosystemHandler {
+	h.homeLatitude, h.homeLongitude, h.pvCapacityKW = latitude, longitude, capacityKW
 	return h
 }
 
@@ -768,18 +779,41 @@ func (h *EcosystemHandler) GetWeatherForecast(w http.ResponseWriter, r *http.Req
 }
 
 func (h *EcosystemHandler) GetSolarForecast(w http.ResponseWriter, r *http.Request) {
-	lat, _ := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
-	lon, _ := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
-	kwp, _ := strconv.ParseFloat(r.URL.Query().Get("kwp"), 64)
-	if lat == 0 && lon == 0 {
-		lat, lon = 45.4642, 9.1900
+	parseOverride := func(key string, fallback float64) (float64, error) {
+		raw := strings.TrimSpace(r.URL.Query().Get(key))
+		if raw == "" { return fallback, nil }
+		value, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) { return 0, fmt.Errorf("%s must be a finite number", key) }
+		return value, nil
+	}
+	lat, err := parseOverride("lat", h.homeLatitude)
+	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error()); return }
+	lon, err := parseOverride("lon", h.homeLongitude)
+	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error()); return }
+	kwp, err := parseOverride("kwp", h.pvCapacityKW)
+	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_PV_CAPACITY", err.Error()); return }
+	if lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0 && lon == 0) {
+		writeError(w, http.StatusBadRequest, "SOLAR_LOCATION_REQUIRED", "configure the home coordinates or provide valid lat and lon query parameters")
+		return
+	}
+	if kwp <= 0 || kwp > 1000 {
+		writeError(w, http.StatusBadRequest, "PV_CAPACITY_REQUIRED", "configure DOMUS_PV_CAPACITY_KWP or provide kwp as the installed photovoltaic peak capacity")
+		return
+	}
+	if h.weatherCli == nil {
+		writeError(w, http.StatusServiceUnavailable, "WEATHER_UNAVAILABLE", "weather forecast provider is not configured")
+		return
 	}
 	report, err := h.weatherCli.FetchForecast(r.Context(), lat, lon)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "WEATHER_ERROR", err.Error())
+		writeError(w, http.StatusBadGateway, "WEATHER_ERROR", "weather forecast provider could not return a forecast")
 		return
 	}
 	solar := appWeather.ComputeSolarForecast(report, kwp, 30.0, 0.85)
+	if solar == nil {
+		writeError(w, http.StatusServiceUnavailable, "SOLAR_FORECAST_UNAVAILABLE", "solar forecast inputs are unavailable")
+		return
+	}
 	writeJSON(w, http.StatusOK, solar)
 }
 

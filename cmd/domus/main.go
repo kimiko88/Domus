@@ -256,7 +256,7 @@ func run() int {
 	}
 	pushReminderCtx, cancelPushReminders := context.WithCancel(context.Background())
 	defer cancelPushReminders()
-	pushReminderScheduler := appnotification.NewReminderScheduler(webPushService, repos.Chores, repos.Medicines, repos.Pantry, time.Minute, slog.Default()).WithMedicineTherapies(repos.MedicineTherapies)
+	pushReminderScheduler := appnotification.NewReminderScheduler(webPushService, repos.Chores, repos.Medicines, repos.Pantry, time.Minute, slog.Default()).WithMedicineTherapies(repos.MedicineTherapies).WithHomeCare(repos.HomeCare).WithEventBus(bus)
 	if err := pushReminderScheduler.Start(pushReminderCtx); err != nil {
 		slog.Warn("failed to start household Web Push reminder scheduler", "error", err)
 	}
@@ -347,6 +347,7 @@ func run() int {
 		serverpkg.WithClimateHistory(climateHistoryService),
 		serverpkg.WithAutomation(autoEngine, sceneService),
 		serverpkg.WithAdvancedFeatures(energyCtrl, presenceSvc, sunEngine, commuteTracker),
+		serverpkg.WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude),
 		serverpkg.WithBackupScheduler(backupScheduler),
 		serverpkg.WithOCPPController(ocppController, os.Getenv("DOMUS_OCPP_LISTEN_ADDR")),
 		serverpkg.WithWebSocket(wsHub),

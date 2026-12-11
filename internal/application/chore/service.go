@@ -10,6 +10,8 @@ import (
 
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
 	"github.com/domus-hub/domus/internal/domain/events"
+	"github.com/domus-hub/domus/internal/domain/user"
+	"sort"
 	"github.com/google/uuid"
 )
 
@@ -17,6 +19,7 @@ import (
 type Service struct {
 	repo domainchore.Repository
 	bus  events.Bus
+	family user.UserRepository
 }
 
 // NewService creates a new chores application service.
@@ -25,6 +28,80 @@ func NewService(repo domainchore.Repository, bus events.Bus) *Service {
 		repo: repo,
 		bus:  bus,
 	}
+}
+
+// WithFamilyMembers enables automatic assignment from enabled, non-expired family accounts.
+func (s *Service) WithFamilyMembers(repo user.UserRepository) *Service {
+    s.family = repo
+    return s
+}
+
+// choreAssignmentWeight ranks active work by urgency and overdue state.
+// Medium is the default for legacy chores without an explicit priority.
+func choreAssignmentWeight(item *domainchore.Chore) float64 {
+	weight := 2.0
+	switch item.Priority {
+	case domainchore.PriorityLow:
+		weight = 1
+	case domainchore.PriorityMedium:
+		weight = 2
+	case domainchore.PriorityHigh:
+		weight = 3
+	case domainchore.PriorityUrgent:
+		weight = 4
+	}
+	if item.Status == domainchore.StatusOverdue {
+		weight *= 1.5
+	}
+	return weight
+}
+
+// RotateAssignment picks the least-loaded eligible member, breaking ties by
+// oldest known chore assignment and then stable user ID. It never trusts a
+// client-supplied member list and never assigns to disabled/expired accounts.
+func (s *Service) RotateAssignment(ctx context.Context, choreID string) (*domainchore.Chore, error) {
+    if s.family == nil { return nil, errors.New("chore: family member repository is unavailable") }
+    task, err := s.repo.GetByID(ctx, choreID)
+    if err != nil { return nil, err }
+    members, err := s.family.List(ctx)
+    if err != nil { return nil, err }
+    eligible := make([]*user.User, 0, len(members))
+    for _, member := range members {
+        if member != nil && member.Enabled && !member.IsGuest && member.Role != user.RoleGuest && !member.IsGuestExpired() && member.ID != "" {
+            eligible = append(eligible, member)
+        }
+    }
+    if len(eligible) == 0 { return nil, errors.New("chore: no eligible family members for assignment") }
+    chores, err := s.repo.List(ctx, domainchore.Filter{})
+    if err != nil { return nil, err }
+    activeLoad := make(map[string]float64, len(eligible))
+    lastAssigned := make(map[string]time.Time, len(eligible))
+    for _, item := range chores {
+        if item == nil || item.AssignedUserID == "" || item.ID == task.ID { continue }
+        if item.Status == domainchore.StatusPending || item.Status == domainchore.StatusOverdue {
+            activeLoad[item.AssignedUserID] += choreAssignmentWeight(item)
+        }
+        if item.CreatedAt.After(lastAssigned[item.AssignedUserID]) {
+            lastAssigned[item.AssignedUserID] = item.CreatedAt
+        }
+    }
+    sort.Slice(eligible, func(i, j int) bool {
+        a, b := eligible[i], eligible[j]
+        if activeLoad[a.ID] != activeLoad[b.ID] { return activeLoad[a.ID] < activeLoad[b.ID] }
+        if !lastAssigned[a.ID].Equal(lastAssigned[b.ID]) { return lastAssigned[a.ID].Before(lastAssigned[b.ID]) }
+        if (a.ID == task.AssignedUserID) != (b.ID == task.AssignedUserID) { return b.ID == task.AssignedUserID }
+        return a.ID < b.ID
+    })
+    previous := task.AssignedUserID
+    task.AssignedUserID = eligible[0].ID
+    if err := s.repo.Update(ctx, task); err != nil { return nil, err }
+    if s.bus != nil && previous != task.AssignedUserID {
+        _ = s.bus.Publish(ctx, events.Event{ID: uuid.NewString(), Type: events.NotificationCreated, OccurredAt: time.Now().UTC(), Source:"domus.chores", Payload:map[string]any{
+            "title":"Nuova faccenda assegnata", "message":task.Title, "type":"info", "chore_id":task.ID,
+            "user_id":task.AssignedUserID, "broadcast_family":false,
+        }})
+    }
+    return task, nil
 }
 
 // CreateTask registers a new domestic chore.

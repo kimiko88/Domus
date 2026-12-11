@@ -20,9 +20,11 @@ import {
   Gauge
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import { useAuthStore } from '../stores/auth'
 import type { MultiUtilitySummary, UtilityMeter, WallboxStatusResponse, WallboxChargingMode } from '../api/types'
 
 const { t } = useI18n()
+const authStore = useAuthStore()
 
 interface SankeyFlow {
   solar_watts: number
@@ -164,7 +166,67 @@ const dynamicTariffSchedule = ref<{
 
 const flexibleLoads = ref<FlexibleLoad[]>([])
 
+interface SolarForecastSummary {
+  installed_kw_peak: number
+  source: string
+  is_estimate: boolean
+  today_total_kwh: number
+  tomorrow_total_kwh: number
+}
+const solarForecast = ref<SolarForecastSummary | null>(null)
+const solarForecastUnavailable = ref(false)
+
+async function fetchSolarForecast() {
+  try {
+    solarForecast.value = await apiClient.get<SolarForecastSummary>('/api/v1/weather/solar-forecast')
+    solarForecastUnavailable.value = !solarForecast.value
+  } catch {
+    solarForecast.value = null
+    solarForecastUnavailable.value = true
+  }
+}
+
 const evaluating = ref(false)
+
+const tariffImportSource = ref('supplier-file-import')
+const tariffImportJSON = ref('')
+const tariffImporting = ref(false)
+const tariffImportFeedback = ref('')
+
+async function importTariffSchedule() {
+  tariffImportFeedback.value = ''
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(tariffImportJSON.value)
+  } catch {
+    tariffImportFeedback.value = t('energy.tariffImportInvalidJSON')
+    return
+  }
+  if (!Array.isArray(payload.hourly_prices) || payload.hourly_prices.length !== 24) {
+    tariffImportFeedback.value = t('energy.tariffImportRequires24Hours')
+    return
+  }
+  if (!tariffImportSource.value.trim()) {
+    tariffImportFeedback.value = t('energy.tariffImportSourceRequired')
+    return
+  }
+  tariffImporting.value = true
+  try {
+    await apiClient.post('/api/v1/energy/tariffs/import', {
+      ...payload,
+      source: tariffImportSource.value.trim(),
+      currency: payload.currency || 'EUR',
+      is_estimate: false
+    })
+    tariffImportJSON.value = ''
+    tariffImportFeedback.value = t('energy.tariffImportSuccess')
+    await fetchDynamicTariffs()
+  } catch {
+    tariffImportFeedback.value = t('energy.tariffImportFailed')
+  } finally {
+    tariffImporting.value = false
+  }
+}
 
 function getBarHeight(price: number): number {
   const max = dynamicTariffSchedule.value?.max_price || 0.3
@@ -272,6 +334,7 @@ onMounted(async () => {
   }
 
   await fetchDynamicTariffs()
+  await fetchSolarForecast()
   await fetchMultiUtility()
   await fetchBESSSchedule()
   await fetchWallboxStatus()
@@ -812,6 +875,26 @@ async function handleOptimizeBESS() {
       </div>
     </section>
 
+    <section class="solar-forecast-panel glass-panel">
+      <div class="solar-forecast-heading">
+        <div>
+          <h2>{{ t('energy.solarForecastTitle') }}</h2>
+          <p>{{ t('energy.solarForecastSubtitle') }}</p>
+        </div>
+        <Sun :size="21" class="text-warning" />
+      </div>
+      <template v-if="solarForecast">
+        <div class="solar-forecast-values">
+          <div><span>{{ t('energy.solarForecastToday') }}</span><strong>{{ solarForecast.today_total_kwh.toFixed(1) }} kWh</strong></div>
+          <div><span>{{ t('energy.solarForecastTomorrow') }}</span><strong>{{ solarForecast.tomorrow_total_kwh.toFixed(1) }} kWh</strong></div>
+          <div><span>{{ t('energy.solarInstalledCapacity') }}</span><strong>{{ solarForecast.installed_kw_peak.toFixed(2) }} kWp</strong></div>
+        </div>
+        <p v-if="solarForecast.is_estimate" class="energy-data-placeholder">{{ t('energy.solarForecastEstimated') }}</p>
+        <small>{{ t('energy.solarForecastSource') }}: {{ solarForecast.source }}</small>
+      </template>
+      <p v-else-if="solarForecastUnavailable" class="energy-data-placeholder">{{ t('energy.solarForecastConfigure') }}</p>
+    </section>
+
     <!-- Dynamic Tariffs (PUN / Nord Pool / Octopus) & Flexible Loads Scheduler -->
     <section v-if="dynamicTariffSchedule" class="dynamic-tariffs-section glass-panel">
       <div class="dynamic-header">
@@ -983,6 +1066,24 @@ async function handleOptimizeBESS() {
           </div>
         </div>
       </div>
+
+      <section v-if="authStore.isAdmin" class="tariff-import-panel">
+        <h3>{{ t('energy.tariffImportTitle') }}</h3>
+        <p>{{ t('energy.tariffImportDescription') }}</p>
+        <label>
+          <span>{{ t('energy.tariffImportSource') }}</span>
+          <input v-model="tariffImportSource" type="text" maxlength="120" />
+        </label>
+        <label>
+          <span>{{ t('energy.tariffImportJSON') }}</span>
+          <textarea v-model="tariffImportJSON" rows="5" spellcheck="false" :placeholder="t('energy.tariffImportPlaceholder')" />
+        </label>
+        <button type="button" class="btn-optimize-pun" :disabled="tariffImporting || !tariffImportJSON.trim()" @click="importTariffSchedule">
+          {{ tariffImporting ? t('energy.tariffImporting') : t('energy.tariffImportSubmit') }}
+        </button>
+        <p v-if="tariffImportFeedback" class="tariff-import-feedback" role="status">{{ tariffImportFeedback }}</p>
+        <small>{{ t('energy.tariffImportUnverified') }}</small>
+      </section>
     </section>
 
     <!-- Tariffs & Utilities Grid -->
@@ -1078,7 +1179,15 @@ async function handleOptimizeBESS() {
 </template>
 
 <style scoped>
- .energy-estimate-note {
+ .tariff-import-panel { margin-top: 16px; padding: 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--surface-card); display: grid; gap: 10px; }
+.tariff-import-panel h3 { margin: 0; font-size: 13px; color: var(--text-main); }
+.tariff-import-panel p,.tariff-import-panel small { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.tariff-import-panel label { display: grid; gap: 5px; color: var(--text-muted); font-size: 11px; }
+.tariff-import-panel input,.tariff-import-panel textarea { width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface); color: var(--text-main); font: inherit; }
+.tariff-import-panel textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.tariff-import-feedback { color: var(--color-warning,#b45309) !important; }
+
+.energy-estimate-note {
   margin: 0 0 12px;
   padding: 10px 12px;
   border-left: 3px solid var(--text-muted);
@@ -1583,6 +1692,17 @@ async function handleOptimizeBESS() {
   flex: 0 0 auto;
   margin-top: 0.1rem;
 }
+
+.solar-forecast-panel { margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--border-color); border-radius: 1rem; background: var(--surface-card); }
+.solar-forecast-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.solar-forecast-heading h2 { margin:0; color:var(--text-main); font-size:15px; }
+.solar-forecast-heading p { margin:4px 0 0; color:var(--text-muted); font-size:11px; }
+.solar-forecast-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.solar-forecast-values > div { display:flex; flex-direction:column; gap:4px; padding:10px; border:1px solid var(--border-color); border-radius:10px; }
+.solar-forecast-values span { color:var(--text-muted); font-size:10px; }
+.solar-forecast-values strong { color:var(--text-main); font-size:17px; }
+.solar-forecast-panel small { color:var(--text-muted); font-size:10px; }
+@media (max-width:620px) { .solar-forecast-values { grid-template-columns:1fr; } }
 
 .dynamic-tariffs-section {
   padding: 1.5rem;

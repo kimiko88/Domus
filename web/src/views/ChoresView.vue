@@ -26,6 +26,7 @@ import { useChoresStore } from '../stores/chores'
 import { useAreasStore } from '../stores/areas'
 import { useFamilyStore } from '../stores/family'
 import { useNotificationsStore } from '../stores/notifications'
+import { apiClient } from '../api/client'
 import type { Chore, ChorePriority, ChoreRecurrence } from '../api/types'
 
 const { t, locale } = useI18n()
@@ -33,6 +34,7 @@ const choresStore = useChoresStore()
 const areasStore = useAreasStore()
 const familyStore = useFamilyStore()
 const notifStore = useNotificationsStore()
+const rotatingChoreId = ref<string | null>(null)
 
 const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed'>('all')
 const viewMode = ref<'list' | 'calendar'>('list')
@@ -148,6 +150,23 @@ async function handleDelete(id: string) {
     notifStore.success(t('chores.view.deletedTitle'), t('chores.view.deletedMessage'))
   } catch {
     notifStore.error(t('common.error'), t('chores.view.deleteFailed'))
+  }
+}
+
+async function handleRotateAssignment(chore: Chore) {
+  if (rotatingChoreId.value) return
+  rotatingChoreId.value = chore.id
+  try {
+    const updated = await apiClient.post<Chore>(`/api/v1/chores/${encodeURIComponent(chore.id)}/rotate`, {})
+    await choresStore.fetchChores()
+    notifStore.success(
+      t('chores.view.assignmentRotatedTitle'),
+      t('chores.view.assignmentRotatedMessage', { name: getAssigneeName(updated.assigned_user_id) })
+    )
+  } catch {
+    notifStore.error(t('common.error'), t('chores.view.assignmentRotateFailed'))
+  } finally {
+    rotatingChoreId.value = null
   }
 }
 
@@ -665,6 +684,20 @@ function selectDayView(dateStr: string) {
               </span>
             </div>
           </div>
+
+          <!-- Family load-balancing action -->
+          <button
+            v-if="chore.status !== 'completed'"
+            class="rotate-assignment-btn"
+            type="button"
+            :disabled="rotatingChoreId !== null"
+            :title="t('chores.view.rotateAssignment')"
+            :aria-label="t('chores.view.rotateAssignment')"
+            @click.stop="handleRotateAssignment(chore)"
+          >
+            <RefreshCw class="del-icon" :class="{ 'spin-anim': rotatingChoreId === chore.id }" />
+            <span>{{ t('chores.view.rotateAssignment') }}</span>
+          </button>
 
           <!-- Action Delete -->
           <button class="delete-btn"  :title="t('chores.view.deleteChore')" :aria-label="t('chores.view.deleteChore')" @click="handleDelete(chore.id)">
@@ -1606,6 +1639,25 @@ function selectDayView(dateStr: string) {
   width: 0.85rem;
   height: 0.85rem;
 }
+
+.rotate-assignment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.rotate-assignment-btn:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.rotate-assignment-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .delete-btn {
   background: none;
