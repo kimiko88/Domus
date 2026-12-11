@@ -231,8 +231,8 @@ func (h *AutomationHandler) Simulate(w http.ResponseWriter, r *http.Request) {
         writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed simulation scenario")
         return
     }
-    sim := appauto.NewSimulator(h.entityRepo, nil)
-    result, err := sim.DryRunScenario(r.Context(), a, req.EvaluatedAt, appauto.SimulationScenario{Events:req.Events})
+    sim := appauto.NewSimulator(h.entityRepo, h.sunEngine)
+    result, err := sim.DryRunScenario(r.Context(), a, req.EvaluatedAt, appauto.SimulationScenario{Events: req.Events, TimeZone: req.TimeZone})
     if err != nil {
         writeError(w, http.StatusUnprocessableEntity, "SIMULATION_ERROR", err.Error())
         return
