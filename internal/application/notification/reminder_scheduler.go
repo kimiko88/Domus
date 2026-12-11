@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	_ "time/tzdata"
 	"time"
 
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
@@ -46,7 +47,7 @@ func (s *ReminderScheduler) Start(parent context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil { return errors.New("web push reminder scheduler is already running") }
-	if s.push == nil || !s.push.Enabled() { return nil }
+	if (s.push == nil || !s.push.Enabled()) && s.therapies == nil { return nil }
 	ctx, cancel := context.WithCancel(parent)
 	s.cancel = cancel
 	s.done = make(chan struct{})
@@ -93,11 +94,14 @@ func (s *ReminderScheduler) loop(ctx context.Context, done chan struct{}) {
 
 // Check evaluates household inventory against each subscribed user's preferences.
 func (s *ReminderScheduler) Check(ctx context.Context) error {
-	if s.push == nil || !s.push.Enabled() { return nil }
+	if s.therapies == nil && (s.push == nil || !s.push.Enabled()) { return nil }
 	var failures []error
 
 	if err := s.checkMedicineIntakes(ctx); err != nil {
 		failures = append(failures, err)
+	}
+	if s.push == nil || !s.push.Enabled() {
+		return errors.Join(failures...)
 	}
 
 	if s.chores != nil {
@@ -220,16 +224,18 @@ func daysUntil(value string, now time.Time) (int, bool) {
 
 
 func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
-	if s.therapies == nil || s.push == nil || !s.push.Enabled() {
+	if s.therapies == nil {
 		return nil
 	}
-	recipients, err := s.push.Recipients(ctx, "medicine_intake_alerts")
-	if err != nil {
-		return fmt.Errorf("list medicine intake recipients: %w", err)
-	}
-	recipientIDs := uniqueRecipientIDs(recipients)
-	if len(recipientIDs) == 0 {
-		return nil
+	var failures []error
+	recipientIDs := []string{}
+	if s.push != nil && s.push.Enabled() {
+		recipients, recipientErr := s.push.Recipients(ctx, "medicine_intake_alerts")
+		if recipientErr != nil {
+			failures = append(failures, fmt.Errorf("list medicine intake recipients: %w", recipientErr))
+		} else {
+			recipientIDs = uniqueRecipientIDs(recipients)
+		}
 	}
 	location, err := time.LoadLocation("Europe/Rome")
 	if err != nil {
@@ -239,10 +245,8 @@ func (s *ReminderScheduler) checkMedicineIntakes(ctx context.Context) error {
 	date := now.Format("2006-01-02")
 	therapies, err := s.therapies.ListActiveTherapies(ctx, date)
 	if err != nil {
-		return fmt.Errorf("list active medicine therapies: %w", err)
+		return errors.Join(append(failures, fmt.Errorf("list active medicine therapies: %w", err))...)
 	}
-
-	var failures []error
 	for _, therapy := range therapies {
 		if therapy == nil || !therapy.Active {
 			continue
