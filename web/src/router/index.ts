@@ -27,6 +27,8 @@ import StoreView from '../views/StoreView.vue'
 import ShoppingListView from '../views/ShoppingListView.vue'
 import PantryView from '../views/PantryView.vue'
 import MedicinesView from '../views/MedicinesView.vue'
+import MedicineRegimensView from '../views/MedicineRegimensView.vue'
+import MedicineIntakeActionView from '../views/MedicineIntakeActionView.vue'
 import PredictiveClimateView from '../views/PredictiveClimateView.vue'
 import ClimateHistoryView from '../views/ClimateHistoryView.vue'
 import FinanceView from '../views/FinanceView.vue'
@@ -127,6 +129,18 @@ export const routes: RouteRecordRaw[] = [
     name: 'medicines',
     component: MedicinesView,
     meta: { requiresAuth: true, title: 'Armadietto Farmaci' }
+  },
+  {
+    path: '/medicines/regimens',
+    name: 'medicine-regimens',
+    component: MedicineRegimensView,
+    meta: { requiresAuth: true, title: 'Terapie e assunzioni' }
+  },
+  {
+    path: '/medicines/intake/:id',
+    name: 'medicine-intake',
+    component: MedicineIntakeActionView,
+    meta: { requiresAuth: true, title: 'Conferma assunzione' }
   },
   {
     path: '/climate/history',
