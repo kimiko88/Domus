@@ -296,10 +296,12 @@ func (v *VacationSimulator) EvaluateNow(ctx context.Context, now time.Time) []Si
 			continue
 		}
 		if store != nil {
-			if err := store.SaveAction(ctx, act); err != nil {
-				slog.ErrorContext(ctx, "vacation action executed but its checkpoint could not be persisted",
+			checkpointCtx, checkpointCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			if err := store.SaveAction(checkpointCtx, act); err != nil {
+				slog.ErrorContext(checkpointCtx, "vacation action dispatched but its checkpoint could not be persisted",
 					"action_id", act.ID, "error", err)
 			}
+			checkpointCancel()
 		}
 		slog.InfoContext(ctx, "vacation simulator replayed household routine",
 			"action_id", act.ID, "entity_id", act.EntityID, "command", act.Command,
