@@ -26,7 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (
       user.value.role === 'kid' &&
       !user.value.is_guest &&
-      /^\\/medicines\\/intake\\/[^/]+$/.test(routePath)
+      /^\/medicines\/intake\/[^/]+$/.test(routePath)
     ) return true
 
     const permissions = user.value.permissions
