@@ -133,13 +133,14 @@ func (s *MedicineRegimenScheduler) Check(ctx context.Context, now time.Time) err
 				recipients = append(recipients, member.ID)
 			}
 			for _, recipientID := range recipients {
-				data := map[string]any{				preferences, preferenceErr := s.push.Preferences(ctx, recipientID)
+				preferences, preferenceErr := s.push.Preferences(ctx, recipientID)
 				if preferenceErr != nil {
 					failures = append(failures, fmt.Errorf("load medicine intake notification preference for %s: %w", recipientID, preferenceErr))
 					continue
 				}
 				if !preferences.MedicineIntakeAlerts { continue }
 
+				data := map[string]any{
 					"kind": "medicine_intake",
 					"name": intake.MedicineName,
 					"amount": intake.Amount,
