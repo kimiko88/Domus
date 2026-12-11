@@ -3,7 +3,6 @@ package sqlite_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/domus-hub/domus/internal/domain/notification"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
@@ -62,5 +61,4 @@ func TestWebPushRepository_MedicineIntakePreferenceFiltersRecipients(t *testing.
 	if err != nil || again.MedicineIntakeAlerts {
 		t.Fatalf("saving another preference re-enabled medicine alerts: %+v err=%v", again, err)
 	}
-	_ = time.Second
 }
