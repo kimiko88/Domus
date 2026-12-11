@@ -131,12 +131,14 @@ func (r *HomeCareRepository) CreateMaintenance(ctx context.Context, m *domainhom
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO home_maintenance (
 			id,asset_id,title,description,kind,due_at,completed_at,provider,cost_eur,status,
-			recurrence,chore_id,source_type,source_id,created_at,updated_at
-		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			recurrence,chore_id,appointment_at,calendar_event_id,purchase_item,shopping_item_id,
+			source_type,source_id,created_at,updated_at
+		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 	`,
 		m.ID, nullableHomeString(m.AssetID), m.Title, m.Description, m.Kind,
 		nullableHomeTime(m.DueAt), nullableHomeTime(m.CompletedAt), m.Provider, m.CostEUR,
-		string(m.Status), string(m.Recurrence), m.ChoreID, m.SourceType, m.SourceID,
+		string(m.Status), string(m.Recurrence), m.ChoreID, nullableHomeTime(m.AppointmentAt),
+		m.CalendarEventID, m.PurchaseItem, m.ShoppingItemID, m.SourceType, m.SourceID,
 		m.CreatedAt.UTC().Format(time.RFC3339Nano), m.UpdatedAt.UTC().Format(time.RFC3339Nano),
 	)
 	if err != nil {
@@ -192,11 +194,12 @@ func (r *HomeCareRepository) ListMaintenance(ctx context.Context, assetID, statu
 func (r *HomeCareRepository) UpdateMaintenance(ctx context.Context, m *domainhome.MaintenanceRecord) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE home_maintenance SET asset_id=?,title=?,description=?,kind=?,due_at=?,completed_at=?,
-			provider=?,cost_eur=?,status=?,recurrence=?,updated_at=? WHERE id=?
+			provider=?,cost_eur=?,status=?,recurrence=?,appointment_at=?,purchase_item=?,updated_at=? WHERE id=?
 	`,
 		nullableHomeString(m.AssetID), m.Title, m.Description, m.Kind, nullableHomeTime(m.DueAt),
 		nullableHomeTime(m.CompletedAt), m.Provider, m.CostEUR, string(m.Status),
-		string(m.Recurrence), time.Now().UTC().Format(time.RFC3339Nano), m.ID,
+		string(m.Recurrence), nullableHomeTime(m.AppointmentAt), m.PurchaseItem,
+		time.Now().UTC().Format(time.RFC3339Nano), m.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("sqlite: update maintenance record: %w", err)
@@ -237,6 +240,49 @@ func (r *HomeCareRepository) SetMaintenanceTask(ctx context.Context, id, choreID
 		return nil
 	}
 	return domainhome.ErrMaintenanceTaskAlreadySet
+}
+
+// SetMaintenanceCalendarEvent idempotently links a created calendar appointment.
+func (r *HomeCareRepository) SetMaintenanceCalendarEvent(ctx context.Context, id, eventID string) error {
+	return r.setMaintenanceLink(ctx, id, "calendar_event_id", eventID, domainhome.ErrAppointmentAlreadyLinked)
+}
+
+// SetMaintenanceShoppingItem idempotently links a shopping-list item to an intervention.
+func (r *HomeCareRepository) SetMaintenanceShoppingItem(ctx context.Context, id, itemID string) error {
+	return r.setMaintenanceLink(ctx, id, "shopping_item_id", itemID, domainhome.ErrShoppingItemAlreadyLinked)
+}
+
+func (r *HomeCareRepository) setMaintenanceLink(ctx context.Context, id, column, value string, conflict error) error {
+	// column is supplied only by the two fixed methods above.
+	query := "UPDATE home_maintenance SET " + column + "=?,updated_at=? WHERE id=? AND (" + column + "='' OR " + column + " IS NULL)"
+	res, err := r.db.ExecContext(ctx, query, value, time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return fmt.Errorf("sqlite: link maintenance resource: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected > 0 {
+		return nil
+	}
+	existing, err := r.GetMaintenance(ctx, id)
+	if err != nil {
+		return err
+	}
+	var linked string
+	switch column {
+	case "calendar_event_id":
+		linked = existing.CalendarEventID
+	case "shopping_item_id":
+		linked = existing.ShoppingItemID
+	default:
+		return errors.New("sqlite: unsupported maintenance link column")
+	}
+	if linked == value {
+		return nil
+	}
+	return conflict
 }
 
 func (r *HomeCareRepository) CreateDocument(ctx context.Context, d *domainhome.Document) error {
@@ -361,7 +407,8 @@ func (r *HomeCareRepository) DeleteDocument(ctx context.Context, id string) erro
 
 const homeMaintenanceSelect = `
 	SELECT id,asset_id,title,description,kind,due_at,completed_at,provider,cost_eur,status,
-		recurrence,chore_id,source_type,source_id,created_at,updated_at
+		recurrence,chore_id,appointment_at,calendar_event_id,purchase_item,shopping_item_id,
+		source_type,source_id,created_at,updated_at
 	FROM home_maintenance
 `
 
@@ -398,13 +445,13 @@ func scanHomeAsset(row homeScanner) (*domainhome.Asset, error) {
 
 func scanHomeMaintenance(row homeScanner) (*domainhome.MaintenanceRecord, error) {
 	var m domainhome.MaintenanceRecord
-	var assetID, due, completed sql.NullString
+	var assetID, due, completed, appointment sql.NullString
 	var status, recurrence string
 	var created, updated string
 	err := row.Scan(
 		&m.ID, &assetID, &m.Title, &m.Description, &m.Kind, &due, &completed,
-		&m.Provider, &m.CostEUR, &status, &recurrence, &m.ChoreID, &m.SourceType,
-		&m.SourceID, &created, &updated,
+		&m.Provider, &m.CostEUR, &status, &recurrence, &m.ChoreID, &appointment,
+		&m.CalendarEventID, &m.PurchaseItem, &m.ShoppingItemID, &m.SourceType, &m.SourceID, &created, &updated,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -417,6 +464,7 @@ func scanHomeMaintenance(row homeScanner) (*domainhome.MaintenanceRecord, error)
 	m.Recurrence = domainhome.MaintenanceRecurrence(recurrence)
 	m.DueAt = parseNullableHomeTime(due)
 	m.CompletedAt = parseNullableHomeTime(completed)
+	m.AppointmentAt = parseNullableHomeTime(appointment)
 	m.CreatedAt, _ = parseHomeTime(created)
 	m.UpdatedAt, _ = parseHomeTime(updated)
 	return &m, nil
