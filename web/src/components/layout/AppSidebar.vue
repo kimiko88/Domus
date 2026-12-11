@@ -33,6 +33,7 @@ import {
   UtensilsCrossed,
   Pill,
   Thermometer,
+  Wrench,
   ChevronDown,
   X
 } from '@lucide/vue'
@@ -92,6 +93,7 @@ const macroSections: NavMacroSection[] = [
       { name: 'Lista Spesa', labelKey: 'nav.shopping', path: '/shopping', icon: ShoppingCart },
       { name: 'Armadietto Farmaci', labelKey: 'nav.medicines', path: '/medicines', icon: Pill },
       { name: 'Faccende', labelKey: 'nav.chores', path: '/chores', icon: CheckSquare },
+      { name: 'Impianti & Manutenzioni', labelKey: 'nav.homeCare', path: '/home-care', icon: Wrench },
       { name: 'Bilancio Casa', labelKey: 'nav.finance', path: '/finance', icon: Wallet },
       { name: 'Famiglia', labelKey: 'nav.family', path: '/family', icon: Users }
     ]
