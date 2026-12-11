@@ -4001,4 +4001,23 @@
     "heatingRate": "Vitesse de chauffage",
     "coolingRate": "Vitesse de refroidissement"
   }
+  "maintenanceAutomation": {
+    "title": "Liens automatiques",
+    "createChore": "Créer automatiquement une tâche familiale",
+    "createAppointment": "Ajouter automatiquement le rendez-vous au calendrier",
+    "addShoppingItem": "Ajouter automatiquement le matériel à la liste de courses",
+    "chore": "tâche familiale",
+    "appointment": "rendez-vous au calendrier",
+    "shopping": "article de la liste de courses",
+    "invalidChoreTitle": "Une échéance est nécessaire",
+    "invalidChoreDesc": "Définissez une échéance avant de créer la tâche familiale.",
+    "invalidAppointmentTitle": "Une date de rendez-vous est nécessaire",
+    "invalidAppointmentDesc": "Définissez d'abord la date du rendez-vous technique.",
+    "invalidShoppingTitle": "Le matériel doit être indiqué",
+    "invalidShoppingDesc": "Saisissez le matériel ou la pièce de rechange à acheter.",
+    "successTitle": "Maintenance planifiée",
+    "successDesc": "Les liens automatiques sélectionnés ont été créés.",
+    "partialTitle": "Maintenance enregistrée avec des liens incomplets",
+    "partialDesc": "Impossible de terminer : {items}. Vous pouvez réessayer depuis la fiche de maintenance."
+  },
 }
