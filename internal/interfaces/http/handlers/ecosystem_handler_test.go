@@ -366,3 +366,24 @@ func TestEcosystemHandler_FailoverHeartbeatRequiresSharedSecret(t *testing.T) {
 	h.ReceiveHeartbeat(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code)
 }
+
+
+func TestEcosystemHandler_SolarForecastRequiresInstalledPVConfiguration(t *testing.T) {
+    _, h := setupEcosystemRouter()
+    h.WithSolarSystemConfig(44.5, 11.3, 0)
+    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
+    rr := httptest.NewRecorder()
+    h.GetSolarForecast(rr,req)
+    assert.Equal(t,http.StatusBadRequest,rr.Code)
+    assert.Contains(t,rr.Body.String(),"PV_CAPACITY_REQUIRED")
+}
+
+func TestEcosystemHandler_SolarForecastDoesNotDefaultToMilan(t *testing.T) {
+    _, h := setupEcosystemRouter()
+    h.WithSolarSystemConfig(0,0,6)
+    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
+    rr := httptest.NewRecorder()
+    h.GetSolarForecast(rr,req)
+    assert.Equal(t,http.StatusBadRequest,rr.Code)
+    assert.Contains(t,rr.Body.String(),"SOLAR_LOCATION_REQUIRED")
+}
