@@ -153,3 +153,91 @@ func TestMedicineIntakeHistorySurvivesMedicineDeletion(t *testing.T) {
  require.Equal(t,"Archived tablets",confirmed.MedicineName)
  require.Equal(t,domainmedicine.DeliveryScopeHousehold,confirmed.DeliveryScope)
 }
+
+func TestMedicineIntakeHistorySurvivesRegimenDeletion(t *testing.T) {
+ ctx := context.Background()
+ db, err := sqlite.Open(config.DatabaseConfig{Path: ":memory:", WALMode: false})
+ require.NoError(t, err)
+ defer db.Close()
+ require.NoError(t, sqlite.Migrate(ctx, db))
+
+ now := time.Now().UTC()
+ users := sqlite.NewUserRepository(db)
+ patient := &user.User{ID: "patient-regimen-removed", Username: "patient-regimen-removed", PasswordHash: "test-hash", Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now}
+ require.NoError(t, users.Create(ctx, patient))
+ medicines := sqlite.NewMedicineRepository(db)
+ med := &domainmedicine.Medicine{ID: "medicine-regimen-removed", Name: "Regimen archive tablets", ExpirationDate: "2028-12-31", Quantity: 10, Unit: domainmedicine.UnitTablets}
+ require.NoError(t, med.Validate())
+ require.NoError(t, medicines.Create(ctx, med))
+
+ repo := sqlite.NewMedicineRegimenRepository(db)
+ regimen := &domainmedicine.Regimen{
+  ID: "regimen-removed", MedicineID: med.ID, PatientUserID: patient.ID, CreatedByUserID: patient.ID,
+  StartsOn: now.Format("2006-01-02"), DoseAmount: 2, DoseUnit: domainmedicine.UnitTablets,
+  Schedule: domainmedicine.RegimenSchedule{Times: []string{"08:00"}},
+  DeliveryScope: domainmedicine.DeliveryScopeHousehold, Timezone: "UTC", Active: true,
+ }
+ require.NoError(t, repo.CreateRegimen(ctx, regimen))
+ intake, err := repo.CreateOrGetIntake(ctx, &domainmedicine.Intake{RegimenID: regimen.ID, DueAt: now.Truncate(time.Minute)})
+ require.NoError(t, err)
+
+ require.NoError(t, repo.DeleteRegimen(ctx, regimen.ID))
+ archived, err := repo.GetIntake(ctx, intake.ID)
+ require.NoError(t, err)
+ require.Empty(t, archived.RegimenID)
+ require.Equal(t, "Regimen archive tablets", archived.MedicineName)
+ require.Equal(t, domainmedicine.DeliveryScopeHousehold, archived.DeliveryScope)
+
+ confirmed, err := repo.ConfirmIntake(ctx, intake.ID, patient.ID, domainmedicine.IntakeTaken, "Confirmed after regimen removal")
+ require.NoError(t, err)
+ require.Equal(t, domainmedicine.IntakeTaken, confirmed.Status)
+ require.Empty(t, confirmed.RegimenID)
+ updatedMedicine, err := medicines.GetByID(ctx, med.ID)
+ require.NoError(t, err)
+ require.Equal(t, 8.0, updatedMedicine.Quantity)
+}
+
+func TestMedicineRegimenRepositoryRejectsCorruptPersistedTimestamps(t *testing.T) {
+ ctx := context.Background()
+ db, err := sqlite.Open(config.DatabaseConfig{Path: ":memory:", WALMode: false})
+ require.NoError(t, err)
+ defer db.Close()
+ require.NoError(t, sqlite.Migrate(ctx, db))
+
+ now := time.Now().UTC()
+ users := sqlite.NewUserRepository(db)
+ patient := &user.User{ID: "patient-corrupt-time", Username: "patient-corrupt-time", PasswordHash: "test-hash", Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now}
+ require.NoError(t, users.Create(ctx, patient))
+ medicines := sqlite.NewMedicineRepository(db)
+ med := &domainmedicine.Medicine{ID: "medicine-corrupt-time", Name: "Timestamp tablets", ExpirationDate: "2028-12-31", Quantity: 10, Unit: domainmedicine.UnitTablets}
+ require.NoError(t, med.Validate())
+ require.NoError(t, medicines.Create(ctx, med))
+ repo := sqlite.NewMedicineRegimenRepository(db)
+ regimen := &domainmedicine.Regimen{
+  ID: "regimen-corrupt-time", MedicineID: med.ID, PatientUserID: patient.ID, CreatedByUserID: patient.ID,
+  StartsOn: now.Format("2006-01-02"), DoseAmount: 1, DoseUnit: domainmedicine.UnitTablets,
+  Schedule: domainmedicine.RegimenSchedule{Times: []string{"08:00"}},
+  DeliveryScope: domainmedicine.DeliveryScopePatient, Timezone: "UTC", Active: true,
+ }
+ require.NoError(t, repo.CreateRegimen(ctx, regimen))
+ intake, err := repo.CreateOrGetIntake(ctx, &domainmedicine.Intake{RegimenID: regimen.ID, DueAt: now.Truncate(time.Minute)})
+ require.NoError(t, err)
+
+ _, err = db.ExecContext(ctx, "UPDATE medicine_regimens SET created_at = ? WHERE id = ?", "not-a-timestamp", regimen.ID)
+ require.NoError(t, err)
+ _, err = repo.GetRegimen(ctx, regimen.ID)
+ require.ErrorContains(t, err, "created_at")
+
+ _, err = db.ExecContext(ctx, "UPDATE medicine_regimens SET created_at = ? WHERE id = ?", now.Format(time.RFC3339Nano), regimen.ID)
+ require.NoError(t, err)
+ _, err = db.ExecContext(ctx, "UPDATE medicine_intakes SET due_at = ? WHERE id = ?", "not-a-timestamp", intake.ID)
+ require.NoError(t, err)
+ _, err = repo.GetIntake(ctx, intake.ID)
+ require.ErrorContains(t, err, "due_at")
+
+ _, err = db.ExecContext(ctx, "UPDATE medicine_intakes SET due_at = ?, confirmed_at = ? WHERE id = ?",
+  now.Format(time.RFC3339Nano), "not-a-timestamp", intake.ID)
+ require.NoError(t, err)
+ _, err = repo.GetIntake(ctx, intake.ID)
+ require.ErrorContains(t, err, "confirmed_at")
+}
