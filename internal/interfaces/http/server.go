@@ -188,6 +188,8 @@ type Server struct {
 	presenceSvc    *presence.Service
 	sunEngine      *appauto.SunEngine
 	commuteTracker *presence.CommuteTracker
+	vacationSim *presence.VacationSimulator
+	vacationCancel context.CancelFunc
 	tuyaLocalAdapter *tuya_local.Adapter
 	broadlinkAdapter *broadlink.Adapter
 	predictiveClimate *appclimate.PredictiveService
@@ -209,6 +211,36 @@ type Server struct {
 	waterMonitorCancel context.CancelFunc
 }
 
+
+// initializeVacationSimulator restores persisted routines before HTTP routes are exposed.
+// The worker itself starts only after the HTTP server successfully binds its listeners.
+func (s *Server) initializeVacationSimulator() {
+	if s.repos == nil || s.repos.Vacation == nil {
+		return
+	}
+	enabled, jitterMinutes, err := s.repos.Vacation.GetConfig(context.Background())
+	if err != nil {
+		slog.Error("vacation simulator disabled: could not load persisted configuration", "error", err)
+		return
+	}
+	actions, err := s.repos.Vacation.ListActions(context.Background())
+	if err != nil {
+		slog.Error("vacation simulator disabled: could not restore persisted routines", "error", err)
+		return
+	}
+	sim := presence.NewVacationSimulator(s.bus, presence.VacationSimulatorConfig{
+		Enabled: enabled, JitterMinutes: jitterMinutes,
+	}).WithActionStore(s.repos.Vacation)
+	for _, action := range actions {
+		if err := sim.RegisterAction(action); err != nil {
+			slog.Error("vacation routine ignored because its stored configuration is invalid",
+				"action_id", action.ID, "error", err)
+		}
+	}
+	s.vacationSim = sim
+	slog.Info("vacation simulator initialized", "enabled", enabled, "routines", len(sim.ListActions()))
+}
+
 // NewServer builds and configures the HTTP server and router.
 func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pinger handlers.Pinger, opts ...ServerOption) *Server {
 	srv := &Server{
@@ -219,6 +251,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	for _, opt := range opts {
 		opt(srv)
 	}
+	srv.initializeVacationSimulator()
 	srv.matterAdapter = matterplugin.NewAdapter("matter", srv.bus)
 
 	if srv.ocppController != nil {
@@ -1031,6 +1064,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					WithMatterAdapter(srv.matterAdapter).
 					WithEntityRepository(srv.repos.Entities).
 					WithWallboxRepository(srv.repos.Wallbox).
+					WithVacationSimulator(srv.vacationSim).
 					WithVacationRepository(srv.repos.Vacation).
 					WithCommuteRepository(srv.repos.Commute)
 				domainRouter.Route("/energy", func(eRouter chi.Router) {
@@ -1110,8 +1144,10 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					pRouter.Post("/room", advH.UpdateRoomPresence)
 					pRouter.Get("/status", advH.GetPresenceStatus)
 					pRouter.Get("/vacation", advH.GetVacationMode)
+					pRouter.With(domusmw.RequireAutomationManagement()).Get("/vacation/actions", advH.ListVacationActions)
 					pRouter.With(domusmw.RequireAutomationManagement(), domusmw.RequireUnrestrictedDeviceControl()).Post("/vacation", advH.SetVacationMode)
 					pRouter.With(domusmw.RequireAutomationManagement(), domusmw.RequireUnrestrictedDeviceControl()).Post("/vacation/actions", advH.RegisterVacationAction)
+					pRouter.With(domusmw.RequireAutomationManagement()).Delete("/vacation/actions/{id}", advH.DeleteVacationAction)
 					pRouter.Post("/commute", advH.UpdateCommuteLocation)
 					pRouter.Get("/commute/{userId}", advH.GetCommuteStatus)
 					if zoneH != nil {
@@ -1781,6 +1817,11 @@ func (s *Server) Start() error {
 		s.backupCancel = cancel
 		s.backupScheduler.Start(ctx)
 	}
+	if s.vacationSim != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.vacationCancel = cancel
+		s.vacationSim.Start(ctx)
+	}
 	if s.waterMonitor != nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		s.waterMonitorCancel = cancel
@@ -1856,6 +1897,16 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopPredictiveClimateScheduler(ctx)
+	if s.vacationSim != nil {
+		s.vacationSim.Stop()
+		if s.vacationCancel != nil {
+			s.vacationCancel()
+			s.vacationCancel = nil
+		}
+		if err := s.vacationSim.Wait(ctx); err != nil {
+			slog.WarnContext(ctx, "vacation simulator did not stop cleanly", "error", err)
+		}
+	}
 	if s.backupCancel != nil {
 		s.backupCancel()
 		s.backupCancel = nil
