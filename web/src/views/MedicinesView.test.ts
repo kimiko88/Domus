@@ -70,8 +70,7 @@ describe('MedicinesView.vue', () => {
     })
 
     const wrapper = mount(MedicinesView)
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
     expect(wrapper.find('h1.page-title').text()).toBe('Armadietto Farmaci & Scadenze')
     expect(wrapper.find('.search-input-wrap').exists()).toBe(true)
@@ -188,8 +187,7 @@ describe('MedicinesView.vue', () => {
     })
 
     const wrapper = mount(MedicinesView)
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    await flushPromises()
 
     const consumeBtn = wrapper.find('.btn-consume-dose')
     expect(consumeBtn.exists()).toBe(true)
