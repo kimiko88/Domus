@@ -637,7 +637,7 @@ onMounted(loadData)
       <div class="section-heading secondary-heading"><div><h2>Allarmi e incidenti registrati</h2><p>Gli eventi restano nello storico anche dopo la presa in carico.</p></div><RouterLink class="text-action" to="/logbook">Registro eventi <ExternalLink :size="14" /></RouterLink></div>
       <div v-if="anomalies.length" class="content-card alert-list">
         <div v-for="alert in anomalies" :key="alert.id" class="alert-row">
-          <AlertTriangle :size="18" :class="{ alert-critical: alert.severity === 'critical' }" />
+          <AlertTriangle :size="18" :class="{ 'alert-critical': alert.severity === 'critical' }" />
           <div class="alert-copy"><strong>{{ alert.title }}</strong><small>{{ alert.description }} · {{ formatDate(alert.created_at) }}</small></div>
           <span class="severity-pill" :class="alert.severity">{{ alert.severity }}</span>
           <button v-if="auth.isAdmin" class="small-action" type="button" @click="createAnomalyTask(alert)">Crea faccenda</button>
