@@ -38,6 +38,7 @@ const form=reactive({
   dose_amount:1,delivery_scope:'patient' as 'patient'|'household',notes:'',
   timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'
 })
+const canManage = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'operator')
 const members=computed(()=>family.members.filter((m:FamilyMember)=>m.enabled&&!m.is_guest))
 const selectedMedicine=computed(()=>medicineStore.medicines.find((m:Medicine)=>m.id===form.medicine_id))
 const weekdays=[1,2,3,4,5,6,7]
@@ -57,9 +58,13 @@ async function loadIntakes(){intakes.value=await apiClient.get<Intake[]>('/api/v
 async function loadData(){
   loading.value=true;pageError.value=''
   try{
-    await Promise.all([medicineStore.fetchMedicines(),family.fetchMembers(),loadRegimens(),loadIntakes()])
-    if(!form.patient_user_id)form.patient_user_id=members.value.find(m=>m.id===auth.user?.id)?.id||members.value[0]?.id||''
-    if(!form.medicine_id&&medicineStore.medicines.length)form.medicine_id=medicineStore.medicines[0].id
+    const requests: Promise<unknown>[] = [loadRegimens(),loadIntakes()]
+    if(canManage.value)requests.push(medicineStore.fetchMedicines(),family.fetchMembers())
+    await Promise.all(requests)
+    if(canManage.value){
+      if(!form.patient_user_id)form.patient_user_id=members.value.find(m=>m.id===auth.user?.id)?.id||members.value[0]?.id||''
+      if(!form.medicine_id&&medicineStore.medicines.length)form.medicine_id=medicineStore.medicines[0].id
+    }
   }catch{pageError.value=t('medicineRegimens.loadFailed')}
   finally{loading.value=false}
 }
@@ -109,7 +114,7 @@ onMounted(loadData)
   </header>
   <p v-if="pageError" class="regimen-feedback is-error" role="alert">{{pageError}}</p>
   <p v-if="feedback" class="regimen-feedback is-success" role="status">{{feedback}}</p>
-  <section class="glass-panel regimen-section">
+  <section v-if="canManage" class="glass-panel regimen-section">
    <div class="section-title-row"><div><h2>{{t('medicineRegimens.createTitle')}}</h2><p>{{t('medicineRegimens.createSubtitle')}}</p></div><Plus :size="20"/></div>
    <form class="regimen-form" @submit.prevent="createRegimen">
     <div class="regimen-form-grid">
