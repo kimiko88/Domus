@@ -3229,7 +3229,15 @@
     "saveZone": "Guardar zona",
     "invalidCoordinates": "Introduce coordenadas válidas: latitud de -90 a 90 y longitud de -180 a 180.",
     "confirmDelete": "¿Seguro que quieres eliminar esta zona?",
-    "zoneAria": "Zona {name}, radio de {radius} metros"
+    "zoneAria": "Zona {name}, radio de {radius} metros",
+    "vacationLoadFailed": "No se pudo cargar la configuración del modo vacaciones.",
+    "actionsLoadFailed": "No se pudieron cargar las rutinas de vacaciones guardadas.",
+    "vacationSaveFailed": "No se pudo actualizar el modo vacaciones.",
+    "actionSaveFailed": "No se pudo guardar la acción simulada.",
+    "actionDeleteFailed": "No se pudo eliminar la acción simulada.",
+    "confirmDeleteAction": "¿Eliminar esta rutina simulada?",
+    "deleteActionAria": "Eliminar la rutina de {entity}",
+    "removeAction": "Eliminar"
   },
   "templates": {
     "title": "Entidades de plantilla y sensores virtuales",
