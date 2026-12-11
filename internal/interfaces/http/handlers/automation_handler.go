@@ -22,6 +22,7 @@ type AutomationHandler struct {
 	repo       automation.Repository
 	engine     *appauto.Engine
 	entityRepo entity.Repository
+	sunEngine *appauto.SunEngine
 }
 
 // NewAutomationHandler constructs an AutomationHandler.
@@ -35,6 +36,11 @@ func NewAutomationHandler(repo automation.Repository, engine *appauto.Engine) *A
 // WithEntities attaches the entity repository for simulation.
 func (h *AutomationHandler) WithEntities(entities entity.Repository) *AutomationHandler {
 	h.entityRepo = entities
+	return h
+}
+
+func (h *AutomationHandler) WithSunEngine(sun *appauto.SunEngine) *AutomationHandler {
+	h.sunEngine = sun
 	return h
 }
 
@@ -219,6 +225,7 @@ func (h *AutomationHandler) Simulate(w http.ResponseWriter, r *http.Request) {
     var req struct {
         EvaluatedAt time.Time `json:"evaluated_at,omitempty"`
         Events []events.Event `json:"events,omitempty"`
+        TimeZone string `json:"time_zone,omitempty"`
     }
     if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
         writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed simulation scenario")
