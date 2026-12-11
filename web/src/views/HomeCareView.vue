@@ -51,7 +51,7 @@ const saving = ref(false)
 const pageError = ref('')
 const summary = ref<HomeCareSummary>({
   assets_total: 0, assets_active: 0, maintenance_open: 0, maintenance_overdue: 0,
-  maintenance_due_30_days: 0, documents_total: 0, generated_at: ''
+  maintenance_due_30_days: 0, documents_total: 0, warranty_expired: 0, warranty_due_30_days: 0, generated_at: ''
 })
 const assets = ref<HomeAsset[]>([])
 const maintenance = ref<HomeMaintenanceRecord[]>([])
@@ -460,6 +460,11 @@ onMounted(loadData)
         <div><strong>{{ summary.maintenance_due_30_days }}</strong><span>In scadenza</span></div>
         <small>Prossimi 30 giorni</small>
       </article>
+      <article class="summary-card" :class="{ danger: summary.warranty_expired > 0 }">
+        <span class="summary-icon"><ShieldAlert :size="19" /></span>
+        <div><strong>{{ summary.warranty_due_30_days + summary.warranty_expired }}</strong><span>Garanzie da verificare</span></div>
+        <small>{{ summary.warranty_expired }} scadute · {{ summary.warranty_due_30_days }} entro 30 giorni</small>
+      </article>
       <article class="summary-card">
         <span class="summary-icon"><FileText :size="19" /></span>
         <div><strong>{{ summary.documents_total }}</strong><span>Documenti</span></div>
@@ -495,6 +500,8 @@ onMounted(loadData)
             <div v-if="asset.location"><dt>Posizione</dt><dd>{{ asset.location }}</dd></div>
             <div v-if="asset.serial_number"><dt>Matricola</dt><dd>{{ asset.serial_number }}</dd></div>
             <div v-if="asset.installed_at"><dt>Installazione</dt><dd>{{ formatDate(asset.installed_at) }}</dd></div>
+            <div v-if="asset.purchased_at"><dt>Acquisto</dt><dd>{{ formatDate(asset.purchased_at) }}</dd></div>
+            <div v-if="asset.expected_life_years"><dt>Vita utile stimata</dt><dd>{{ asset.expected_life_years }} anni</dd></div>
             <div v-if="asset.warranty_until"><dt>Garanzia fino al</dt><dd :class="{ overdue: Date.parse(asset.warranty_until) < Date.now() }">{{ formatDate(asset.warranty_until) }}</dd></div>
             <div v-if="asset.installer"><dt>Installatore</dt><dd>{{ asset.installer }}</dd></div>
           </dl>
@@ -647,6 +654,7 @@ onMounted(loadData)
           <span :class="{ overdue: !incident.success }">{{ incident.success ? 'Intervento completato' : 'Intervento da verificare' }}</span>
         </div>
       </div>
+      <div class="document-note"><Gauge :size="18" /><span>Monitor acqua: <strong>{{ waterStatus?.status || 'non disponibile' }}</strong><template v-if="waterStatus?.flow_l_min !== undefined"> · portata {{ waterStatus.flow_l_min }} L/min</template><template v-if="waterStatus?.last_seen_at"> · ultimo dato {{ formatDate(waterStatus.last_seen_at) }}</template>. La lettura è disponibile solo se il sensore di flusso è configurato.</span></div>
       <div class="document-note"><AlertTriangle :size="18" /><span>Le procedure sono una guida di primo intervento e non sostituiscono i soccorsi o un tecnico qualificato. Il safe-stop Domus può agire soltanto sugli attuatori realmente configurati; la presenza di una valvola registrata non certifica che sia fisicamente collegata.</span></div>
       <div class="document-note"><CalendarClock :size="18" /><span>Gli allarmi inviano una notifica a tutta la famiglia tramite il bus Domus; se il safe-stop resta attivo, sono previsti tre solleciti automatici a 1, 3 e 5 minuti. Il reset autorizzato interrompe i successivi solleciti. L’escalation non effettua chiamate telefoniche automatiche.</span></div>
     </section>
@@ -738,7 +746,7 @@ onMounted(loadData)
       <form class="modal-card" @submit.prevent="saveMaintenance">
         <div class="modal-heading"><div><h2>Pianifica manutenzione</h2><p>Definisci scadenza, ricorrenza e costo previsto.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showMaintenanceForm = false"><X :size="18" /></button></div>
         <label>Impianto<select v-model="maintenanceForm.asset_id"><option value="">Generale / non associato</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
-        <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="180" placeholder="Es. Revisione annuale caldaia" /></label>
+        <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="150" placeholder="Es. Revisione annuale caldaia" /></label>
         <div class="form-grid">
           <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">Garanzia</option><option value="other">Altro</option></select></label>
           <label>Scadenza<input v-model="maintenanceForm.due_at" type="datetime-local" /></label>
