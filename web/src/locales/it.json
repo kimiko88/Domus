@@ -3612,7 +3612,9 @@
       "intakeMarkedTaken": "Assunzione registrata come effettuata.",
       "intakeMarkedNotTaken": "Assunzione registrata come non effettuata.",
       "intakeActionInvalid": "Azione di assunzione non valida.",
-      "intakeActionFailed": "Non è stato possibile registrare l'assunzione. Verifica di essere l'utente assegnato e riprova."
+      "intakeActionFailed": "Non è stato possibile registrare l'assunzione. Verifica di essere l'utente assegnato e riprova.",
+    "actionTaken": "Segna assunto",
+    "actionNotTaken": "Segna non assunto"
 },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",
