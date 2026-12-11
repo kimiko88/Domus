@@ -3612,7 +3612,9 @@
       "intakeMarkedTaken": "Toma marcada como realizada.",
       "intakeMarkedNotTaken": "Toma marcada como no realizada.",
       "intakeActionInvalid": "Acción de toma no válida.",
-      "intakeActionFailed": "No se pudo registrar esta toma. Comprueba que eres la persona asignada."
+      "intakeActionFailed": "No se pudo registrar esta toma. Comprueba que eres la persona asignada.",
+    "actionTaken": "Marcar como tomado",
+    "actionNotTaken": "Marcar como no tomado"
 },
   "pantry": {
     "title": "Despensa y recetario inteligente",
