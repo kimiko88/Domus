@@ -36,6 +36,26 @@ func (s *Service) WithFamilyMembers(repo user.UserRepository) *Service {
     return s
 }
 
+// choreAssignmentWeight ranks active work by urgency and overdue state.
+// Medium is the default for legacy chores without an explicit priority.
+func choreAssignmentWeight(item *domainchore.Chore) float64 {
+	weight := 2.0
+	switch item.Priority {
+	case domainchore.PriorityLow:
+		weight = 1
+	case domainchore.PriorityMedium:
+		weight = 2
+	case domainchore.PriorityHigh:
+		weight = 3
+	case domainchore.PriorityUrgent:
+		weight = 4
+	}
+	if item.Status == domainchore.StatusOverdue {
+		weight *= 1.5
+	}
+	return weight
+}
+
 // RotateAssignment picks the least-loaded eligible member, breaking ties by
 // oldest known chore assignment and then stable user ID. It never trusts a
 // client-supplied member list and never assigns to disabled/expired accounts.
@@ -59,7 +79,7 @@ func (s *Service) RotateAssignment(ctx context.Context, choreID string) (*domain
     for _, item := range chores {
         if item == nil || item.AssignedUserID == "" || item.ID == task.ID { continue }
         if item.Status == domainchore.StatusPending || item.Status == domainchore.StatusOverdue {
-            activeLoad[item.AssignedUserID]++
+            activeLoad[item.AssignedUserID] += choreAssignmentWeight(item)
         }
         if item.CreatedAt.After(lastAssigned[item.AssignedUserID]) {
             lastAssigned[item.AssignedUserID] = item.CreatedAt
