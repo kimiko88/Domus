@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+	_ "time/tzdata"
 
 	domainmedicine "github.com/domus-hub/domus/internal/domain/medicine"
 	domainuser "github.com/domus-hub/domus/internal/domain/user"
