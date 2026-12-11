@@ -604,7 +604,7 @@ onMounted(loadData)
         </div>
       </div>
       <div class="document-note"><AlertTriangle :size="18" /><span>Le procedure sono una guida di primo intervento e non sostituiscono i soccorsi o un tecnico qualificato. Il safe-stop Domus può agire soltanto sugli attuatori realmente configurati; la presenza di una valvola registrata non certifica che sia fisicamente collegata.</span></div>
-      <div class="document-note"><CalendarClock :size="18" /><span>Gli alert usano il sistema notifiche già presente. La sequenza di escalation temporizzata verso contatti successivi (timeout, conferma di presa in carico e fallback telefonico) non è ancora implementata in questa versione.</span></div>
+      <div class="document-note"><CalendarClock :size="18" /><span>Gli allarmi inviano una notifica a tutta la famiglia tramite il bus Domus; se il safe-stop resta attivo, sono previsti tre solleciti automatici a 1, 3 e 5 minuti. Il reset autorizzato interrompe i successivi solleciti. L’escalation non effettua chiamate telefoniche automatiche.</span></div>
     </section>
 
     <section v-else class="tab-content">
