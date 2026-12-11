@@ -1103,6 +1103,7 @@
       "doorbellAlerts": "Gegensprechanlage und Türklingel",
       "financeAlerts": "Finanzmeldungen",
       "zeroDaysHint": "Mit 0 Tagen wird die Vorwarnung bei Ablauf deaktiviert.",
+      "maintenance": "Erinnerungen an die Wartung des Hauses",
       "medicineIntake": "Erinnerungen zur Medikamenteneinnahme"
 },
     "updated": "Aktualisiert",
