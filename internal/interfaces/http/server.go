@@ -1042,7 +1042,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				// Chores & Reminders
 				if srv.repos.Chores != nil {
-					choreService := appchore.NewService(srv.repos.Chores, srv.bus)
+					choreService := appchore.NewService(srv.repos.Chores, srv.bus).WithFamilyMembers(srv.repos.Users)
 					choreH := handlers.NewChoreHandler(srv.repos.Chores, choreService)
 					domainRouter.Route("/chores", func(chRouter chi.Router) {
 						chRouter.Get("/", choreH.List)
@@ -1054,6 +1054,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						chRouter.Delete("/{id}", choreH.Delete)
 						chRouter.Post("/{id}/complete", choreH.Complete)
 						chRouter.Post("/{id}/reopen", choreH.Reopen)
+						chRouter.With(domusmw.RequireSettingsPermission()).Post("/{id}/rotate", choreH.Rotate)
 					})
 				}
 
