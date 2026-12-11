@@ -4000,7 +4000,7 @@
     },
     "heatingRate": "Heizrate",
     "coolingRate": "Abkühlrate"
-  }
+  },
   "maintenanceAutomation": {
     "title": "Automatische Verknüpfungen",
     "createChore": "Familienaufgabe automatisch erstellen",
@@ -4019,5 +4019,5 @@
     "successDesc": "Die ausgewählten automatischen Verknüpfungen wurden erstellt.",
     "partialTitle": "Wartung gespeichert, Verknüpfungen teilweise fehlgeschlagen",
     "partialDesc": "Nicht abgeschlossen: {items}. Du kannst es über den Wartungseintrag erneut versuchen."
-  },
+  }
 }
