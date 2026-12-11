@@ -4000,7 +4000,7 @@
     },
     "heatingRate": "Velocidad de calentamiento",
     "coolingRate": "Velocidad de enfriamiento"
-  }
+  },
   "maintenanceAutomation": {
     "title": "Enlaces automáticos",
     "createChore": "Crear automáticamente una tarea familiar",
@@ -4019,5 +4019,5 @@
     "successDesc": "Se han creado los enlaces automáticos seleccionados.",
     "partialTitle": "Mantenimiento guardado con enlaces incompletos",
     "partialDesc": "No se pudo completar: {items}. Puedes volver a intentarlo desde la ficha de mantenimiento."
-  },
+  }
 }
