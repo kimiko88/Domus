@@ -4000,7 +4000,7 @@
     },
     "heatingRate": "Heating rate",
     "coolingRate": "Cooling rate"
-  }
+  },
   "maintenanceAutomation": {
     "title": "Automatic links",
     "createChore": "Automatically create a family task",
@@ -4019,5 +4019,5 @@
     "successDesc": "The selected automatic links have been created.",
     "partialTitle": "Maintenance saved with incomplete links",
     "partialDesc": "Could not complete: {items}. You can retry from the maintenance record."
-  },
+  }
 }
