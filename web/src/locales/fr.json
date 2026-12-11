@@ -3237,7 +3237,25 @@
     "actionDeleteFailed": "Impossible de supprimer l'action simulée.",
     "confirmDeleteAction": "Supprimer cette routine simulée ?",
     "deleteActionAria": "Supprimer la routine pour {entity}",
-    "removeAction": "Supprimer"
+    "removeAction": "Supprimer",
+    "commandTurnOn": "Allumer",
+    "commandTurnOff": "Éteindre",
+    "commandToggle": "Basculer",
+    "commandOpen": "Ouvrir",
+    "commandClose": "Fermer",
+    "daysOfWeek": "Jours de répétition",
+    "allDaysHelp": "Laissez vide pour répéter chaque jour.",
+    "everyDay": "Tous les jours",
+    "safeTargetsHint": "Seuls les éclairages, interrupteurs, volets et lecteurs multimédias sont autorisés.",
+    "weekdays": {
+      "mon": "Lundi",
+      "tue": "Mardi",
+      "wed": "Mercredi",
+      "thu": "Jeudi",
+      "fri": "Vendredi",
+      "sat": "Samedi",
+      "sun": "Dimanche"
+    }
   },
   "templates": {
     "title": "Entités template et capteurs virtuels",
