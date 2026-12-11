@@ -818,15 +818,15 @@ onMounted(loadData)
         <section class="maintenance-auto-links" :aria-label="t('maintenanceAutomation.title')">
           <h3>{{ t('maintenanceAutomation.title') }}</h3>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_create_chore" name="auto_create_chore" type="checkbox" :disabled="!maintenanceForm.due_at" />
+            <input v-model="maintenanceForm.auto_create_chore" name="auto_create_chore" type="checkbox" :disabled="!maintenanceForm.due_at && !maintenanceForm.auto_create_chore" />
             <span>{{ t('maintenanceAutomation.createChore') }}</span>
           </label>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_create_appointment" name="auto_create_appointment" type="checkbox" :disabled="!maintenanceForm.appointment_at" />
+            <input v-model="maintenanceForm.auto_create_appointment" name="auto_create_appointment" type="checkbox" :disabled="!maintenanceForm.appointment_at && !maintenanceForm.auto_create_appointment" />
             <span>{{ t('maintenanceAutomation.createAppointment') }}</span>
           </label>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_add_shopping_item" name="auto_add_shopping_item" type="checkbox" :disabled="!maintenanceForm.purchase_item.trim()" />
+            <input v-model="maintenanceForm.auto_add_shopping_item" name="auto_add_shopping_item" type="checkbox" :disabled="!maintenanceForm.purchase_item.trim() && !maintenanceForm.auto_add_shopping_item" />
             <span>{{ t('maintenanceAutomation.addShoppingItem') }}</span>
           </label>
         </section>
