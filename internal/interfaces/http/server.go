@@ -34,6 +34,7 @@ import (
 	"github.com/domus-hub/domus/internal/application/energy"
 	appfinance "github.com/domus-hub/domus/internal/application/finance"
 	apphelper "github.com/domus-hub/domus/internal/application/helper"
+	appintelligence "github.com/domus-hub/domus/internal/application/intelligence"
 	apphist "github.com/domus-hub/domus/internal/application/history"
 	applogbook "github.com/domus-hub/domus/internal/application/logbook"
 	appmedia "github.com/domus-hub/domus/internal/application/media"
@@ -209,6 +210,7 @@ type Server struct {
 	matterAdapter *matterplugin.Adapter
 	waterMonitor *appanomaly.WaterMonitor
 	waterMonitorCancel context.CancelFunc
+	intelligence *appintelligence.Correlator
 }
 
 
@@ -259,6 +261,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	for _, opt := range opts {
 		opt(srv)
+	}
+	if srv.bus != nil {
+		srv.intelligence = appintelligence.NewCorrelator(srv.bus)
 	}
 	srv.initializeVacationSimulator()
 	srv.matterAdapter = matterplugin.NewAdapter("matter", srv.bus)
@@ -777,6 +782,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 		// Domain repository routes (Areas, Devices, Entities)
 		if srv.repos != nil {
+			if srv.intelligence != nil {
+				intelligenceH := handlers.NewIntelligenceHandler(srv.intelligence)
+				domainRouter.Route("/intelligence", func(iRouter chi.Router) {
+					iRouter.Get("/insights", intelligenceH.ListRecent)
+				})
+			}
 			areaH := handlers.NewAreaHandler(srv.repos.Areas)
 			deviceH := handlers.NewDeviceHandler(srv.repos.Devices).
 				WithEntities(srv.repos.Entities).
@@ -1912,6 +1923,7 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopPredictiveClimateScheduler(ctx)
+	if s.intelligence != nil { s.intelligence.Close(); s.intelligence = nil }
 	if s.vacationSim != nil {
 		s.vacationSim.Stop()
 		if s.vacationCancel != nil {
