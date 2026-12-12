@@ -23,7 +23,10 @@
               "name": "Pasta senza glutine",
               "quantity": 180,
               "unit": "g",
-              "note": "Controllare i tempi di cottura indicati sulla confezione."
+              "note": "Controllare i tempi di cottura indicati sulla confezione.",
+              "allergens": [
+                "soia"
+              ]
             }
           ]
         },
