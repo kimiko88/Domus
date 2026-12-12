@@ -42,6 +42,14 @@
           "text": "Condisci con la salsa di pomodoro e servi.",
           "time_minutes": 5
         }
+      ],
+      "appliances": [
+        "forno"
+      ],
+      "equipment": [
+        "teglia",
+        "coltello",
+        "tagliere"
       ]
     }
   ]
