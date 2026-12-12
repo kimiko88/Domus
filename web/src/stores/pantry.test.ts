@@ -273,8 +273,8 @@ describe('Pantry Store bulk recipe deletion', () => {
   it('deletes selected recipes sequentially and refreshes cookable results', async () => {
     const store = usePantryStore()
     store.recipes = [
-      { ...mockRecipe, id: 'recipe-1' },
-      { ...mockRecipe, id: 'recipe-2', title: 'Risotto' }
+      { id: 'recipe-1', title: 'Pasta', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' },
+      { id: 'recipe-2', title: 'Risotto', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' }
     ]
     vi.mocked(apiClient.delete).mockResolvedValue({})
     vi.mocked(apiClient.get).mockResolvedValue([])
