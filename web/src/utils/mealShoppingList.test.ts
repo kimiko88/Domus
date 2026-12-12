@@ -57,14 +57,20 @@ describe('weekly meal shopping list', () => {
     ])
   })
 
-  it('does not subtract stock measured in a different unit', () => {
+  it('converts compatible stock units and ignores incompatible units', () => {
     const meals = [{
-      recipe: recipe('Pasta', [{ name: 'Latte', quantity: 500, unit: 'ml' }]),
+      recipe: recipe('Pasta', [
+        { name: 'Latte', quantity: 500, unit: 'ml' },
+        { name: 'Farina', quantity: 500, unit: 'g' }
+      ]),
       persons_count: 2
     }]
 
-    expect(calculateMissingShoppingItems(meals, [stock('Latte', 1, 'l')])).toEqual([
-      { name: 'Latte', quantity: 500, unit: 'ml' }
+    expect(calculateMissingShoppingItems(meals, [
+      stock('Latte', 1, 'l'),
+      stock('Farina', 1, 'pz')
+    ])).toEqual([
+      { name: 'Farina', quantity: 500, unit: 'g' }
     ])
   })
 
