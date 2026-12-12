@@ -998,6 +998,7 @@ export interface RecipeIngredientSubstitution {
   quantity: number
   unit: PantryUnit
   note?: string
+  allergens?: string[]
 }
 
 export interface RecipeIngredient {
