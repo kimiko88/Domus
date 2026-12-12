@@ -83,6 +83,16 @@
             "$ref": "#/$defs/ingredient"
           }
         },
+        "appliances": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        },
+        "equipment": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        },
         "steps": {
           "type": "array",
           "maxItems": 100,
