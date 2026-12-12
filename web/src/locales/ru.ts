@@ -4,7 +4,6 @@ import en from './en.json'
 // remaining hard-coded copy is migrated to vue-i18n.
 let ru = {
   ...en,
-  common: { ...en.common, pagination: { label: "Постраничная навигация", summary: "Показано {start}–{end} из {total}", perPage: "На странице", previous: "Назад", next: "Далее", pageOf: "Страница {page} из {pages}" } },
   maintenanceAutomation: {...en.maintenanceAutomation, ...{"title": "Автоматические связи",
     "createChore": "Автоматически создать семейную задачу",
     "createAppointment": "Автоматически добавить встречу в календарь",
@@ -70,7 +69,9 @@ let ru = {
     tooLargeMessage: "Максимальный размер файла — 12 МиБ."
   },
   common: {
-    ...en.common, done: 'Готово', menu: 'Меню', navigation: 'Основная навигация',
+    ...en.common,
+    pagination: { label: "Постраничная навигация", summary: "Показано {start}–{end} из {total}", perPage: "На странице", previous: "Назад", next: "Далее", pageOf: "Страница {page} из {pages}" },
+    done: 'Готово', menu: 'Меню', navigation: 'Основная навигация',
     ok: 'ОК', cancel: 'Отмена', close: 'Закрыть', save: 'Сохранить', edit: 'Изменить',
     delete: 'Удалить', search: 'Поиск...', loading: 'Загрузка...',
     error: 'Ошибка', success: 'Операция успешно выполнена',
