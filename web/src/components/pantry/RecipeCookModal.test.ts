@@ -87,20 +87,29 @@ describe('RecipeCookModal', () => {
     )
     const recipeWithMissingMilk = {
       ...recipe,
+      allergens: [],
       ingredients: [{
         id: 'milk-ingredient', name: 'Latte', quantity: 200, unit: 'ml' as const,
         is_optional: false,
-        substitutions: [{ name: 'Bevanda di avena', quantity: 200, unit: 'ml' as const, note: 'Alternativa disponibile.' }]
+        allergens: ['latte'],
+        substitutions: [{
+          name: 'Bevanda di avena', quantity: 200, unit: 'ml' as const,
+          note: 'Alternativa disponibile.', allergens: ['soia']
+        }]
       }]
     }
     const wrapper = mountCookingModal(recipeWithMissingMilk)
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Bevanda di avena')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Disponibile in dispensa')
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('soia')
+    expect(wrapper.get('.recipe-cook-allergens').text()).not.toContain('latte')
     const originalButton = wrapper.findAll('.substitution-choice').find(button => button.text().includes('Usa ingrediente originale'))
     expect(originalButton).toBeDefined()
     await originalButton!.trigger('click')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Latte')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Quantità mancante')
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('latte')
+    expect(wrapper.get('.recipe-cook-allergens').text()).not.toContain('soia')
     wrapper.unmount()
   })
 
