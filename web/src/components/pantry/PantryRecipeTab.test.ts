@@ -66,4 +66,42 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     expect(wrapper.emitted('delete-recipes')?.[0]).toEqual([['recipe-1']])
   })
 
+  it('filters recipes by personal favorites and persists favorite changes', async () => {
+    const recipe = {
+      id: 'recipe-favorite', title: 'Risotto', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '[{"step":1,"text":"Mescola","time_minutes":1}]', ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    localStorage.setItem('domus.pantry.recipe-favorites.v1', JSON.stringify([recipe.id]))
+    const wrapper = mount(PantryRecipeTab, {
+      props: { recipes: [recipe], cookableResults: [] },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
+    expect(wrapper.find('.recipe-card').exists()).toBe(true)
+    await wrapper.get('[aria-label="Rimuovi dai preferiti"]').trigger('click')
+    expect(localStorage.getItem('domus.pantry.recipe-favorites.v1')).toBe('[]')
+    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
+    expect(wrapper.find('.recipe-card').exists()).toBe(false)
+  })
+
+  it('opens the large cooking view from a recipe title', async () => {
+    const recipe = {
+      id: 'recipe-cook', title: 'Pasta al forno', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '[{"step":1,"text":"Cuoci la pasta","time_minutes":5}]', ingredients: [],
+      appliances: ['forno'], equipment: ['teglia'],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mount(PantryRecipeTab, {
+      props: { recipes: [recipe], cookableResults: [] },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('.recipe-title-open').trigger('click')
+    expect(wrapper.get('[aria-labelledby="recipe-cook-title"]').text()).toContain('Pasta al forno')
+    expect(wrapper.text()).toContain('forno')
+    expect(wrapper.text()).toContain('teglia')
+  })
+
 })
