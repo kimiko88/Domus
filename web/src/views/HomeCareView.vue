@@ -844,7 +844,7 @@ onMounted(loadData)
         <div class="modal-heading"><div><h2>Nuovo impianto</h2><p>Registra i dati utili per manutenzione e garanzia.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showAssetForm = false"><X :size="18" /></button></div>
         <label>Nome impianto *<input v-model="assetForm.name" required maxlength="150" placeholder="Es. Caldaia piano terra" /></label>
         <div class="form-grid">
-          <label>Categoria<select v-model="assetForm.category"><option value="boiler">Caldaia</option><option value="air_conditioner">Climatizzatore</option><option value="filter">Filtro</option><option value="appliance">Elettrodomestico</option><option value="photovoltaic">Fotovoltaico</option><option value="electrical">Impianto elettrico</option><option value="plumbing">Idraulica</option><option value="safety">Sicurezza</option><option value="other">{{ t('manuals.categories.other') }}</option></select></label>
+          <label>Categoria<select v-model="assetForm.category"><option value="boiler">Caldaia</option><option value="air_conditioner">Climatizzatore</option><option value="filter">Filtro</option><option value="appliance">Elettrodomestico</option><option value="photovoltaic">Fotovoltaico</option><option value="electrical">Impianto elettrico</option><option value="plumbing">Idraulica</option><option value="safety">Sicurezza</option><option value="other">Altro</option></select></label>
           <label>Posizione<input v-model="assetForm.location" placeholder="Locale tecnico, cucina…" /></label>
           <label>Marca<input v-model="assetForm.manufacturer" /></label>
           <label>Modello<input v-model="assetForm.model" /></label>
@@ -868,7 +868,7 @@ onMounted(loadData)
         <label>Impianto<select v-model="maintenanceForm.asset_id"><option value="">Generale / non associato</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
         <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="150" placeholder="Es. Revisione annuale caldaia" /></label>
         <div class="form-grid">
-          <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">{{ t('manuals.categories.warranty') }}</option><option value="other">{{ t('manuals.categories.other') }}</option></select></label>
+          <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">Garanzia</option><option value="other">Altro</option></select></label>
           <label>Scadenza<input v-model="maintenanceForm.due_at" type="datetime-local" /></label>
           <label>Appuntamento tecnico<input v-model="maintenanceForm.appointment_at" type="datetime-local" /></label>
           <label>Ricorrenza<select v-model="maintenanceForm.recurrence"><option value="none">Nessuna</option><option value="monthly">Mensile</option><option value="yearly">Annuale</option><option value="weekly">Settimanale</option><option value="daily">Giornaliera</option></select></label>
