@@ -75,7 +75,7 @@ const emit = defineEmits<{
   (e: 'delete-recipes', ids: string[]): void
   (e: 'schedule-recipe', recipe: Recipe): void
   (e: 'import-recipes', recipes: RecipeImportPayload[]): void
-  (e: 'filter-change', filters: { category: RecipeCategory | 'all'; search: string; excludeAllergens: string[]; favoriteIds?: string[] }): void
+  (e: 'filter-change', filters: { category: RecipeCategory | 'all'; search: string; excludeAllergens: string[]; favoriteIds?: string[]; onlyCookable: boolean }): void
   (e: 'page-change', page: number): void
   (e: 'page-size-change', pageSize: number): void
 }>()
@@ -149,7 +149,7 @@ const filteredRecipes = computed(() => props.recipes.filter((recipe) => {
 
 let filterTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  [selectedCategory, searchQuery, selectedAllergens, showFavoritesOnly, favoriteRecipeIds],
+  [selectedCategory, searchQuery, selectedAllergens, showFavoritesOnly, favoriteRecipeIds, onlyCookable],
   () => {
     if (filterTimer) clearTimeout(filterTimer)
     filterTimer = setTimeout(() => {
@@ -157,7 +157,8 @@ watch(
         category: selectedCategory.value,
         search: searchQuery.value.trim(),
         excludeAllergens: [...selectedAllergens.value],
-        favoriteIds: showFavoritesOnly.value ? [...favoriteRecipeIds.value] : undefined
+        favoriteIds: showFavoritesOnly.value ? [...favoriteRecipeIds.value] : undefined,
+        onlyCookable: onlyCookable.value
       })
     }, 250)
   },
@@ -170,14 +171,6 @@ onBeforeUnmount(() => {
 const allFilteredSelected = computed(() =>
   filteredRecipes.value.length > 0 &&
   filteredRecipes.value.every((recipe) => selectedRecipeIds.value.includes(recipe.id))
-)
-
-watch(
-  () => props.recipes.map((recipe) => recipe.id),
-  (currentIds) => {
-    const current = new Set(currentIds)
-    selectedRecipeIds.value = selectedRecipeIds.value.filter((id) => current.has(id))
-  }
 )
 
 function getCategoryLabel(cat: RecipeCategory): string {
