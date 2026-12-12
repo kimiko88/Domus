@@ -1,9 +1,9 @@
 package pantry
 
 import (
+	"math"
 	"strings"
 	"time"
-	"math"
 )
 
 // RecipeCategory represents culinary courses.
@@ -73,7 +73,7 @@ type Recipe struct {
 	Appliances      []string           `json:"appliances,omitempty"`
 	Equipment       []string           `json:"equipment,omitempty"`
 	Allergens       []string           `json:"allergens,omitempty"`
-	Nutrition       *RecipeNutrition   `json:"nutrition,omitempty"
+	Nutrition       *RecipeNutrition   `json:"nutrition,omitempty"`
 	Storage         *RecipeStorage     `json:"storage,omitempty"`
 	Tags            []string           `json:"tags,omitempty"`
 	PrepAhead       []RecipePrepTask   `json:"prep_ahead,omitempty"`
