@@ -11,7 +11,8 @@ import type {
   CookableRecipeResult,
   MealPlan,
   Receipt,
-  ReceiptImportResult
+  ReceiptImportResult,
+  PaginatedResponse
 } from '../api/types'
 
 export const usePantryStore = defineStore('pantry', () => {
@@ -23,6 +24,21 @@ export const usePantryStore = defineStore('pantry', () => {
   const mealPlans = ref<MealPlan[]>([])
   const parsedReceipt = ref<Receipt | null>(null)
   const receiptHistory = ref<Receipt[]>([])
+  const itemsTotal = ref(0)
+  const itemsPage = ref(1)
+  const itemsPageSize = ref(25)
+  const recipesTotal = ref(0)
+  const recipesPage = ref(1)
+  const recipesPageSize = ref(25)
+  const recipesTotalPages = ref(0)
+  let currentRecipeQuery: {
+    category?: string
+    search?: string
+    excludeAllergens?: string[]
+    ids?: string[]
+    page?: number
+    pageSize?: number
+  } = {}
 
   const selectedCategory = ref<PantryCategory | 'all'>('all')
   const selectedLocation = ref<PantryLocation | 'all'>('all')
@@ -47,7 +63,7 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- COMPUTED ---
 
-  const totalItemsCount = computed(() => items.value.length)
+  const totalItemsCount = computed(() => itemsTotal.value)
   const lowStockCount = computed(() => lowStockItems.value.length)
   const expiringCount = computed(() => expiringItems.value.length)
   const cookableCount = computed(() => cookableRecipes.value.filter((c) => c.is_cookable).length)
@@ -83,16 +99,28 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- PANTRY ACTIONS ---
 
-  async function fetchPantryItems(category?: string, location?: string): Promise<PantryItem[]> {
+  async function fetchPantryItems(
+    category?: string,
+    location?: string,
+    options: { search?: string; page?: number; pageSize?: number } = {}
+  ): Promise<PantryItem[]> {
     try {
       loading.value = true
       error.value = null
-      const params: Record<string, string> = {}
+      const page = Math.max(1, options.page ?? itemsPage.value)
+      const pageSize = [10, 25, 100].includes(options.pageSize ?? itemsPageSize.value)
+        ? (options.pageSize ?? itemsPageSize.value)
+        : 25
+      const params: Record<string, string | number> = { page, page_size: pageSize }
       if (category && category !== 'all') params.category = category
       if (location && location !== 'all') params.location = location
+      if (options.search?.trim()) params.q = options.search.trim()
 
-      const data = await apiClient.get<PantryItem[]>('/api/v1/pantry/items', params)
-      items.value = data ?? []
+      const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', params)
+      items.value = response.items ?? []
+      itemsTotal.value = response.total ?? items.value.length
+      itemsPage.value = response.page ?? page
+      itemsPageSize.value = response.page_size ?? pageSize
       return items.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
@@ -210,15 +238,35 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- RECIPE ACTIONS ---
 
-  async function fetchRecipes(category?: string): Promise<Recipe[]> {
+  async function fetchRecipes(options: string | {
+    category?: string
+    search?: string
+    excludeAllergens?: string[]
+    ids?: string[]
+    page?: number
+    pageSize?: number
+  } = {}): Promise<Recipe[]> {
     try {
       loading.value = true
       error.value = null
-      const params: Record<string, string> = {}
-      if (category && category !== 'all') params.category = category
+      const query = typeof options === 'string' ? { category: options } : options
+      currentRecipeQuery = { ...currentRecipeQuery, ...query }
+      const page = Math.max(1, query.page ?? recipesPage.value)
+      const pageSize = [10, 25, 100].includes(query.pageSize ?? recipesPageSize.value)
+        ? (query.pageSize ?? recipesPageSize.value)
+        : 25
+      const params: Record<string, string | number> = { page, page_size: pageSize }
+      if (query.category && query.category !== 'all') params.category = query.category
+      if (query.search?.trim()) params.q = query.search.trim()
+      if (query.excludeAllergens?.length) params.exclude_allergen = query.excludeAllergens.join(',')
+      if (query.ids) params.ids = query.ids.join(',')
 
-      const data = await apiClient.get<Recipe[]>('/api/v1/recipes', params)
-      recipes.value = data ?? []
+      const response = await apiClient.get<PaginatedResponse<Recipe>>('/api/v1/recipes', params)
+      recipes.value = response.items ?? []
+      recipesTotal.value = response.total ?? recipes.value.length
+      recipesPage.value = response.page ?? page
+      recipesPageSize.value = response.page_size ?? pageSize
+      recipesTotalPages.value = response.total_pages ?? Math.ceil(recipesTotal.value / recipesPageSize.value)
       return recipes.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
@@ -228,9 +276,15 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
-  async function fetchCookableRecipes(): Promise<CookableRecipeResult[]> {
+  async function fetchCookableRecipes(recipeIds?: string[]): Promise<CookableRecipeResult[]> {
     try {
-      const data = await apiClient.get<CookableRecipeResult[]>('/api/v1/recipes/cookable')
+      if (recipeIds && recipeIds.length === 0) {
+        cookableRecipes.value = []
+        return cookableRecipes.value
+      }
+      const params: Record<string, string> = {}
+      if (recipeIds) params.ids = recipeIds.join(',')
+      const data = await apiClient.get<CookableRecipeResult[]>('/api/v1/recipes/cookable', params)
       cookableRecipes.value = data ?? []
       return cookableRecipes.value
     } catch (err: any) {
