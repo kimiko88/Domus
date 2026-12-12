@@ -20,7 +20,7 @@ const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
 const activeTimers = ref<number[]>([])
 const finishedTimers = ref<number[]>([])
-const substitutionSelections = ref<Record<string, string>>({})
+const substitutionSelections = ref<Record<string, string | null>>({})
 const leftoverPortions = ref(0)
 const leftoverLocation = ref<'fridge' | 'freezer'>('fridge')
 const leftoverSaving = ref(false)
@@ -134,9 +134,14 @@ const scaledIngredients = computed(() => {
       return { ...substitution, scaledQuantity: quantity, available: stock.available, unitCost: stock.unitCost, priceComplete: stock.priceComplete }
     })
     const selectionKey = ingredient.id || ingredient.name
+    const hasExplicitSelection = Object.prototype.hasOwnProperty.call(substitutionSelections.value, selectionKey)
     const explicitlySelected = substitutionSelections.value[selectionKey]
-    const selectedAlternative = explicitlySelected ? alternatives.find(item => item.name === explicitlySelected) : undefined
-    const suggestedAlternative = !originalStock.available ? alternatives.find(item => item.available) : undefined
+    const selectedAlternative = typeof explicitlySelected === 'string'
+      ? alternatives.find(item => item.name === explicitlySelected)
+      : undefined
+    const suggestedAlternative = !hasExplicitSelection && !originalStock.available
+      ? alternatives.find(item => item.available)
+      : undefined
     const chosenSubstitution = selectedAlternative || suggestedAlternative
     return {
       ...ingredient,
@@ -195,10 +200,10 @@ function initializeCooking() {
 watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
 
 function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
-  const next = { ...substitutionSelections.value }
-  if (substituteName) next[ingredientKey] = substituteName
-  else delete next[ingredientKey]
-  substitutionSelections.value = next
+  substitutionSelections.value = {
+    ...substitutionSelections.value,
+    [ingredientKey]: substituteName
+  }
 }
 
 function toggleStep(step: number, checked: boolean) {
