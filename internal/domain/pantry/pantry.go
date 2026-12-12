@@ -14,6 +14,7 @@ var (
 	ErrInvalidThreshold    = errors.New("pantry: threshold cannot be negative")
 	ErrItemNotFound        = errors.New("pantry: item not found")
 	ErrInvalidRecipeTitle  = errors.New("pantry: recipe title cannot be empty")
+	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
 	ErrInvalidPortions     = errors.New("pantry: portions base must be strictly positive (>= 1)")
 	ErrRecipeNotFound      = errors.New("pantry: recipe not found")
 	ErrInvalidMealDate     = errors.New("pantry: meal plan date must follow YYYY-MM-DD")
