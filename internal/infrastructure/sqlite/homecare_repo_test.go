@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -176,4 +177,55 @@ func TestUtilityMeterReadingRepository_RejectsInvalidValues(t *testing.T) {
 	require.Error(t, err)
 	_, err = repo.Record(ctx, "missing-meter", 10, time.Now())
 	require.ErrorIs(t, err, domainenergy.ErrMeterNotFound)
+}
+
+func TestHomeCareRepository_CompressesOnlyWhenItSavesSpace(t *testing.T) {
+	db := openHomeCareTestDB(t)
+	ctx := context.Background()
+	repo := sqlite.NewHomeCareRepository(db)
+	cipher, err := crypto.NewEnvelopeCipher([]byte("test-homecare-master-key"))
+	require.NoError(t, err)
+	repo.WithCipher(cipher)
+
+	payload := bytes.Repeat([]byte("manuale-di-manutenzione-domus-"), 8192)
+	sum := sha256.Sum256(payload)
+	doc := &domainhome.Document{
+		ID: "compressed-manual", Title: "Manuale testo", Category: "manual",
+		Filename: "manuale.txt", ContentType: "text/plain", SizeBytes: int64(len(payload)),
+		SHA256: hex.EncodeToString(sum[:]), Content: payload, CreatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateDocument(ctx, doc))
+	require.Equal(t, "gzip", doc.ContentEncoding)
+	require.Less(t, doc.StoredSizeBytes, doc.SizeBytes)
+
+	stored, err := repo.GetDocument(ctx, doc.ID)
+	require.NoError(t, err)
+	require.Equal(t, payload, stored.Content)
+	require.Equal(t, doc.SHA256, stored.SHA256)
+	require.Equal(t, "gzip", stored.ContentEncoding)
+	require.Less(t, stored.StoredSizeBytes, stored.SizeBytes)
+
+	listing, err := repo.ListDocuments(ctx, "", "")
+	require.NoError(t, err)
+	require.Len(t, listing, 1)
+	require.Empty(t, listing[0].Content)
+	require.Equal(t, doc.SourceURL, listing[0].SourceURL)
+}
+
+func TestHomeCareRepository_LeavesAlreadyCompressedPDFUncompressed(t *testing.T) {
+	db := openHomeCareTestDB(t)
+	ctx := context.Background()
+	repo := sqlite.NewHomeCareRepository(db)
+	payload := append([]byte("%PDF-1.7\\n"), bytes.Repeat([]byte{0x9a, 0x31, 0x7f, 0x80}, 2048)...)
+	sum := sha256.Sum256(payload)
+	doc := &domainhome.Document{
+		ID: "pdf-identity", Title: "Manuale PDF", Category: "manual",
+		Filename: "manuale.pdf", ContentType: "application/pdf", SizeBytes: int64(len(payload)),
+		SHA256: hex.EncodeToString(sum[:]), Content: payload, CreatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateDocument(ctx, doc))
+	require.Equal(t, "identity", doc.ContentEncoding)
+	stored, err := repo.GetDocument(ctx, doc.ID)
+	require.NoError(t, err)
+	require.Equal(t, payload, stored.Content)
 }
