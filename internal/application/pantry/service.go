@@ -332,10 +332,12 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 			ID:           uuid.NewString(),
 			RecipeID:     id,
 			PantryItemID: ing.PantryItemID,
-			Name:         ing.Name,
-			Quantity:     ing.Quantity,
-			Unit:         ing.Unit,
-			IsOptional:   ing.IsOptional,
+			Name:          ing.Name,
+			Quantity:      ing.Quantity,
+			Unit:          ing.Unit,
+			IsOptional:    ing.IsOptional,
+			Allergens:     ing.Allergens,
+			Substitutions: ing.Substitutions,
 		}
 	}
 
