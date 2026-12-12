@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import PantryRecipeTab from './PantryRecipeTab.vue'
 import { i18n } from '../../locales'
 import type { Recipe } from '../../api/types'
@@ -7,7 +8,7 @@ import type { Recipe } from '../../api/types'
 function mountRecipeTab(recipes: Recipe[] = []) {
   return mount(PantryRecipeTab, {
     props: { recipes, cookableResults: [] },
-    global: { plugins: [i18n], stubs: { teleport: true } }
+    global: { plugins: [i18n, createPinia()], stubs: { teleport: true } }
   })
 }
 
