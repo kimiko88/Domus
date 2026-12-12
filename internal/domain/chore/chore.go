@@ -167,6 +167,23 @@ type Repository interface {
 }
 
 // Filter specifies query criteria for listing chores.
+// PagedRepository is an optional bounded-list extension for chore repositories.
+type PagedRepository interface {
+	ListPage(ctx context.Context, filter Filter, limit, offset int) ([]*Chore, int, error)
+}
+
+// Stats contains aggregate chore counts independently of the visible page.
+type Stats struct {
+	Total     int `json:"total"`
+	Pending   int `json:"pending"`
+	Overdue   int `json:"overdue"`
+	Completed int `json:"completed"`
+}
+
+type StatsRepository interface {
+	GetStats(ctx context.Context) (Stats, error)
+}
+
 type Filter struct {
 	Status         Status
 	AssignedUserID string
