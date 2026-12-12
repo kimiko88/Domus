@@ -198,11 +198,13 @@ func (s *Service) AdjustQuantity(ctx context.Context, id string, delta float64) 
 // --- RECIPES ---
 
 type RecipeIngredientRequest struct {
-	PantryItemID *string     `json:"pantry_item_id,omitempty"`
-	Name         string      `json:"name"`
-	Quantity     float64     `json:"quantity"`
-	Unit         domain.Unit `json:"unit"`
-	IsOptional   bool        `json:"is_optional"`
+	PantryItemID  *string                                `json:"pantry_item_id,omitempty"`
+	Name          string                                 `json:"name"`
+	Quantity      float64                                `json:"quantity"`
+	Unit          domain.Unit                            `json:"unit"`
+	IsOptional    bool                                   `json:"is_optional"`
+	Allergens     []string                               `json:"allergens,omitempty"`
+	Substitutions []domain.RecipeIngredientSubstitution `json:"substitutions,omitempty"`
 }
 
 type CreateRecipeRequest struct {
@@ -217,6 +219,13 @@ type CreateRecipeRequest struct {
 	Appliances      []string                  `json:"appliances,omitempty"`
 	Equipment       []string                  `json:"equipment,omitempty"`
 	Ingredients     []RecipeIngredientRequest `json:"ingredients"`
+	Allergens       []string                  `json:"allergens,omitempty"`
+	Nutrition       *domain.RecipeNutrition   `json:"nutrition,omitempty"`
+	Storage         *domain.RecipeStorage     `json:"storage,omitempty"`
+	Tags            []string                  `json:"tags,omitempty"`
+	PrepAhead       []domain.RecipePrepTask   `json:"prep_ahead,omitempty"`
+	PersonalNotes   string                    `json:"personal_notes,omitempty"`
+	FamilyRating    float64                   `json:"family_rating,omitempty"`
 }
 
 func normalizeRecipeTitle(title string) string {
@@ -250,7 +259,9 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 			Name:         ing.Name,
 			Quantity:     ing.Quantity,
 			Unit:         ing.Unit,
-			IsOptional:   ing.IsOptional,
+			IsOptional:    ing.IsOptional,
+			Allergens:     ing.Allergens,
+			Substitutions: ing.Substitutions,
 		}
 	}
 
@@ -266,6 +277,13 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 		ImageURL:        req.ImageURL,
 		Appliances:      req.Appliances,
 		Equipment:       req.Equipment,
+		Allergens:       req.Allergens,
+		Nutrition:       req.Nutrition,
+		Storage:         req.Storage,
+		Tags:            req.Tags,
+		PrepAhead:       req.PrepAhead,
+		PersonalNotes:   req.PersonalNotes,
+		FamilyRating:    req.FamilyRating,
 		Ingredients:     ingredients,
 		CreatedAt:       now,
 		UpdatedAt:       now,
@@ -320,6 +338,13 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	existing.ImageURL = req.ImageURL
 	existing.Appliances = req.Appliances
 	existing.Equipment = req.Equipment
+	existing.Allergens = req.Allergens
+	existing.Nutrition = req.Nutrition
+	existing.Storage = req.Storage
+	existing.Tags = req.Tags
+	existing.PrepAhead = req.PrepAhead
+	existing.PersonalNotes = req.PersonalNotes
+	existing.FamilyRating = req.FamilyRating
 	existing.Ingredients = ingredients
 	existing.UpdatedAt = time.Now().UTC()
 
