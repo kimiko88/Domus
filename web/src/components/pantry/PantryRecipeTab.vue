@@ -34,6 +34,7 @@ const favoritesStorageKey = 'domus.pantry.recipe-favorites.v1'
 const favoriteRecipeIds = ref<string[]>([])
 const showFavoritesOnly = ref(false)
 const openedRecipe = ref<Recipe | null>(null)
+const favoriteCount = computed(() => props.recipes.filter(recipe => isFavorite(recipe.id)).length)
 
 onMounted(() => {
   try {
@@ -250,7 +251,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           :aria-pressed="showFavoritesOnly"
           :class="{ active: showFavoritesOnly }"
           @click="showFavoritesOnly = !showFavoritesOnly"
-        ><Star :size="15" /> {{ t('pantry.view.favoritesOnly') }} <span>{{ favoriteRecipeIds.length }}</span></button>
+        ><Star :size="15" /> {{ t('pantry.view.favoritesOnly') }} <span>{{ favoriteCount }}</span></button>
       </div>
       <div class="recipe-view-controls" role="group" :aria-label="t('pantry.view.recipeDisplayMode')">
         <button
