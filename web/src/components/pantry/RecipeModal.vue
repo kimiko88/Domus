@@ -546,17 +546,17 @@ function handleSubmit() {
                 >
                   <Trash2 :size="16" />
                 </button>
-              </div>
-              <div class="ingredient-extra-fields">
-                <label class="form-group">
-                  <span class="form-label">{{ t('pantry.view.recipeEditor.ingredientAllergensLabel') }}</span>
-                  <input v-model="ing.allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.ingredientAllergensPlaceholder')" />
-                </label>
-                <label class="form-group">
-                  <span class="form-label">{{ t('pantry.view.recipeEditor.substitutionsLabel') }}</span>
-                  <textarea v-model="ing.substitutionsText" class="form-control kitchen-list-textarea" rows="2" :placeholder="t('pantry.view.recipeEditor.substitutionsPlaceholder')"></textarea>
-                </label>
-                <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.substitutionsHint') }}</p>
+                <div class="ingredient-extra-fields">
+                  <label class="form-group">
+                    <span class="form-label">{{ t('pantry.view.recipeEditor.ingredientAllergensLabel') }}</span>
+                    <input v-model="ing.allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.ingredientAllergensPlaceholder')" />
+                  </label>
+                  <label class="form-group">
+                    <span class="form-label">{{ t('pantry.view.recipeEditor.substitutionsLabel') }}</span>
+                    <textarea v-model="ing.substitutionsText" class="form-control kitchen-list-textarea" rows="2" :placeholder="t('pantry.view.recipeEditor.substitutionsPlaceholder')"></textarea>
+                  </label>
+                  <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.substitutionsHint') }}</p>
+                </div>
               </div>
             </div>
           </div>
