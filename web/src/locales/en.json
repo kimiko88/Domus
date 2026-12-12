@@ -3979,7 +3979,8 @@
         "leftoversSuffix": "leftovers",
         "stockAvailable": "Available in pantry",
         "stockMissing": "Missing from pantry",
-        "useOriginalIngredient": "Use original ingredient"
+        "useOriginalIngredient": "Use original ingredient",
+        "substitutionAllergensUnknown": "The substitute's allergens have not been declared. Check the product label and possible cross-contamination."
       },
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
