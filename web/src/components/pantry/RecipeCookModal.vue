@@ -46,9 +46,9 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
       // Older recipes may contain plain text; fall through to line parsing.
     }
   }
-  return trimmed.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map((text, index) => ({
+  return trimmed.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((text, index) => ({
     step: index + 1,
-    text: text.replace(/^\\d+[.)-]\\s*/, ''),
+    text: text.replace(/^\d+[.)-]\s*/, ''),
     time_minutes: 0
   }))
 }
