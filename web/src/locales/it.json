@@ -3807,7 +3807,12 @@
         "create": "Crea ricetta",
         "titleRequired": "Il titolo della ricetta è obbligatorio.",
         "portionsRequired": "Le porzioni base devono essere almeno 1.",
-        "ingredientRequired": "Aggiungi almeno un ingrediente alla ricetta."
+        "ingredientRequired": "Aggiungi almeno un ingrediente alla ricetta.",
+        "appliancesLabel": "Elettrodomestici",
+        "appliancesPlaceholder": "Es. forno, friggitrice ad aria, planetaria…",
+        "equipmentLabel": "Strumenti e utensili",
+        "equipmentPlaceholder": "Es. teglia, frusta, coltello, bilancia…",
+        "equipmentHint": "Inserisci un elemento per riga, oppure separa gli elementi con virgole o punti e virgola."
       },
       "kpis": {
         "totalItems": "Articoli in dispensa",
@@ -3879,7 +3884,30 @@
       "confirmDeleteSelectedRecipes": "Eliminare definitivamente {count} ricette selezionate?",
       "deletedSelectedRecipes": "Eliminate {count} ricette.",
       "partialDeleteSelectedRecipes": "Eliminate {deleted}; non eliminate: {failed}.",
-      "duplicateRecipeTitle": "Esiste già una ricetta con questo nome. Modifica il titolo per evitare duplicati."
+      "duplicateRecipeTitle": "Esiste già una ricetta con questo nome. Modifica il titolo per evitare duplicati.",
+      "favoritesOnly": "Solo preferite",
+      "addFavorite": "Aggiungi ai preferiti",
+      "removeFavorite": "Rimuovi dai preferiti",
+      "recipeCooking": {
+        "mode": "Modalità preparazione",
+        "open": "Apri e cucina",
+        "close": "Chiudi ricetta",
+        "prepTime": "Preparazione {minutes} min",
+        "cookTime": "Cottura {minutes} min",
+        "portions": "porzioni",
+        "adjustPortions": "Porzioni da preparare",
+        "progress": "Avanzamento",
+        "appliances": "Elettrodomestici necessari",
+        "equipment": "Strumenti necessari",
+        "ingredients": "Ingredienti e quantità",
+        "optional": "facoltativo",
+        "steps": "Procedimento passo dopo passo",
+        "stepTime": "{minutes} min",
+        "stepTimeTotal": "Tempo indicativo passaggi: {minutes} min",
+        "noSteps": "Questa ricetta non ha ancora passaggi dettagliati.",
+        "reset": "Azzera checklist",
+        "allDone": "Hai completato tutti i passaggi. Buon appetito!"
+      }
     },
     "weeklyPlanStartDate": "Inizio settimana",
     "weeklyPlanSelectedCount": "{count} pasti selezionati",
