@@ -58,6 +58,7 @@ Puoi registrare una terapia per un familiare con ruolo autorizzato alla gestione
 
 1. In **Dispensa & Ricettario**, registra gli alimenti con quantità, unità e, quando utile, scadenza e soglia minima.
 2. Aggiungi le ricette e collega gli ingredienti alle scorte quando possibile.
+   - Per inserire più ricette in una volta, apri la scheda Ricettario, premi **Importa JSON**, scarica il template, compilalo e ricarica il file. Controlla l’anteprima e correggi eventuali errori prima di confermare.
 3. Apri **Pianifica i pasti** e imposta il numero di persone.
 4. Domus propone slot per i sette giorni successivi, tenendo conto dei piani già presenti, degli ingredienti disponibili e dei prodotti in scadenza.
 5. Esamina gli ingredienti mancanti e la lista della spesa suggerita.
