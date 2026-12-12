@@ -26,7 +26,7 @@ func NewPantryRepository(db *sql.DB) *PantryRepository {
 // --- PANTRY ITEMS ---
 
 func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.PantryItem) error {
-	if item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+	if !item.UnitCostProvided && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
 		item.UnitCost = item.Cost / item.Quantity
 	}
 	if item.ID == "" {
