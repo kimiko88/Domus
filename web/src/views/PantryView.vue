@@ -55,6 +55,7 @@ interface MealPlanningSuggestions {
   shopping_list: Array<{ name: string; quantity: number; unit: string }>
 }
 const mealSuggestions = ref<MealPlanningSuggestions | null>(null)
+const suggestionPersonsCount = ref(2)
 const suggestionsLoading = ref(false)
 const schedulingSuggestionKey = ref<string | null>(null)
 
@@ -66,11 +67,16 @@ function localDateKey(date: Date): string {
 }
 
 async function loadMealSuggestions() {
+  const requestedPersons = Number(suggestionPersonsCount.value)
+  const persons = Number.isFinite(requestedPersons)
+    ? Math.min(20, Math.max(1, Math.trunc(requestedPersons)))
+    : 2
+  suggestionPersonsCount.value = persons
   suggestionsLoading.value = true
   try {
     mealSuggestions.value = await apiClient.get<MealPlanningSuggestions>(
       '/api/v1/meals/suggestions',
-      { start_date: localDateKey(new Date()), days: '7', persons: '2' }
+      { start_date: localDateKey(new Date()), days: '7', persons: String(persons) }
     )
   } catch {
     showToast(t('pantry.suggestionsFailed'))
@@ -258,10 +264,24 @@ async function handleDeleteMeal(id: string) {
           {{ t('pantry.view.subtitle') }}
         </p>
       </div>
-      <button class="meal-suggestions-trigger" type="button" :disabled="suggestionsLoading" @click="loadMealSuggestions">
-        <Sparkles :size="16" />
-        {{ suggestionsLoading ? t('pantry.suggestionsLoading') : t('pantry.mealSuggestionsButton') }}
-      </button>
+      <div class="meal-suggestions-actions">
+        <label class="meal-suggestions-persons" for="meal-suggestion-persons">
+          <span>{{ t('pantry.mealSuggestionsPersons') }}</span>
+          <input
+            id="meal-suggestion-persons"
+            v-model.number="suggestionPersonsCount"
+            type="number"
+            min="1"
+            max="20"
+            step="1"
+            inputmode="numeric"
+          />
+        </label>
+        <button class="meal-suggestions-trigger" type="button" :disabled="suggestionsLoading" @click="loadMealSuggestions">
+          <Sparkles :size="16" />
+          {{ suggestionsLoading ? t('pantry.suggestionsLoading') : t('pantry.mealSuggestionsButton') }}
+        </button>
+      </div>
     </header>
 
     <section v-if="mealSuggestions" class="meal-suggestions-panel glass-panel" aria-live="polite">
@@ -429,6 +449,10 @@ async function handleDeleteMeal(id: string) {
 </template>
 
 <style scoped>
+.meal-suggestions-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.meal-suggestions-persons { display: grid; gap: 4px; min-width: 112px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
+.meal-suggestions-persons input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-trigger, .meal-suggestion-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-card);
@@ -450,7 +474,12 @@ async function handleDeleteMeal(id: string) {
 .suggested-shopping-list { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border-card); margin-top: 12px; padding-top: 12px; }
 .suggested-shopping-list strong { font-size: 12px; }
 .suggestion-empty { color: var(--text-muted); font-size: 12px; }
-@media (max-width: 620px) { .meal-suggestion-row { align-items: flex-start; flex-direction: column; } .meal-suggestions-trigger { width: 100%; } }
+@media (max-width: 620px) {
+  .meal-suggestion-row { align-items: flex-start; flex-direction: column; }
+  .meal-suggestions-actions { width: 100%; display: grid; grid-template-columns: minmax(96px, 0.65fr) minmax(0, 1.35fr); align-items: end; }
+  .meal-suggestions-trigger { width: 100%; min-height: 44px; }
+  .meal-suggestions-persons input { min-height: 44px; }
+}
 
 .pantry-view-container {
   width: 100%;
