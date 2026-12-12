@@ -112,9 +112,13 @@ func (h *ChoreHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	stats := domainchore.Stats{Total: len(items)}
 	for _, item := range items {
 		switch item.Status {
-		case domainchore.StatusPending: stats.Pending++
-		case domainchore.StatusOverdue: stats.Overdue++
-		case domainchore.StatusCompleted: stats.Completed++
+		case domainchore.StatusPending:
+			stats.Pending++
+		case domainchore.StatusOverdue:
+			stats.Pending++
+			stats.Overdue++
+		case domainchore.StatusCompleted:
+			stats.Completed++
 		}
 	}
 	writeJSON(w, http.StatusOK, stats)
