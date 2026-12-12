@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import PantryItemModal from './PantryItemModal.vue'
 import { usePantryStore } from '../../stores/pantry'
 import type { PantryItem } from '../../api/types'
+import { i18n } from '../../locales'
 
 describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
   beforeEach(() => {
@@ -59,6 +60,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
