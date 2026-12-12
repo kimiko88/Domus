@@ -3841,7 +3841,8 @@
         "personalNotesPlaceholder": "Vos variantes, observations et conseils...",
         "familyRatingLabel": "Note de la famille",
         "stepImageURLLabel": "URL de la photo de l'étape",
-        "stepPrepAheadLabel": "Cette étape peut être préparée à l'avance"
+        "stepPrepAheadLabel": "Cette étape peut être préparée à l'avance",
+        "ingredientQuantityRequired": "La quantité de chaque ingrédient doit être supérieure à zéro."
       },
       "kpis": {
         "totalItems": "Articles du garde-manger",
