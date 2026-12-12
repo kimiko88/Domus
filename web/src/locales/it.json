@@ -3984,7 +3984,9 @@
       "allergenFiltersLabel": "Filtra allergeni da escludere",
       "clearAllergenFilters": "Pulisci filtri allergeni",
       "unitCostLabel": "Costo unitario (€ / {unit})",
-      "unitCostHint": "Prezzo per la singola unità di misura: usato per stimare il costo delle ricette anche dopo aver consumato parte della scorta."
+      "unitCostHint": "Prezzo per la singola unità di misura: usato per stimare il costo delle ricette anche dopo aver consumato parte della scorta.",
+      "leftoverFromRecipe": "Avanzo da: {title}",
+      "sourceRecipeUnavailable": "ricetta non presente nel ricettario"
     },
     "weeklyPlanStartDate": "Inizio settimana",
     "weeklyPlanSelectedCount": "{count} pasti selezionati",
