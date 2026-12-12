@@ -978,6 +978,8 @@ export interface PantryItem {
   location: PantryLocation
   barcode?: string
   cost?: number
+  unit_cost?: number
+  source_recipe_id?: string
   created_at: string
   updated_at: string
 }
@@ -991,6 +993,14 @@ export type RecipeCategory =
   | 'dessert'
   | 'snack'
 
+export interface RecipeIngredientSubstitution {
+  name: string
+  quantity: number
+  unit: PantryUnit
+  note?: string
+  allergens?: string[]
+}
+
 export interface RecipeIngredient {
   id?: string
   recipe_id?: string
@@ -999,6 +1009,28 @@ export interface RecipeIngredient {
   quantity: number
   unit: PantryUnit
   is_optional?: boolean
+  allergens?: string[]
+  substitutions?: RecipeIngredientSubstitution[]
+}
+
+export interface RecipeNutrition {
+  calories_kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+  fiber_g: number
+}
+
+export interface RecipeStorage {
+  fridge_days: number
+  freezer_days: number
+  notes?: string
+}
+
+export interface RecipePrepTask {
+  title: string
+  duration_minutes?: number
+  notes?: string
 }
 
 export interface Recipe {
@@ -1011,6 +1043,15 @@ export interface Recipe {
   cook_time_minutes: number
   instructions: string
   image_url?: string
+  appliances?: string[]
+  equipment?: string[]
+  allergens?: string[]
+  nutrition?: RecipeNutrition
+  storage?: RecipeStorage
+  tags?: string[]
+  prep_ahead?: RecipePrepTask[]
+  personal_notes?: string
+  family_rating?: number
   ingredients: RecipeIngredient[]
   created_at: string
   updated_at: string

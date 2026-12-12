@@ -56,6 +56,8 @@ type MemoryBus struct {
 	cfg Config
 
 	mu        sync.RWMutex
+	// sendMu serializes queue sends against Close so no sender can race a channel close.
+	sendMu    sync.RWMutex
 	specific  map[events.EventType]map[uint64]subscriberEntry
 	wildcards map[uint64]subscriberEntry
 	nextSubID atomic.Uint64
@@ -112,6 +114,8 @@ func NewMemoryBus(cfg Config) *MemoryBus {
 // Publish enqueues an event for asynchronous delivery to matching subscribers.
 // Returns an error if the bus is closed, context is canceled, or queue is full.
 func (b *MemoryBus) Publish(ctx context.Context, event events.Event) error {
+	b.sendMu.RLock()
+	defer b.sendMu.RUnlock()
 	if b.closed.Load() {
 		return ErrBusClosed
 	}
@@ -198,12 +202,15 @@ func (b *MemoryBus) registerWildcard(handler events.Handler, isAsync bool) func(
 
 // Close stops the bus, closes all internal queues, and waits for worker goroutines to complete.
 func (b *MemoryBus) Close() error {
+	b.sendMu.Lock()
 	if b.closed.CompareAndSwap(false, true) {
 		close(b.done)
 		close(b.queue)
 		close(b.asyncQueue)
-		b.wg.Wait()
 	}
+	b.sendMu.Unlock()
+
+	b.wg.Wait()
 	return nil
 }
 
@@ -258,8 +265,16 @@ func (b *MemoryBus) dispatch(evt events.Event) {
 			handler: handler,
 			event:   evt,
 		}
+
+		// Close must not close asyncQueue while a dispatcher is sending to it.
+		b.sendMu.RLock()
+		if b.closed.Load() {
+			b.sendMu.RUnlock()
+			return
+		}
 		select {
 		case <-b.done:
+			b.sendMu.RUnlock()
 			return
 		case b.asyncQueue <- job:
 		default:
@@ -268,6 +283,7 @@ func (b *MemoryBus) dispatch(evt events.Event) {
 				"event_type", string(evt.Type),
 			)
 		}
+		b.sendMu.RUnlock()
 	}
 
 	// 2. Execute core handlers with strict timeout protection

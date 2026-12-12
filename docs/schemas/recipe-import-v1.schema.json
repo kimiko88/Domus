@@ -83,12 +83,70 @@
             "$ref": "#/$defs/ingredient"
           }
         },
+        "appliances": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "equipment": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
         "steps": {
           "type": "array",
           "maxItems": 100,
           "items": {
             "$ref": "#/$defs/step"
           }
+        },
+        "allergens": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "nutrition": {
+          "$ref": "#/$defs/nutrition"
+        },
+        "storage": {
+          "$ref": "#/$defs/storage"
+        },
+        "prep_ahead": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/prepTask"
+          }
+        },
+        "personal_notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "family_rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
         }
       }
     },
@@ -125,6 +183,22 @@
         "is_optional": {
           "type": "boolean",
           "default": false
+        },
+        "allergens": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "substitutions": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/substitution"
+          }
         }
       }
     },
@@ -145,6 +219,137 @@
           "minimum": 0,
           "maximum": 1440,
           "default": 0
+        },
+        "image_url": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(https?://|/(?!/))[^\\s]+$"
+        },
+        "prep_ahead": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "nutrition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calories_kcal",
+        "protein_g",
+        "carbs_g",
+        "fat_g",
+        "fiber_g"
+      ],
+      "properties": {
+        "calories_kcal": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "protein_g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "carbs_g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "fat_g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "fiber_g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fridge_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 365
+        },
+        "freezer_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 730
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "prepTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "substitution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "quantity",
+        "unit"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "quantity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "g",
+            "kg",
+            "pz",
+            "ml",
+            "l",
+            "pack"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "allergens": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
         }
       }
     }

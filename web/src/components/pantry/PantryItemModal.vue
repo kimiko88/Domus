@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { X, Save, AlertCircle, AlertTriangle, Check } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, PantryUnit } from '../../api/types'
 import { usePantryStore } from '../../stores/pantry'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 interface Props {
   isOpen: boolean
@@ -10,6 +12,8 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const { t } = useI18n()
+useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -26,6 +30,8 @@ const minThreshold = ref<number>(1)
 const expirationDate = ref<string>('')
 const location = ref<PantryLocation>('pantry')
 const cost = ref<number>(0)
+const unitCost = ref<number>(0)
+const unitCostManuallyEdited = ref(false)
 const errorMessage = ref<string | null>(null)
 
 const modalRef = ref<HTMLElement | null>(null)
@@ -179,6 +185,18 @@ const thresholdDifference = ref<{
   batchesCount: number
 } | null>(null)
 
+watch([cost, quantity], () => {
+  if (!unitCostManuallyEdited.value) {
+    unitCost.value = cost.value > 0 && quantity.value > 0
+      ? cost.value / quantity.value
+      : 0
+  }
+})
+
+function markUnitCostManuallyEdited() {
+  unitCostManuallyEdited.value = true
+}
+
 watch(
   () => props.isOpen,
   (val) => {
@@ -190,6 +208,7 @@ watch(
       thresholdDifference.value = null
       highlightedIndex.value = -1
 
+      unitCostManuallyEdited.value = false
       if (props.itemToEdit) {
         name.value = props.itemToEdit.name
         category.value = props.itemToEdit.category
@@ -199,6 +218,8 @@ watch(
         expirationDate.value = props.itemToEdit.expiration_date || ''
         location.value = props.itemToEdit.location
         cost.value = props.itemToEdit.cost || 0
+        unitCost.value = props.itemToEdit.unit_cost ?? (props.itemToEdit.quantity > 0 ? (props.itemToEdit.cost || 0) / props.itemToEdit.quantity : 0)
+        unitCostManuallyEdited.value = typeof props.itemToEdit.unit_cost === 'number'
       } else {
         name.value = ''
         category.value = 'pantry'
@@ -208,6 +229,7 @@ watch(
         expirationDate.value = ''
         location.value = 'pantry'
         cost.value = 0
+        unitCost.value = 0
       }
     }
   },
@@ -277,7 +299,8 @@ function handleSubmit() {
     min_threshold: Number(minThreshold.value),
     expiration_date: expirationDate.value ? expirationDate.value : undefined,
     location: location.value,
-    cost: Number(cost.value) || 0
+    cost: Number(cost.value) || 0,
+    unit_cost: Math.max(0, Number(unitCost.value) || 0)
   }
 
   // If adding a food item whose name matches an existing product with a different alert threshold, confirm!
@@ -371,7 +394,7 @@ function executeSave(payload: Partial<PantryItem>) {
           </button>
         </div>
 
-        <form class="modal-body" @submit.prevent="handleSubmit">
+        <form class="modal-body" data-modal-scrollable @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="error-banner" role="alert">
             <AlertCircle :size="18" />
             <span>{{ errorMessage }}</span>
@@ -558,6 +581,21 @@ function executeSave(payload: Partial<PantryItem>) {
                 placeholder="0.00"
               />
             </div>
+            <div class="form-group">
+              <label for="pantry-unit-cost" class="form-label">{{ t('pantry.view.unitCostLabel', { unit: unit }) }}</label>
+              <input
+                id="pantry-unit-cost"
+                name="pantry_unit_cost"
+                v-model.number="unitCost"
+                @input="markUnitCostManuallyEdited"
+                type="number"
+                step="0.000001"
+                min="0"
+                class="form-control"
+                placeholder="0.000000"
+              />
+              <p class="form-hint">{{ t('pantry.view.unitCostHint') }}</p>
+            </div>
           </div>
 
           <div class="modal-footer">
@@ -582,6 +620,7 @@ function executeSave(payload: Partial<PantryItem>) {
         <div
           v-if="showThresholdConfirm && thresholdDifference"
           class="threshold-confirm-overlay"
+          data-modal-scrollable
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="thresh-confirm-title"
@@ -652,14 +691,19 @@ function executeSave(payload: Partial<PantryItem>) {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 1090;
   padding: var(--space-4, 16px);
+  overscroll-behavior: contain;
 }
 
 .modal-dialog {
   position: relative;
   width: 95vw;
   max-width: 660px;
+  max-height: min(90dvh, 900px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--surface-card, #1e293b);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
   border-radius: var(--radius-xl, 20px);
@@ -703,6 +747,11 @@ function executeSave(payload: Partial<PantryItem>) {
   width: 100%;
   box-sizing: border-box;
   overflow-x: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .form-group {
@@ -1426,14 +1475,14 @@ select.form-control option {
 
 /* Mobile pantry editor and nested threshold confirmation dialog. */
 @media (max-width: 640px) {
-  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-backdrop { inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1090; align-items: flex-end; padding: max(8px, env(safe-area-inset-top, 0px)) 0 0; overflow: hidden; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - 66px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
   .modal-header { padding: 12px 14px; gap: 10px; }
   .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
-  .modal-body { min-height: 0; max-height: calc(100dvh - 150px); overflow-y: auto; padding: 14px; }
+  .modal-body { min-height: 0; max-height: none; overflow-y: auto; padding: 14px; }
   .modal-footer { flex-wrap: wrap; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
   .modal-footer > * { flex: 1 1 130px; justify-content: center; min-height: 44px; }
-  .threshold-confirm-overlay { position: fixed; inset: 0; border-radius: 0; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .threshold-confirm-overlay { position: fixed; inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1110; border-radius: 0; padding: max(12px, env(safe-area-inset-top)) 12px 12px; overflow-y: auto; overscroll-behavior: contain; }
   .threshold-confirm-card { max-height: 100%; overflow-y: auto; padding: 16px; }
   .threshold-confirm-header { align-items: flex-start; }
   .thresh-title { font-size: 1rem; }

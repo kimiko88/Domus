@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChefHat,
@@ -12,11 +12,13 @@ import {
   Edit2,
   Trash2,
   Sparkles,
-  Upload
+  Upload,
+  Star
 } from '@lucide/vue'
 import type { Recipe, RecipeCategory, CookableRecipeResult } from '../../api/types'
 import type { RecipeImportPayload } from '../../utils/recipeImport'
 import RecipeJsonImportModal from './RecipeJsonImportModal.vue'
+import RecipeCookModal from './RecipeCookModal.vue'
 
 interface Props {
   recipes: Recipe[]
@@ -28,6 +30,36 @@ const props = defineProps<Props>()
 const { t } = useI18n()
 const isRecipeImportOpen = ref(false)
 const existingRecipeTitles = computed(() => props.recipes.map((recipe) => recipe.title))
+const favoritesStorageKey = 'domus.pantry.recipe-favorites.v1'
+const favoriteRecipeIds = ref<string[]>([])
+const showFavoritesOnly = ref(false)
+const openedRecipe = ref<Recipe | null>(null)
+const favoriteCount = computed(() => props.recipes.filter(recipe => isFavorite(recipe.id)).length)
+
+onMounted(() => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(favoritesStorageKey) || '[]') as unknown
+    if (Array.isArray(stored)) {
+      favoriteRecipeIds.value = [...new Set(stored.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+    }
+  } catch {
+    favoriteRecipeIds.value = []
+  }
+})
+
+watch(favoriteRecipeIds, (ids) => {
+  try { localStorage.setItem(favoritesStorageKey, JSON.stringify(ids)) } catch { /* Storage can be disabled or full. */ }
+}, { deep: true })
+
+function isFavorite(recipeId: string): boolean {
+  return favoriteRecipeIds.value.includes(recipeId)
+}
+
+function toggleFavorite(recipeId: string) {
+  favoriteRecipeIds.value = isFavorite(recipeId)
+    ? favoriteRecipeIds.value.filter(id => id !== recipeId)
+    : [...favoriteRecipeIds.value, recipeId]
+}
 
 const emit = defineEmits<{
   (e: 'add-recipe'): void
@@ -43,6 +75,16 @@ const onlyCookable = ref(false)
 const searchQuery = ref('')
 const viewMode = ref<'cards' | 'titles'>('cards')
 const selectedRecipeIds = ref<string[]>([])
+const selectedAllergens = ref<string[]>([])
+const availableAllergens = computed(() => [...new Set(props.recipes.flatMap(recipe => [
+  ...(recipe.allergens ?? []),
+  ...(recipe.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])
+]))].sort((a, b) => a.localeCompare(b)))
+function toggleAllergenFilter(allergen: string) {
+  selectedAllergens.value = selectedAllergens.value.includes(allergen)
+    ? selectedAllergens.value.filter(item => item !== allergen)
+    : [...selectedAllergens.value, allergen]
+}
 function toggleRecipeSelection(id: string) {
   selectedRecipeIds.value = selectedRecipeIds.value.includes(id)
     ? selectedRecipeIds.value.filter((selectedId) => selectedId !== id)
@@ -88,6 +130,9 @@ const cookableMap = computed(() => {
 
 const filteredRecipes = computed(() => {
   return props.recipes.filter((rec) => {
+    if (showFavoritesOnly.value && !isFavorite(rec.id)) return false
+    const recipeAllergens = [...new Set([...(rec.allergens ?? []), ...(rec.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])])]
+    if (selectedAllergens.value.some(allergen => recipeAllergens.includes(allergen))) return false
     if (selectedCategory.value !== 'all' && rec.category !== selectedCategory.value) {
       return false
     }
@@ -103,7 +148,9 @@ const filteredRecipes = computed(() => {
       const q = searchQuery.value.toLowerCase()
       const titleMatch = rec.title.toLowerCase().includes(q)
       const ingMatch = rec.ingredients?.some((i) => i.name.toLowerCase().includes(q))
-      return titleMatch || ingMatch
+      const tagMatch = rec.tags?.some(tag => tag.toLowerCase().includes(q))
+      const allergenMatch = recipeAllergens.some(allergen => allergen.toLowerCase().includes(q))
+      return titleMatch || ingMatch || tagMatch || allergenMatch
     }
     return true
   })
@@ -210,6 +257,16 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
     <div class="recipe-overview">
       <strong data-testid="recipe-total-count">{{ t('pantry.view.recipeCount', { count: props.recipes.length }) }}</strong>
+      <div class="recipe-overview-actions">
+        <button
+          type="button"
+          class="recipe-favorites-filter"
+          data-testid="recipe-favorites-filter"
+          :aria-pressed="showFavoritesOnly"
+          :class="{ active: showFavoritesOnly }"
+          @click="showFavoritesOnly = !showFavoritesOnly"
+        ><Star :size="15" /> {{ t('pantry.view.favoritesOnly') }} <span>{{ favoriteCount }}</span></button>
+      </div>
       <div class="recipe-view-controls" role="group" :aria-label="t('pantry.view.recipeDisplayMode')">
         <button
           type="button"
@@ -240,6 +297,15 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       >
         {{ cat.label }}
       </button>
+    </div>
+
+    <div v-if="availableAllergens.length" class="allergen-filter-bar">
+      <span class="allergen-filter-label"><AlertCircle :size="15" /> {{ t('pantry.view.allergenFiltersLabel') }}</span>
+      <label v-for="allergen in availableAllergens" :key="allergen" class="allergen-filter-chip" :class="{ active: selectedAllergens.includes(allergen) }">
+        <input type="checkbox" :checked="selectedAllergens.includes(allergen)" @change="toggleAllergenFilter(allergen)" />
+        <span>{{ allergen }}</span>
+      </label>
+      <button v-if="selectedAllergens.length" type="button" class="allergen-filter-clear" @click="selectedAllergens = []">{{ t('pantry.view.clearAllergenFilters') }}</button>
     </div>
 
     <!-- Empty State -->
@@ -287,7 +353,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           @click="deleteSelectedRecipes"
         >{{ t('pantry.view.deleteSelectedRecipes') }}</button>
       </div>
-      <label
+      <div
         v-for="recipe in filteredRecipes"
         :key="recipe.id"
         class="recipe-title-row"
@@ -298,8 +364,9 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           :aria-label="t('pantry.view.selectRecipe', { title: recipe.title })"
           @change="toggleRecipeSelection(recipe.id)"
         />
-        <span>{{ recipe.title }}</span>
-      </label>
+        <button type="button" class="recipe-title-list-open" @click="openedRecipe = recipe">{{ recipe.title }}</button>
+        <button type="button" class="recipe-favorite-mini" :aria-label="isFavorite(recipe.id) ? t('pantry.view.removeFavorite') : t('pantry.view.addFavorite')" :aria-pressed="isFavorite(recipe.id)" @click="toggleFavorite(recipe.id)"><Star :size="16" :fill="isFavorite(recipe.id) ? 'currentColor' : 'none'" /></button>
+      </div>
       <p v-if="filteredRecipes.length === 0" class="recipe-title-empty">{{ t('pantry.view.noRecipesToDisplay') }}</p>
     </div>
 
@@ -314,6 +381,15 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           <span class="recipe-cat-badge">{{ getCategoryLabel(recipe.category) }}</span>
 
           <div class="card-tools">
+            <button
+              type="button"
+              class="icon-btn favorite-btn"
+              :class="{ active: isFavorite(recipe.id) }"
+              :title="isFavorite(recipe.id) ? t('pantry.view.removeFavorite') : t('pantry.view.addFavorite')"
+              :aria-label="isFavorite(recipe.id) ? t('pantry.view.removeFavorite') : t('pantry.view.addFavorite')"
+              :aria-pressed="isFavorite(recipe.id)"
+              @click.stop="toggleFavorite(recipe.id)"
+            ><Star :size="17" :fill="isFavorite(recipe.id) ? 'currentColor' : 'none'" /></button>
             <button
               type="button"
               class="icon-btn"
@@ -335,7 +411,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           </div>
         </div>
 
-        <h3 class="recipe-title">{{ recipe.title }}</h3>
+        <h3 class="recipe-title"><button type="button" class="recipe-title-open" @click="openedRecipe = recipe">{{ recipe.title }}</button></h3>
 
         <!-- Meta: Portions and Times -->
         <div class="recipe-meta">
@@ -392,6 +468,11 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           </div>
         </div>
 
+        <div v-if="recipe.allergens?.length || recipe.tags?.length" class="recipe-card-metadata">
+          <div v-if="recipe.allergens?.length" class="recipe-card-allergens"><AlertCircle :size="13" /><span>{{ recipe.allergens.join(', ') }}</span></div>
+          <div v-if="recipe.tags?.length" class="recipe-card-tags"><span v-for="tag in recipe.tags" :key="tag">#{{ tag }}</span></div>
+        </div>
+
         <!-- Ingredients List -->
         <div class="recipe-ingredients-wrap">
           <span class="section-label">Ingredienti dosati:</span>
@@ -399,9 +480,11 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
             <span
               v-for="(ing, idx) in recipe.ingredients"
               :key="idx"
-              class="ingredient-chip"
+              :class="['ingredient-chip', { 'ingredient-chip-allergen': ing.allergens?.length }]"
+              :title="ing.allergens?.join(', ')"
             >
               <strong>{{ ing.quantity }} {{ ing.unit }}</strong> {{ ing.name }}
+              <span v-if="ing.allergens?.length" class="ingredient-chip-warning"><AlertCircle :size="11" /> {{ ing.allergens.join(', ') }}</span>
             </span>
           </div>
         </div>
@@ -431,6 +514,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
         <!-- Actions -->
         <div class="recipe-actions">
+          <button type="button" class="btn-cook-now" @click="openedRecipe = recipe"><ChefHat :size="16" /><span>{{ t('pantry.view.recipeCooking.open') }}</span></button>
           <button
             type="button"
             class="btn-schedule"
@@ -443,6 +527,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       </div>
     </div>
   </div>
+  <RecipeCookModal :is-open="!!openedRecipe" :recipe="openedRecipe" @close="openedRecipe = null" />
   <RecipeJsonImportModal
     :is-open="isRecipeImportOpen"
     :existing-titles="existingRecipeTitles"
@@ -592,6 +677,22 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   gap: 10px;
 }
 .recipe-overview strong { color: var(--text-main, #f8fafc); font-size: .95rem; }
+.recipe-overview-actions { display: flex; align-items: center; gap: 8px; }
+.recipe-favorites-filter { display:inline-flex; align-items:center; gap:7px; min-height:38px; padding:7px 11px; border:1px solid var(--border-color,rgba(255,255,255,.12)); border-radius:var(--radius-md,10px); background:transparent; color:var(--text-muted,#94a3b8); cursor:pointer; font:inherit; font-size:.84rem; }
+.recipe-favorites-filter.active { color:var(--warning,#fbbf24); border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.08); }
+.recipe-favorites-filter span { font-variant-numeric:tabular-nums; }
+.allergen-filter-bar { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:9px 11px; border:1px solid var(--border-color,rgba(255,255,255,.1)); border-radius:12px; background:rgba(245,158,11,.035); }
+.allergen-filter-label { display:inline-flex; align-items:center; gap:5px; margin-right:3px; color:var(--text-muted,#94a3b8); font-size:.8rem; font-weight:650; }
+.allergen-filter-chip { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 9px; border:1px solid var(--border-color,rgba(255,255,255,.13)); border-radius:20px; color:var(--text-muted,#94a3b8); font-size:.78rem; cursor:pointer; }
+.allergen-filter-chip input { accent-color:var(--warning,#f59e0b); }
+.allergen-filter-chip.active { color:var(--warning,#fbbf24); border-color:rgba(245,158,11,.45); background:rgba(245,158,11,.09); }
+.allergen-filter-clear { min-height:30px; border:0; background:transparent; color:var(--primary,#60a5fa); font:inherit; font-size:.78rem; cursor:pointer; }
+.recipe-card-metadata { display:flex; flex-direction:column; gap:7px; margin:-3px 0 12px; }
+.recipe-card-allergens { display:flex; align-items:center; gap:6px; color:var(--warning,#fbbf24); font-size:.78rem; font-weight:650; }
+.recipe-card-tags { display:flex; flex-wrap:wrap; gap:5px; }
+.recipe-card-tags span { padding:3px 7px; border-radius:7px; background:rgba(59,130,246,.08); color:var(--text-muted,#94a3b8); font-size:.72rem; }
+.ingredient-chip-allergen { border-color:rgba(245,158,11,.35); background:rgba(245,158,11,.07); }
+.ingredient-chip-warning { display:inline-flex; align-items:center; gap:3px; color:var(--warning,#fbbf24); font-size:.7rem; }
 .recipe-view-controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .recipe-view-btn {
   min-height: 38px; padding: 7px 12px; border-radius: var(--radius-md, 10px);
@@ -611,7 +712,10 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 .recipe-select-all, .recipe-title-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .recipe-select-all { min-height: 40px; font-size: .86rem; font-weight: 600; }
 .recipe-selection-count { color: var(--text-muted, #94a3b8); font-size: .82rem; margin-left: auto; }
-.recipe-title-row { min-height: 46px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.07)); color: var(--text-main, #f8fafc); }
+.recipe-title-row { display:flex; align-items:center; gap:10px; min-height:46px; border-bottom:1px solid var(--border-color,rgba(255,255,255,.07)); color:var(--text-main,#f8fafc); }
+.recipe-title-list-open { flex:1; min-width:0; padding:10px 0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; overflow-wrap:anywhere; }
+.recipe-favorite-mini { width:38px; height:38px; flex:0 0 38px; border:0; background:transparent; color:var(--text-muted,#94a3b8); cursor:pointer; }
+.recipe-favorite-mini[aria-pressed="true"], .favorite-btn.active { color:var(--warning,#fbbf24); }
 .recipe-title-row:last-of-type { border-bottom: 0; }
 .recipe-title-row span { overflow-wrap: anywhere; }
 .recipe-title-list input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary, #3b82f6); flex: 0 0 auto; }
@@ -649,6 +753,9 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   transform: translateY(-2px);
   border-color: rgba(255, 255, 255, 0.2);
 }
+.recipe-title-open { padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; font-weight:700; cursor:pointer; }
+.recipe-title-open:hover { color:var(--primary,#60a5fa); text-decoration:underline; text-underline-offset:3px; }
+.btn-cook-now { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:42px; padding:8px 12px; border:1px solid rgba(59,130,246,.35); border-radius:10px; background:rgba(59,130,246,.1); color:var(--primary,#60a5fa); font:inherit; font-size:.84rem; font-weight:650; cursor:pointer; }
 
 .card-header {
   display: flex;

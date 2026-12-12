@@ -95,6 +95,8 @@ type CreatePantryItemRequest struct {
 	Location       domain.Location `json:"location"`
 	Barcode        *string         `json:"barcode,omitempty"`
 	Cost           float64         `json:"cost"`
+	UnitCost       *float64        `json:"unit_cost,omitempty"`
+	SourceRecipeID *string         `json:"source_recipe_id,omitempty"`
 }
 
 func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequest) (*domain.PantryItem, error) {
@@ -110,8 +112,17 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 		Location:       req.Location,
 		Barcode:        req.Barcode,
 		Cost:           req.Cost,
+		SourceRecipeID: req.SourceRecipeID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+
+	if req.UnitCost != nil {
+		item.UnitCost = *req.UnitCost
+		item.UnitCostProvided = true
+	}
+	if req.UnitCost == nil && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+		item.UnitCost = item.Cost / item.Quantity
 	}
 
 	if err := item.Validate(); err != nil {
@@ -121,6 +132,8 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 	if err := s.repo.CreatePantryItem(ctx, item); err != nil {
 		return nil, fmt.Errorf("pantry: failed to create item: %w", err)
 	}
+	// This flag only distinguishes omitted from explicitly supplied zero on insert.
+	item.UnitCostProvided = false
 
 	if item.IsLowStock() {
 		s.publishLowStockEvent(item)
@@ -148,6 +161,14 @@ func (s *Service) UpdatePantryItem(ctx context.Context, id string, req CreatePan
 	existing.Location = req.Location
 	existing.Barcode = req.Barcode
 	existing.Cost = req.Cost
+	if req.SourceRecipeID != nil {
+		existing.SourceRecipeID = req.SourceRecipeID
+	}
+	if req.UnitCost != nil {
+		existing.UnitCost = *req.UnitCost
+	} else if existing.UnitCost <= 0 && existing.Cost > 0 && existing.Quantity > 0 {
+		existing.UnitCost = existing.Cost / existing.Quantity
+	}
 	existing.UpdatedAt = time.Now().UTC()
 
 	if err := existing.Validate(); err != nil {
@@ -198,11 +219,13 @@ func (s *Service) AdjustQuantity(ctx context.Context, id string, delta float64) 
 // --- RECIPES ---
 
 type RecipeIngredientRequest struct {
-	PantryItemID *string     `json:"pantry_item_id,omitempty"`
-	Name         string      `json:"name"`
-	Quantity     float64     `json:"quantity"`
-	Unit         domain.Unit `json:"unit"`
-	IsOptional   bool        `json:"is_optional"`
+	PantryItemID  *string                                `json:"pantry_item_id,omitempty"`
+	Name          string                                 `json:"name"`
+	Quantity      float64                                `json:"quantity"`
+	Unit          domain.Unit                            `json:"unit"`
+	IsOptional    bool                                   `json:"is_optional"`
+	Allergens     []string                               `json:"allergens,omitempty"`
+	Substitutions []domain.RecipeIngredientSubstitution `json:"substitutions,omitempty"`
 }
 
 type CreateRecipeRequest struct {
@@ -214,7 +237,16 @@ type CreateRecipeRequest struct {
 	CookTimeMinutes int                       `json:"cook_time_minutes"`
 	Instructions    string                    `json:"instructions"`
 	ImageURL        *string                   `json:"image_url,omitempty"`
+	Appliances      []string                  `json:"appliances,omitempty"`
+	Equipment       []string                  `json:"equipment,omitempty"`
 	Ingredients     []RecipeIngredientRequest `json:"ingredients"`
+	Allergens       []string                  `json:"allergens,omitempty"`
+	Nutrition       *domain.RecipeNutrition   `json:"nutrition,omitempty"`
+	Storage         *domain.RecipeStorage     `json:"storage,omitempty"`
+	Tags            []string                  `json:"tags,omitempty"`
+	PrepAhead       []domain.RecipePrepTask   `json:"prep_ahead,omitempty"`
+	PersonalNotes   string                    `json:"personal_notes,omitempty"`
+	FamilyRating    float64                   `json:"family_rating,omitempty"`
 }
 
 func normalizeRecipeTitle(title string) string {
@@ -248,7 +280,9 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 			Name:         ing.Name,
 			Quantity:     ing.Quantity,
 			Unit:         ing.Unit,
-			IsOptional:   ing.IsOptional,
+			IsOptional:    ing.IsOptional,
+			Allergens:     ing.Allergens,
+			Substitutions: ing.Substitutions,
 		}
 	}
 
@@ -262,6 +296,15 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 		CookTimeMinutes: req.CookTimeMinutes,
 		Instructions:    req.Instructions,
 		ImageURL:        req.ImageURL,
+		Appliances:      req.Appliances,
+		Equipment:       req.Equipment,
+		Allergens:       req.Allergens,
+		Nutrition:       req.Nutrition,
+		Storage:         req.Storage,
+		Tags:            req.Tags,
+		PrepAhead:       req.PrepAhead,
+		PersonalNotes:   req.PersonalNotes,
+		FamilyRating:    req.FamilyRating,
 		Ingredients:     ingredients,
 		CreatedAt:       now,
 		UpdatedAt:       now,
@@ -299,10 +342,12 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 			ID:           uuid.NewString(),
 			RecipeID:     id,
 			PantryItemID: ing.PantryItemID,
-			Name:         ing.Name,
-			Quantity:     ing.Quantity,
-			Unit:         ing.Unit,
-			IsOptional:   ing.IsOptional,
+			Name:          ing.Name,
+			Quantity:      ing.Quantity,
+			Unit:          ing.Unit,
+			IsOptional:    ing.IsOptional,
+			Allergens:     ing.Allergens,
+			Substitutions: ing.Substitutions,
 		}
 	}
 
@@ -314,6 +359,15 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	existing.CookTimeMinutes = req.CookTimeMinutes
 	existing.Instructions = req.Instructions
 	existing.ImageURL = req.ImageURL
+	existing.Appliances = req.Appliances
+	existing.Equipment = req.Equipment
+	existing.Allergens = req.Allergens
+	existing.Nutrition = req.Nutrition
+	existing.Storage = req.Storage
+	existing.Tags = req.Tags
+	existing.PrepAhead = req.PrepAhead
+	existing.PersonalNotes = req.PersonalNotes
+	existing.FamilyRating = req.FamilyRating
 	existing.Ingredients = ingredients
 	existing.UpdatedAt = time.Now().UTC()
 

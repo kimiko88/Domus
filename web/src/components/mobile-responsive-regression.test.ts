@@ -16,6 +16,7 @@ const responsiveComponents = [
   './finance/ExpenseModal.vue',
   './pantry/MealPlanModal.vue',
   './pantry/RecipeModal.vue',
+  './pantry/RecipeCookModal.vue',
   './pantry/TransferShoppingModal.vue',
   './pantry/PantryItemModal.vue',
   '../App.vue',

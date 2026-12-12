@@ -1,69 +1,109 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import PantryRecipeTab from './PantryRecipeTab.vue'
 import { i18n } from '../../locales'
+import type { Recipe } from '../../api/types'
 
-describe('PantryRecipeTab bulk recipe import entry points', () => {
+function mountRecipeTab(recipes: Recipe[] = []) {
+  return mount(PantryRecipeTab, {
+    props: { recipes, cookableResults: [] },
+    global: { plugins: [i18n, createPinia()], stubs: { teleport: true } }
+  })
+}
+
+describe('PantryRecipeTab recipe management', () => {
   it('keeps JSON import visible in the toolbar and empty state', () => {
-    const wrapper = mount(PantryRecipeTab, {
-      props: {
-        recipes: [],
-        cookableResults: []
-      },
-      global: {
-        plugins: [i18n],
-        stubs: { teleport: true }
-      }
-    })
-
+    const wrapper = mountRecipeTab()
     expect(wrapper.get('[data-testid="recipe-import-open"]').text()).toContain('Importa ricette (JSON)')
     expect(wrapper.find('[data-testid="recipe-import-empty-open"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Non hai ancora ricette?')
+    wrapper.unmount()
   })
 
   it('opens the JSON import dialog from the empty-state action', async () => {
-    const wrapper = mount(PantryRecipeTab, {
-      props: {
-        recipes: [],
-        cookableResults: []
-      },
-      global: {
-        plugins: [i18n],
-        stubs: { teleport: true }
-      }
-    })
-
+    const wrapper = mountRecipeTab()
     await wrapper.get('[data-testid="recipe-import-empty-open"]').trigger('click')
-
     expect(wrapper.get('[role="dialog"]').text()).toContain('Importa ricette da JSON')
     expect(wrapper.get('[data-testid="recipe-import-confirm"]').element).toHaveProperty('disabled', true)
+    wrapper.unmount()
   })
 
   it('shows the recipe count and supports selecting and bulk deleting titles', async () => {
     const recipe = {
-      id: 'recipe-1',
-      title: 'Pasta al pomodoro',
-      category: 'first_course' as const,
-      portions_base: 2,
-      prep_time_minutes: 5,
-      cook_time_minutes: 10,
-      instructions: '',
-      ingredients: [],
-      created_at: '2026-12-01T00:00:00Z',
-      updated_at: '2026-12-01T00:00:00Z'
+      id: 'recipe-1', title: 'Pasta al pomodoro', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
     }
-    const wrapper = mount(PantryRecipeTab, {
-      props: { recipes: [recipe], cookableResults: [] },
-      global: { plugins: [i18n], stubs: { teleport: true } }
-    })
-
+    const wrapper = mountRecipeTab([recipe])
     expect(wrapper.get('[data-testid="recipe-total-count"]').text()).toContain('1')
     await wrapper.get('[data-testid="recipe-titles-view"]').trigger('click')
     expect(wrapper.find('[data-testid="recipe-title-list"]').exists()).toBe(true)
     await wrapper.get('[data-testid="recipe-title-list"] input[type="checkbox"]').trigger('change')
     await wrapper.get('[data-testid="recipe-bulk-delete"]').trigger('click')
-
     expect(wrapper.emitted('delete-recipes')?.[0]).toEqual([['recipe-1']])
+    wrapper.unmount()
   })
 
+  it('filters recipes by personal favorites and persists favorite changes', async () => {
+    const recipe = {
+      id: 'recipe-favorite', title: 'Risotto', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '[{"step":1,"text":"Mescola","time_minutes":1}]', ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    localStorage.setItem('domus.pantry.recipe-favorites.v1', JSON.stringify([recipe.id]))
+    const wrapper = mountRecipeTab([recipe])
+    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
+    expect(wrapper.find('.recipe-card').exists()).toBe(true)
+    await wrapper.get('[aria-label="Rimuovi dai preferiti"]').trigger('click')
+    expect(localStorage.getItem('domus.pantry.recipe-favorites.v1')).toBe('[]')
+    expect(wrapper.find('.recipe-card').exists()).toBe(false)
+    wrapper.unmount()
+    localStorage.removeItem('domus.pantry.recipe-favorites.v1')
+  })
+
+  it('filters recipes by declared allergens and highlights ingredient allergens', async () => {
+    const allergenRecipe = {
+      id: 'recipe-gluten', title: 'Pasta', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', allergens: ['glutine'], ingredients: [
+        { name: 'Pasta', quantity: 180, unit: 'g' as const, allergens: ['glutine'] }
+      ],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const safeRecipe = {
+      id: 'recipe-rice', title: 'Riso', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', ingredients: [{ name: 'Riso', quantity: 180, unit: 'g' as const }],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([allergenRecipe, safeRecipe])
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(2)
+    expect(wrapper.text()).toContain('glutine')
+    await wrapper.get('.allergen-filter-chip input').setValue(true)
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
+    expect(wrapper.get('.recipe-card').text()).toContain('Riso')
+    await wrapper.get('.allergen-filter-clear').trigger('click')
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('opens the large cooking view from a recipe title', async () => {
+    const recipe = {
+      id: 'recipe-cook', title: 'Pasta al forno', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '[{"step":1,"text":"Cuoci la pasta","time_minutes":5}]', ingredients: [],
+      appliances: ['forno'], equipment: ['teglia'],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([recipe])
+    await wrapper.get('.recipe-title-open').trigger('click')
+    expect(wrapper.get('[aria-labelledby="recipe-cook-title"]').text()).toContain('Pasta al forno')
+    expect(wrapper.text()).toContain('forno')
+    expect(wrapper.text()).toContain('teglia')
+    await wrapper.get('.recipe-cook-close-action').trigger('click')
+    wrapper.unmount()
+  })
 })

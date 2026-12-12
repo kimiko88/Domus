@@ -13,6 +13,7 @@ import {
   ListOrdered
 } from '@lucide/vue'
 import type { Recipe, RecipeCategory, PantryUnit } from '../../api/types'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 interface Props {
   isOpen: boolean
@@ -22,17 +23,20 @@ interface Props {
 const { t } = useI18n()
 
 const props = defineProps<Props>()
+useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'save', payload: Partial<Recipe>): void
 }>()
 
-export interface RecipeStep {
+interface RecipeStep {
   id: string
   step: number
   text: string
   time_minutes: number
+  image_url?: string
+  prep_ahead?: boolean
 }
 
 const title = ref('')
@@ -40,7 +44,22 @@ const category = ref<RecipeCategory>('first_course')
 const portionsBase = ref<number>(2)
 const prepTimeMinutes = ref<number>(10)
 const cookTimeMinutes = ref<number>(15)
-const ingredients = ref<Array<{ name: string; quantity: number; unit: PantryUnit; is_optional: boolean }>>([])
+const ingredients = ref<Array<{ name: string; quantity: number; unit: PantryUnit; is_optional: boolean; allergensText: string; substitutionsText: string }>>([])
+const appliancesText = ref('')
+const equipmentText = ref('')
+const allergensText = ref('')
+const tagsText = ref('')
+const prepAheadText = ref('')
+const personalNotes = ref('')
+const familyRating = ref(0)
+const caloriesKcal = ref<number | null>(null)
+const proteinG = ref<number | null>(null)
+const carbsG = ref<number | null>(null)
+const fatG = ref<number | null>(null)
+const fiberG = ref<number | null>(null)
+const fridgeDays = ref(0)
+const freezerDays = ref(0)
+const storageNotes = ref('')
 const steps = ref<RecipeStep[]>([])
 const errorMessage = ref<string | null>(null)
 
@@ -63,6 +82,17 @@ const units = computed<{ key: PantryUnit; label: string }[]>(() => [
   { key: 'pack', label: t('pantry.view.recipeEditor.units.pack') }
 ])
 
+function isSafeRecipeImageURL(value: string): boolean {
+  const candidate = value.trim()
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return true
+  try {
+    const url = new URL(candidate)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 function parseInstructionsToSteps(raw: string): RecipeStep[] {
   if (!raw || !raw.trim()) {
     return [
@@ -78,7 +108,9 @@ function parseInstructionsToSteps(raw: string): RecipeStep[] {
           id: 'step_' + (idx + 1) + '_' + Math.random().toString(36).substring(2, 7),
           step: idx + 1,
           text: s.text || s.instruction || '',
-          time_minutes: Number(s.time_minutes || s.time || s.duration) || 0
+          time_minutes: Number(s.time_minutes || s.time || s.duration) || 0,
+          image_url: typeof s.image_url === 'string' ? s.image_url : '',
+          prep_ahead: s.prep_ahead === true
         }))
       }
     } catch {}
@@ -130,8 +162,25 @@ watch(
           name: ing.name,
           quantity: ing.quantity,
           unit: ing.unit,
-          is_optional: !!ing.is_optional
+          is_optional: !!ing.is_optional,
+          allergensText: (ing.allergens || []).join(', '),
+          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || '', (item.allergens || []).join(', ')].join(' | ')).join('\n')
         }))
+        appliancesText.value = (props.recipeToEdit.appliances || []).join('\n')
+        equipmentText.value = (props.recipeToEdit.equipment || []).join('\n')
+        allergensText.value = (props.recipeToEdit.allergens || []).join(', ')
+        tagsText.value = (props.recipeToEdit.tags || []).join(', ')
+        prepAheadText.value = (props.recipeToEdit.prep_ahead || []).map(task => [task.title, task.duration_minutes || 0, task.notes || ''].join(' | ')).join('\n')
+        personalNotes.value = props.recipeToEdit.personal_notes || ''
+        familyRating.value = props.recipeToEdit.family_rating || 0
+        caloriesKcal.value = props.recipeToEdit.nutrition?.calories_kcal ?? null
+        proteinG.value = props.recipeToEdit.nutrition?.protein_g ?? null
+        carbsG.value = props.recipeToEdit.nutrition?.carbs_g ?? null
+        fatG.value = props.recipeToEdit.nutrition?.fat_g ?? null
+        fiberG.value = props.recipeToEdit.nutrition?.fiber_g ?? null
+        fridgeDays.value = props.recipeToEdit.storage?.fridge_days || 0
+        freezerDays.value = props.recipeToEdit.storage?.freezer_days || 0
+        storageNotes.value = props.recipeToEdit.storage?.notes || ''
       } else {
         title.value = ''
         category.value = 'first_course'
@@ -139,12 +188,23 @@ watch(
         prepTimeMinutes.value = 10
         cookTimeMinutes.value = 15
         ingredients.value = [
-          { name: '', quantity: 100, unit: 'g', is_optional: false }
+          { name: '', quantity: 100, unit: 'g', is_optional: false, allergensText: '', substitutionsText: '' }
         ]
         steps.value = [
-          { id: 'step_1', step: 1, text: '', time_minutes: 5 },
-          { id: 'step_2', step: 2, text: '', time_minutes: 10 }
+          { id: 'step_1', step: 1, text: '', time_minutes: 5, image_url: '', prep_ahead: false },
+          { id: 'step_2', step: 2, text: '', time_minutes: 10, image_url: '', prep_ahead: false }
         ]
+        appliancesText.value = ''
+        equipmentText.value = ''
+        allergensText.value = ''
+        tagsText.value = ''
+        prepAheadText.value = ''
+        personalNotes.value = ''
+        familyRating.value = 0
+        caloriesKcal.value = proteinG.value = carbsG.value = fatG.value = fiberG.value = null
+        fridgeDays.value = 0
+        freezerDays.value = 0
+        storageNotes.value = ''
       }
     }
   },
@@ -170,7 +230,9 @@ function addIngredient() {
     name: '',
     quantity: 100,
     unit: 'g',
-    is_optional: false
+    is_optional: false,
+    allergensText: '',
+    substitutionsText: ''
   })
 }
 
@@ -183,7 +245,9 @@ function addStep() {
     id: 'step_' + (steps.value.length + 1) + '_' + Math.random().toString(36).substring(2, 7),
     step: steps.value.length + 1,
     text: '',
-    time_minutes: 5
+    time_minutes: 5,
+    image_url: '',
+    prep_ahead: false
   })
 }
 
@@ -215,6 +279,39 @@ function applyStepsTotalToCookTime() {
   }
 }
 
+function parseKitchenList(value: string): string[] {
+  const unique = new Map<string, string>()
+  value.split(/[\n,;]+/).map(item => item.trim()).filter(Boolean).forEach(item => {
+    const normalized = item.slice(0, 80)
+    const key = normalized.toLocaleLowerCase()
+    if (!unique.has(key) && unique.size < 20) unique.set(key, normalized)
+  })
+  return [...unique.values()]
+}
+
+function parseDelimitedList(value: string): string[] {
+  return [...new Set(value.split(/[\n,;]+/).map(item => item.trim()).filter(Boolean).map(item => item.slice(0, 80)))]
+    .slice(0, 20)
+}
+
+function parseSubstitutions(value: string) {
+  return value.split(/\r?\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts.length >= 3 && parts[0] && Number(parts[1]) > 0 && units.value.some(unit => unit.key === parts[2])).slice(0, 10).map(parts => ({
+    name: parts[0].slice(0, 100),
+    quantity: Number(parts[1]),
+    unit: parts[2] as PantryUnit,
+    ...(parts[3] ? { note: parts[3].slice(0, 240) } : {}),
+    ...(parts[4] ? { allergens: parseDelimitedList(parts[4]) } : {})
+  }))
+}
+
+function parsePrepAhead(value: string) {
+  return value.split(/\r?\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts[0]).slice(0, 20).map(parts => ({
+    title: parts[0].slice(0, 120),
+    duration_minutes: Math.min(1440, Math.max(0, Number(parts[1]) || 0)),
+    ...(parts[2] ? { notes: parts[2].slice(0, 500) } : {})
+  }))
+}
+
 function handleSubmit() {
   const trimmedTitle = title.value.trim()
   if (!trimmedTitle) {
@@ -225,13 +322,24 @@ function handleSubmit() {
     errorMessage.value = t('pantry.view.recipeEditor.portionsRequired')
     return
   }
+  const hasInvalidIngredientQuantity = ingredients.value.some((ingredient) =>
+    ingredient.name.trim().length > 0 &&
+    (!Number.isFinite(Number(ingredient.quantity)) || Number(ingredient.quantity) <= 0)
+  )
+  if (hasInvalidIngredientQuantity) {
+    errorMessage.value = t('pantry.view.recipeEditor.ingredientQuantityRequired')
+    return
+  }
+
   const validIngredients = ingredients.value
     .filter((i) => i.name.trim().length > 0)
     .map((i) => ({
       name: i.name.trim(),
       quantity: Number(i.quantity) || 0,
       unit: i.unit,
-      is_optional: i.is_optional
+      is_optional: i.is_optional,
+      allergens: parseDelimitedList(i.allergensText),
+      substitutions: parseSubstitutions(i.substitutionsText)
     }))
 
   if (validIngredients.length === 0) {
@@ -244,7 +352,9 @@ function handleSubmit() {
     .map((s, idx) => ({
       step: idx + 1,
       text: s.text.trim(),
-      time_minutes: Number(s.time_minutes) || 0
+      time_minutes: Number(s.time_minutes) || 0,
+      ...(s.image_url?.trim() && isSafeRecipeImageURL(s.image_url) ? { image_url: s.image_url.trim().slice(0, 500) } : {}),
+      prep_ahead: s.prep_ahead === true
     }))
 
   const serializedInstructions = validSteps.length > 0
@@ -258,6 +368,23 @@ function handleSubmit() {
     prep_time_minutes: Number(prepTimeMinutes.value) || 0,
     cook_time_minutes: Number(cookTimeMinutes.value) || 0,
     instructions: serializedInstructions,
+    appliances: parseKitchenList(appliancesText.value),
+    equipment: parseKitchenList(equipmentText.value),
+    allergens: parseDelimitedList(allergensText.value),
+    tags: parseDelimitedList(tagsText.value),
+    prep_ahead: parsePrepAhead(prepAheadText.value),
+    personal_notes: personalNotes.value.trim().slice(0, 2000),
+    family_rating: Math.min(5, Math.max(0, Number(familyRating.value) || 0)),
+    ...(caloriesKcal.value !== null || proteinG.value !== null || carbsG.value !== null || fatG.value !== null || fiberG.value !== null ? {
+      nutrition: {
+        calories_kcal: Math.max(0, Number(caloriesKcal.value) || 0),
+        protein_g: Math.max(0, Number(proteinG.value) || 0),
+        carbs_g: Math.max(0, Number(carbsG.value) || 0),
+        fat_g: Math.max(0, Number(fatG.value) || 0),
+        fiber_g: Math.max(0, Number(fiberG.value) || 0)
+      }
+    } : {}),
+    storage: { fridge_days: Math.min(365, Math.max(0, Number(fridgeDays.value) || 0)), freezer_days: Math.min(730, Math.max(0, Number(freezerDays.value) || 0)), notes: storageNotes.value.trim().slice(0, 500) },
     ingredients: validIngredients
   })
   emit('close')
@@ -292,7 +419,7 @@ function handleSubmit() {
           </button>
         </div>
 
-        <form class="modal-body scrollable" @submit.prevent="handleSubmit">
+        <form class="modal-body scrollable" data-modal-scrollable @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="error-banner" role="alert">
             <AlertCircle :size="18" />
             <span>{{ errorMessage }}</span>
@@ -419,9 +546,86 @@ function handleSubmit() {
                 >
                   <Trash2 :size="16" />
                 </button>
+                <div class="ingredient-extra-fields">
+                  <label class="form-group">
+                    <span class="form-label">{{ t('pantry.view.recipeEditor.ingredientAllergensLabel') }}</span>
+                    <input v-model="ing.allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.ingredientAllergensPlaceholder')" />
+                  </label>
+                  <label class="form-group">
+                    <span class="form-label">{{ t('pantry.view.recipeEditor.substitutionsLabel') }}</span>
+                    <textarea v-model="ing.substitutionsText" class="form-control kitchen-list-textarea" rows="2" :placeholder="t('pantry.view.recipeEditor.substitutionsPlaceholder')"></textarea>
+                  </label>
+                  <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.substitutionsHint') }}</p>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- Kitchen appliances and utensils -->
+          <div class="kitchen-equipment-section">
+            <div class="form-group">
+              <label for="recipe-appliances" class="form-label">{{ t('pantry.view.recipeEditor.appliancesLabel') }}</label>
+              <textarea
+                id="recipe-appliances"
+                v-model="appliancesText"
+                class="form-control kitchen-list-textarea"
+                rows="2"
+                :placeholder="t('pantry.view.recipeEditor.appliancesPlaceholder')"
+              ></textarea>
+            </div>
+            <div class="form-group">
+              <label for="recipe-equipment" class="form-label">{{ t('pantry.view.recipeEditor.equipmentLabel') }}</label>
+              <textarea
+                id="recipe-equipment"
+                v-model="equipmentText"
+                class="form-control kitchen-list-textarea"
+                rows="2"
+                :placeholder="t('pantry.view.recipeEditor.equipmentPlaceholder')"
+              ></textarea>
+            </div>
+            <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.equipmentHint') }}</p>
+          </div>
+
+          <!-- Recipe allergens, nutrition, storage and household notes -->
+          <section class="recipe-enrichment-section">
+            <h3>{{ t('pantry.view.recipeEditor.recipeMetadataTitle') }}</h3>
+            <div class="form-group">
+              <label for="recipe-allergens" class="form-label">{{ t('pantry.view.recipeEditor.allergensLabel') }}</label>
+              <input id="recipe-allergens" v-model="allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.allergensPlaceholder')" />
+              <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.allergensHint') }}</p>
+            </div>
+            <div class="form-group">
+              <label for="recipe-tags" class="form-label">{{ t('pantry.view.recipeEditor.tagsLabel') }}</label>
+              <input id="recipe-tags" v-model="tagsText" class="form-control" :placeholder="t('pantry.view.recipeEditor.tagsPlaceholder')" />
+            </div>
+            <div class="nutrition-editor">
+              <h4>{{ t('pantry.view.recipeEditor.nutritionSection') }}</h4>
+              <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.nutritionPerPortionHint') }}</p>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.caloriesLabel') }}</span><input v-model.number="caloriesKcal" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.proteinLabel') }}</span><input v-model.number="proteinG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.carbsLabel') }}</span><input v-model.number="carbsG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fatLabel') }}</span><input v-model.number="fatG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fiberLabel') }}</span><input v-model.number="fiberG" type="number" min="0" step="any" class="form-control" /></label>
+            </div>
+            <div class="storage-editor">
+              <h4>{{ t('pantry.view.recipeEditor.storageSection') }}</h4>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fridgeDaysLabel') }}</span><input v-model.number="fridgeDays" type="number" min="0" max="365" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.freezerDaysLabel') }}</span><input v-model.number="freezerDays" type="number" min="0" max="730" class="form-control" /></label>
+              <label class="form-group storage-notes"><span class="form-label">{{ t('pantry.view.recipeEditor.storageNotesLabel') }}</span><textarea v-model="storageNotes" rows="2" class="form-control kitchen-list-textarea"></textarea></label>
+            </div>
+            <div class="form-group">
+              <label for="recipe-prep-ahead" class="form-label">{{ t('pantry.view.recipeEditor.prepAheadLabel') }}</label>
+              <textarea id="recipe-prep-ahead" v-model="prepAheadText" rows="3" class="form-control kitchen-list-textarea" :placeholder="t('pantry.view.recipeEditor.prepAheadPlaceholder')"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="recipe-personal-notes" class="form-label">{{ t('pantry.view.recipeEditor.personalNotesLabel') }}</label>
+              <textarea id="recipe-personal-notes" v-model="personalNotes" rows="3" maxlength="2000" class="form-control kitchen-list-textarea" :placeholder="t('pantry.view.recipeEditor.personalNotesPlaceholder')"></textarea>
+            </div>
+            <label class="form-group">
+              <span class="form-label">{{ t('pantry.view.recipeEditor.familyRatingLabel') }} · {{ familyRating.toFixed(1) }}/5</span>
+              <input v-model.number="familyRating" type="range" min="0" max="5" step="0.5" class="rating-range" />
+            </label>
+          </section>
 
           <!-- Recipe Steps & Timers Section -->
           <div class="steps-section">
@@ -525,6 +729,16 @@ function handleSubmit() {
                     class="form-control step-textarea"
                     :placeholder="t('pantry.view.recipeEditor.stepPlaceholder', { number: idx + 1 })"
                   ></textarea>
+                  <div class="step-extra-fields">
+                    <label class="form-group">
+                      <span class="form-label">{{ t('pantry.view.recipeEditor.stepImageURLLabel') }}</span>
+                      <input v-model="st.image_url" type="url" class="form-control" placeholder="https://…" />
+                    </label>
+                    <label class="prep-ahead-step-label">
+                      <input v-model="st.prep_ahead" type="checkbox" />
+                      <span>{{ t('pantry.view.recipeEditor.stepPrepAheadLabel') }}</span>
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -569,7 +783,7 @@ function handleSubmit() {
 .modal-dialog {
   width: 95vw;
   max-width: 760px;
-  max-height: 90vh;
+  max-height: min(90dvh, 900px);
   display: flex;
   flex-direction: column;
   background: var(--surface-card, #1e293b);
@@ -603,6 +817,10 @@ function handleSubmit() {
   gap: 16px;
   overflow-y: auto;
   overflow-x: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .form-group {
@@ -655,6 +873,29 @@ select.form-control option,
   background-color: #1e293b !important;
   color: #f8fafc !important;
 }
+
+.recipe-enrichment-section { display:flex; flex-direction:column; gap:14px; padding:16px; border:1px dashed var(--border-color,rgba(255,255,255,.14)); border-radius:var(--radius-lg,14px); background:rgba(255,255,255,.02); }
+.recipe-enrichment-section h3, .nutrition-editor h4, .storage-editor h4 { margin:0; color:var(--text-main,#f8fafc); font-size:.98rem; }
+.nutrition-editor, .storage-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding-top:8px; border-top:1px solid var(--border-color,rgba(255,255,255,.1)); }
+.nutrition-editor h4, .storage-editor h4, .nutrition-editor > .kitchen-equipment-hint { grid-column:1 / -1; }
+.storage-notes { grid-column:1 / -1; }
+.rating-range { width:100%; accent-color:var(--warning,#fbbf24); }
+.ingredient-extra-fields { display:grid; grid-column:1 / -1; grid-template-columns:1fr 1.2fr; gap:10px; padding:8px 0 14px 34px; }
+.ingredient-extra-fields .kitchen-equipment-hint { grid-column:1 / -1; margin:0; }
+.step-extra-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; margin-top:10px; }
+.prep-ahead-step-label { display:flex; align-items:center; gap:7px; min-height:42px; color:var(--text-muted,#94a3b8); font-size:.82rem; }
+.prep-ahead-step-label input { accent-color:var(--primary,#3b82f6); }
+.kitchen-equipment-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed var(--border-color, rgba(255, 255, 255, 0.14));
+  border-radius: var(--radius-lg, 14px);
+}
+.kitchen-list-textarea { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 1.4; }
+.kitchen-equipment-hint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--text-muted, #94a3b8); font-size: .78rem; }
 
 .ingredients-section,
 .steps-section {
@@ -984,12 +1225,18 @@ select.form-control option,
 
 /* Mobile recipe editor: larger touch targets and ingredient fields that fit 320px screens. */
 @media (max-width: 640px) {
-  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-backdrop { inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1090; align-items: flex-end; padding: max(8px, env(safe-area-inset-top, 0px)) 0 0; overflow: hidden; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - 66px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
   .modal-header { padding: 12px 14px; gap: 10px; }
   .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
   .modal-body.scrollable { min-height: 0; padding: 14px; }
-  .ingredients-section, .steps-section { padding: 12px; }
+  .ingredients-section, .steps-section, .kitchen-equipment-section { padding: 12px; }
+  .kitchen-equipment-section, .nutrition-editor, .storage-editor, .ingredient-extra-fields, .step-extra-fields { grid-template-columns: 1fr; }
+  .ingredient-extra-fields { padding-left:0; }
+  .step-extra-fields { align-items:stretch; }
+  .recipe-enrichment-section { padding:12px; }
+  .nutrition-editor h4, .storage-editor h4, .nutrition-editor > .kitchen-equipment-hint, .storage-notes { grid-column:auto; }
+  .kitchen-equipment-hint { grid-column: auto; }
   .ingredient-row { grid-template-columns: minmax(0, 1fr) 78px 72px 40px; gap: 6px; }
   .ing-name { grid-column: 1 / -1; }
   .ing-qty { grid-column: 1; }

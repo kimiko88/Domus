@@ -4,6 +4,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"math"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ func NewPantryRepository(db *sql.DB) *PantryRepository {
 // --- PANTRY ITEMS ---
 
 func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.PantryItem) error {
+	if !item.UnitCostProvided && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+		item.UnitCost = item.Cost / item.Quantity
+	}
 	if item.ID == "" {
 		item.ID = "pantry_" + uuid.New().String()
 	}
@@ -37,8 +41,8 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 	query := `
 		INSERT INTO pantry_items (
 			id, name, category, quantity, unit, min_threshold,
-			expiration_date, location, barcode, cost, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -52,6 +56,8 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 		string(item.Location),
 		item.Barcode,
 		item.Cost,
+		item.UnitCost,
+		item.SourceRecipeID,
 		item.CreatedAt.Format(time.RFC3339),
 		item.UpdatedAt.Format(time.RFC3339),
 	)
@@ -61,7 +67,7 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 func (r *PantryRepository) GetPantryItem(ctx context.Context, id string) (*domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE id = ?
 	`
@@ -72,7 +78,7 @@ func (r *PantryRepository) GetPantryItem(ctx context.Context, id string) (*domai
 func (r *PantryRepository) GetPantryItemByName(ctx context.Context, name string) (*domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
 		LIMIT 1
@@ -86,7 +92,7 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 	query := `
 		UPDATE pantry_items
 		SET name = ?, category = ?, quantity = ?, unit = ?, min_threshold = ?,
-		    expiration_date = ?, location = ?, barcode = ?, cost = ?, updated_at = ?
+		    expiration_date = ?, location = ?, barcode = ?, cost = ?, unit_cost = ?, source_recipe_id = ?, updated_at = ?
 		WHERE id = ?
 	`
 	res, err := r.db.ExecContext(ctx, query,
@@ -99,6 +105,8 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 		string(item.Location),
 		item.Barcode,
 		item.Cost,
+		item.UnitCost,
+		item.SourceRecipeID,
 		item.UpdatedAt.Format(time.RFC3339),
 		item.ID,
 	)
@@ -129,7 +137,7 @@ func (r *PantryRepository) ListPantryItems(ctx context.Context, category domain.
 	var sb strings.Builder
 	sb.WriteString(`
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE 1=1
 	`)
@@ -167,7 +175,7 @@ func (r *PantryRepository) ListExpiringPantryItems(ctx context.Context, days int
 	deadline := time.Now().UTC().AddDate(0, 0, days).Format("2006-01-02")
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE expiration_date IS NOT NULL
 		  AND expiration_date <= ?
@@ -193,7 +201,7 @@ func (r *PantryRepository) ListExpiringPantryItems(ctx context.Context, days int
 func (r *PantryRepository) ListLowStockPantryItems(ctx context.Context) ([]domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE quantity <= min_threshold
 		ORDER BY quantity ASC
@@ -224,7 +232,7 @@ func (r *PantryRepository) AdjustPantryQuantity(ctx context.Context, id string, 
 
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
 		FROM pantry_items
 		WHERE id = ?
 	`
@@ -252,6 +260,23 @@ func (r *PantryRepository) AdjustPantryQuantity(ctx context.Context, id string, 
 
 // --- RECIPES ---
 
+func marshalRecipeList(values []string) (string, error) {
+	if values == nil {
+		values = []string{}
+	}
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return "", err
+	}
+	return string(encoded), nil
+}
+
+func marshalRecipeJSON(value any) (string, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil { return "", err }
+	return string(encoded), nil
+}
+
 func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Recipe) error {
 	if recipe.ID == "" {
 		recipe.ID = "recipe_" + uuid.New().String()
@@ -261,6 +286,22 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		recipe.CreatedAt = now
 	}
 	recipe.UpdatedAt = now
+
+
+	appliancesJSON, err := marshalRecipeList(recipe.Appliances)
+	if err != nil { return err }
+	equipmentJSON, err := marshalRecipeList(recipe.Equipment)
+	if err != nil { return err }
+	allergensJSON, err := marshalRecipeList(recipe.Allergens)
+	if err != nil { return err }
+	tagsJSON, err := marshalRecipeList(recipe.Tags)
+	if err != nil { return err }
+	nutritionJSON, err := marshalRecipeJSON(recipe.Nutrition)
+	if err != nil { return err }
+	storageJSON, err := marshalRecipeJSON(recipe.Storage)
+	if err != nil { return err }
+	prepAheadJSON, err := marshalRecipeJSON(recipe.PrepAhead)
+	if err != nil { return err }
 
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -272,8 +313,9 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		INSERT INTO recipes (
 			id, title, description, category, portions_base,
 			prep_time_minutes, cook_time_minutes, instructions, image_url,
-			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			appliances_json, equipment_json, allergens_json, nutrition_json, storage_json, tags_json,
+			prep_ahead_json, personal_notes, family_rating, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err = tx.ExecContext(ctx, query,
@@ -286,6 +328,15 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		recipe.CookTimeMinutes,
 		recipe.Instructions,
 		recipe.ImageURL,
+		appliancesJSON,
+		equipmentJSON,
+		allergensJSON,
+		nutritionJSON,
+		storageJSON,
+		tagsJSON,
+		prepAheadJSON,
+		recipe.PersonalNotes,
+		recipe.FamilyRating,
 		recipe.CreatedAt.Format(time.RFC3339),
 		recipe.UpdatedAt.Format(time.RFC3339),
 	)
@@ -296,19 +347,21 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		return err
 	}
 
-	for _, ing := range recipe.Ingredients {
+	for position, ing := range recipe.Ingredients {
 		if ing.ID == "" {
 			ing.ID = "ing_" + uuid.New().String()
 		}
 		ingQuery := `
 			INSERT INTO recipe_ingredients (
-				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional
-			) VALUES (?, ?, ?, ?, ?, ?, ?)
+				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json, position
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 		opt := 0
-		if ing.IsOptional {
-			opt = 1
-		}
+		if ing.IsOptional { opt = 1 }
+		ingredientAllergensJSON, err := marshalRecipeList(ing.Allergens)
+		if err != nil { return err }
+		substitutionsJSON, err := marshalRecipeJSON(ing.Substitutions)
+		if err != nil { return err }
 		_, err = tx.ExecContext(ctx, ingQuery,
 			ing.ID,
 			recipe.ID,
@@ -317,6 +370,9 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 			ing.Quantity,
 			string(ing.Unit),
 			opt,
+			ingredientAllergensJSON,
+			substitutionsJSON,
+			position,
 		)
 		if err != nil {
 			return err
@@ -330,7 +386,8 @@ func (r *PantryRepository) GetRecipe(ctx context.Context, id string) (*domain.Re
 	query := `
 		SELECT id, title, description, category, portions_base,
 		       prep_time_minutes, cook_time_minutes, instructions, image_url,
-		       created_at, updated_at
+		       appliances_json, equipment_json, allergens_json, nutrition_json, storage_json,
+		       tags_json, prep_ahead_json, personal_notes, family_rating, created_at, updated_at
 		FROM recipes
 		WHERE id = ?
 	`
@@ -351,6 +408,22 @@ func (r *PantryRepository) GetRecipe(ctx context.Context, id string) (*domain.Re
 func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Recipe) error {
 	recipe.UpdatedAt = time.Now().UTC()
 
+
+	appliancesJSON, err := marshalRecipeList(recipe.Appliances)
+	if err != nil { return err }
+	equipmentJSON, err := marshalRecipeList(recipe.Equipment)
+	if err != nil { return err }
+	allergensJSON, err := marshalRecipeList(recipe.Allergens)
+	if err != nil { return err }
+	tagsJSON, err := marshalRecipeList(recipe.Tags)
+	if err != nil { return err }
+	nutritionJSON, err := marshalRecipeJSON(recipe.Nutrition)
+	if err != nil { return err }
+	storageJSON, err := marshalRecipeJSON(recipe.Storage)
+	if err != nil { return err }
+	prepAheadJSON, err := marshalRecipeJSON(recipe.PrepAhead)
+	if err != nil { return err }
+
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -361,7 +434,9 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		UPDATE recipes
 		SET title = ?, description = ?, category = ?, portions_base = ?,
 		    prep_time_minutes = ?, cook_time_minutes = ?, instructions = ?,
-		    image_url = ?, updated_at = ?
+		    image_url = ?, appliances_json = ?, equipment_json = ?, allergens_json = ?,
+		    nutrition_json = ?, storage_json = ?, tags_json = ?, prep_ahead_json = ?,
+		    personal_notes = ?, family_rating = ?, updated_at = ?
 		WHERE id = ?
 	`
 	res, err := tx.ExecContext(ctx, query,
@@ -373,6 +448,15 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		recipe.CookTimeMinutes,
 		recipe.Instructions,
 		recipe.ImageURL,
+		appliancesJSON,
+		equipmentJSON,
+		allergensJSON,
+		nutritionJSON,
+		storageJSON,
+		tagsJSON,
+		prepAheadJSON,
+		recipe.PersonalNotes,
+		recipe.FamilyRating,
 		recipe.UpdatedAt.Format(time.RFC3339),
 		recipe.ID,
 	)
@@ -392,18 +476,20 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		return err
 	}
 
-	for _, ing := range recipe.Ingredients {
+	for position, ing := range recipe.Ingredients {
 		if ing.ID == "" {
 			ing.ID = "ing_" + uuid.New().String()
 		}
 		opt := 0
-		if ing.IsOptional {
-			opt = 1
-		}
+		if ing.IsOptional { opt = 1 }
+		ingredientAllergensJSON, err := marshalRecipeList(ing.Allergens)
+		if err != nil { return err }
+		substitutionsJSON, err := marshalRecipeJSON(ing.Substitutions)
+		if err != nil { return err }
 		ingQuery := `
 			INSERT INTO recipe_ingredients (
-				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional
-			) VALUES (?, ?, ?, ?, ?, ?, ?)
+				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json, position
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 		_, err = tx.ExecContext(ctx, ingQuery,
 			ing.ID,
@@ -413,6 +499,9 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 			ing.Quantity,
 			string(ing.Unit),
 			opt,
+			ingredientAllergensJSON,
+			substitutionsJSON,
+			position,
 		)
 		if err != nil {
 			return err
@@ -439,7 +528,8 @@ func (r *PantryRepository) ListRecipes(ctx context.Context, category domain.Reci
 	sb.WriteString(`
 		SELECT id, title, description, category, portions_base,
 		       prep_time_minutes, cook_time_minutes, instructions, image_url,
-		       created_at, updated_at
+		       appliances_json, equipment_json, allergens_json, nutrition_json, storage_json,
+		       tags_json, prep_ahead_json, personal_notes, family_rating, created_at, updated_at
 		FROM recipes
 		WHERE 1=1
 	`)
@@ -478,10 +568,10 @@ func (r *PantryRepository) ListRecipes(ctx context.Context, category domain.Reci
 
 func (r *PantryRepository) loadRecipeIngredients(ctx context.Context, recipeID string) ([]domain.RecipeIngredient, error) {
 	query := `
-		SELECT id, recipe_id, pantry_item_id, name, quantity, unit, is_optional
+		SELECT id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json
 		FROM recipe_ingredients
 		WHERE recipe_id = ?
-		ORDER BY id ASC
+		ORDER BY position ASC, id ASC
 	`
 	rows, err := r.db.QueryContext(ctx, query, recipeID)
 	if err != nil {
@@ -493,7 +583,7 @@ func (r *PantryRepository) loadRecipeIngredients(ctx context.Context, recipeID s
 	for rows.Next() {
 		var ing domain.RecipeIngredient
 		var optInt int
-		var unitStr string
+		var unitStr, allergensJSON, substitutionsJSON string
 		err := rows.Scan(
 			&ing.ID,
 			&ing.RecipeID,
@@ -502,12 +592,16 @@ func (r *PantryRepository) loadRecipeIngredients(ctx context.Context, recipeID s
 			&ing.Quantity,
 			&unitStr,
 			&optInt,
+			&allergensJSON,
+			&substitutionsJSON,
 		)
 		if err != nil {
 			return nil, err
 		}
 		ing.Unit = domain.Unit(unitStr)
 		ing.IsOptional = optInt == 1
+		if allergensJSON != "" { if err := json.Unmarshal([]byte(allergensJSON), &ing.Allergens); err != nil { return nil, err } }
+		if substitutionsJSON != "" { if err := json.Unmarshal([]byte(substitutionsJSON), &ing.Substitutions); err != nil { return nil, err } }
 		list = append(list, ing)
 	}
 	return list, rows.Err()
@@ -695,6 +789,8 @@ func scanPantryItem(s scannable) (*domain.PantryItem, error) {
 		&locStr,
 		&item.Barcode,
 		&item.Cost,
+		&item.UnitCost,
+		&item.SourceRecipeID,
 		&createdAtStr,
 		&updatedAtStr,
 	)
@@ -715,7 +811,7 @@ func scanPantryItem(s scannable) (*domain.PantryItem, error) {
 
 func scanRecipe(s scannable) (*domain.Recipe, error) {
 	var rec domain.Recipe
-	var catStr, createdAtStr, updatedAtStr string
+	var catStr, appliancesJSON, equipmentJSON, allergensJSON, nutritionJSON, storageJSON, tagsJSON, prepAheadJSON, createdAtStr, updatedAtStr string
 
 	err := s.Scan(
 		&rec.ID,
@@ -727,6 +823,15 @@ func scanRecipe(s scannable) (*domain.Recipe, error) {
 		&rec.CookTimeMinutes,
 		&rec.Instructions,
 		&rec.ImageURL,
+		&appliancesJSON,
+		&equipmentJSON,
+		&allergensJSON,
+		&nutritionJSON,
+		&storageJSON,
+		&tagsJSON,
+		&prepAheadJSON,
+		&rec.PersonalNotes,
+		&rec.FamilyRating,
 		&createdAtStr,
 		&updatedAtStr,
 	)
@@ -738,6 +843,15 @@ func scanRecipe(s scannable) (*domain.Recipe, error) {
 	}
 
 	rec.Category = domain.RecipeCategory(catStr)
+	if appliancesJSON != "" {
+		if err := json.Unmarshal([]byte(appliancesJSON), &rec.Appliances); err != nil { return nil, err }
+	}
+	if equipmentJSON != "" { if err := json.Unmarshal([]byte(equipmentJSON), &rec.Equipment); err != nil { return nil, err } }
+	if allergensJSON != "" { if err := json.Unmarshal([]byte(allergensJSON), &rec.Allergens); err != nil { return nil, err } }
+	if nutritionJSON != "" && nutritionJSON != "null" { var value domain.RecipeNutrition; if err := json.Unmarshal([]byte(nutritionJSON), &value); err != nil { return nil, err }; rec.Nutrition = &value }
+	if storageJSON != "" && storageJSON != "null" { var value domain.RecipeStorage; if err := json.Unmarshal([]byte(storageJSON), &value); err != nil { return nil, err }; rec.Storage = &value }
+	if tagsJSON != "" { if err := json.Unmarshal([]byte(tagsJSON), &rec.Tags); err != nil { return nil, err } }
+	if prepAheadJSON != "" { if err := json.Unmarshal([]byte(prepAheadJSON), &rec.PrepAhead); err != nil { return nil, err } }
 	rec.CreatedAt, _ = time.Parse(time.RFC3339, createdAtStr)
 	rec.UpdatedAt, _ = time.Parse(time.RFC3339, updatedAtStr)
 	return &rec, nil

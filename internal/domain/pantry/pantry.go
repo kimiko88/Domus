@@ -4,6 +4,7 @@ package pantry
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"time"
 )
@@ -12,10 +13,13 @@ var (
 	ErrInvalidPantryName   = errors.New("pantry: item name cannot be empty and must be under 150 characters")
 	ErrInvalidQuantity     = errors.New("pantry: quantity cannot be negative")
 	ErrInvalidThreshold    = errors.New("pantry: threshold cannot be negative")
+	ErrInvalidPantryCost   = errors.New("pantry: acquisition and unit costs must be finite and nonnegative")
 	ErrItemNotFound        = errors.New("pantry: item not found")
 	ErrInvalidRecipeTitle  = errors.New("pantry: recipe title cannot be empty")
 	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
 	ErrInvalidPortions     = errors.New("pantry: portions base must be strictly positive (>= 1)")
+	ErrInvalidRecipeEquipment = errors.New("pantry: recipe equipment must contain at most 20 non-empty items of up to 80 characters")
+	ErrInvalidRecipeMetadata = errors.New("pantry: invalid recipe metadata, nutrition, storage, tags, rating or substitutions")
 	ErrRecipeNotFound      = errors.New("pantry: recipe not found")
 	ErrInvalidMealDate     = errors.New("pantry: meal plan date must follow YYYY-MM-DD")
 	ErrMealPlanNotFound    = errors.New("pantry: meal plan not found")
@@ -88,6 +92,9 @@ type PantryItem struct {
 	Location       Location  `json:"location"`
 	Barcode        *string   `json:"barcode,omitempty"`
 	Cost           float64   `json:"cost"`
+	UnitCost       float64   `json:"unit_cost"`
+	UnitCostProvided bool    `json:"-"`
+	SourceRecipeID *string   `json:"source_recipe_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -104,6 +111,9 @@ func (p *PantryItem) Validate() error {
 	}
 	if p.MinThreshold < 0 {
 		return ErrInvalidThreshold
+	}
+	if p.Cost < 0 || p.UnitCost < 0 || math.IsNaN(p.Cost) || math.IsNaN(p.UnitCost) || math.IsInf(p.Cost, 0) || math.IsInf(p.UnitCost, 0) {
+		return ErrInvalidPantryCost
 	}
 	if p.Category == "" {
 		p.Category = CategoryOther

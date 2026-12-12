@@ -1,0 +1,523 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { X, Clock, Users, RotateCcw, CheckCircle2, Play, Pause, Timer, AlertTriangle } from '@lucide/vue'
+import type { PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
+import { usePantryStore } from '../../stores/pantry'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
+
+interface Props { isOpen: boolean; recipe?: Recipe | null }
+interface CookingStep { step: number; text: string; time_minutes: number; image_url?: string; prep_ahead?: boolean }
+const props = defineProps<Props>()
+const emit = defineEmits<{ (event: 'close'): void }>()
+const { t } = useI18n()
+const pantryStore = usePantryStore()
+useModalScrollLock(() => props.isOpen)
+
+const portions = ref(2)
+const completedSteps = ref<number[]>([])
+const remainingSeconds = ref<Record<number, number>>({})
+const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
+const activeTimers = ref<number[]>([])
+const finishedTimers = ref<number[]>([])
+const substitutionSelections = ref<Record<string, string | null>>({})
+const leftoverPortions = ref(0)
+const leftoverLocation = ref<'fridge' | 'freezer'>('fridge')
+const leftoverSaving = ref(false)
+const leftoverSaved = ref(false)
+const leftoverError = ref('')
+
+function safeRecipeImageURL(value: string | undefined): string | undefined {
+  const candidate = value?.trim()
+  if (!candidate || candidate.length > 500) return undefined
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return candidate
+  try {
+    const url = new URL(candidate)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? candidate : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
+  if (!instructions?.trim()) return []
+  const trimmed = instructions.trim()
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (Array.isArray(parsed)) return parsed.flatMap((item, index) => {
+        if (!item || typeof item !== 'object') return []
+        const record = item as Record<string, unknown>
+        const text = typeof record.text === 'string' ? record.text.trim() : typeof record.instruction === 'string' ? record.instruction.trim() : ''
+        if (!text) return []
+        const rawTime = Number(record.time_minutes ?? record.time ?? record.duration ?? 0)
+        return [{
+          step: index + 1, text,
+          time_minutes: Number.isFinite(rawTime) ? Math.min(1440, Math.max(0, rawTime)) : 0,
+          image_url: safeRecipeImageURL(typeof record.image_url === 'string' ? record.image_url : undefined),
+          prep_ahead: record.prep_ahead === true
+        }]
+      })
+    } catch { /* Older recipes may contain plain text. */ }
+  }
+  return trimmed.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((text, index) => ({
+    step: index + 1, text: text.replace(/^\d+[.)-]\s*/, ''), time_minutes: 0
+  }))
+}
+
+const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
+const completedCount = computed(() => completedSteps.value.length)
+const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
+const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
+  g: { dimension: 'mass', factor: 1 }, kg: { dimension: 'mass', factor: 1000 },
+  ml: { dimension: 'volume', factor: 1 }, l: { dimension: 'volume', factor: 1000 },
+  pz: { dimension: 'count', factor: 1 }, pack: { dimension: 'pack', factor: 1 }
+}
+function convertQuantity(quantity: number, from: PantryUnit, to: PantryUnit): number | null {
+  const source = unitFactors[from], target = unitFactors[to]
+  if (!source || !target || source.dimension !== target.dimension) return from === to ? quantity : null
+  return quantity * source.factor / target.factor
+}
+function normalizeName(value: string): string {
+  return value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+function findPantryItems(name: string, linkedItemId?: string): typeof pantryStore.items {
+  const linked = linkedItemId ? pantryStore.items.find(item => item.id === linkedItemId) : undefined
+  const normalized = normalizeName(linked?.name ?? name)
+  const matchingBatches = pantryStore.items.filter(item => normalizeName(item.name) === normalized)
+  if (matchingBatches.length > 0) return matchingBatches
+  return linked ? [linked] : []
+}
+
+function summarizePantryStock(items: typeof pantryStore.items, requestedUnit: PantryUnit, requiredQuantity: number) {
+  let availableQuantity = 0
+  let weightedUnitCost = 0
+  let pricedQuantity = 0
+  let unpricedQuantity = 0
+
+  for (const item of items) {
+    if (item.quantity <= 0) continue
+    const quantity = convertQuantity(item.quantity, item.unit, requestedUnit)
+    if (quantity === null) continue
+    availableQuantity += quantity
+    if (typeof item.unit_cost === 'number' && item.unit_cost > 0) {
+      const requestedUnitInStockUnit = convertQuantity(1, requestedUnit, item.unit)
+      if (requestedUnitInStockUnit === null) {
+        unpricedQuantity += quantity
+        continue
+      }
+      weightedUnitCost += item.unit_cost * requestedUnitInStockUnit * quantity
+      pricedQuantity += quantity
+    } else {
+      unpricedQuantity += quantity
+    }
+  }
+
+  return {
+    available: availableQuantity + 1e-9 >= requiredQuantity,
+    availableQuantity,
+    unitCost: pricedQuantity > 0 ? weightedUnitCost / pricedQuantity : 0,
+    priceComplete: pricedQuantity > 0 && unpricedQuantity <= 1e-9
+  }
+}
+
+const scaledIngredients = computed(() => {
+  const recipe = props.recipe
+  if (!recipe) return []
+  const multiplier = Math.max(1, portions.value) / Math.max(1, recipe.portions_base || 1)
+  return (recipe.ingredients ?? []).map(ingredient => {
+    const scaledQuantity = Math.round(ingredient.quantity * multiplier * 100) / 100
+    const originalStock = summarizePantryStock(findPantryItems(ingredient.name, ingredient.pantry_item_id), ingredient.unit, scaledQuantity)
+    const alternatives = (ingredient.substitutions ?? []).map(substitution => {
+      const quantity = Math.round(substitution.quantity * multiplier * 100) / 100
+      const stock = summarizePantryStock(findPantryItems(substitution.name), substitution.unit, quantity)
+      return { ...substitution, scaledQuantity: quantity, available: stock.available, unitCost: stock.unitCost, priceComplete: stock.priceComplete }
+    })
+    const selectionKey = ingredient.id || ingredient.name
+    const hasExplicitSelection = Object.prototype.hasOwnProperty.call(substitutionSelections.value, selectionKey)
+    const explicitlySelected = substitutionSelections.value[selectionKey]
+    const selectedAlternative = typeof explicitlySelected === 'string'
+      ? alternatives.find(item => item.name === explicitlySelected)
+      : undefined
+    const suggestedAlternative = !hasExplicitSelection && !originalStock.available
+      ? alternatives.find(item => item.available)
+      : undefined
+    const chosenSubstitution = selectedAlternative || suggestedAlternative
+    return {
+      ...ingredient,
+      scaledQuantity,
+      available: chosenSubstitution ? chosenSubstitution.available : originalStock.available,
+      originalAvailable: originalStock.available,
+      selectionKey,
+      alternatives,
+      chosenSubstitution,
+      usedName: chosenSubstitution?.name ?? ingredient.name,
+      usedAllergens: chosenSubstitution ? (chosenSubstitution.allergens ?? []) : (ingredient.allergens ?? []),
+      hasUnknownSubstitutionAllergens: !!chosenSubstitution && !(chosenSubstitution.allergens?.length),
+      usedQuantity: chosenSubstitution?.scaledQuantity ?? scaledQuantity,
+      usedUnit: chosenSubstitution?.unit ?? ingredient.unit,
+      usedUnitCost: chosenSubstitution?.unitCost ?? originalStock.unitCost,
+      usedPriceComplete: chosenSubstitution?.priceComplete ?? originalStock.priceComplete
+    }
+  })
+})
+
+const allRecipeAllergens = computed(() => [...new Set([
+  ...(props.recipe?.allergens ?? []),
+  ...scaledIngredients.value.flatMap(item => item.usedAllergens)
+])])
+const hasUnknownSubstitutionAllergens = computed(() => scaledIngredients.value.some(item => item.hasUnknownSubstitutionAllergens))
+
+const costEstimate = computed(() => {
+  let total = 0, pricedCount = 0, complete = true
+  for (const ingredient of scaledIngredients.value) {
+    if (ingredient.is_optional) continue
+    if (ingredient.usedUnitCost <= 0 || !ingredient.usedPriceComplete) { complete = false; continue }
+    total += ingredient.usedQuantity * ingredient.usedUnitCost
+    pricedCount += 1
+  }
+  return { total, perPortion: portions.value > 0 ? total / portions.value : 0, complete: complete && pricedCount > 0, pricedCount, requiredCount: scaledIngredients.value.filter(item => !item.is_optional).length }
+})
+const totalStepMinutes = computed(() => steps.value.reduce((sum, step) => sum + step.time_minutes, 0))
+
+function clearTimers() {
+  for (const interval of runningTimers.values()) clearInterval(interval)
+  runningTimers.clear()
+  activeTimers.value = []
+}
+function initializeCooking() {
+  clearTimers()
+  portions.value = Math.max(1, props.recipe?.portions_base || 2)
+  completedSteps.value = []
+  finishedTimers.value = []
+  substitutionSelections.value = {}
+  leftoverPortions.value = 0
+  leftoverLocation.value = 'fridge'
+  leftoverSaved.value = false
+  leftoverError.value = ''
+  remainingSeconds.value = Object.fromEntries(steps.value.filter(step => step.time_minutes > 0).map(step => [step.step, step.time_minutes * 60]))
+}
+watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
+
+function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
+  substitutionSelections.value = {
+    ...substitutionSelections.value,
+    [ingredientKey]: substituteName
+  }
+}
+
+function toggleStep(step: number, checked: boolean) {
+  completedSteps.value = checked ? [...new Set([...completedSteps.value, step])] : completedSteps.value.filter(item => item !== step)
+}
+function handleStepChange(step: number, event: Event) { toggleStep(step, (event.target as HTMLInputElement).checked) }
+function resetSteps() { completedSteps.value = [] }
+
+function toggleTimer(step: CookingStep) {
+  const existing = runningTimers.get(step.step)
+  if (existing) {
+    clearInterval(existing)
+    runningTimers.delete(step.step)
+    activeTimers.value = activeTimers.value.filter(item => item !== step.step)
+    return
+  }
+  if (step.time_minutes <= 0 || finishedTimers.value.includes(step.step)) return
+  if (remainingSeconds.value[step.step] === undefined || remainingSeconds.value[step.step] <= 0) remainingSeconds.value[step.step] = step.time_minutes * 60
+  const interval = setInterval(() => {
+    const next = Math.max(0, (remainingSeconds.value[step.step] ?? 0) - 1)
+    remainingSeconds.value[step.step] = next
+    if (next === 0) {
+      clearInterval(interval)
+      runningTimers.delete(step.step)
+      activeTimers.value = activeTimers.value.filter(item => item !== step.step)
+      finishedTimers.value = [...new Set([...finishedTimers.value, step.step])]
+    }
+  }, 1000)
+  runningTimers.set(step.step, interval)
+  activeTimers.value = [...new Set([...activeTimers.value, step.step])]
+}
+function resetTimer(step: CookingStep) {
+  const interval = runningTimers.get(step.step)
+  if (interval) clearInterval(interval)
+  runningTimers.delete(step.step)
+  activeTimers.value = activeTimers.value.filter(item => item !== step.step)
+  finishedTimers.value = finishedTimers.value.filter(item => item !== step.step)
+  remainingSeconds.value[step.step] = step.time_minutes * 60
+}
+function localDateAfterDays(days: number): string | undefined {
+  if (days <= 0) return undefined
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+async function saveLeftovers() {
+  const recipe = props.recipe
+  if (!recipe || leftoverPortions.value <= 0 || leftoverSaving.value) return
+  leftoverSaving.value = true
+  leftoverError.value = ''
+  try {
+    const days = leftoverLocation.value === 'fridge'
+      ? (recipe.storage?.fridge_days ?? 0)
+      : (recipe.storage?.freezer_days ?? 0)
+    await pantryStore.createPantryItem({
+      name: recipe.title + ' — ' + t('pantry.view.recipeCooking.leftoversSuffix'),
+      category: 'other',
+      quantity: Math.min(100, Math.max(0.1, Number(leftoverPortions.value))),
+      unit: 'pz',
+      min_threshold: 0,
+      location: leftoverLocation.value,
+      cost: 0,
+      unit_cost: 0,
+      source_recipe_id: recipe.id,
+      ...(localDateAfterDays(days) ? { expiration_date: localDateAfterDays(days) } : {})
+    })
+    leftoverSaved.value = true
+    leftoverPortions.value = 0
+  } catch {
+    leftoverError.value = t('pantry.view.recipeCooking.leftoversSaveFailed')
+  } finally {
+    leftoverSaving.value = false
+  }
+}
+
+function formatTimer(step: CookingStep): string {
+  const seconds = remainingSeconds.value[step.step] ?? step.time_minutes * 60
+  return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + (seconds % 60).toString().padStart(2, '0')
+}
+onBeforeUnmount(clearTimers)
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="isOpen && recipe" class="recipe-cook-backdrop" @click.self="emit('close')">
+      <section class="recipe-cook-dialog" role="dialog" aria-modal="true" aria-labelledby="recipe-cook-title">
+        <header class="recipe-cook-header">
+          <div class="recipe-cook-title-group">
+            <p class="recipe-cook-eyebrow">{{ t('pantry.view.recipeCooking.mode') }}</p>
+            <h2 id="recipe-cook-title">{{ recipe.title }}</h2>
+            <div class="recipe-cook-meta">
+              <span v-if="recipe.prep_time_minutes"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.prepTime', { minutes: recipe.prep_time_minutes }) }}</span>
+              <span v-if="recipe.cook_time_minutes"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.cookTime', { minutes: recipe.cook_time_minutes }) }}</span>
+              <span><Users :size="14" /> {{ portions }} {{ t('pantry.view.recipeCooking.portions') }}</span>
+            </div>
+            <ul v-if="recipe.tags?.length" class="recipe-cook-chip-list recipe-cook-tags"><li v-for="tag in recipe.tags" :key="tag">#{{ tag }}</li></ul>
+          </div>
+          <button type="button" class="recipe-cook-close" :aria-label="t('pantry.view.recipeCooking.close')" @click="emit('close')"><X :size="20" /></button>
+        </header>
+
+        <div class="recipe-cook-body" data-modal-scrollable>
+          <div v-if="allRecipeAllergens.length || hasUnknownSubstitutionAllergens" class="recipe-cook-allergens" role="alert">
+            <div class="allergen-heading"><AlertTriangle :size="18" /><strong>{{ t('pantry.view.recipeCooking.allergenWarning') }}</strong></div>
+            <ul v-if="allRecipeAllergens.length" class="recipe-cook-chip-list"><li v-for="allergen in allRecipeAllergens" :key="allergen">{{ allergen }}</li></ul>
+            <p>{{ t('pantry.view.recipeCooking.allergenHint') }}</p>
+            <p v-if="hasUnknownSubstitutionAllergens" class="recipe-cook-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</p>
+          </div>
+
+          <div class="recipe-cook-progress" role="status" aria-live="polite">
+            <div class="recipe-cook-progress-top"><strong>{{ t('pantry.view.recipeCooking.progress') }}</strong><span>{{ completedCount }}/{{ steps.length }} · {{ progress }}%</span></div>
+            <div class="recipe-cook-progress-track"><span :style="{ width: progress + '%' }"></span></div>
+          </div>
+
+          <section class="recipe-cook-section recipe-cook-portions">
+            <label for="recipe-cook-portions">{{ t('pantry.view.recipeCooking.adjustPortions') }}</label>
+            <input id="recipe-cook-portions" v-model.number="portions" type="number" min="1" max="100" inputmode="numeric" />
+          </section>
+
+          <section v-if="recipe.appliances?.length" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.appliances') }}</h3><ul class="recipe-cook-chip-list"><li v-for="item in recipe.appliances" :key="item">{{ item }}</li></ul></section>
+          <section v-if="recipe.equipment?.length" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.equipment') }}</h3><ul class="recipe-cook-chip-list"><li v-for="item in recipe.equipment" :key="item">{{ item }}</li></ul></section>
+
+          <section v-if="recipe.prep_ahead?.length" class="recipe-cook-section">
+            <h3>{{ t('pantry.view.recipeCooking.prepAhead') }}</h3>
+            <div v-for="task in recipe.prep_ahead" :key="task.title" class="recipe-cook-info-card">
+              <strong>{{ task.title }}</strong><small v-if="task.duration_minutes">{{ t('pantry.view.recipeCooking.stepTime', { minutes: task.duration_minutes }) }}</small><p v-if="task.notes">{{ task.notes }}</p>
+            </div>
+          </section>
+
+          <section class="recipe-cook-section">
+            <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+            <ul class="recipe-cook-ingredients">
+              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
+                <div class="recipe-cook-ingredient-name">
+                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
+                  <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
+                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
+                  <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
+                    <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
+                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
+                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
+                      {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
+                    </button>
+                  </div>
+                </div>
+                <strong>{{ ingredient.usedQuantity }} {{ ingredient.usedUnit }}</strong>
+              </li>
+            </ul>
+          </section>
+
+          <section v-if="recipe.nutrition" class="recipe-cook-section">
+            <h3>{{ t('pantry.view.recipeCooking.nutrition') }}</h3>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.nutritionPerPortion') }}</p>
+            <div class="recipe-cook-nutrition-grid">
+              <div><strong>{{ recipe.nutrition.calories_kcal }}</strong><small>kcal</small></div>
+              <div><strong>{{ recipe.nutrition.protein_g }} g</strong><small>{{ t('pantry.view.recipeCooking.protein') }}</small></div>
+              <div><strong>{{ recipe.nutrition.carbs_g }} g</strong><small>{{ t('pantry.view.recipeCooking.carbs') }}</small></div>
+              <div><strong>{{ recipe.nutrition.fat_g }} g</strong><small>{{ t('pantry.view.recipeCooking.fat') }}</small></div>
+              <div><strong>{{ recipe.nutrition.fiber_g }} g</strong><small>{{ t('pantry.view.recipeCooking.fiber') }}</small></div>
+            </div>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.nutritionDisclaimer') }}</p>
+          </section>
+
+          <section v-if="recipe.storage && (recipe.storage.fridge_days || recipe.storage.freezer_days || recipe.storage.notes)" class="recipe-cook-section">
+            <h3>{{ t('pantry.view.recipeCooking.storage') }}</h3>
+            <div class="recipe-cook-info-card">
+              <p v-if="recipe.storage.fridge_days">{{ t('pantry.view.recipeCooking.fridgeStorage', { days: recipe.storage.fridge_days }) }}</p>
+              <p v-if="recipe.storage.freezer_days">{{ t('pantry.view.recipeCooking.freezerStorage', { days: recipe.storage.freezer_days }) }}</p>
+              <p v-if="recipe.storage.notes">{{ recipe.storage.notes }}</p>
+            </div>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.storageDisclaimer') }}</p>
+          </section>
+
+          <section class="recipe-cook-section recipe-leftovers-section">
+            <h3>{{ t('pantry.view.recipeCooking.leftoversTitle') }}</h3>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.leftoversDescription') }}</p>
+            <div class="recipe-leftovers-controls">
+              <label>
+                <span>{{ t('pantry.view.recipeCooking.leftoverPortions') }}</span>
+                <input v-model.number="leftoverPortions" type="number" min="0" max="100" step="0.5" inputmode="decimal" />
+              </label>
+              <label>
+                <span>{{ t('pantry.view.recipeCooking.leftoverLocation') }}</span>
+                <select v-model="leftoverLocation">
+                  <option value="fridge">{{ t('pantry.view.recipeCooking.fridge') }}</option>
+                  <option value="freezer">{{ t('pantry.view.recipeCooking.freezer') }}</option>
+                </select>
+              </label>
+              <button type="button" class="recipe-leftover-save" :disabled="leftoverPortions <= 0 || leftoverSaving" @click="saveLeftovers">
+                {{ leftoverSaving ? t('pantry.view.recipeCooking.savingLeftovers') : t('pantry.view.recipeCooking.saveLeftovers') }}
+              </button>
+            </div>
+            <p v-if="leftoverLocation === 'fridge' && !recipe.storage?.fridge_days || leftoverLocation === 'freezer' && !recipe.storage?.freezer_days" class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.leftoverExpiryManual') }}</p>
+            <p v-if="leftoverSaved" class="recipe-leftover-success" role="status">{{ t('pantry.view.recipeCooking.leftoversSaved') }}</p>
+            <p v-if="leftoverError" class="recipe-cook-error" role="alert">{{ leftoverError }}</p>
+          </section>
+
+          <section class="recipe-cook-section">
+            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.cost') }}</h3><span v-if="costEstimate.complete" class="recipe-cook-cost-value">{{ costEstimate.perPortion.toLocaleString(undefined, { style: 'currency', currency: 'EUR' }) }} / {{ t('pantry.view.recipeCooking.portion') }}</span></div>
+            <p v-if="costEstimate.complete" class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.costTotal', { total: costEstimate.total.toLocaleString(undefined, { style: 'currency', currency: 'EUR' }), count: portions }) }}</p>
+            <p v-else class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.costIncomplete') }}</p>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.costDisclaimer') }}</p>
+          </section>
+
+          <section class="recipe-cook-section">
+            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
+            <p v-if="steps.length === 0" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
+            <article v-for="step in steps" :key="step.step" :class="['recipe-cook-step', { completed: completedSteps.includes(step.step) }]">
+              <label class="recipe-cook-step-main">
+                <input type="checkbox" :checked="completedSteps.includes(step.step)" @change="handleStepChange(step.step, $event)" />
+                <span class="recipe-cook-step-number">{{ step.step }}</span>
+                <span class="recipe-cook-step-content"><span class="recipe-cook-step-text">{{ step.text }}</span><small v-if="step.prep_ahead" class="prep-ahead-badge">{{ t('pantry.view.recipeCooking.prepAheadStep') }}</small></span>
+                <CheckCircle2 v-if="completedSteps.includes(step.step)" :size="19" class="recipe-cook-step-done" />
+              </label>
+              <img v-if="step.image_url" :src="step.image_url" :alt="t('pantry.view.recipeCooking.stepPhoto', { number: step.step })" class="recipe-cook-step-image" loading="lazy" />
+              <div v-if="step.time_minutes > 0" class="recipe-step-timer">
+                <span><Clock :size="13" /> {{ t('pantry.view.recipeCooking.stepTime', { minutes: step.time_minutes }) }}</span>
+                <strong :class="{ 'timer-finished': finishedTimers.includes(step.step) }">{{ finishedTimers.includes(step.step) ? t('pantry.view.recipeCooking.timerDone') : formatTimer(step) }}</strong>
+                <button type="button" @click="toggleTimer(step)">
+                  <Pause v-if="activeTimers.includes(step.step)" :size="14" /><Play v-else :size="14" />
+                  {{ activeTimers.includes(step.step) ? t('pantry.view.recipeCooking.pauseTimer') : t('pantry.view.recipeCooking.startTimer') }}
+                </button>
+                <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(step)"><RotateCcw :size="14" /></button>
+              </div>
+            </article>
+            <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
+          </section>
+
+          <section v-if="recipe.personal_notes" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
+          <section v-if="recipe.family_rating" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.familyRating') }}</h3><p class="recipe-cook-rating">★ {{ recipe.family_rating.toFixed(1) }}/5</p></section>
+        </div>
+
+        <footer class="recipe-cook-footer">
+          <span v-if="totalStepMinutes > 0"><Timer :size="14" /> {{ t('pantry.view.recipeCooking.stepTimeTotal', { minutes: totalStepMinutes }) }}</span>
+          <button type="button" class="recipe-cook-close-action" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.recipe-cook-backdrop{position:fixed;inset:0;z-index:1090;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,8,18,.78);overscroll-behavior:contain}
+.recipe-cook-dialog{width:min(820px,100%);max-height:min(92dvh,960px);min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border-card,rgba(255,255,255,.14));border-radius:20px;background:var(--bg-surface,#111827);color:var(--text-main,#f8fafc);box-shadow:0 24px 80px rgba(0,0,0,.45)}
+.recipe-cook-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:20px 22px 16px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.12));flex:0 0 auto}
+.recipe-cook-title-group{min-width:0}.recipe-cook-eyebrow{margin:0 0 5px;color:var(--primary,#60a5fa);font-size:.72rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.recipe-cook-header h2{margin:0;font-size:1.35rem;overflow-wrap:anywhere}
+.recipe-cook-meta{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px;color:var(--text-muted,#94a3b8);font-size:.82rem}
+.recipe-cook-meta span{display:inline-flex;align-items:center;gap:5px}
+.recipe-cook-close{width:42px;height:42px;flex:0 0 42px;border:1px solid var(--border-card,rgba(255,255,255,.14));border-radius:11px;background:transparent;color:inherit;cursor:pointer}
+.recipe-cook-body{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:18px 22px;display:flex;flex-direction:column;gap:16px}
+.recipe-cook-progress{padding:13px 15px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:13px}
+.recipe-cook-progress-top{display:flex;justify-content:space-between;gap:12px;font-size:.86rem}
+.recipe-cook-progress-top span{color:var(--text-muted,#94a3b8);font-variant-numeric:tabular-nums}
+.recipe-cook-progress-track{height:8px;margin-top:10px;overflow:hidden;border-radius:10px;background:rgba(148,163,184,.18)}
+.recipe-cook-progress-track span{display:block;height:100%;border-radius:inherit;background:var(--success,#10b981);transition:width .2s ease}
+.recipe-cook-section{display:flex;flex-direction:column;gap:9px}.recipe-cook-section h3{margin:0;font-size:.98rem}
+.recipe-cook-portions{flex-direction:row;align-items:center;justify-content:space-between}.recipe-cook-portions label{font-weight:650;font-size:.9rem}
+.recipe-cook-portions input{width:88px;min-height:42px;padding:5px 10px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:9px;background:rgba(255,255,255,.04);color:inherit;font:inherit}
+.recipe-cook-chip-list{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0;list-style:none}
+.recipe-cook-chip-list li{padding:7px 10px;border-radius:9px;background:rgba(59,130,246,.11);border:1px solid rgba(59,130,246,.22);font-size:.83rem}
+.recipe-cook-tags{margin-top:10px}.recipe-cook-allergens{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid rgba(245,158,11,.45);border-radius:13px;background:rgba(245,158,11,.08)}
+.allergen-heading{display:flex;align-items:center;gap:8px;color:var(--warning,#fbbf24)}
+.recipe-cook-allergens p{margin:0;color:var(--text-muted,#94a3b8);font-size:.8rem}
+.ingredient-allergen-unknown{color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
+.recipe-cook-ingredients{display:grid;gap:0;padding:0;margin:0;list-style:none;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;overflow:hidden}
+.recipe-cook-ingredients li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.08));font-size:.86rem}
+.recipe-cook-ingredients li:last-child{border-bottom:0}.recipe-cook-ingredients li.ingredient-has-allergen{background:rgba(245,158,11,.06)}
+.recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}
+.recipe-cook-ingredients small{color:var(--text-muted,#94a3b8)}.recipe-cook-ingredients strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
+.ingredient-allergen-label{display:inline-flex;align-items:center;gap:4px;color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
+.ingredient-stock-label{width:max-content;padding:2px 6px;border-radius:6px;font-size:.73rem;font-weight:650}
+.ingredient-stock-label.stock-available{color:var(--success,#10b981);background:rgba(16,185,129,.08)}
+.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}
+.ingredient-substitutions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--text-muted,#94a3b8);font-size:.76rem}
+.substitution-choice{padding:4px 7px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:7px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:.74rem;cursor:pointer}
+.substitution-choice.substitution-available{color:var(--success,#10b981);border-color:rgba(16,185,129,.28)}
+.substitution-choice.selected{outline:2px solid var(--primary,#3b82f6);outline-offset:1px}
+.recipe-cook-nutrition-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.recipe-cook-nutrition-grid>div{display:flex;flex-direction:column;gap:3px;align-items:center;padding:10px 7px;border-radius:10px;background:rgba(255,255,255,.045);text-align:center}
+.recipe-cook-nutrition-grid strong{font-size:.95rem}.recipe-cook-nutrition-grid small,.recipe-cook-muted{color:var(--text-muted,#94a3b8);font-size:.76rem}
+.recipe-cook-info-card,.recipe-cook-notes{padding:12px;margin:0;border:1px solid var(--border-card,rgba(255,255,255,.1));border-radius:11px;background:rgba(255,255,255,.035)}
+.recipe-cook-info-card p{margin:4px 0;font-size:.86rem;line-height:1.45}.recipe-cook-info-card small{color:var(--text-muted,#94a3b8)}
+.recipe-leftovers-section{padding:13px;border:1px dashed var(--border-card,rgba(255,255,255,.16));border-radius:12px}
+.recipe-leftovers-controls{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px}
+.recipe-leftovers-controls label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted,#94a3b8);font-size:.78rem}
+.recipe-leftovers-controls input,.recipe-leftovers-controls select{width:100%;min-height:40px;padding:7px 9px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:8px;background:var(--bg-surface,#111827);color:inherit;font:inherit}
+.recipe-leftover-save{min-height:40px;padding:7px 11px;border:0;border-radius:8px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-size:.8rem;font-weight:650;cursor:pointer}
+.recipe-leftover-save:disabled{opacity:.5;cursor:not-allowed}
+.recipe-leftover-success{margin:0;color:var(--success,#10b981);font-size:.82rem;font-weight:650}
+.recipe-cook-error{margin:0;color:var(--danger,#f87171);font-size:.82rem}
+.recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
+.recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
+.recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
+.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s}
+.recipe-cook-step-main{display:flex;align-items:flex-start;gap:11px;min-height:30px;cursor:pointer}
+.recipe-cook-step-main input{width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;accent-color:var(--success,#10b981)}
+.recipe-cook-step-number{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:9px;background:rgba(59,130,246,.16);color:var(--primary,#60a5fa);font-size:.82rem;font-weight:750}
+.recipe-cook-step-content{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px;font-size:.9rem;line-height:1.45}
+.recipe-cook-step.completed{border-color:rgba(16,185,129,.35);background:rgba(16,185,129,.07)}
+.recipe-cook-step.completed .recipe-cook-step-text{color:var(--text-muted,#94a3b8);text-decoration:line-through}
+.recipe-cook-step-done{flex:0 0 auto;color:var(--success,#10b981)}
+.recipe-cook-step-image{max-width:min(100%,520px);max-height:320px;object-fit:contain;align-self:center;border-radius:10px}
+.prep-ahead-badge{width:max-content;padding:3px 7px;border-radius:6px;color:var(--primary,#60a5fa);background:rgba(59,130,246,.1);font-size:.74rem}
+.recipe-step-timer{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding-top:9px;border-top:1px solid var(--border-card,rgba(255,255,255,.08));color:var(--text-muted,#94a3b8);font-size:.8rem}
+.recipe-step-timer>span{display:inline-flex;align-items:center;gap:4px}.recipe-step-timer strong{color:var(--text-main,#f8fafc);font-variant-numeric:tabular-nums}
+.recipe-step-timer strong.timer-finished{color:var(--success,#10b981)}
+.recipe-step-timer button{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:5px 9px;border:1px solid var(--border-card,rgba(255,255,255,.14));border-radius:8px;background:rgba(255,255,255,.04);color:inherit;cursor:pointer}
+.recipe-step-timer button.timer-reset{width:34px;justify-content:center;padding:0}
+.recipe-cook-finished{margin:0;color:var(--success,#10b981);font-weight:650;font-size:.9rem}
+.recipe-cook-rating{margin:0;color:var(--warning,#fbbf24);font-weight:750}
+.recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
+.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}
+.recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+@media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
+</style>

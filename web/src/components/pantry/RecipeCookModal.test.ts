@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import RecipeCookModal from './RecipeCookModal.vue'
+import { i18n } from '../../locales'
+import { usePantryStore } from '../../stores/pantry'
+import type { Recipe } from '../../api/types'
+
+const recipe: Recipe = {
+  id: 'recipe-cook-test', title: 'Pasta al forno', category: 'first_course' as const,
+  portions_base: 2, prep_time_minutes: 10, cook_time_minutes: 20,
+  instructions: JSON.stringify([
+    { step: 1, text: 'Prepara gli ingredienti', time_minutes: 1, prep_ahead: true },
+    { step: 2, text: 'Inforna la teglia', time_minutes: 2 }
+  ]),
+  ingredients: [{ name: 'Pasta', quantity: 100, unit: 'g' as const, is_optional: false, allergens: ['glutine'] }],
+  appliances: ['forno'], equipment: ['teglia'], allergens: ['glutine'],
+  tags: ['pranzo'],
+  nutrition: { calories_kcal: 420, protein_g: 14, carbs_g: 68, fat_g: 10, fiber_g: 5 },
+  storage: { fridge_days: 2, freezer_days: 30, notes: 'Contenitore ermetico.' },
+  prep_ahead: [{ title: 'Preparare la salsa', duration_minutes: 10 }],
+  personal_notes: 'Aggiungere basilico.', family_rating: 4.5,
+  created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+}
+
+function mountCookingModal(recipeToMount: Recipe = recipe) {
+  return mount(RecipeCookModal, {
+    props: { isOpen: true, recipe: recipeToMount },
+    global: { plugins: [i18n], stubs: { teleport: true } }
+  })
+}
+
+describe('RecipeCookModal', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('scales ingredient amounts for selected portions', async () => {
+    const wrapper = mountCookingModal()
+    await wrapper.get('#recipe-cook-portions').setValue('4')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
+    wrapper.unmount()
+  })
+
+  it('tracks completed preparation steps and updates progress', async () => {
+    const wrapper = mountCookingModal()
+    const steps = wrapper.findAll('.recipe-cook-step input[type="checkbox"]')
+    expect(steps).toHaveLength(2)
+    await steps[0].setValue(true)
+    expect(wrapper.get('.recipe-cook-progress').text()).toContain('1/2 · 50%')
+    await wrapper.findAll('.recipe-cook-step input[type="checkbox"]')[1].setValue(true)
+    expect(wrapper.get('.recipe-cook-progress').text()).toContain('2/2 · 100%')
+    expect(wrapper.text()).toContain('Hai completato tutti i passaggi.')
+    wrapper.unmount()
+  })
+
+  it('displays declared allergens, nutrition, storage and make-ahead information', () => {
+    const wrapper = mountCookingModal()
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('glutine')
+    expect(wrapper.get('.recipe-cook-nutrition-grid').text()).toContain('420')
+    expect(wrapper.text()).toContain('Preparare la salsa')
+    expect(wrapper.text()).toContain('Contenitore ermetico.')
+    expect(wrapper.text()).toContain('Aggiungere basilico.')
+    expect(wrapper.text()).toContain('4.5/5')
+    wrapper.unmount()
+  })
+
+  it('automatically suggests an available substitute and uses it for the ingredient calculation', async () => {
+    const pantryStore = usePantryStore()
+    pantryStore.items.push(
+      {
+        id: 'oat-drink-batch-1', name: 'Bevanda di avena', category: 'dairy',
+        quantity: 100, unit: 'ml', min_threshold: 0, location: 'fridge',
+        cost: 0.2, unit_cost: 0.002,
+        created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+      },
+      {
+        id: 'oat-drink-batch-2', name: 'Bevanda di avena', category: 'dairy',
+        quantity: 100, unit: 'ml', min_threshold: 0, location: 'fridge',
+        cost: 0.3, unit_cost: 0.003,
+        created_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z'
+      }
+    )
+    const recipeWithMissingMilk: Recipe = {
+      ...recipe,
+      allergens: [],
+      ingredients: [{
+        id: 'milk-ingredient', name: 'Latte', quantity: 200, unit: 'ml' as const,
+        is_optional: false,
+        allergens: ['latte'],
+        substitutions: [{
+          name: 'Bevanda di avena', quantity: 200, unit: 'ml' as const,
+          note: 'Alternativa disponibile.', allergens: ['soia']
+        }]
+      }]
+    }
+    const wrapper = mountCookingModal(recipeWithMissingMilk)
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Bevanda di avena')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Disponibile in dispensa')
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('soia')
+    expect(wrapper.get('.recipe-cook-allergens').text()).not.toContain('latte')
+    const originalButton = wrapper.findAll('.substitution-choice').find(button => button.text().includes('Usa ingrediente originale'))
+    expect(originalButton).toBeDefined()
+    await originalButton!.trigger('click')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Latte')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Quantità mancante')
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('latte')
+    expect(wrapper.get('.recipe-cook-allergens').text()).not.toContain('soia')
+    wrapper.unmount()
+  })
+
+  it('saves leftover portions to the selected storage location with the recipe expiry guidance', async () => {
+    const pantryStore = usePantryStore()
+    const createdItem = {
+      id: 'leftover-item', name: 'Pasta al forno — avanzi', category: 'other' as const,
+      quantity: 1.5, unit: 'pz' as const, min_threshold: 0, location: 'fridge' as const,
+      cost: 0, unit_cost: 0, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const createSpy = vi.spyOn(pantryStore, 'createPantryItem').mockResolvedValue(createdItem)
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-leftovers-controls input').setValue('1.5')
+    await wrapper.get('.recipe-leftover-save').trigger('click')
+    await flushPromises()
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+      name: expect.stringContaining('Pasta al forno'),
+      quantity: 1.5,
+      location: 'fridge',
+      unit: 'pz',
+      source_recipe_id: recipe.id,
+      expiration_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    }))
+    expect(wrapper.get('.recipe-leftover-success').text()).toContain('Avanzi aggiunti alla dispensa')
+    wrapper.unmount()
+  })
+
+  it('runs independent timers for separate preparation steps', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountCookingModal()
+    const timerButtons = wrapper.findAll('.recipe-step-timer button:not(.timer-reset)')
+    expect(timerButtons).toHaveLength(2)
+    await timerButtons[0].trigger('click')
+    await timerButtons[1].trigger('click')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.findAll('.recipe-step-timer')[0].text()).toContain('Tempo terminato')
+    expect(wrapper.findAll('.recipe-step-timer')[1].text()).toContain('01:00')
+    wrapper.unmount()
+  })
+
+  it('locks background page scrolling while the cooking dialog is open', async () => {
+    const previousOverflow = document.body.style.overflow
+    const wrapper = mountCookingModal()
+    expect(document.body.style.overflow).toBe('hidden')
+    await wrapper.setProps({ isOpen: false })
+    expect(document.body.style.overflow).toBe(previousOverflow)
+    wrapper.unmount()
+  })
+})

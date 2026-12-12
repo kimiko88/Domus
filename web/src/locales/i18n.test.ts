@@ -41,6 +41,107 @@ describe('Localization (i18n)', () => {
     }
   })
 
+  it('fully localizes recipe editing, cooking, import and meal planning in all six languages', () => {
+    const catalogs = [
+      { code: 'it', catalog: itLocale },
+      { code: 'en', catalog: enLocale },
+      { code: 'fr', catalog: frLocale },
+      { code: 'de', catalog: deLocale },
+      { code: 'es', catalog: esLocale },
+      { code: 'ru', catalog: ruLocale }
+    ]
+
+    const paths = [
+      ['pantry', 'view', 'allergenFiltersLabel'],
+      ['pantry', 'view', 'recipeCount'],
+      ['pantry', 'view', 'duplicateRecipeTitle'],
+      ['pantry', 'view', 'unitCostHint'],
+      ['pantry', 'view', 'leftoverFromRecipe'],
+      ['pantry', 'view', 'recipeEditor', 'recipeMetadataTitle'],
+      ['pantry', 'view', 'recipeEditor', 'ingredientAllergensLabel'],
+      ['pantry', 'view', 'recipeEditor', 'substitutionsLabel'],
+      ['pantry', 'view', 'recipeEditor', 'substitutionsPlaceholder'],
+      ['pantry', 'view', 'recipeEditor', 'substitutionsHint'],
+      ['pantry', 'view', 'recipeEditor', 'allergensHint'],
+      ['pantry', 'view', 'recipeEditor', 'nutritionSection'],
+      ['pantry', 'view', 'recipeEditor', 'storageSection'],
+      ['pantry', 'view', 'recipeEditor', 'prepAheadLabel'],
+      ['pantry', 'view', 'recipeEditor', 'personalNotesLabel'],
+      ['pantry', 'view', 'recipeEditor', 'stepPrepAheadLabel'],
+      ['pantry', 'view', 'recipeCooking', 'mode'],
+      ['pantry', 'view', 'recipeCooking', 'allergenWarning'],
+      ['pantry', 'view', 'recipeCooking', 'substitutionAllergensUnknown'],
+      ['pantry', 'view', 'recipeCooking', 'stockAvailable'],
+      ['pantry', 'view', 'recipeCooking', 'costDisclaimer'],
+      ['pantry', 'view', 'recipeCooking', 'storageDisclaimer'],
+      ['pantry', 'view', 'recipeCooking', 'leftoversTitle'],
+      ['pantry', 'view', 'recipeCooking', 'saveLeftovers'],
+      ['pantry', 'view', 'recipeImport', 'title'],
+      ['pantry', 'view', 'recipeImport', 'validationFailed'],
+      ['pantry', 'view', 'recipeImport', 'errors', 'duplicateTitle'],
+      ['pantry', 'view', 'mealCalendar', 'planMeal'],
+      ['pantry', 'view', 'mealCalendar', 'consumeTitle'],
+      ['pantry', 'view', 'mealCalendar', 'mealTypes', 'breakfast'],
+      ['pantry', 'mealSuggestionsTitle'],
+      ['pantry', 'mealSuggestionsButton'],
+      ['pantry', 'mealSuggestionsSubtitle'],
+      ['pantry', 'noMealSuggestions'],
+      ['pantry', 'shoppingListForSelectedMeals']
+    ] as const
+
+    const resolve = (catalog: Record<string, any>, path: readonly string[]) =>
+      path.reduce((value: any, key) => value?.[key], catalog as any)
+
+    const interpolationTokens = (value: string) =>
+      [...value.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(match => match[1]).sort()
+
+    for (const { code, catalog } of catalogs) {
+      for (const path of paths) {
+        const keyPath = path.join('.')
+        const translated = resolve(catalog, path)
+        const english = resolve(enLocale, path)
+        expect(typeof translated, `${code}.${keyPath}`).toBe('string')
+        expect(translated.trim(), `${code}.${keyPath} must not be empty`).not.toBe('')
+        if (code !== 'en') {
+          expect(translated, `${code}.${keyPath} must not fall back to English`).not.toBe(english)
+        }
+        expect(interpolationTokens(translated), `${code}.${keyPath} interpolation tokens`)
+          .toEqual(interpolationTokens(english))
+      }
+    }
+
+    // Every string in the recipe-focused sections must exist and be non-empty,
+    // including validation messages that are only shown for invalid imports.
+    const sections = [
+      ['pantry', 'view', 'recipeEditor'],
+      ['pantry', 'view', 'recipeCooking'],
+      ['pantry', 'view', 'recipeImport'],
+      ['pantry', 'view', 'mealCalendar']
+    ] as const
+
+    const visit = (value: unknown, path: string, code: string): void => {
+      if (typeof value === 'string') {
+        expect(value.trim(), `${code}.${path} must not be empty`).not.toBe('')
+        return
+      }
+      if (Array.isArray(value)) {
+        value.forEach((child, index) => visit(child, `${path}[${index}]`, code))
+        return
+      }
+      if (value && typeof value === 'object') {
+        for (const [key, child] of Object.entries(value)) {
+          visit(child, `${path}.${key}`, code)
+        }
+      }
+    }
+
+    for (const { code, catalog } of catalogs) {
+      for (const path of sections) {
+        visit(resolve(catalog, path), path.join('.'), code)
+      }
+    }
+  })
+
   it('translates the recently migrated device, shopping, chores and media copy', () => {
     const locales = [
       { code: 'it', catalog: itLocale },

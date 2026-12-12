@@ -74,7 +74,7 @@ describe('PantryView.vue', () => {
       return Promise.resolve([])
     })
 
-    const wrapper = mount(PantryView)
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
 
@@ -88,7 +88,7 @@ describe('PantryView.vue', () => {
   it('switches tabs properly between inventory, recipes, and calendar', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
 
-    const wrapper = mount(PantryView)
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
     await wrapper.vm.$nextTick()
 
     const tabs = wrapper.findAll('button.tab-nav-btn')
@@ -118,7 +118,7 @@ describe('PantryView.vue', () => {
       return Promise.resolve([])
     })
 
-    const wrapper = mount(PantryView)
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
     await flushPromises()
 
     const peopleInput = wrapper.find('#meal-suggestion-persons')
@@ -148,7 +148,7 @@ describe('PantryView.vue', () => {
   it('opens and closes item creation modal', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
 
-    const wrapper = mount(PantryView)
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
     await wrapper.vm.$nextTick()
 
     // Click "Nuovo Alimento" button in inventory tab
