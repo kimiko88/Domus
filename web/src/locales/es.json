@@ -3966,7 +3966,9 @@
         "familyRating": "Valoración familiar"
       },
       "allergenFiltersLabel": "Excluir recetas por alérgeno",
-      "clearAllergenFilters": "Borrar filtros de alérgenos"
+      "clearAllergenFilters": "Borrar filtros de alérgenos",
+      "unitCostLabel": "Coste unitario (€ / {unit})",
+      "unitCostHint": "Precio por unidad de medida, utilizado para estimar el coste de las recetas aunque se haya consumido parte de las existencias."
     },
     "weeklyPlanStartDate": "Inicio de semana",
     "weeklyPlanSelectedCount": "{count} comidas seleccionadas",
