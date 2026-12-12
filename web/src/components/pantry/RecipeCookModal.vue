@@ -257,6 +257,7 @@ async function saveLeftovers() {
       location: leftoverLocation.value,
       cost: 0,
       unit_cost: 0,
+      source_recipe_id: recipe.id,
       ...(localDateAfterDays(days) ? { expiration_date: localDateAfterDays(days) } : {})
     })
     leftoverSaved.value = true
