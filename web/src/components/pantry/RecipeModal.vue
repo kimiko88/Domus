@@ -526,6 +526,17 @@ function handleSubmit() {
                   <Trash2 :size="16" />
                 </button>
               </div>
+              <div class="ingredient-extra-fields">
+                <label class="form-group">
+                  <span class="form-label">{{ t('pantry.view.recipeEditor.ingredientAllergensLabel') }}</span>
+                  <input v-model="ing.allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.ingredientAllergensPlaceholder')" />
+                </label>
+                <label class="form-group">
+                  <span class="form-label">{{ t('pantry.view.recipeEditor.substitutionsLabel') }}</span>
+                  <textarea v-model="ing.substitutionsText" class="form-control kitchen-list-textarea" rows="2" :placeholder="t('pantry.view.recipeEditor.substitutionsPlaceholder')"></textarea>
+                </label>
+                <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.substitutionsHint') }}</p>
+              </div>
             </div>
           </div>
 
@@ -553,6 +564,47 @@ function handleSubmit() {
             </div>
             <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.equipmentHint') }}</p>
           </div>
+
+          <!-- Recipe allergens, nutrition, storage and household notes -->
+          <section class="recipe-enrichment-section">
+            <h3>{{ t('pantry.view.recipeEditor.recipeMetadataTitle') }}</h3>
+            <div class="form-group">
+              <label for="recipe-allergens" class="form-label">{{ t('pantry.view.recipeEditor.allergensLabel') }}</label>
+              <input id="recipe-allergens" v-model="allergensText" class="form-control" :placeholder="t('pantry.view.recipeEditor.allergensPlaceholder')" />
+              <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.allergensHint') }}</p>
+            </div>
+            <div class="form-group">
+              <label for="recipe-tags" class="form-label">{{ t('pantry.view.recipeEditor.tagsLabel') }}</label>
+              <input id="recipe-tags" v-model="tagsText" class="form-control" :placeholder="t('pantry.view.recipeEditor.tagsPlaceholder')" />
+            </div>
+            <div class="nutrition-editor">
+              <h4>{{ t('pantry.view.recipeEditor.nutritionSection') }}</h4>
+              <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.nutritionPerPortionHint') }}</p>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.caloriesLabel') }}</span><input v-model.number="caloriesKcal" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.proteinLabel') }}</span><input v-model.number="proteinG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.carbsLabel') }}</span><input v-model.number="carbsG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fatLabel') }}</span><input v-model.number="fatG" type="number" min="0" step="any" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fiberLabel') }}</span><input v-model.number="fiberG" type="number" min="0" step="any" class="form-control" /></label>
+            </div>
+            <div class="storage-editor">
+              <h4>{{ t('pantry.view.recipeEditor.storageSection') }}</h4>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.fridgeDaysLabel') }}</span><input v-model.number="fridgeDays" type="number" min="0" max="365" class="form-control" /></label>
+              <label class="form-group"><span class="form-label">{{ t('pantry.view.recipeEditor.freezerDaysLabel') }}</span><input v-model.number="freezerDays" type="number" min="0" max="730" class="form-control" /></label>
+              <label class="form-group storage-notes"><span class="form-label">{{ t('pantry.view.recipeEditor.storageNotesLabel') }}</span><textarea v-model="storageNotes" rows="2" class="form-control kitchen-list-textarea"></textarea></label>
+            </div>
+            <div class="form-group">
+              <label for="recipe-prep-ahead" class="form-label">{{ t('pantry.view.recipeEditor.prepAheadLabel') }}</label>
+              <textarea id="recipe-prep-ahead" v-model="prepAheadText" rows="3" class="form-control kitchen-list-textarea" :placeholder="t('pantry.view.recipeEditor.prepAheadPlaceholder')"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="recipe-personal-notes" class="form-label">{{ t('pantry.view.recipeEditor.personalNotesLabel') }}</label>
+              <textarea id="recipe-personal-notes" v-model="personalNotes" rows="3" maxlength="2000" class="form-control kitchen-list-textarea" :placeholder="t('pantry.view.recipeEditor.personalNotesPlaceholder')"></textarea>
+            </div>
+            <label class="form-group">
+              <span class="form-label">{{ t('pantry.view.recipeEditor.familyRatingLabel') }} · {{ familyRating.toFixed(1) }}/5</span>
+              <input v-model.number="familyRating" type="range" min="0" max="5" step="0.5" class="rating-range" />
+            </label>
+          </section>
 
           <!-- Recipe Steps & Timers Section -->
           <div class="steps-section">
@@ -656,6 +708,16 @@ function handleSubmit() {
                     class="form-control step-textarea"
                     :placeholder="t('pantry.view.recipeEditor.stepPlaceholder', { number: idx + 1 })"
                   ></textarea>
+                  <div class="step-extra-fields">
+                    <label class="form-group">
+                      <span class="form-label">{{ t('pantry.view.recipeEditor.stepImageURLLabel') }}</span>
+                      <input v-model="st.image_url" type="url" class="form-control" placeholder="https://…" />
+                    </label>
+                    <label class="prep-ahead-step-label">
+                      <input v-model="st.prep_ahead" type="checkbox" />
+                      <span>{{ t('pantry.view.recipeEditor.stepPrepAheadLabel') }}</span>
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -791,6 +853,17 @@ select.form-control option,
   color: #f8fafc !important;
 }
 
+.recipe-enrichment-section { display:flex; flex-direction:column; gap:14px; padding:16px; border:1px dashed var(--border-color,rgba(255,255,255,.14)); border-radius:var(--radius-lg,14px); background:rgba(255,255,255,.02); }
+.recipe-enrichment-section h3, .nutrition-editor h4, .storage-editor h4 { margin:0; color:var(--text-main,#f8fafc); font-size:.98rem; }
+.nutrition-editor, .storage-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding-top:8px; border-top:1px solid var(--border-color,rgba(255,255,255,.1)); }
+.nutrition-editor h4, .storage-editor h4, .nutrition-editor > .kitchen-equipment-hint { grid-column:1 / -1; }
+.storage-notes { grid-column:1 / -1; }
+.rating-range { width:100%; accent-color:var(--warning,#fbbf24); }
+.ingredient-extra-fields { display:grid; grid-template-columns:1fr 1.2fr; gap:10px; padding:8px 0 14px 34px; }
+.ingredient-extra-fields .kitchen-equipment-hint { grid-column:1 / -1; margin:0; }
+.step-extra-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; margin-top:10px; }
+.prep-ahead-step-label { display:flex; align-items:center; gap:7px; min-height:42px; color:var(--text-muted,#94a3b8); font-size:.82rem; }
+.prep-ahead-step-label input { accent-color:var(--primary,#3b82f6); }
 .kitchen-equipment-section {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1137,7 +1210,11 @@ select.form-control option,
   .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
   .modal-body.scrollable { min-height: 0; padding: 14px; }
   .ingredients-section, .steps-section, .kitchen-equipment-section { padding: 12px; }
-  .kitchen-equipment-section { grid-template-columns: 1fr; }
+  .kitchen-equipment-section, .nutrition-editor, .storage-editor, .ingredient-extra-fields, .step-extra-fields { grid-template-columns: 1fr; }
+  .ingredient-extra-fields { padding-left:0; }
+  .step-extra-fields { align-items:stretch; }
+  .recipe-enrichment-section { padding:12px; }
+  .nutrition-editor h4, .storage-editor h4, .nutrition-editor > .kitchen-equipment-hint, .storage-notes { grid-column:auto; }
   .kitchen-equipment-hint { grid-column: auto; }
   .ingredient-row { grid-template-columns: minmax(0, 1fr) 78px 72px 40px; gap: 6px; }
   .ing-name { grid-column: 1 / -1; }
