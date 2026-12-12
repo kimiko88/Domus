@@ -300,11 +300,12 @@ onUnmounted(() => {
     />
 
     <aside
+      id="app-navigation"
       ref="sidebarRef"
       :class="['app-sidebar glass-panel', { 'is-open': isOpen }]"
       :role="isOpen ? 'dialog' : undefined"
       :aria-modal="isOpen ? 'true' : undefined"
-      :aria-label="isOpen ? t('common.navigation', 'Navigation') : undefined"
+      :aria-label="isOpen ? t('common.navigation') : undefined"
       tabindex="-1"
     >
       <!-- Logo Branding -->
