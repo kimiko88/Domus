@@ -115,7 +115,7 @@ function readInteger(
 }
 
 function normalizeTitle(title: string): string {
-  return title.trim().toLocaleLowerCase()
+  return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 }
 
 export function validateRecipeImportJson(

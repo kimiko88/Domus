@@ -160,3 +160,27 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 		t.Errorf("expected plan status consumed with timestamp")
 	}
 }
+
+func TestRecipeRepositoryRejectsDuplicateTitles(t *testing.T) {
+	repo := setupPantryTestDB(t)
+	ctx := context.Background()
+
+	first := &domain.Recipe{Title: "Risotto alla Milanese", Category: domain.RecipeFirstCourse, PortionsBase: 2, Instructions: "Preparare il risotto."}
+	if err := repo.CreateRecipe(ctx, first); err != nil {
+		t.Fatalf("failed to create first recipe: %v", err)
+	}
+
+	duplicate := &domain.Recipe{Title: "  RISOTTO ALLA MILANESE  ", Category: domain.RecipeFirstCourse, PortionsBase: 2, Instructions: "Duplicato."}
+	if err := repo.CreateRecipe(ctx, duplicate); err != domain.ErrDuplicateRecipeTitle {
+		t.Fatalf("expected ErrDuplicateRecipeTitle, got %v", err)
+	}
+
+	second := &domain.Recipe{Title: "Pasta al burro", Category: domain.RecipeFirstCourse, PortionsBase: 2, Instructions: "Preparare la pasta."}
+	if err := repo.CreateRecipe(ctx, second); err != nil {
+		t.Fatalf("failed to create second recipe: %v", err)
+	}
+	second.Title = "risotto alla milanese"
+	if err := repo.UpdateRecipe(ctx, second); err != domain.ErrDuplicateRecipeTitle {
+		t.Fatalf("expected ErrDuplicateRecipeTitle on update, got %v", err)
+	}
+}

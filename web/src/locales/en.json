@@ -3866,8 +3866,39 @@
           "fileTooLarge": "The JSON file is larger than 1 MB.",
           "fileMustBeJson": "Choose a file with the .json extension."
         }
-      }
-    }
+      },
+      "recipeCount": "Saved recipes: {count}",
+      "recipeDisplayMode": "Recipe display mode",
+      "recipeCardsView": "Cards",
+      "recipeTitlesView": "Titles only",
+      "selectAllFilteredRecipes": "Select all visible recipes",
+      "selectedRecipesCount": "{count} selected",
+      "deleteSelectedRecipes": "Delete selected",
+      "selectRecipe": "Select {title}",
+      "noRecipesToDisplay": "No recipes to display.",
+      "confirmDeleteSelectedRecipes": "Permanently delete the {count} selected recipes?",
+      "deletedSelectedRecipes": "Deleted {count} recipes.",
+      "partialDeleteSelectedRecipes": "Deleted {deleted}; not deleted: {failed}.",
+      "duplicateRecipeTitle": "A recipe with this name already exists. Change the title to avoid duplicates."
+    },
+    "weeklyPlanStartDate": "Week starts",
+    "weeklyPlanSelectedCount": "{count} meals selected",
+    "weeklyPlanSaveSelected": "Plan selected meals",
+    "weeklyPlanSaving": "Saving meal plan…",
+    "weeklyPlanCreated": "Added {count} meals to the calendar.",
+    "weeklyPlanPartial": "Meals added: {created}; failed: {failed}.",
+    "weeklyPlanAlreadyScheduled": "Already scheduled",
+    "shoppingListForSelectedMeals": "Ingredients to buy for selected meals",
+    "addMissingToShoppingList": "Add to shopping list",
+    "shoppingListAdding": "Adding…",
+    "noMissingIngredientsForSelectedMeals": "All ingredients for the selected meals are already in your pantry.",
+    "shoppingListBasedOnCurrentStock": "Quantities account for current pantry stock and the number of people.",
+    "shoppingListAdded": "Added {added} items; {skipped} already on the list.",
+    "shoppingListPartial": "Added {added}; already listed {skipped}; failed {failed}.",
+    "shoppingListFailed": "Could not read or update the shopping list.",
+    "selectAllSuggestedMeals": "Select all",
+    "clearMealSelection": "Clear selection",
+    "weeklyPlanSelection": "Weekly meal selection"
   },
   "predictiveClimate": {
     "view": {

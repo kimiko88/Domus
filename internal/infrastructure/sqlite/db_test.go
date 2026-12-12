@@ -209,7 +209,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To38(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -229,6 +229,10 @@ func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	// Seed the tables expected in a valid v27 database; migrations 29 and 30
 	// alter these existing tables in-place.
 	_, err = db.ExecContext(ctx, `
+		CREATE TABLE recipes (
+			id TEXT PRIMARY KEY,
+			title TEXT NOT NULL
+		);
 		CREATE TABLE medicines (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, active_ingredient TEXT, dosage TEXT, form TEXT,
 			aic TEXT, barcode TEXT, lot_number TEXT, expiration_date TEXT NOT NULL,
@@ -285,7 +289,7 @@ func TestMigrate_UpgradesSchemaVersion27To34(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 37, maxVersion)
+	assert.Equal(t, 38, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")

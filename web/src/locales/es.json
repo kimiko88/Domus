@@ -3866,8 +3866,39 @@
           "fileTooLarge": "El archivo JSON supera 1 MB.",
           "fileMustBeJson": "Elige un archivo con extensión .json."
         }
-      }
-    }
+      },
+      "recipeCount": "Recetas guardadas: {count}",
+      "recipeDisplayMode": "Modo de visualización de recetas",
+      "recipeCardsView": "Tarjetas",
+      "recipeTitlesView": "Solo títulos",
+      "selectAllFilteredRecipes": "Seleccionar todas las recetas visibles",
+      "selectedRecipesCount": "{count} seleccionadas",
+      "deleteSelectedRecipes": "Eliminar seleccionadas",
+      "selectRecipe": "Seleccionar {title}",
+      "noRecipesToDisplay": "No hay recetas para mostrar.",
+      "confirmDeleteSelectedRecipes": "¿Eliminar definitivamente las {count} recetas seleccionadas?",
+      "deletedSelectedRecipes": "Se eliminaron {count} recetas.",
+      "partialDeleteSelectedRecipes": "Eliminadas: {deleted}; no eliminadas: {failed}.",
+      "duplicateRecipeTitle": "Ya existe una receta con este nombre. Cambia el título para evitar duplicados."
+    },
+    "weeklyPlanStartDate": "Inicio de semana",
+    "weeklyPlanSelectedCount": "{count} comidas seleccionadas",
+    "weeklyPlanSaveSelected": "Planificar comidas seleccionadas",
+    "weeklyPlanSaving": "Guardando el plan…",
+    "weeklyPlanCreated": "Se añadieron {count} comidas al calendario.",
+    "weeklyPlanPartial": "Añadidas: {created}; fallidas: {failed}.",
+    "weeklyPlanAlreadyScheduled": "Ya planificada",
+    "shoppingListForSelectedMeals": "Ingredientes que faltan para los platos seleccionados",
+    "addMissingToShoppingList": "Añadir a la lista de compra",
+    "shoppingListAdding": "Añadiendo…",
+    "noMissingIngredientsForSelectedMeals": "Todos los ingredientes de los platos seleccionados ya están en la despensa.",
+    "shoppingListBasedOnCurrentStock": "Cantidades calculadas según las existencias actuales y el número de personas.",
+    "shoppingListAdded": "Añadidos {added} artículos; {skipped} ya estaban en la lista.",
+    "shoppingListPartial": "Añadidos {added}; ya existentes {skipped}; fallidos {failed}.",
+    "shoppingListFailed": "No se pudo leer o actualizar la lista de compra.",
+    "selectAllSuggestedMeals": "Seleccionar todos",
+    "clearMealSelection": "Quitar selección",
+    "weeklyPlanSelection": "Selección de comidas semanales"
   },
   "predictiveClimate": {
     "view": {

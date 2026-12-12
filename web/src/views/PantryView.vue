@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { apiClient } from '../api/client'
+import { apiClient, ApiError } from '../api/client'
 import {
   Package,
   ChefHat,
@@ -19,6 +19,7 @@ import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
 import type { PantryItem, Recipe, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
+import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
 
 const { t } = useI18n()
 const pantryStore = usePantryStore()
@@ -58,7 +59,11 @@ interface MealPlanningSuggestions {
 const mealSuggestions = ref<MealPlanningSuggestions | null>(null)
 const suggestionPersonsCount = ref(2)
 const suggestionsLoading = ref(false)
-const schedulingSuggestionKey = ref<string | null>(null)
+const planningSelectedMeals = ref(false)
+const addingShoppingList = ref(false)
+const suggestionStartDate = ref(getMondayStartDate())
+const selectedSuggestionKeys = ref<string[]>([])
+const scheduledSuggestionKeys = ref<string[]>([])
 
 function localDateKey(date: Date): string {
   const year = date.getFullYear()
@@ -66,6 +71,44 @@ function localDateKey(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+function getMondayStartDate(): string {
+  const date = new Date()
+  const daysFromMonday = (date.getDay() + 6) % 7
+  date.setDate(date.getDate() - daysFromMonday + (daysFromMonday > 0 ? 7 : 0))
+  return localDateKey(date)
+}
+
+function suggestionKey(item: MealSuggestion): string {
+  return `${item.plan_date}:${item.meal_type}:${item.recipe.id}`
+}
+
+function toggleSuggestionSelection(item: MealSuggestion) {
+  const key = suggestionKey(item)
+  selectedSuggestionKeys.value = selectedSuggestionKeys.value.includes(key)
+    ? selectedSuggestionKeys.value.filter(selected => selected !== key)
+    : [...selectedSuggestionKeys.value, key]
+}
+
+function selectAllSuggestedMeals() {
+  selectedSuggestionKeys.value = (mealSuggestions.value?.suggestions ?? [])
+    .filter(item => !scheduledSuggestionKeys.value.includes(suggestionKey(item)))
+    .map(suggestionKey)
+}
+
+function clearMealSelection() {
+  selectedSuggestionKeys.value = []
+}
+
+const selectedMealSuggestions = computed(() =>
+  (mealSuggestions.value?.suggestions ?? []).filter(item =>
+    selectedSuggestionKeys.value.includes(suggestionKey(item))
+  )
+)
+
+const selectedShoppingList = computed(() =>
+  calculateMissingShoppingItems(selectedMealSuggestions.value, pantryStore.items)
+)
 
 async function loadMealSuggestions() {
   const requestedPersons = Number(suggestionPersonsCount.value)
@@ -77,8 +120,10 @@ async function loadMealSuggestions() {
   try {
     mealSuggestions.value = await apiClient.get<MealPlanningSuggestions>(
       '/api/v1/meals/suggestions',
-      { start_date: localDateKey(new Date()), days: '7', persons: String(persons) }
+      { start_date: suggestionStartDate.value, days: '7', persons: String(persons) }
     )
+    selectedSuggestionKeys.value = mealSuggestions.value.suggestions.map(suggestionKey)
+    scheduledSuggestionKeys.value = []
   } catch {
     showToast(t('pantry.suggestionsFailed'))
   } finally {
@@ -86,24 +131,88 @@ async function loadMealSuggestions() {
   }
 }
 
-async function scheduleSuggestion(item: MealSuggestion) {
-  const key = `${item.plan_date}:${item.meal_type}:${item.recipe.id}`
-  if (schedulingSuggestionKey.value) return
-  schedulingSuggestionKey.value = key
+async function planSelectedMeals() {
+  const selected = selectedMealSuggestions.value
+  if (selected.length === 0 || planningSelectedMeals.value) return
+  planningSelectedMeals.value = true
+  let created = 0
+  let failed = 0
+  const existingSlots = new Set(
+    pantryStore.mealPlans
+      .filter(plan => plan.status === 'planned')
+      .map(plan => `${plan.plan_date}:${plan.meal_type}`)
+  )
   try {
-    await pantryStore.createMealPlan({
-      plan_date: item.plan_date,
-      meal_type: item.meal_type,
-      recipe_id: item.recipe.id,
-      persons_count: item.persons_count
-    })
+    for (const item of selected) {
+      const slot = `${item.plan_date}:${item.meal_type}`
+      if (existingSlots.has(slot)) {
+        scheduledSuggestionKeys.value.push(suggestionKey(item))
+        continue
+      }
+      try {
+        await pantryStore.createMealPlan({
+          plan_date: item.plan_date,
+          meal_type: item.meal_type,
+          recipe_id: item.recipe.id,
+          persons_count: item.persons_count
+        })
+        existingSlots.add(slot)
+        scheduledSuggestionKeys.value.push(suggestionKey(item))
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
     await pantryStore.fetchMealPlans()
-    showToast(t('pantry.suggestionScheduled'))
-    await loadMealSuggestions()
-  } catch {
-    showToast(t('pantry.suggestionScheduleFailed'))
+    if (created > 0 && failed === 0) {
+      showToast(t('pantry.weeklyPlanCreated', { count: created }))
+    } else if (created > 0 || failed > 0) {
+      showToast(t('pantry.weeklyPlanPartial', { created, failed }))
+    }
   } finally {
-    schedulingSuggestionKey.value = null
+    planningSelectedMeals.value = false
+  }
+}
+
+async function addSelectedShoppingItems() {
+  const missing = selectedShoppingList.value
+  if (missing.length === 0 || addingShoppingList.value) return
+  addingShoppingList.value = true
+  let added = 0
+  let skipped = 0
+  let failed = 0
+  try {
+    const existing = await apiClient.get<Array<{ name: string; completed: boolean }>>('/api/v1/shopping')
+    const activeNames = new Set(
+      (existing ?? [])
+        .filter(item => !item.completed)
+        .map(item => item.name.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase())
+    )
+    for (const item of missing) {
+      const normalizedName = item.name.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase()
+      if (activeNames.has(normalizedName)) {
+        skipped += 1
+        continue
+      }
+      try {
+        await apiClient.post('/api/v1/shopping', {
+          name: item.name,
+          quantity: `${item.quantity} ${item.unit}`,
+          category: 'alimentari',
+          added_by: 'Domus · Piano pasti'
+        })
+        activeNames.add(normalizedName)
+        added += 1
+      } catch {
+        failed += 1
+      }
+    }
+    if (failed === 0) showToast(t('pantry.shoppingListAdded', { added, skipped }))
+    else showToast(t('pantry.shoppingListPartial', { added, skipped, failed }))
+  } catch {
+    showToast(t('pantry.shoppingListFailed'))
+  } finally {
+    addingShoppingList.value = false
   }
 }
 
@@ -199,13 +308,35 @@ function openEditRecipe(recipe: Recipe) {
   isRecipeModalOpen.value = true
 }
 
+function normalizeRecipeTitle(title: string): string {
+  return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+}
+
 async function handleSaveRecipe(payload: Partial<Recipe>) {
-  if (recipeToEdit.value) {
-    await pantryStore.updateRecipe(recipeToEdit.value.id, payload)
-    showToast(t('pantry.view.recipeUpdated'))
-  } else {
-    await pantryStore.createRecipe(payload)
-    showToast(t('pantry.view.recipeCreated'))
+  const title = payload.title ?? ''
+  const duplicate = pantryStore.recipes.some(recipe =>
+    recipe.id !== recipeToEdit.value?.id &&
+    normalizeRecipeTitle(recipe.title) === normalizeRecipeTitle(title)
+  )
+  if (duplicate) {
+    showToast(t('pantry.view.duplicateRecipeTitle'))
+    return
+  }
+
+  try {
+    if (recipeToEdit.value) {
+      await pantryStore.updateRecipe(recipeToEdit.value.id, payload)
+      showToast(t('pantry.view.recipeUpdated'))
+    } else {
+      await pantryStore.createRecipe(payload)
+      showToast(t('pantry.view.recipeCreated'))
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      showToast(t('pantry.view.duplicateRecipeTitle'))
+    } else {
+      showToast(t('common.errors.createFailed'))
+    }
   }
 }
 
@@ -234,6 +365,16 @@ async function handleDeleteRecipe(id: string) {
   if (window.confirm(t('pantry.view.confirmDeleteRecipe'))) {
     await pantryStore.deleteRecipe(id)
     showToast(t('pantry.view.recipeDeleted'))
+  }
+}
+
+async function handleDeleteRecipes(ids: string[]) {
+  if (ids.length === 0 || !window.confirm(t('pantry.view.confirmDeleteSelectedRecipes', { count: ids.length }))) return
+  const result = await pantryStore.deleteRecipesBulk(ids)
+  if (result.failedIds.length === 0) {
+    showToast(t('pantry.view.deletedSelectedRecipes', { count: result.deletedCount }))
+  } else {
+    showToast(t('pantry.view.partialDeleteSelectedRecipes', { deleted: result.deletedCount, failed: result.failedIds.length }))
   }
 }
 
@@ -287,6 +428,10 @@ async function handleDeleteMeal(id: string) {
         </p>
       </div>
       <div class="meal-suggestions-actions">
+        <label class="meal-suggestions-date" for="meal-suggestion-start-date">
+          <span>{{ t('pantry.weeklyPlanStartDate') }}</span>
+          <input id="meal-suggestion-start-date" v-model="suggestionStartDate" type="date" @change="loadMealSuggestions" />
+        </label>
         <label class="meal-suggestions-persons" for="meal-suggestion-persons">
           <span>{{ t('pantry.mealSuggestionsPersons') }}</span>
           <input
@@ -315,29 +460,62 @@ async function handleDeleteMeal(id: string) {
         <span>{{ mealSuggestions.suggestions.length }}</span>
       </div>
       <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.noMealSuggestions') }}</p>
-      <div v-else class="meal-suggestion-list">
+      <div v-else class="weekly-selection-controls" role="group" :aria-label="t('pantry.weeklyPlanSelection')">
+        <button type="button" class="meal-suggestion-action" @click="selectAllSuggestedMeals">{{ t('pantry.selectAllSuggestedMeals') }}</button>
+        <button type="button" class="meal-suggestion-action" @click="clearMealSelection">{{ t('pantry.clearMealSelection') }}</button>
+      </div>
+      <div v-if="mealSuggestions.suggestions.length > 0" class="meal-suggestion-list">
         <article v-for="item in mealSuggestions.suggestions" :key="`${item.plan_date}:${item.meal_type}:${item.recipe.id}`" class="meal-suggestion-row">
+          <label class="meal-suggestion-select">
+            <input
+              type="checkbox"
+              :checked="selectedSuggestionKeys.includes(suggestionKey(item))"
+              :disabled="scheduledSuggestionKeys.includes(suggestionKey(item))"
+              @change="toggleSuggestionSelection(item)"
+            />
+            <span class="meal-suggestion-check" aria-hidden="true"></span>
+          </label>
           <div class="meal-suggestion-main">
             <strong>{{ item.recipe.title }}</strong>
             <span>{{ item.plan_date }} · {{ t(`pantry.view.mealCalendar.mealTypes.${item.meal_type}`) }}</span>
             <span :class="item.is_cookable ? 'suggestion-ready' : 'suggestion-missing'">
               {{ item.is_cookable ? t('pantry.allIngredientsAvailable') : t('pantry.ingredientsAvailable', { percent: Math.round(item.available_percent) }) }}
             </span>
-            <small v-if="item.missing_ingredients.length">
-              {{ t('pantry.missingIngredients') }}: {{ item.missing_ingredients.map(ingredient => ingredient.name + ' (' + ingredient.quantity + ' ' + ingredient.unit + ')').join(', ') }}
-            </small>
+            <small v-if="scheduledSuggestionKeys.includes(suggestionKey(item))" class="suggestion-ready">{{ t('pantry.weeklyPlanAlreadyScheduled') }}</small>
             <small v-if="item.expiring_ingredients?.length">
               {{ t('pantry.expiringIngredientsToUse') }}: {{ item.expiring_ingredients.join(', ') }}
             </small>
           </div>
-          <button type="button" class="meal-suggestion-action" :disabled="schedulingSuggestionKey !== null" @click="scheduleSuggestion(item)">
-            {{ schedulingSuggestionKey === `${item.plan_date}:${item.meal_type}:${item.recipe.id}` ? t('pantry.schedulingSuggestion') : t('pantry.scheduleSuggestion') }}
-          </button>
         </article>
       </div>
-      <div v-if="mealSuggestions.shopping_list.length" class="suggested-shopping-list">
-        <strong>{{ t('pantry.suggestedShoppingList') }}</strong>
-        <span>{{ mealSuggestions.shopping_list.map(item => item.name + ' · ' + item.quantity + ' ' + item.unit).join(' · ') }}</span>
+      <div class="weekly-plan-actions">
+        <span>{{ t('pantry.weeklyPlanSelectedCount', { count: selectedMealSuggestions.length }) }}</span>
+        <button
+          type="button"
+          class="meal-suggestions-trigger"
+          data-testid="weekly-plan-save"
+          :disabled="selectedMealSuggestions.length === 0 || planningSelectedMeals || selectedMealSuggestions.every(item => scheduledSuggestionKeys.includes(suggestionKey(item)))"
+          @click="planSelectedMeals"
+        >{{ planningSelectedMeals ? t('pantry.weeklyPlanSaving') : t('pantry.weeklyPlanSaveSelected') }}</button>
+      </div>
+      <div class="suggested-shopping-list">
+        <div class="suggested-shopping-heading">
+          <strong>{{ t('pantry.shoppingListForSelectedMeals') }}</strong>
+          <button
+            type="button"
+            class="meal-suggestion-action"
+            data-testid="weekly-plan-shopping-add"
+            :disabled="selectedShoppingList.length === 0 || addingShoppingList"
+            @click="addSelectedShoppingItems"
+          >{{ addingShoppingList ? t('pantry.shoppingListAdding') : t('pantry.addMissingToShoppingList') }}</button>
+        </div>
+        <p v-if="selectedShoppingList.length === 0" class="suggestion-empty">{{ t('pantry.noMissingIngredientsForSelectedMeals') }}</p>
+        <ul v-else class="weekly-shopping-items">
+          <li v-for="item in selectedShoppingList" :key="item.name + '-' + item.unit">
+            <span>{{ item.name }}</span><strong>{{ item.quantity }} {{ item.unit }}</strong>
+          </li>
+        </ul>
+        <small>{{ t('pantry.shoppingListBasedOnCurrentStock') }}</small>
       </div>
     </section>
 
@@ -386,6 +564,7 @@ async function handleDeleteMeal(id: string) {
       >
         <ChefHat :size="18" />
         <span>{{ t('pantry.view.recipesTab') }}</span>
+        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipes.length }}</span>
         <span v-if="pantryStore.cookableCount > 0" class="badge-cookable">
           {{ pantryStore.cookableCount }} {{ t('pantry.view.cookableRecipes') }}
         </span>
@@ -428,6 +607,7 @@ async function handleDeleteMeal(id: string) {
         @add-recipe="openAddRecipe"
         @edit-recipe="openEditRecipe"
         @delete-recipe="handleDeleteRecipe"
+        @delete-recipes="handleDeleteRecipes"
         @schedule-recipe="handleScheduleRecipe"
         @import-recipes="handleImportRecipes"
       />
@@ -473,9 +653,9 @@ async function handleDeleteMeal(id: string) {
 
 <style scoped>
 .meal-suggestions-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.meal-suggestions-persons { display: grid; gap: 4px; min-width: 112px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
-.meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
-.meal-suggestions-persons input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.meal-suggestions-date, .meal-suggestions-persons { display: grid; gap: 4px; min-width: 130px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.meal-suggestions-date input, .meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
+.meal-suggestions-date input:focus-visible, .meal-suggestions-persons input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-trigger, .meal-suggestion-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-card);
@@ -488,7 +668,16 @@ async function handleDeleteMeal(id: string) {
 .meal-suggestions-heading h2 { margin: 0; font-size: 16px; }
 .meal-suggestions-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
 .meal-suggestion-list { display: grid; gap: 9px; margin-top: 12px; }
-.meal-suggestion-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-card); }
+.meal-suggestion-row { display: flex; justify-content: flex-start; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-card); }
+.meal-suggestion-select { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
+.meal-suggestion-select input { width: 20px; height: 20px; accent-color: var(--primary); }
+.weekly-selection-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.weekly-plan-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border-card); }
+.weekly-plan-actions > span { color: var(--text-muted); font-size: 12px; }
+.suggested-shopping-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.weekly-shopping-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.weekly-shopping-items li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-card); font-size: 12px; }
+.weekly-shopping-items li strong { white-space: nowrap; }
 .meal-suggestion-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .meal-suggestion-main strong { color: var(--text-main); font-size: 13px; }
 .meal-suggestion-main span, .meal-suggestion-main small, .suggested-shopping-list span { color: var(--text-muted); font-size: 11px; }
@@ -499,9 +688,12 @@ async function handleDeleteMeal(id: string) {
 .suggestion-empty { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 620px) {
   .meal-suggestion-row { align-items: flex-start; flex-direction: column; }
-  .meal-suggestions-actions { width: 100%; display: grid; grid-template-columns: minmax(96px, 0.65fr) minmax(0, 1.35fr); align-items: end; }
+  .meal-suggestions-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .meal-suggestions-date { grid-column: 1 / -1; }
   .meal-suggestions-trigger { width: 100%; min-height: 44px; }
-  .meal-suggestions-persons input { min-height: 44px; }
+  .meal-suggestions-date input, .meal-suggestions-persons input { min-height: 44px; }
+  .suggested-shopping-heading { align-items: stretch; }
+  .suggested-shopping-heading .meal-suggestion-action { width: 100%; }
 }
 
 .pantry-view-container {

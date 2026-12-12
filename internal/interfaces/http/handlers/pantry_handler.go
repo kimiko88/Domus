@@ -234,6 +234,14 @@ func (h *PantryHandler) CreateRecipe(w http.ResponseWriter, r *http.Request) {
 
 	recipe, err := h.svc.CreateRecipe(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, domainPantry.ErrDuplicateRecipeTitle) {
+			writeError(w, http.StatusConflict, "DUPLICATE_RECIPE_TITLE", err.Error())
+			return
+		}
+		if errors.Is(err, domainPantry.ErrDuplicateRecipeTitle) {
+			writeError(w, http.StatusConflict, "DUPLICATE_RECIPE_TITLE", err.Error())
+			return
+		}
 		if errors.Is(err, domainPantry.ErrInvalidRecipeTitle) || errors.Is(err, domainPantry.ErrInvalidPortions) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return

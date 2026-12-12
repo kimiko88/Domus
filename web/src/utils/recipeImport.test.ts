@@ -76,6 +76,15 @@ describe('recipe JSON import validation', () => {
     expect(existing.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
   })
 
+  it('normalizes case and repeated whitespace when checking duplicates', () => {
+    const duplicate = { ...validRecipe, title: '  PASTA   AL POMODORO  ' }
+    const withinFile = validateRecipeImportJson(documentWith([validRecipe, duplicate]))
+    expect(withinFile.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
+
+    const existing = validateRecipeImportJson(documentWith([validRecipe]), ['Pasta   al   Pomodoro'])
+    expect(existing.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
+  })
+
   it('does not expose partially valid recipes if any recipe has an error', () => {
     const result = validateRecipeImportJson(documentWith([
       validRecipe, { ...validRecipe, title: '', portions_base: 0 }

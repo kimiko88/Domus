@@ -3866,8 +3866,39 @@
           "fileTooLarge": "Il file JSON supera 1 MB.",
           "fileMustBeJson": "Seleziona un file con estensione .json."
         }
-      }
-    }
+      },
+      "recipeCount": "Ricette salvate: {count}",
+      "recipeDisplayMode": "Modalità di visualizzazione ricette",
+      "recipeCardsView": "Schede",
+      "recipeTitlesView": "Solo titoli",
+      "selectAllFilteredRecipes": "Seleziona tutte le ricette visibili",
+      "selectedRecipesCount": "{count} selezionate",
+      "deleteSelectedRecipes": "Elimina selezionate",
+      "selectRecipe": "Seleziona {title}",
+      "noRecipesToDisplay": "Nessuna ricetta da visualizzare.",
+      "confirmDeleteSelectedRecipes": "Eliminare definitivamente {count} ricette selezionate?",
+      "deletedSelectedRecipes": "Eliminate {count} ricette.",
+      "partialDeleteSelectedRecipes": "Eliminate {deleted}; non eliminate: {failed}.",
+      "duplicateRecipeTitle": "Esiste già una ricetta con questo nome. Modifica il titolo per evitare duplicati."
+    },
+    "weeklyPlanStartDate": "Inizio settimana",
+    "weeklyPlanSelectedCount": "{count} pasti selezionati",
+    "weeklyPlanSaveSelected": "Pianifica pasti selezionati",
+    "weeklyPlanSaving": "Salvataggio del piano…",
+    "weeklyPlanCreated": "Aggiunti {count} pasti al calendario.",
+    "weeklyPlanPartial": "Pasti aggiunti: {created}; non riusciti: {failed}.",
+    "weeklyPlanAlreadyScheduled": "Già pianificato",
+    "shoppingListForSelectedMeals": "Ingredienti da acquistare per i piatti selezionati",
+    "addMissingToShoppingList": "Aggiungi alla lista della spesa",
+    "shoppingListAdding": "Aggiunta in corso…",
+    "noMissingIngredientsForSelectedMeals": "Gli ingredienti selezionati sono già disponibili in dispensa.",
+    "shoppingListBasedOnCurrentStock": "Quantità calcolate considerando le scorte attuali e il numero di persone.",
+    "shoppingListAdded": "{added} articoli aggiunti; {skipped} già presenti.",
+    "shoppingListPartial": "{added} aggiunti; {skipped} già presenti; {failed} non aggiunti.",
+    "shoppingListFailed": "Impossibile leggere o aggiornare la lista della spesa.",
+    "selectAllSuggestedMeals": "Seleziona tutti",
+    "clearMealSelection": "Deseleziona tutti",
+    "weeklyPlanSelection": "Selezione dei pasti settimanali"
   },
   "predictiveClimate": {
     "view": {

@@ -47,11 +47,11 @@ type Recipe struct {
 
 // Validate checks recipe integrity.
 func (r *Recipe) Validate() error {
-	trimmed := strings.TrimSpace(r.Title)
-	if trimmed == "" {
+	normalized := strings.Join(strings.Fields(r.Title), " ")
+	if normalized == "" {
 		return ErrInvalidRecipeTitle
 	}
-	r.Title = trimmed
+	r.Title = normalized
 	if r.PortionsBase < 1 {
 		return ErrInvalidPortions
 	}

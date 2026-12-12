@@ -376,3 +376,27 @@ func TestPantryHandler_MealSuggestionsUseStockAndSkipBookedSlots(t *testing.T) {
 }
 
 func ptrPantryString(value string) *string { return &value }
+
+func TestPantryHandler_RejectsDuplicateRecipeTitles(t *testing.T) {
+	r, _, _ := setupPantryHandlerTest(t)
+	first := appPantry.CreateRecipeRequest{
+		Title: "Riso al basilico", Category: domainPantry.RecipeFirstCourse,
+		PortionsBase: 2, Instructions: "Cuocere il riso.",
+	}
+	raw, err := json.Marshal(first)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/recipes", bytes.NewReader(raw))
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
+
+	duplicate := first
+	duplicate.Title = "  RISO   AL BASILICO "
+	raw, err = json.Marshal(duplicate)
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPost, "/recipes", bytes.NewReader(raw))
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusConflict, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), "DUPLICATE_RECIPE_TITLE")
+}

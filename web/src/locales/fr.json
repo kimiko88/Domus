@@ -3866,8 +3866,39 @@
           "fileTooLarge": "Le fichier JSON dépasse 1 Mo.",
           "fileMustBeJson": "Choisissez un fichier avec l’extension .json."
         }
-      }
-    }
+      },
+      "recipeCount": "Recettes enregistrées : {count}",
+      "recipeDisplayMode": "Mode d’affichage des recettes",
+      "recipeCardsView": "Cartes",
+      "recipeTitlesView": "Titres uniquement",
+      "selectAllFilteredRecipes": "Sélectionner toutes les recettes visibles",
+      "selectedRecipesCount": "{count} sélectionnées",
+      "deleteSelectedRecipes": "Supprimer la sélection",
+      "selectRecipe": "Sélectionner {title}",
+      "noRecipesToDisplay": "Aucune recette à afficher.",
+      "confirmDeleteSelectedRecipes": "Supprimer définitivement les {count} recettes sélectionnées ?",
+      "deletedSelectedRecipes": "{count} recettes supprimées.",
+      "partialDeleteSelectedRecipes": "Supprimées : {deleted} ; échec : {failed}.",
+      "duplicateRecipeTitle": "Une recette portant ce nom existe déjà. Modifiez le titre pour éviter les doublons."
+    },
+    "weeklyPlanStartDate": "Début de semaine",
+    "weeklyPlanSelectedCount": "{count} repas sélectionnés",
+    "weeklyPlanSaveSelected": "Planifier les repas sélectionnés",
+    "weeklyPlanSaving": "Enregistrement du planning…",
+    "weeklyPlanCreated": "{count} repas ajoutés au calendrier.",
+    "weeklyPlanPartial": "Repas ajoutés : {created} ; échecs : {failed}.",
+    "weeklyPlanAlreadyScheduled": "Déjà planifié",
+    "shoppingListForSelectedMeals": "Ingrédients à acheter pour les repas sélectionnés",
+    "addMissingToShoppingList": "Ajouter à la liste de courses",
+    "shoppingListAdding": "Ajout…",
+    "noMissingIngredientsForSelectedMeals": "Tous les ingrédients des repas sélectionnés sont déjà dans le placard.",
+    "shoppingListBasedOnCurrentStock": "Quantités calculées selon le stock actuel et le nombre de personnes.",
+    "shoppingListAdded": "{added} articles ajoutés ; {skipped} déjà présents.",
+    "shoppingListPartial": "{added} ajoutés ; {skipped} déjà présents ; {failed} échecs.",
+    "shoppingListFailed": "Impossible de lire ou de mettre à jour la liste de courses.",
+    "selectAllSuggestedMeals": "Tout sélectionner",
+    "clearMealSelection": "Effacer la sélection",
+    "weeklyPlanSelection": "Sélection des repas de la semaine"
   },
   "predictiveClimate": {
     "view": {

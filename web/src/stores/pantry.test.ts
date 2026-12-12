@@ -264,3 +264,43 @@ describe('Pantry item partial updates', () => {
     expect(apiClient.put).toHaveBeenCalledWith(`/api/v1/pantry/items/${item.id}`, { ...item, quantity: 8 })
   })
 })
+describe('Pantry Store bulk recipe deletion', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  it('deletes selected recipes sequentially and refreshes cookable results', async () => {
+    const store = usePantryStore()
+    store.recipes = [
+      { id: 'recipe-1', title: 'Pasta', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' },
+      { id: 'recipe-2', title: 'Risotto', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' }
+    ]
+    vi.mocked(apiClient.delete).mockResolvedValue({})
+    vi.mocked(apiClient.get).mockResolvedValue([])
+
+    const result = await store.deleteRecipesBulk(['recipe-1', 'recipe-2', 'recipe-1'])
+
+    expect(result).toEqual({ deletedCount: 2, failedIds: [] })
+    expect(apiClient.delete).toHaveBeenCalledTimes(2)
+    expect(store.recipes).toEqual([])
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes/cookable')
+  })
+
+  it('keeps failed deletions visible and reports their identifiers', async () => {
+    const store = usePantryStore()
+    store.recipes = [
+      { id: 'recipe-1', title: 'Pasta', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' },
+      { id: 'recipe-2', title: 'Risotto', category: 'first_course', portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10, instructions: '', ingredients: [], created_at: '2026-10-17T00:00:00Z', updated_at: '2026-10-17T00:00:00Z' }
+    ]
+    vi.mocked(apiClient.delete)
+      .mockRejectedValueOnce(new Error('forbidden'))
+      .mockResolvedValueOnce({})
+    vi.mocked(apiClient.get).mockResolvedValue([])
+
+    const result = await store.deleteRecipesBulk(['recipe-1', 'recipe-2'])
+
+    expect(result).toEqual({ deletedCount: 1, failedIds: ['recipe-1'] })
+    expect(store.recipes.map(recipe => recipe.id)).toEqual(['recipe-1'])
+  })
+})
