@@ -15,6 +15,10 @@ import type {
 
 type Tab = 'assets' | 'documents' | 'emergencies' | 'reliability'
 
+const props = withDefaults(defineProps<{ initialTab?: Tab; manualsOnly?: boolean }>(), {
+  initialTab: 'assets', manualsOnly: false
+})
+
 interface AnomalyAlert {
   id: string
   category: string
@@ -47,7 +51,7 @@ interface UtilityMeterList { meters: UtilityMeter[]; total: number }
 const notify = useNotificationsStore()
 const auth = useAuthStore()
 const { t } = useI18n()
-const activeTab = ref<Tab>('assets')
+const activeTab = ref<Tab>(props.initialTab)
 const loading = ref(false)
 const saving = ref(false)
 const pageError = ref('')
@@ -92,6 +96,10 @@ const maintenanceForm = ref({
 const documentForm = ref({
   title: '', category: 'manual' as HomeCareDocument['category'], asset_id: '', maintenance_id: ''
 })
+const documentSourceMode = ref<'upload' | 'url'>('upload')
+const documentSourceURL = ref('')
+const documentSearch = ref('')
+const documentCategoryFilter = ref<'all' | HomeCareDocument['category']>(props.manualsOnly ? 'manual' : 'all')
 
 const offlineDevices = computed(() => devices.value.filter(device => device.status === 'offline' || device.online === false))
 const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity, battery: batteryLevel(entity) }))
@@ -105,6 +113,17 @@ const staleSensors = computed(() => entities.value.filter(entity => {
 }))
 const lastBackup = computed(() => backupRecords.value[0] || null)
 const selectedMeter = computed(() => meters.value.find(item => item.id === selectedMeterId.value) || null)
+const visibleDocuments = computed(() => {
+  const query = documentSearch.value.trim().toLocaleLowerCase()
+  return documents.value.filter(item => {
+    if (props.manualsOnly && item.category !== 'manual') return false
+    if (documentCategoryFilter.value !== 'all' && item.category !== documentCategoryFilter.value) return false
+    if (!query) return true
+    const asset = assets.value.find(candidate => candidate.id === item.asset_id)
+    return [item.title, item.filename, item.category, asset?.name, asset?.manufacturer, asset?.model]
+      .filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
+  })
+})
 
 function entityAttributes(entity: Entity): Record<string, any> {
   const raw = entity.attributes as unknown
@@ -219,7 +238,18 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 function assetName(id?: string): string {
-  return assets.value.find(asset => asset.id === id)?.name || 'Impianto non associato'
+  return assets.value.find(asset => asset.id === id)?.name || 'Prodotto non associato'
+}
+function assetPurchasedAt(id?: string): string {
+  const purchasedAt = assets.value.find(asset => asset.id === id)?.purchased_at
+  return purchasedAt ? formatDate(purchasedAt) : ''
+}
+function openDocumentForm(assetId = '') {
+  documentForm.value = { title: '', category: 'manual', asset_id: assetId, maintenance_id: '' }
+  documentSourceMode.value = 'upload'
+  documentSourceURL.value = ''
+  selectedFile.value = null
+  showDocumentForm.value = true
 }
 function categoryName(category: string): string {
   const labels: Record<string, string> = {
@@ -395,34 +425,50 @@ function onFileChange(event: Event) {
   const target = event.target as HTMLInputElement
   selectedFile.value = target.files?.[0] || null
   if (selectedFile.value && !documentForm.value.title) {
-    documentForm.value.title = selectedFile.value.name.replace(/\.[^.]+$/, '')
+    documentForm.value.title = selectedFile.value.name.replace(/\\.[^.]+$/, '')
   }
 }
 
 async function uploadDocument() {
-  const file = selectedFile.value
-  if (!file || saving.value) return
-  if (file.size > 12 * 1024 * 1024) {
-    notify.error('File troppo grande', 'La dimensione massima è 12 MiB.')
-    return
-  }
-  const body = new FormData()
-  body.append('file', file)
-  body.append('title', documentForm.value.title.trim() || file.name)
-  body.append('category', documentForm.value.category)
-  if (documentForm.value.asset_id) body.append('asset_id', documentForm.value.asset_id)
-  if (documentForm.value.maintenance_id) body.append('maintenance_id', documentForm.value.maintenance_id)
+  if (saving.value) return
   saving.value = true
   try {
-    await apiClient.request<HomeCareDocument>('/api/v1/home-care/documents', { method: 'POST', body })
+    if (documentSourceMode.value === 'url') {
+      const source = documentSourceURL.value.trim()
+      if (!source) return
+      await apiClient.post<HomeCareDocument>('/api/v1/home-care/documents/import-url', {
+        url: source,
+        title: documentForm.value.title.trim(),
+        category: documentForm.value.category,
+        asset_id: documentForm.value.asset_id,
+        maintenance_id: documentForm.value.maintenance_id
+      })
+      notify.success('PDF importato', 'Il file originale è stato scaricato e salvato nell’archivio Domus.')
+    } else {
+      const file = selectedFile.value
+      if (!file) return
+      if (file.size > 12 * 1024 * 1024) {
+        notify.error('File troppo grande', 'La dimensione massima è 12 MiB.')
+        return
+      }
+      const body = new FormData()
+      body.append('file', file)
+      body.append('title', documentForm.value.title.trim() || file.name)
+      body.append('category', documentForm.value.category)
+      if (documentForm.value.asset_id) body.append('asset_id', documentForm.value.asset_id)
+      if (documentForm.value.maintenance_id) body.append('maintenance_id', documentForm.value.maintenance_id)
+      await apiClient.request<HomeCareDocument>('/api/v1/home-care/documents', { method: 'POST', body })
+      notify.success('Documento archiviato', 'Il file è collegato alla scheda selezionata.')
+    }
     showDocumentForm.value = false
     selectedFile.value = null
+    documentSourceURL.value = ''
     documentForm.value = { title: '', category: 'manual', asset_id: '', maintenance_id: '' }
+    documentSourceMode.value = 'upload'
     if (fileInput.value) fileInput.value.value = ''
-    notify.success('Documento archiviato', 'Il file è collegato alla scheda selezionata.')
     await loadData()
   } catch (error: any) {
-    notify.error('Caricamento non riuscito', error?.message || 'Formato non supportato o permessi insufficienti.')
+    notify.error('Archiviazione non riuscita', error?.message || 'Controlla il link, il formato PDF e i permessi.')
   } finally {
     saving.value = false
   }
@@ -483,6 +529,7 @@ async function createAnomalyTask(alert: AnomalyAlert) {
 
 function setTab(tab: Tab) {
   activeTab.value = tab
+  if (tab === 'documents' && !props.manualsOnly) documentCategoryFilter.value = 'all'
 }
 onMounted(loadData)
 </script>
@@ -492,8 +539,8 @@ onMounted(loadData)
     <header class="page-header">
       <div>
         <div class="eyebrow">DOMUS · CASA</div>
-        <h1>Impianti e manutenzioni</h1>
-        <p>Un unico registro per impianti, scadenze, consumi, documenti ed emergenze.</p>
+        <h1>{{ props.manualsOnly ? 'Manuali di elettrodomestici e prodotti' : 'Impianti e manutenzioni' }}</h1>
+        <p>{{ props.manualsOnly ? 'Raccogli in un solo posto manuali, istruzioni e PDF originali dei prodotti acquistati.' : 'Un unico registro per impianti, scadenze, consumi, documenti ed emergenze.' }}</p>
       </div>
       <button class="action-btn secondary" type="button" :disabled="loading" @click="loadData">
         <RefreshCw :size="16" :class="{ spinning: loading }" />
@@ -503,7 +550,7 @@ onMounted(loadData)
 
     <div v-if="pageError" class="page-error" role="alert">{{ pageError }}</div>
 
-    <section class="summary-grid" aria-label="Riepilogo casa">
+    <section v-if="!props.manualsOnly" class="summary-grid" aria-label="Riepilogo casa">
       <article class="summary-card">
         <span class="summary-icon"><Wrench :size="19" /></span>
         <div><strong>{{ summary.assets_active }}</strong><span>Impianti attivi</span></div>
@@ -531,7 +578,7 @@ onMounted(loadData)
       </article>
     </section>
 
-    <nav class="tabs" aria-label="Sezioni gestione casa">
+    <nav v-if="!props.manualsOnly" class="tabs" aria-label="Sezioni gestione casa">
       <button :class="{ active: activeTab === 'assets' }" @click="setTab('assets')"><Wrench :size="16" /> Impianti e consumi</button>
       <button :class="{ active: activeTab === 'documents' }" @click="setTab('documents')"><FileText :size="16" /> Documenti</button>
       <button :class="{ active: activeTab === 'emergencies' }" @click="setTab('emergencies')"><ShieldAlert :size="16" /> Emergenze</button>
@@ -567,7 +614,7 @@ onMounted(loadData)
           <p v-if="asset.notes" class="asset-notes">{{ asset.notes }}</p>
           <div class="card-footer">
             <span>{{ maintenance.filter(item => item.asset_id === asset.id).length }} interventi</span>
-            <button type="button" class="text-action" @click="showDocumentForm = true; documentForm.asset_id = asset.id">Aggiungi documento <Download :size="14" /></button>
+            <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <Download :size="14" /></button>
           </div>
         </article>
       </div>
@@ -648,17 +695,31 @@ onMounted(loadData)
       </div>
     </section>
 
-    <section v-else-if="activeTab === 'documents'" class="tab-content">
+    <section v-else-if="props.manualsOnly || activeTab === 'documents'" class="tab-content">
       <div class="section-heading">
-        <div><h2>Archivio documentale</h2><p>Manuali, fatture, garanzie, certificazioni e documentazione degli impianti.</p></div>
-        <button v-if="auth.isAdmin" class="action-btn primary" type="button" @click="showDocumentForm = true"><UploadCloud :size="16" /> Carica documento</button>
+        <div><h2>{{ props.manualsOnly ? 'Manuali dei prodotti' : 'Archivio documentale' }}</h2><p>{{ props.manualsOnly ? 'PDF scaricati e conservati localmente oppure caricati dal telefono.' : 'Manuali, fatture, garanzie, certificazioni e documentazione degli impianti.' }}</p></div>
+        <button v-if="auth.isAdmin" class="action-btn primary" type="button" @click="openDocumentForm()"><UploadCloud :size="16" /> Aggiungi manuale o documento</button>
       </div>
-      <div class="document-note"><ShieldAlert :size="18" /><span>File ammessi: PDF, JPG, PNG, WebP, TXT, DOCX e XLSX. Dimensione massima 12 MiB. Il contenuto viene cifrato nel database quando è configurata la chiave envelope di Domus.</span></div>
-      <div v-if="documents.length" class="document-grid">
-        <article v-for="item in documents" :key="item.id" class="content-card document-card">
+      <div class="document-note"><ShieldAlert :size="18" /><span>PDF, immagini e documenti fino a 12 MiB. I file vengono cifrati nel database; la compressione viene applicata solo quando riduce lo spazio occupato. I PDF da URL vengono scaricati e verificati prima del salvataggio.</span></div>
+      <div class="document-filters">
+        <input v-model="documentSearch" type="search" placeholder="Cerca per prodotto, marca, modello o nome del file" aria-label="Cerca manuali e documenti" />
+        <select v-model="documentCategoryFilter" aria-label="Filtra categoria documento">
+          <option value="all">Tutte le categorie</option>
+          <option value="manual">Manuali</option>
+          <option value="invoice">Fatture</option>
+          <option value="warranty">Garanzie</option>
+          <option value="certificate">Certificazioni</option>
+          <option value="installation">Installazione</option>
+          <option value="other">Altro</option>
+        </select>
+      </div>
+      <div v-if="visibleDocuments.length" class="document-grid">
+        <article v-for="item in visibleDocuments" :key="item.id" class="content-card document-card">
           <div class="document-icon"><FileText :size="22" /></div>
           <div class="document-info"><span class="category-pill">{{ item.category }}</span><h3>{{ item.title }}</h3><p>{{ item.filename }}</p><small>{{ formatBytes(item.size_bytes) }} · {{ formatDate(item.created_at) }}</small>
-            <small v-if="item.asset_id">{{ assetName(item.asset_id) }}</small>
+            <small v-if="item.asset_id">{{ assetName(item.asset_id) }}<span v-if="assetPurchasedAt(item.asset_id)"> · Acquistato il {{ assetPurchasedAt(item.asset_id) }}</span></small>
+            <small v-if="item.stored_size_bytes">Archiviazione: {{ formatBytes(item.stored_size_bytes) }}{{ item.content_encoding === 'gzip' ? ' · compresso' : '' }}</small>
+            <a v-if="item.source_url" class="source-link" :href="item.source_url" target="_blank" rel="noopener noreferrer">PDF originale <ExternalLink :size="13" /></a>
           </div>
           <div class="document-actions">
             <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" @click="downloadDocument(item)"><Download :size="17" /></button>
@@ -666,7 +727,7 @@ onMounted(loadData)
           </div>
         </article>
       </div>
-      <div v-else class="empty-state"><FileText :size="30" /><strong>Archivio ancora vuoto</strong><span>Carica il manuale della caldaia, le fatture di acquisto e le certificazioni degli impianti.</span></div>
+      <div v-else class="empty-state"><FileText :size="30" /><strong>{{ documentSearch || documentCategoryFilter !== 'all' ? 'Nessun documento corrispondente' : 'Archivio ancora vuoto' }}</strong><span>{{ props.manualsOnly ? 'Aggiungi il manuale del tuo elettrodomestico caricando un PDF o incollando il link al PDF del produttore.' : 'Carica un manuale, una fattura di acquisto o una certificazione.' }}</span></div>
     </section>
 
     <section v-else-if="activeTab === 'emergencies'" class="tab-content">
@@ -836,16 +897,24 @@ onMounted(loadData)
     </div>
 
     <div v-if="showDocumentForm" class="modal-backdrop" @click.self="showDocumentForm = false">
-      <form class="modal-card" @submit.prevent="uploadDocument">
-        <div class="modal-heading"><div><h2>Archivia documento</h2><p>Associa il file a un impianto o a un intervento.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
-        <label>Titolo<input v-model="documentForm.title" placeholder="Manuale caldaia" /></label>
+      <form class="modal-card document-modal-card" @submit.prevent="uploadDocument">
+        <div class="modal-heading"><div><h2>{{ documentSourceMode === 'url' ? 'Importa PDF originale' : 'Carica manuale o documento' }}</h2><p>Associa il documento a un prodotto per ritrovare subito marca, modello e data di acquisto.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
+        <div class="document-source-switch" role="group" aria-label="Origine del documento">
+          <button type="button" :class="{ active: documentSourceMode === 'upload' }" @click="documentSourceMode = 'upload'">Carica dal telefono</button>
+          <button type="button" :class="{ active: documentSourceMode === 'url' }" @click="documentSourceMode = 'url'">Importa da link PDF</button>
+        </div>
+        <label>Titolo<input v-model="documentForm.title" placeholder="Es. Manuale lavatrice" /></label>
         <div class="form-grid">
           <label>Categoria<select v-model="documentForm.category"><option value="manual">Manuale</option><option value="invoice">Fattura</option><option value="warranty">Garanzia</option><option value="certificate">Certificazione</option><option value="installation">Installazione</option><option value="other">Altro</option></select></label>
-          <label>Impianto<select v-model="documentForm.asset_id"><option value="">Nessuno</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
+          <label>Prodotto / impianto<select v-model="documentForm.asset_id"><option value="">Nessuno</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }} · {{ [asset.manufacturer, asset.model].filter(Boolean).join(' ') }}</option></select></label>
         </div>
-        <label>File *<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" required @change="onFileChange" /></label>
-        <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">Annulla</button><button class="action-btn primary" :disabled="saving || !selectedFile" type="submit">{{ saving ? 'Caricamento…' : 'Carica documento' }}</button></div>
+        <label v-if="documentSourceMode === 'url'">Link PDF originale<input v-model="documentSourceURL" type="url" inputmode="url" autocomplete="url" required placeholder="https://produttore.it/manuale.pdf" /></label>
+        <template v-else>
+          <label>File *<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" required @change="onFileChange" /></label>
+          <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
+        </template>
+        <p v-if="documentSourceMode === 'url'" class="document-import-hint">Domus scarica il PDF e lo conserva in locale. Sono accettati solo link HTTPS pubblici che restituiscono un PDF valido.</p>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">Annulla</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? 'Archiviazione…' : documentSourceMode === 'url' ? 'Scarica e salva PDF' : 'Carica documento' }}</button></div>
       </form>
     </div>
   </div>
@@ -871,6 +940,13 @@ onMounted(loadData)
 .tabs { display:flex; overflow-x:auto; gap:.35rem; padding:.35rem; margin-bottom:1.25rem; border:1px solid var(--border-subtle,rgba(148,163,184,.18)); border-radius:13px; background:var(--bg-glass); }
 .tabs button { flex:0 0 auto; display:flex; align-items:center; gap:.48rem; padding:.72rem .95rem; border:0; border-radius:9px; color:var(--text-muted); background:transparent; cursor:pointer; font:inherit; font-size:.88rem; }
 .tabs button.active { background:var(--bg-surface-hover); color:var(--text-main); font-weight:700; }
+.document-filters { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(170px,.7fr); gap:.65rem; }
+.document-filters input, .document-filters select { min-width:0; width:100%; min-height:44px; padding:.7rem .8rem; border:1px solid var(--border-subtle,rgba(148,163,184,.25)); border-radius:10px; color:var(--text-main); background:var(--bg-surface); font:inherit; }
+.document-source-switch { display:grid; grid-template-columns:1fr 1fr; gap:.4rem; padding:.3rem; background:var(--bg-surface-hover); border-radius:11px; }
+.document-source-switch button { min-height:44px; border:0; border-radius:8px; background:transparent; color:var(--text-muted); font:inherit; font-size:.82rem; cursor:pointer; }
+.document-source-switch button.active { background:var(--bg-surface); color:var(--text-main); font-weight:750; box-shadow:0 1px 5px rgba(0,0,0,.1); }
+.source-link { display:inline-flex; align-items:center; gap:.3rem; margin-top:.3rem; color:var(--accent,#60a5fa); text-decoration:none; font-size:.77rem; font-weight:700; }
+.document-import-hint { margin:0; color:var(--text-muted); font-size:.78rem; line-height:1.45; }
 .tab-content { display:flex; flex-direction:column; gap:1rem; }
 .section-heading { margin:.35rem 0 .2rem; }
 .section-heading h2 { margin:0; font-size:1.15rem; }
@@ -1010,7 +1086,7 @@ onMounted(loadData)
 .last-backup small { color:var(--text-muted); overflow-wrap:anywhere; }
 .page-error { padding:.8rem; border-radius:10px; color:#ef4444; background:rgba(239,68,68,.08); }
 .modal-backdrop { position:fixed; inset:0; z-index:1200; display:grid; place-items:center; padding:1rem; background:var(--bg-overlay,rgba(0,0,0,.68)); overflow:auto; }
-.modal-card { width:min(680px,100%); max-height:calc(100vh - 2rem); overflow:auto; display:flex; flex-direction:column; gap:.8rem; padding:1.2rem; border:1px solid var(--border-subtle,rgba(148,163,184,.25)); border-radius:16px; background:var(--bg-primary); color:var(--text-main); box-shadow:0 24px 70px rgba(0,0,0,.25); }
+.modal-card { width:min(680px,100%); max-height:calc(100vh - 2rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow:auto; display:flex; flex-direction:column; gap:.8rem; padding:1.2rem; border:1px solid var(--border-subtle,rgba(148,163,184,.25)); border-radius:16px; background:var(--bg-primary); color:var(--text-main); box-shadow:0 24px 70px rgba(0,0,0,.25); }
 .modal-heading { margin-bottom:.3rem; }
 .modal-heading h2 { margin:0; font-size:1.15rem; }
 .modal-card label { display:flex; flex-direction:column; gap:.35rem; font-size:.78rem; color:var(--text-muted); }
@@ -1041,7 +1117,13 @@ onMounted(loadData)
   .reading-form { flex-wrap:wrap; align-items:flex-end; }
   .reading-form label { flex:1; min-width:130px; }
   .form-grid { grid-template-columns:1fr; }
-  .tabs button { padding:.65rem .72rem; font-size:.8rem; }
+  .document-filters { grid-template-columns:1fr; }
+  .modal-backdrop { align-items:end; padding:8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .modal-card { width:100%; max-height:calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius:18px 18px 12px 12px; padding:1rem; }
+  .modal-card input, .modal-card textarea, .modal-card select { min-height:44px; font-size:16px; }
+  .modal-actions { position:sticky; bottom:-1rem; padding:.75rem 0 calc(.25rem + env(safe-area-inset-bottom, 0px)); background:var(--bg-primary); }
+  .modal-actions .action-btn { flex:1; min-height:46px; }
+  .tabs button { min-height:44px; padding:.65rem .72rem; font-size:.8rem; }
   .alert-row { flex-wrap:wrap; }
 }
 </style>
