@@ -238,7 +238,7 @@ func (h *PantryHandler) CreateRecipe(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "DUPLICATE_RECIPE_TITLE", err.Error())
 			return
 		}
-		if errors.Is(err, domainPantry.ErrInvalidRecipeTitle) || errors.Is(err, domainPantry.ErrInvalidPortions) || errors.Is(err, domainPantry.ErrInvalidRecipeEquipment) {
+		if errors.Is(err, domainPantry.ErrInvalidRecipeTitle) || errors.Is(err, domainPantry.ErrInvalidPortions) || errors.Is(err, domainPantry.ErrInvalidRecipeEquipment) || errors.Is(err, domainPantry.ErrInvalidRecipeMetadata) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -280,7 +280,7 @@ func (h *PantryHandler) UpdateRecipe(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "recipe not found")
 			return
 		}
-		if errors.Is(err, domainPantry.ErrInvalidRecipeTitle) || errors.Is(err, domainPantry.ErrInvalidPortions) || errors.Is(err, domainPantry.ErrInvalidRecipeEquipment) {
+		if errors.Is(err, domainPantry.ErrInvalidRecipeTitle) || errors.Is(err, domainPantry.ErrInvalidPortions) || errors.Is(err, domainPantry.ErrInvalidRecipeEquipment) || errors.Is(err, domainPantry.ErrInvalidRecipeMetadata) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
