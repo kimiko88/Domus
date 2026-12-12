@@ -130,6 +130,26 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 		t.Fatalf("failed to create recipe: %v", err)
 	}
 
+	// Leftover inventory items retain a nullable reference to their source recipe.
+	leftover := &domain.PantryItem{
+		Name: "Risotto allo Zafferano — avanzi",
+		Category: domain.CategoryOther,
+		Quantity: 1.5,
+		Unit: domain.UnitPiece,
+		Location: domain.LocationFridge,
+		SourceRecipeID: &recipe.ID,
+	}
+	if err := repo.CreatePantryItem(ctx, leftover); err != nil {
+		t.Fatalf("failed to save recipe leftovers: %v", err)
+	}
+	loadedLeftover, err := repo.GetPantryItem(ctx, leftover.ID)
+	if err != nil {
+		t.Fatalf("failed to reload recipe leftovers: %v", err)
+	}
+	if loadedLeftover.SourceRecipeID == nil || *loadedLeftover.SourceRecipeID != recipe.ID {
+		t.Fatalf("expected leftover to retain source recipe ID %q, got %#v", recipe.ID, loadedLeftover.SourceRecipeID)
+	}
+
 	fetchedRecipe, err := repo.GetRecipe(ctx, recipe.ID)
 	if err != nil {
 		t.Fatalf("failed to get recipe: %v", err)
