@@ -143,6 +143,14 @@ describe('PantryView.vue', () => {
       days: '7',
       persons: '20'
     })
+
+    const collapse = wrapper.get('[data-testid="meal-suggestions-collapse"]')
+    await collapse.trigger('click')
+    expect(collapse.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-testid="meal-suggestions-content"]').attributes('style')).toContain('display: none')
+
+    await wrapper.get('[data-testid="meal-suggestions-dismiss"]').trigger('click')
+    expect(wrapper.find('[data-testid="meal-suggestions-panel"]').exists()).toBe(false)
   })
 
   it('opens and closes item creation modal', async () => {

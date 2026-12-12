@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { X, Calendar, AlertCircle } from '@lucide/vue'
-import type { MealPlan, MealType, Recipe } from '../../api/types'
+import { apiClient } from '../../api/client'
+import type { MealPlan, MealType, Recipe, PaginatedResponse } from '../../api/types'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 interface Props {
@@ -23,10 +24,19 @@ const emit = defineEmits<{
 const planDate = ref('')
 const mealType = ref<MealType>('dinner')
 const selectedRecipeId = ref<string>('')
+const selectedRecipe = ref<Recipe | null>(null)
+const recipeSearchQuery = ref('')
+const recipeSearchResults = ref<Recipe[]>([])
+const recipeResultsVisible = ref(false)
+const recipeSearchLoading = ref(false)
+const recipeSearchCompleted = ref(false)
+const recipeSearchError = ref<string | null>(null)
 const customTitle = ref('')
 const personsCount = ref<number>(2)
 const notes = ref('')
 const errorMessage = ref<string | null>(null)
+let recipeSearchTimer: ReturnType<typeof setTimeout> | null = null
+let recipeSearchRequestId = 0
 
 const mealTypes: { key: MealType; label: string }[] = [
   { key: 'breakfast', label: '☕ Colazione' },
@@ -44,53 +54,151 @@ function getTodayString(): string {
   return `${year}-${month}-${day}`
 }
 
-watch(
-  () => props.isOpen,
-  (val) => {
-    if (val) {
-      errorMessage.value = null
-      planDate.value = props.initialDate || getTodayString()
-      mealType.value = props.initialMealType || 'dinner'
-      selectedRecipeId.value = props.initialRecipeId || ''
-      customTitle.value = ''
-      // If recipe is preselected, copy base portions
-      if (selectedRecipeId.value) {
-        const found = props.recipes.find((r) => r.id === selectedRecipeId.value)
-        if (found) {
-          personsCount.value = found.portions_base || 2
-        } else {
-          personsCount.value = 2
-        }
-      } else {
-        personsCount.value = 2
-      }
-      notes.value = ''
-    }
-  },
-  { immediate: true }
-)
+function clearRecipeSearchState() {
+  if (recipeSearchTimer) clearTimeout(recipeSearchTimer)
+  recipeSearchTimer = null
+  recipeSearchRequestId += 1
+  recipeSearchLoading.value = false
+  recipeResultsVisible.value = false
+  recipeSearchResults.value = []
+  recipeSearchCompleted.value = false
+  recipeSearchError.value = null
+}
 
-watch(selectedRecipeId, (newId) => {
-  if (newId) {
-    const found = props.recipes.find((r) => r.id === newId)
-    if (found && found.portions_base) {
-      personsCount.value = found.portions_base
-    }
+function applySelectedRecipe(recipe: Recipe) {
+  selectedRecipe.value = recipe
+  selectedRecipeId.value = recipe.id
+  recipeSearchQuery.value = recipe.title
+  recipeResultsVisible.value = false
+  recipeSearchResults.value = []
+  recipeSearchCompleted.value = false
+  recipeSearchError.value = null
+  personsCount.value = recipe.portions_base || 2
+  customTitle.value = ''
+}
+
+async function loadInitialRecipe(id: string) {
+  const cached = props.recipes.find(recipe => recipe.id === id)
+  if (cached) {
+    applySelectedRecipe(cached)
+    return
   }
-})
-
-function onKeyDown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.isOpen) {
-    emit('close')
+  try {
+    const recipe = await apiClient.get<Recipe>(`/api/v1/recipes/${encodeURIComponent(id)}`)
+    if (!props.isOpen || selectedRecipeId.value !== id || recipeSearchQuery.value.trim()) return
+    applySelectedRecipe(recipe)
+  } catch {
+    if (!props.isOpen || selectedRecipeId.value !== id) return
+    selectedRecipeId.value = ''
+    errorMessage.value = 'Non è stato possibile recuperare la ricetta selezionata. Cercala nuovamente.'
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeyDown)
+watch(recipeSearchQuery, (value, _previous, onCleanup) => {
+  const query = value.trim()
+  if (recipeSearchTimer) clearTimeout(recipeSearchTimer)
+  recipeSearchTimer = null
+  recipeSearchRequestId += 1
+  const requestId = recipeSearchRequestId
+  recipeSearchResults.value = []
+  recipeSearchCompleted.value = false
+  recipeSearchError.value = null
+  recipeResultsVisible.value = false
+
+  if (selectedRecipe.value && query === selectedRecipe.value.title.trim()) {
+    recipeSearchLoading.value = false
+    return
+  }
+  if (selectedRecipe.value || selectedRecipeId.value) {
+    selectedRecipe.value = null
+    selectedRecipeId.value = ''
+  }
+  if (query.length < 2) {
+    recipeSearchLoading.value = false
+    return
+  }
+
+  const timer = setTimeout(async () => {
+    recipeSearchTimer = null
+    if (requestId !== recipeSearchRequestId || !props.isOpen) return
+    recipeSearchLoading.value = true
+    try {
+      // Only a single bounded page is returned; the full catalogue is never fetched.
+      const response = await apiClient.get<PaginatedResponse<Recipe>>('/api/v1/recipes', {
+        page: 1,
+        page_size: 10,
+        q: query
+      })
+      if (requestId !== recipeSearchRequestId || !props.isOpen) return
+      recipeSearchResults.value = response?.items ?? []
+      recipeSearchCompleted.value = true
+      recipeResultsVisible.value = true
+    } catch {
+      if (requestId === recipeSearchRequestId) recipeSearchError.value = 'Ricerca non disponibile. Riprova tra poco.'
+    } finally {
+      if (requestId === recipeSearchRequestId) recipeSearchLoading.value = false
+    }
+  }, 250)
+  recipeSearchTimer = timer
+  onCleanup(() => {
+    if (recipeSearchTimer === timer) {
+      clearTimeout(timer)
+      recipeSearchTimer = null
+    }
+  })
 })
 
+function selectRecipe(recipe: Recipe) {
+  applySelectedRecipe(recipe)
+}
+
+function clearSelectedRecipe() {
+  selectedRecipe.value = null
+  selectedRecipeId.value = ''
+  recipeSearchQuery.value = ''
+  recipeSearchResults.value = []
+  recipeResultsVisible.value = false
+  recipeSearchCompleted.value = false
+  recipeSearchError.value = null
+  customTitle.value = ''
+  personsCount.value = 2
+}
+
+function hideRecipeResults() {
+  recipeResultsVisible.value = false
+}
+
+watch(() => props.isOpen, (val) => {
+  if (val) {
+    errorMessage.value = null
+    clearRecipeSearchState()
+    planDate.value = props.initialDate || getTodayString()
+    mealType.value = props.initialMealType || 'dinner'
+    selectedRecipeId.value = ''
+    selectedRecipe.value = null
+    recipeSearchQuery.value = ''
+    customTitle.value = ''
+    personsCount.value = 2
+    notes.value = ''
+    if (props.initialRecipeId) {
+      selectedRecipeId.value = props.initialRecipeId
+      void loadInitialRecipe(props.initialRecipeId)
+    }
+  } else {
+    clearRecipeSearchState()
+    selectedRecipeId.value = ''
+    selectedRecipe.value = null
+    recipeSearchQuery.value = ''
+  }
+}, { immediate: true })
+
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.isOpen) emit('close')
+}
+onMounted(() => window.addEventListener('keydown', onKeyDown))
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
+  clearRecipeSearchState()
 })
 
 function handleSubmit() {
@@ -106,14 +214,13 @@ function handleSubmit() {
     errorMessage.value = 'Il numero di commensali deve essere almeno 1'
     return
   }
-
   emit('save', {
     plan_date: planDate.value,
     meal_type: mealType.value,
-    recipe_id: selectedRecipeId.value ? selectedRecipeId.value : undefined,
-    custom_title: customTitle.value.trim() ? customTitle.value.trim() : undefined,
+    recipe_id: selectedRecipeId.value || undefined,
+    custom_title: customTitle.value.trim() || undefined,
     persons_count: Number(personsCount.value),
-    notes: notes.value.trim() ? notes.value.trim() : undefined
+    notes: notes.value.trim() || undefined
   })
   emit('close')
 }
@@ -176,18 +283,34 @@ function handleSubmit() {
             </div>
           </div>
 
-          <!-- Recipe Selection -->
+          <!-- Search recipes lazily instead of binding a full catalogue. -->
           <div class="form-group">
-            <label for="meal-recipe" class="form-label">Seleziona Ricetta dal Ricettario</label>
-            <select id="meal-recipe" v-model="selectedRecipeId" class="form-control">
-              <option value="">-- Nessuna (Titolo libero) --</option>
-              <option v-for="r in recipes" :key="r.id" :value="r.id">
-                {{ r.title }} (base: {{ r.portions_base }} pers.)
-              </option>
-            </select>
-            <span class="help-text">
-              Scegliendo una ricetta, le dosi degli ingredienti verranno scalate automaticamente in proporzione ai commensali quando consumerai il pasto!
-            </span>
+            <label for="meal-recipe-search" class="form-label">Seleziona Ricetta dal Ricettario</label>
+            <div class="recipe-autocomplete">
+              <input id="meal-recipe-search" v-model="recipeSearchQuery" data-testid="recipe-search-input"
+                type="search" class="form-control" role="combobox" aria-autocomplete="list"
+                aria-controls="meal-recipe-results" :aria-expanded="recipeResultsVisible"
+                autocomplete="off" placeholder="Scrivi il nome della ricetta…"
+                @focus="recipeResultsVisible = recipeSearchResults.length > 0"
+                @keydown.esc.stop.prevent="hideRecipeResults" />
+              <div v-if="recipeResultsVisible && recipeSearchResults.length > 0" id="meal-recipe-results"
+                class="recipe-results" role="listbox" data-testid="recipe-search-results">
+                <button v-for="r in recipeSearchResults" :key="r.id" type="button" class="recipe-option"
+                  role="option" :aria-selected="selectedRecipeId === r.id" data-testid="recipe-search-option"
+                  @mousedown.prevent @click="selectRecipe(r)">
+                  <span>{{ r.title }}</span>
+                  <small>Base: {{ r.portions_base }} persone</small>
+                </button>
+              </div>
+              <p v-if="recipeSearchLoading" class="recipe-search-message" role="status">Ricerca ricette…</p>
+              <p v-else-if="recipeSearchError" class="recipe-search-message recipe-search-error" role="alert">{{ recipeSearchError }}</p>
+              <p v-else-if="recipeSearchCompleted && recipeSearchResults.length === 0" class="recipe-search-message">Nessuna ricetta trovata.</p>
+              <div v-if="selectedRecipe" class="recipe-selection" data-testid="selected-recipe">
+                <span>{{ selectedRecipe.title }} · base {{ selectedRecipe.portions_base }} persone</span>
+                <button type="button" class="recipe-selection-clear" @click="clearSelectedRecipe">Rimuovi</button>
+              </div>
+              <span class="help-text">Scrivi almeno 2 caratteri: Domus cerca sul server e mostra al massimo 10 risultati. Selezionando una ricetta, le dosi verranno ridimensionate in base ai commensali quando consumerai il pasto.</span>
+            </div>
           </div>
 
           <!-- Custom Title (if not using recipe or override) -->
@@ -365,6 +488,18 @@ select.form-control option {
   background-color: #1e293b !important;
   color: #f8fafc !important;
 }
+
+.recipe-autocomplete { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.recipe-results { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; padding: 6px; border: 1px solid var(--border-color, rgba(255,255,255,.12)); border-radius: var(--radius-md, 10px); background: var(--surface-card, #1e293b); overscroll-behavior: contain; }
+.recipe-option { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-main, #f8fafc); text-align: left; font: inherit; cursor: pointer; }
+.recipe-option:hover, .recipe-option:focus-visible { background: rgba(59,130,246,.12); border-color: rgba(59,130,246,.3); outline: none; }
+.recipe-option span { overflow-wrap: anywhere; font-size: .9rem; font-weight: 600; }
+.recipe-option small { color: var(--text-muted, #94a3b8); font-size: .75rem; }
+.recipe-search-message { margin: 0; color: var(--text-muted, #94a3b8); font-size: .78rem; }
+.recipe-search-error { color: var(--danger, #ef4444); }
+.recipe-selection { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 9px 11px; border: 1px solid rgba(59,130,246,.35); border-radius: 9px; background: rgba(59,130,246,.09); color: var(--text-main, #f8fafc); font-size: .84rem; }
+.recipe-selection span { min-width: 0; overflow-wrap: anywhere; }
+.recipe-selection-clear { flex: 0 0 auto; min-height: 34px; padding: 5px 9px; border: 1px solid var(--border-color, rgba(255,255,255,.15)); border-radius: 8px; background: transparent; color: var(--text-muted, #94a3b8); font: inherit; font-size: .78rem; cursor: pointer; }
 
 .persons-selector {
   display: flex;
