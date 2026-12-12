@@ -14,7 +14,18 @@
           "name": "Pasta",
           "quantity": 180,
           "unit": "g",
-          "is_optional": false
+          "is_optional": false,
+          "allergens": [
+            "glutine"
+          ],
+          "substitutions": [
+            {
+              "name": "Pasta senza glutine",
+              "quantity": 180,
+              "unit": "g",
+              "note": "Controllare i tempi di cottura indicati sulla confezione."
+            }
+          ]
         },
         {
           "name": "Passata di pomodoro",
@@ -36,7 +47,9 @@
         },
         {
           "text": "Cuoci la pasta secondo il tempo indicato.",
-          "time_minutes": 10
+          "time_minutes": 10,
+          "image_url": "",
+          "prep_ahead": false
         },
         {
           "text": "Condisci con la salsa di pomodoro e servi.",
@@ -50,7 +63,35 @@
         "teglia",
         "coltello",
         "tagliere"
-      ]
+      ],
+      "allergens": [
+        "glutine"
+      ],
+      "tags": [
+        "veloce",
+        "economica"
+      ],
+      "nutrition": {
+        "calories_kcal": 420,
+        "protein_g": 14,
+        "carbs_g": 68,
+        "fat_g": 10,
+        "fiber_g": 5
+      },
+      "storage": {
+        "fridge_days": 2,
+        "freezer_days": 30,
+        "notes": "Conservare in contenitore ermetico e raffreddare rapidamente."
+      },
+      "prep_ahead": [
+        {
+          "title": "Preparare la salsa",
+          "duration_minutes": 10,
+          "notes": "Si può fare il giorno prima e conservare in frigo."
+        }
+      ],
+      "personal_notes": "Aggiungere basilico fresco prima di servire.",
+      "family_rating": 4
     }
   ]
 }
