@@ -27,7 +27,6 @@ export function calculateMissingShoppingItems(
     name: string
     unit: Recipe['ingredients'][number]['unit']
     quantity: number
-    pantryItemIds: Set<string>
   }>()
 
   for (const meal of meals) {
@@ -35,31 +34,27 @@ export function calculateMissingShoppingItems(
     const scale = Math.max(1, meal.persons_count) / portionsBase
     for (const ingredient of meal.recipe.ingredients ?? []) {
       if (ingredient.is_optional) continue
-      const name = ingredient.name.trim()
+      const linkedPantryItem = ingredient.pantry_item_id
+        ? pantryItems.find(item => item.id === ingredient.pantry_item_id)
+        : undefined
+      const name = linkedPantryItem?.name.trim() || ingredient.name.trim()
       const unit = ingredient.unit
       const key = `${normalizeIngredientName(name)}|${unit}`
       const entry = required.get(key) ?? {
         name,
         unit,
-        quantity: 0,
-        pantryItemIds: new Set<string>()
+        quantity: 0
       }
       entry.quantity += ingredient.quantity * scale
-      if (ingredient.pantry_item_id) entry.pantryItemIds.add(ingredient.pantry_item_id)
       required.set(key, entry)
     }
   }
 
   return [...required.entries()].map(([key, ingredient]) => {
-    const linkedStock = pantryItems.filter(item =>
-      item.unit === ingredient.unit && ingredient.pantryItemIds.has(item.id)
+    const matchingStock = pantryItems.filter(item =>
+      item.unit === ingredient.unit &&
+      normalizeIngredientName(item.name) === key.slice(0, key.lastIndexOf('|'))
     )
-    const matchingStock = linkedStock.length > 0
-      ? linkedStock
-      : pantryItems.filter(item =>
-        item.unit === ingredient.unit &&
-        normalizeIngredientName(item.name) === key.slice(0, key.lastIndexOf('|'))
-      )
     const available = matchingStock.reduce((sum, item) => sum + item.quantity, 0)
     const quantity = Math.max(0, ingredient.quantity - available)
     return {
