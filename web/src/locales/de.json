@@ -3691,6 +3691,7 @@
     "sections": "Bereiche des Vorratsschranks",
     "inventoryTab": "Vorrat und Bestände",
     "recipesTab": "Rezeptbuch",
+    "mealSuggestionsPersons": "Personen",
     "mealSuggestionsButton": "Mahlzeiten planen",
     "suggestionsLoading": "Vorschläge werden berechnet…",
     "mealSuggestionsTitle": "Intelligente Mahlzeitenplanung",
