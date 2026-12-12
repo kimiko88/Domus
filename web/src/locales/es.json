@@ -3818,7 +3818,7 @@
         "ingredientAllergensPlaceholder": "Ej. leche, huevos, frutos de cáscara",
         "substitutionsLabel": "Sustituciones y cantidades equivalentes",
         "substitutionsPlaceholder": "Una por línea: nombre | cantidad | unidad | nota",
-        "substitutionsHint": "Ejemplo: Pasta sin gluten | 180 | g | Comprueba el tiempo de cocción del envase.",
+        "substitutionsHint": "Una por línea: nombre | cantidad | unidad | nota | alérgenos (separados por comas). Ej.: Bebida de avena | 200 | ml | Sin azúcar | soja",
         "allergensLabel": "Alérgenos presentes en la receta",
         "allergensPlaceholder": "Ej. gluten, leche, huevos, soja",
         "allergensHint": "Introduce los alérgenos declarados. Comprueba siempre las etiquetas y la contaminación cruzada.",
