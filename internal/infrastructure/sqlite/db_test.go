@@ -229,9 +229,55 @@ func TestMigrate_UpgradesSchemaVersion27To42(t *testing.T) {
 	// Seed the tables expected in a valid v27 database; migrations 29 and 30
 	// alter these existing tables in-place.
 	_, err = db.ExecContext(ctx, `
+		CREATE TABLE pantry_items (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			category TEXT NOT NULL DEFAULT 'other',
+			quantity REAL NOT NULL DEFAULT 0.0,
+			unit TEXT NOT NULL DEFAULT 'pz',
+			min_threshold REAL NOT NULL DEFAULT 1.0,
+			expiration_date TEXT,
+			location TEXT NOT NULL DEFAULT 'dispensa',
+			barcode TEXT,
+			cost REAL DEFAULT 0.0,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
 		CREATE TABLE recipes (
 			id TEXT PRIMARY KEY,
-			title TEXT NOT NULL
+			title TEXT NOT NULL,
+			description TEXT,
+			category TEXT NOT NULL DEFAULT 'main_course',
+			portions_base INTEGER NOT NULL DEFAULT 2,
+			prep_time_minutes INTEGER DEFAULT 0,
+			cook_time_minutes INTEGER DEFAULT 0,
+			instructions TEXT NOT NULL DEFAULT '',
+			image_url TEXT,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE recipe_ingredients (
+			id TEXT PRIMARY KEY,
+			recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+			pantry_item_id TEXT REFERENCES pantry_items(id) ON DELETE SET NULL,
+			name TEXT NOT NULL,
+			quantity REAL NOT NULL,
+			unit TEXT NOT NULL,
+			is_optional INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE meal_plans (
+			id TEXT PRIMARY KEY,
+			plan_date TEXT NOT NULL,
+			meal_type TEXT NOT NULL,
+			recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+			custom_title TEXT,
+			persons_count INTEGER NOT NULL DEFAULT 1,
+			notes TEXT,
+			status TEXT NOT NULL DEFAULT 'planned',
+			consumed_at TEXT,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE TABLE medicines (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, active_ingredient TEXT, dosage TEXT, form TEXT,
