@@ -3818,7 +3818,7 @@
         "ingredientAllergensPlaceholder": "Z. B. Milch, Eier, Schalenfrüchte",
         "substitutionsLabel": "Zutatenersatz und entsprechende Mengen",
         "substitutionsPlaceholder": "Eine Zeile pro Ersatz: Name | Menge | Einheit | Hinweis",
-        "substitutionsHint": "Beispiel: Glutenfreie Nudeln | 180 | g | Garzeit auf der Packung prüfen.",
+        "substitutionsHint": "Eine pro Zeile: Name | Menge | Einheit | Hinweis | Allergene (kommagetrennt). Z. B. Haferdrink | 200 | ml | Ungesüßt | Soja",
         "allergensLabel": "Allergene im Rezept",
         "allergensPlaceholder": "Z. B. Gluten, Milch, Eier, Soja",
         "allergensHint": "Deklarierte Allergene eintragen. Zutatenetiketten und Hinweise zu Kreuzkontaminationen immer prüfen.",
