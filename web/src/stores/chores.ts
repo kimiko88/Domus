@@ -74,7 +74,6 @@ export const useChoresStore = defineStore('chores', () => {
       chores.value = all
       choresTotal.value = total
       choresPage.value = 1
-      choresPageSize.value = 100
       return chores.value
     } finally {
       loading.value = false
