@@ -89,18 +89,27 @@ func TestRecorder_BatchedFlush(t *testing.T) {
 		recorder.RecordState("sensor.temp", `{"val":20}`, time.Now())
 	}
 
-	// Wait briefly for worker
-	time.Sleep(30 * time.Millisecond)
-
-	repo.mu.Lock()
+	// Wait for the worker to persist the batch instead of relying on a
+	// scheduler-sensitive fixed sleep. The batch flush is synchronous in the
+	// recorder goroutine, but that goroutine may not be scheduled immediately.
+	deadline := time.Now().Add(time.Second)
 	var totalAfter int
-	for _, b := range repo.batches {
-		totalAfter += len(b)
+	for time.Now().Before(deadline) {
+		repo.mu.Lock()
+		totalAfter = 0
+		for _, b := range repo.batches {
+			totalAfter += len(b)
+		}
+		repo.mu.Unlock()
+
+		if totalAfter == 5 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	repo.mu.Unlock()
 
 	if totalAfter != 5 {
-		t.Fatalf("expected 5 total entries, got %d", totalAfter)
+		t.Fatalf("expected 5 total entries after batch flush, got %d", totalAfter)
 	}
 }
 
