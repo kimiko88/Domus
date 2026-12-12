@@ -967,6 +967,14 @@ export type PantryUnit = 'pz' | 'g' | 'kg' | 'ml' | 'l' | 'pack'
 
 export type PantryLocation = 'fridge' | 'freezer' | 'pantry' | 'cellar' | 'other'
 
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+}
+
 export interface PantryItem {
   id: string
   name: string
