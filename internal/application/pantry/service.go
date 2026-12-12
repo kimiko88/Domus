@@ -119,8 +119,9 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 
 	if req.UnitCost != nil {
 		item.UnitCost = *req.UnitCost
+		item.UnitCostProvided = true
 	}
-	if item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+	if req.UnitCost == nil && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
 		item.UnitCost = item.Cost / item.Quantity
 	}
 
