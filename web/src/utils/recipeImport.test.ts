@@ -12,6 +12,8 @@ const validRecipe = {
     { name: 'Pasta', quantity: 180, unit: 'g' },
     { name: 'Passata di pomodoro', quantity: 200, unit: 'g', is_optional: false }
   ],
+  appliances: ['forno'],
+  equipment: ['teglia', 'coltello'],
   steps: [
     { text: 'Portare a ebollizione l’acqua.', time_minutes: 5 },
     { text: 'Cuocere la pasta e condirla.', time_minutes: 10 }
@@ -31,6 +33,8 @@ describe('recipe JSON import validation', () => {
       title: 'Pasta al pomodoro',
       category: 'first_course',
       portions_base: 2,
+      appliances: ['forno'],
+      equipment: ['teglia', 'coltello'],
       ingredients: [
         { name: 'Pasta', quantity: 180, unit: 'g', is_optional: false },
         { name: 'Passata di pomodoro', quantity: 200, unit: 'g', is_optional: false }
@@ -40,6 +44,29 @@ describe('recipe JSON import validation', () => {
       { step: 1, text: 'Portare a ebollizione l’acqua.', time_minutes: 5 },
       { step: 2, text: 'Cuocere la pasta e condirla.', time_minutes: 10 }
     ])
+  })
+
+
+  it('validates and imports optional kitchen equipment lists', () => {
+    const result = validateRecipeImportJson(documentWith([{
+      ...validRecipe,
+      appliances: [' forno ', 'FORNO', 'friggitrice ad aria'],
+      equipment: ['teglia', ' coltello ']
+    }]))
+    expect(result.issues).toEqual([])
+    expect(result.recipes[0].appliances).toEqual(['forno', 'friggitrice ad aria'])
+    expect(result.recipes[0].equipment).toEqual(['teglia', 'coltello'])
+  })
+
+  it('rejects malformed or oversized appliance and tool lists', () => {
+    const result = validateRecipeImportJson(documentWith([{
+      ...validRecipe,
+      appliances: ['forno', 12],
+      equipment: Array.from({ length: 21 }, (_, index) => 'tool-' + index)
+    }]))
+    expect(result.issues.some(issue => issue.path === '$.recipes[0].appliances[1]')).toBe(true)
+    expect(result.issues.some(issue => issue.path === '$.recipes[0].equipment')).toBe(true)
+    expect(result.recipes).toEqual([])
   })
 
   it('rejects malformed JSON and unsupported format versions', () => {
