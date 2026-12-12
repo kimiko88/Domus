@@ -25,6 +25,8 @@ describe('App.vue', () => {
       routes: [
         { path: '/', component: { template: '<div />' } },
         { path: '/shopping', component: { template: '<div />' } },
+        { path: '/medicines', component: { template: '<div />' } },
+        { path: '/chores', component: { template: '<div />' } },
         { path: '/devices', component: { template: '<div />' } }
       ]
     })
