@@ -97,10 +97,10 @@ const costEstimate = computed(() => {
   for (const ingredient of scaledIngredients.value) {
     if (ingredient.is_optional) continue
     const item = ingredient.pantryItem
-    if (!item || typeof item.cost !== 'number' || item.cost <= 0) { complete = false; continue }
+    if (!item || typeof item.unit_cost !== 'number' || item.unit_cost <= 0) { complete = false; continue }
     const quantity = convertQuantity(ingredient.scaledQuantity, ingredient.unit, item.unit)
     if (quantity === null) { complete = false; continue }
-    total += quantity * item.cost
+    total += quantity * item.unit_cost
     pricedCount += 1
   }
   return { total, perPortion: portions.value > 0 ? total / portions.value : 0, complete: complete && pricedCount > 0, pricedCount, requiredCount: scaledIngredients.value.filter(item => !item.is_optional).length }
