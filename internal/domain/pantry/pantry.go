@@ -93,6 +93,7 @@ type PantryItem struct {
 	Barcode        *string   `json:"barcode,omitempty"`
 	Cost           float64   `json:"cost"`
 	UnitCost       float64   `json:"unit_cost"`
+	SourceRecipeID *string   `json:"source_recipe_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
