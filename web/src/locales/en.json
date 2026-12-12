@@ -3807,7 +3807,12 @@
         "create": "Create recipe",
         "titleRequired": "A recipe title is required.",
         "portionsRequired": "Base portions must be at least 1.",
-        "ingredientRequired": "Add at least one ingredient to the recipe."
+        "ingredientRequired": "Add at least one ingredient to the recipe.",
+        "appliancesLabel": "Appliances",
+        "appliancesPlaceholder": "E.g. oven, air fryer, stand mixer…",
+        "equipmentLabel": "Tools and utensils",
+        "equipmentPlaceholder": "E.g. baking tray, whisk, knife, scale…",
+        "equipmentHint": "Enter one item per line, or separate items with commas or semicolons."
       },
       "kpis": {
         "totalItems": "Pantry items",
@@ -3879,7 +3884,30 @@
       "confirmDeleteSelectedRecipes": "Permanently delete the {count} selected recipes?",
       "deletedSelectedRecipes": "Deleted {count} recipes.",
       "partialDeleteSelectedRecipes": "Deleted {deleted}; not deleted: {failed}.",
-      "duplicateRecipeTitle": "A recipe with this name already exists. Change the title to avoid duplicates."
+      "duplicateRecipeTitle": "A recipe with this name already exists. Change the title to avoid duplicates.",
+      "favoritesOnly": "Favorites only",
+      "addFavorite": "Add to favorites",
+      "removeFavorite": "Remove from favorites",
+      "recipeCooking": {
+        "mode": "Cooking mode",
+        "open": "Open and cook",
+        "close": "Close recipe",
+        "prepTime": "Prep {minutes} min",
+        "cookTime": "Cook {minutes} min",
+        "portions": "portions",
+        "adjustPortions": "Portions to prepare",
+        "progress": "Progress",
+        "appliances": "Required appliances",
+        "equipment": "Required tools",
+        "ingredients": "Ingredients and quantities",
+        "optional": "optional",
+        "steps": "Step-by-step method",
+        "stepTime": "{minutes} min",
+        "stepTimeTotal": "Estimated step time: {minutes} min",
+        "noSteps": "This recipe has no detailed steps yet.",
+        "reset": "Reset checklist",
+        "allDone": "All steps completed. Enjoy your meal!"
+      }
     },
     "weeklyPlanStartDate": "Week starts",
     "weeklyPlanSelectedCount": "{count} meals selected",
