@@ -36,6 +36,7 @@ export const usePantryStore = defineStore('pantry', () => {
     search?: string
     excludeAllergens?: string[]
     ids?: string[]
+    onlyCookable?: boolean
     page?: number
     pageSize?: number
   } = {}
@@ -245,6 +246,7 @@ export const usePantryStore = defineStore('pantry', () => {
     search?: string
     excludeAllergens?: string[]
     ids?: string[]
+    onlyCookable?: boolean
     page?: number
     pageSize?: number
   } = {}): Promise<Recipe[]> {
@@ -262,6 +264,7 @@ export const usePantryStore = defineStore('pantry', () => {
       if (query.search?.trim()) params.q = query.search.trim()
       if (query.excludeAllergens?.length) params.exclude_allergen = query.excludeAllergens.join(',')
       if (query.ids) params.ids = query.ids.join(',')
+      if (query.onlyCookable) params.cookable = 'true'
 
       const response = await apiClient.get<PaginatedResponse<Recipe>>('/api/v1/recipes', params)
       recipes.value = response.items ?? []
