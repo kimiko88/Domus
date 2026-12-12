@@ -111,6 +111,77 @@ func (r *choreRepo) List(ctx context.Context, f chore.Filter) ([]*chore.Chore, e
 	return chores, rows.Err()
 }
 
+// ListPage returns one bounded page of chores and the total matching count.
+func (r *choreRepo) ListPage(ctx context.Context, f chore.Filter, limit, offset int) ([]*chore.Chore, int, error) {
+	var conditions []string
+	var args []any
+	if f.Status != "" {
+		conditions = append(conditions, "status = ?")
+		args = append(args, string(f.Status))
+	}
+	if f.AssignedUserID != "" {
+		conditions = append(conditions, "assigned_user_id = ?")
+		args = append(args, f.AssignedUserID)
+	}
+	if f.AreaID != "" {
+		conditions = append(conditions, "area_id = ?")
+		args = append(args, f.AreaID)
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM chores"+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if limit != 10 && limit != 25 && limit != 100 {
+		limit = 25
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := `
+		SELECT id, title, COALESCE(description, ''), COALESCE(area_id, ''), COALESCE(assigned_user_id, ''),
+		       priority, due_date, recurrence_type, COALESCE(recurrence_rule, ''), COALESCE(recurrence_parent_id, ''), status,
+		       last_completed_at, COALESCE(last_completed_by, ''), created_at, updated_at
+		FROM chores` + where + " ORDER BY CASE WHEN due_date IS NULL THEN 1 ELSE 0 END, due_date ASC, created_at DESC, id ASC LIMIT ? OFFSET ?"
+	pageArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, pageArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := make([]*chore.Chore, 0, limit)
+	for rows.Next() {
+		item, scanErr := r.scanChore(rows)
+		if scanErr != nil {
+			return nil, 0, scanErr
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+// GetStats calculates tab and badge counts without loading all chore rows.
+func (r *choreRepo) GetStats(ctx context.Context) (chore.Stats, error) {
+	var stats chore.Stats
+	err := r.db.QueryRowContext(ctx, `
+		SELECT COUNT(*),
+		       COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0),
+		       COALESCE(SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END), 0),
+		       COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0)
+		FROM chores
+	`).Scan(&stats.Total, &stats.Pending, &stats.Overdue, &stats.Completed)
+	if err != nil {
+		return chore.Stats{}, err
+	}
+	return stats, nil
+}
+
 func (r *choreRepo) Update(ctx context.Context, c *chore.Chore) error {
 	c.UpdatedAt = time.Now().UTC()
 
