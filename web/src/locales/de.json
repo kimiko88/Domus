@@ -3979,7 +3979,8 @@
         "leftoversSuffix": "Reste",
         "stockAvailable": "Im Vorrat vorhanden",
         "stockMissing": "Nicht ausreichend vorhanden",
-        "useOriginalIngredient": "Ursprüngliche Zutat verwenden"
+        "useOriginalIngredient": "Ursprüngliche Zutat verwenden",
+        "substitutionAllergensUnknown": "Für diese Alternative wurden keine Allergene angegeben. Prüfe das Produktetikett und mögliche Kreuzkontaminationen."
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",
