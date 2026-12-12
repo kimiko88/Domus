@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/domus-hub/domus/internal/domain/events"
@@ -58,6 +59,7 @@ type Service struct {
 	financeApp  FinanceRecorder
 	shoppingApp ShoppingListAdder
 	logger      *slog.Logger
+	recipeTitleMu sync.Mutex
 }
 
 // NewService instantiates the pantry application service.
@@ -268,6 +270,8 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 	if err := recipe.Validate(); err != nil {
 		return nil, err
 	}
+	s.recipeTitleMu.Lock()
+	defer s.recipeTitleMu.Unlock()
 	if err := s.ensureUniqueRecipeTitle(ctx, recipe.Title, ""); err != nil {
 		return nil, err
 	}
@@ -316,6 +320,8 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	if err := existing.Validate(); err != nil {
 		return nil, err
 	}
+	s.recipeTitleMu.Lock()
+	defer s.recipeTitleMu.Unlock()
 	if err := s.ensureUniqueRecipeTitle(ctx, existing.Title, existing.ID); err != nil {
 		return nil, err
 	}
