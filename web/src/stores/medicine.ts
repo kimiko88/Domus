@@ -33,7 +33,7 @@ export const useMedicineStore = defineStore('medicine', () => {
 
   // --- COMPUTED ---
 
-  const totalCount = computed(() => medicinesTotal.value || medicineStats.value.total)
+  const totalCount = computed(() => medicineStats.value.total || medicinesTotal.value)
 
   const expiredCount = computed(() => medicineStats.value.expired)
 
@@ -77,6 +77,12 @@ export const useMedicineStore = defineStore('medicine', () => {
     } catch (err: any) {
       console.warn('Impossibile recuperare il riepilogo farmaci:', err)
     }
+  }
+
+  async function refreshMedicinePage(page = medicinesPage.value) {
+    const lastPage = Math.max(1, Math.ceil(medicinesTotal.value / medicinesPageSize.value))
+    await fetchMedicines({ page: Math.min(page, lastPage), pageSize: medicinesPageSize.value })
+    await fetchSummary()
   }
 
   async function fetchAlerts(fridgeTemp?: number) {
@@ -160,7 +166,7 @@ export const useMedicineStore = defineStore('medicine', () => {
         package_count: packageCount
       })
       const items = Array.isArray(created) ? created : []
-      medicines.value.unshift(...items)
+      await refreshMedicinePage(1)
       return items
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.createFailed')
@@ -175,7 +181,7 @@ export const useMedicineStore = defineStore('medicine', () => {
     error.value = null
     try {
       const created = await apiClient.post<Medicine>('/api/v1/medicines', data)
-      medicines.value.unshift(created)
+      await refreshMedicinePage(1)
       return created
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.createFailed')
@@ -190,10 +196,7 @@ export const useMedicineStore = defineStore('medicine', () => {
     error.value = null
     try {
       const updated = await apiClient.put<Medicine>(`/api/v1/medicines/${id}`, data)
-      const idx = medicines.value.findIndex((m) => m.id === id)
-      if (idx !== -1) {
-        medicines.value[idx] = updated
-      }
+      await refreshMedicinePage()
       return updated
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.updateFailed')
@@ -208,7 +211,8 @@ export const useMedicineStore = defineStore('medicine', () => {
     error.value = null
     try {
       await apiClient.delete(`/api/v1/medicines/${id}`)
-      medicines.value = medicines.value.filter((m) => m.id !== id)
+      medicinesTotal.value = Math.max(0, medicinesTotal.value - 1)
+      await refreshMedicinePage()
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.deleteFailed')
       throw err
@@ -223,9 +227,8 @@ export const useMedicineStore = defineStore('medicine', () => {
         opened_at: openedAt || new Date().toISOString().slice(0, 10)
       })
       const idx = medicines.value.findIndex((m) => m.id === id)
-      if (idx !== -1) {
-        medicines.value[idx] = updated
-      }
+      if (idx !== -1) medicines.value[idx] = updated
+      await fetchSummary()
       return updated
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.actionFailed')
@@ -239,9 +242,8 @@ export const useMedicineStore = defineStore('medicine', () => {
         amount
       })
       const idx = medicines.value.findIndex((m) => m.id === id)
-      if (idx !== -1) {
-        medicines.value[idx] = updated
-      }
+      if (idx !== -1) medicines.value[idx] = updated
+      await fetchSummary()
       return updated
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.actionFailed')
