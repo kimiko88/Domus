@@ -82,6 +82,17 @@ const units = computed<{ key: PantryUnit; label: string }[]>(() => [
   { key: 'pack', label: t('pantry.view.recipeEditor.units.pack') }
 ])
 
+function isSafeRecipeImageURL(value: string): boolean {
+  const candidate = value.trim()
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return true
+  try {
+    const url = new URL(candidate)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 function parseInstructionsToSteps(raw: string): RecipeStep[] {
   if (!raw || !raw.trim()) {
     return [
@@ -332,7 +343,7 @@ function handleSubmit() {
       step: idx + 1,
       text: s.text.trim(),
       time_minutes: Number(s.time_minutes) || 0,
-      ...(s.image_url?.trim() ? { image_url: s.image_url.trim().slice(0, 500) } : {}),
+      ...(s.image_url?.trim() && isSafeRecipeImageURL(s.image_url) ? { image_url: s.image_url.trim().slice(0, 500) } : {}),
       prep_ahead: s.prep_ahead === true
     }))
 
