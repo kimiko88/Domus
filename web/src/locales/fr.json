@@ -3818,7 +3818,7 @@
         "ingredientAllergensPlaceholder": "Ex. lait, œufs, fruits à coque",
         "substitutionsLabel": "Substitutions et quantités équivalentes",
         "substitutionsPlaceholder": "Une par ligne : nom | quantité | unité | note",
-        "substitutionsHint": "Exemple : Pâtes sans gluten | 180 | g | Vérifiez le temps de cuisson sur l'emballage.",
+        "substitutionsHint": "Une par ligne : nom | quantité | unité | note | allergènes (séparés par des virgules). Ex. Boisson d'avoine | 200 | ml | Sans sucre | soja",
         "allergensLabel": "Allergènes présents dans la recette",
         "allergensPlaceholder": "Ex. gluten, lait, œufs, soja",
         "allergensHint": "Saisissez les allergènes déclarés. Vérifiez toujours les étiquettes et les risques de contamination croisée.",
