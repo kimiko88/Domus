@@ -41,8 +41,8 @@ describe('recipe JSON import validation', () => {
       ]
     })
     expect(JSON.parse(result.recipes[0].instructions)).toEqual([
-      { step: 1, text: 'Portare a ebollizione l’acqua.', time_minutes: 5 },
-      { step: 2, text: 'Cuocere la pasta e condirla.', time_minutes: 10 }
+      { step: 1, text: 'Portare a ebollizione l’acqua.', time_minutes: 5, prep_ahead: false },
+      { step: 2, text: 'Cuocere la pasta e condirla.', time_minutes: 10, prep_ahead: false }
     ])
   })
 
