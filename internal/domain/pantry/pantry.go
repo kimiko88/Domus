@@ -13,6 +13,7 @@ var (
 	ErrInvalidPantryName   = errors.New("pantry: item name cannot be empty and must be under 150 characters")
 	ErrInvalidQuantity     = errors.New("pantry: quantity cannot be negative")
 	ErrInvalidThreshold    = errors.New("pantry: threshold cannot be negative")
+	ErrInvalidPantryCost   = errors.New("pantry: acquisition and unit costs must be finite and nonnegative")
 	ErrItemNotFound        = errors.New("pantry: item not found")
 	ErrInvalidRecipeTitle  = errors.New("pantry: recipe title cannot be empty")
 	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
@@ -110,7 +111,7 @@ func (p *PantryItem) Validate() error {
 		return ErrInvalidThreshold
 	}
 	if p.Cost < 0 || p.UnitCost < 0 || math.IsNaN(p.Cost) || math.IsNaN(p.UnitCost) || math.IsInf(p.Cost, 0) || math.IsInf(p.UnitCost, 0) {
-		return ErrInvalidRecipeMetadata
+		return ErrInvalidPantryCost
 	}
 	if p.Category == "" {
 		p.Category = CategoryOther
