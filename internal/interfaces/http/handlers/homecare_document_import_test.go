@@ -15,7 +15,7 @@ func TestIsPublicDocumentIPRejectsLocalAndReservedNetworks(t *testing.T) {
 		"169.254.1.1", "172.16.0.1", "192.168.1.1",
 		"192.0.2.1", "198.18.0.1", "198.51.100.1",
 		"203.0.113.1", "224.0.0.1", "255.255.255.255",
-		"::1", "fc00::1", "fe80::1",
+		"::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:4860:4860::8888",
 	} {
 		t.Run(raw, func(t *testing.T) {
 			require.False(t, isPublicDocumentIP(net.ParseIP(raw)), "%s must not be used as a remote PDF source", raw)
@@ -26,6 +26,14 @@ func TestIsPublicDocumentIPRejectsLocalAndReservedNetworks(t *testing.T) {
 			require.True(t, isPublicDocumentIP(net.ParseIP(raw)), "%s is a public unicast address", raw)
 		})
 	}
+}
+
+func TestSanitizeHomeDocumentSourceURLRemovesCredentialMaterial(t *testing.T) {
+	safe := sanitizeHomeDocumentSourceURL("https://user:pass@example.com/manual.pdf?lang=it&X-Amz-Signature=secret&access_token=hidden#page=2")
+	require.Equal(t, "https://example.com/manual.pdf?lang=it", safe)
+	require.NotContains(t, safe, "secret")
+	require.NotContains(t, safe, "hidden")
+	require.NotContains(t, safe, "user")
 }
 
 func TestLookupPublicDocumentIPsRejectsUnsafeURLForms(t *testing.T) {
