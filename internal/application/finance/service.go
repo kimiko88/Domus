@@ -99,6 +99,27 @@ func (s *Service) ListExpenses(ctx context.Context, f domainFinance.Filter) ([]*
 	return s.repo.List(ctx, f)
 }
 
+// ListExpensesPage returns one bounded page and the full count of filtered expenses.
+func (s *Service) ListExpensesPage(ctx context.Context, filter domainFinance.Filter, limit, offset int) ([]*domainFinance.Expense, int, error) {
+	if repo, ok := s.repo.(domainFinance.PageRepository); ok {
+		return repo.ListPage(ctx, filter, limit, offset)
+	}
+	allFilter := filter
+	allFilter.Limit = 0
+	allFilter.Offset = 0
+	all, err := s.repo.List(ctx, allFilter)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(all)
+	if offset < 0 { offset = 0 }
+	if offset > total { offset = total }
+	if limit <= 0 { limit = 25 }
+	end := offset + limit
+	if end > total { end = total }
+	return all[offset:end], total, nil
+}
+
 // GetSummary calculates complete summary metrics and enriches it with Smart Savings Insights.
 func (s *Service) GetSummary(ctx context.Context, period string, refDate time.Time) (*domainFinance.FinancialSummary, error) {
 	if refDate.IsZero() {
