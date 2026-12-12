@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import RecipeCookModal from './RecipeCookModal.vue'
 import { i18n } from '../../locales'
@@ -7,30 +7,40 @@ const recipe = {
   id: 'recipe-cook-test', title: 'Pasta al forno', category: 'first_course' as const,
   portions_base: 2, prep_time_minutes: 10, cook_time_minutes: 20,
   instructions: JSON.stringify([
-    { step: 1, text: 'Prepara gli ingredienti', time_minutes: 2 },
-    { step: 2, text: 'Inforna la teglia', time_minutes: 20 }
+    { step: 1, text: 'Prepara gli ingredienti', time_minutes: 1, prep_ahead: true },
+    { step: 2, text: 'Inforna la teglia', time_minutes: 2 }
   ]),
-  ingredients: [{ name: 'Pasta', quantity: 100, unit: 'g' as const, is_optional: false }],
-  appliances: ['forno'], equipment: ['teglia'],
+  ingredients: [{ name: 'Pasta', quantity: 100, unit: 'g' as const, is_optional: false, allergens: ['glutine'] }],
+  appliances: ['forno'], equipment: ['teglia'], allergens: ['glutine'],
+  tags: ['pranzo'],
+  nutrition: { calories_kcal: 420, protein_g: 14, carbs_g: 68, fat_g: 10, fiber_g: 5 },
+  storage: { fridge_days: 2, freezer_days: 30, notes: 'Contenitore ermetico.' },
+  prep_ahead: [{ title: 'Preparare la salsa', duration_minutes: 10 }],
+  personal_notes: 'Aggiungere basilico.', family_rating: 4.5,
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
 }
 
+function mountCookingModal() {
+  return mount(RecipeCookModal, {
+    props: { isOpen: true, recipe },
+    global: { plugins: [i18n], stubs: { teleport: true } }
+  })
+}
+
 describe('RecipeCookModal', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('scales ingredient amounts for selected portions', async () => {
-    const wrapper = mount(RecipeCookModal, {
-      props: { isOpen: true, recipe },
-      global: { plugins: [i18n], stubs: { teleport: true } }
-    })
+    const wrapper = mountCookingModal()
     await wrapper.get('#recipe-cook-portions').setValue('4')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
     wrapper.unmount()
   })
 
   it('tracks completed preparation steps and updates progress', async () => {
-    const wrapper = mount(RecipeCookModal, {
-      props: { isOpen: true, recipe },
-      global: { plugins: [i18n], stubs: { teleport: true } }
-    })
+    const wrapper = mountCookingModal()
     const steps = wrapper.findAll('.recipe-cook-step input[type="checkbox"]')
     expect(steps).toHaveLength(2)
     await steps[0].setValue(true)
@@ -38,6 +48,39 @@ describe('RecipeCookModal', () => {
     await wrapper.findAll('.recipe-cook-step input[type="checkbox"]')[1].setValue(true)
     expect(wrapper.get('.recipe-cook-progress').text()).toContain('2/2 · 100%')
     expect(wrapper.text()).toContain('Hai completato tutti i passaggi.')
+    wrapper.unmount()
+  })
+
+  it('displays declared allergens, nutrition, storage and make-ahead information', () => {
+    const wrapper = mountCookingModal()
+    expect(wrapper.get('.recipe-cook-allergens').text()).toContain('glutine')
+    expect(wrapper.get('.recipe-cook-nutrition-grid').text()).toContain('420')
+    expect(wrapper.text()).toContain('Preparare la salsa')
+    expect(wrapper.text()).toContain('Contenitore ermetico.')
+    expect(wrapper.text()).toContain('Aggiungere basilico.')
+    expect(wrapper.text()).toContain('4.5/5')
+    wrapper.unmount()
+  })
+
+  it('runs independent timers for separate preparation steps', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountCookingModal()
+    const timerButtons = wrapper.findAll('.recipe-step-timer button:not(.timer-reset)')
+    expect(timerButtons).toHaveLength(2)
+    await timerButtons[0].trigger('click')
+    await timerButtons[1].trigger('click')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.findAll('.recipe-step-timer')[0].text()).toContain('Tempo terminato')
+    expect(wrapper.findAll('.recipe-step-timer')[1].text()).toContain('01:00')
+    wrapper.unmount()
+  })
+
+  it('locks background page scrolling while the cooking dialog is open', async () => {
+    const previousOverflow = document.body.style.overflow
+    const wrapper = mountCookingModal()
+    expect(document.body.style.overflow).toBe('hidden')
+    await wrapper.setProps({ isOpen: false })
+    expect(document.body.style.overflow).toBe(previousOverflow)
     wrapper.unmount()
   })
 })
