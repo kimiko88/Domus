@@ -24,7 +24,7 @@ useModalScrollLock(() => props.isOpen)
 const portions = ref(2)
 const completedSteps = ref<number[]>([])
 
-export function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
+function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
   if (!instructions?.trim()) return []
   const trimmed = instructions.trim()
   if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
@@ -77,7 +77,8 @@ watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => {
   if (open) initializeCooking()
 })
 
-function toggleStep(step: number, checked: boolean) {
+function handleStepChange(step: number, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
   completedSteps.value = checked
     ? [...new Set([...completedSteps.value, step])]
     : completedSteps.value.filter(item => item !== step)
@@ -145,7 +146,7 @@ function resetSteps() {
             </div>
             <p v-if="steps.length === 0" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
             <label v-for="step in steps" :key="step.step" :class="['recipe-cook-step', { completed: completedSteps.includes(step.step) }]">
-              <input type="checkbox" :checked="completedSteps.includes(step.step)" @change="toggleStep(step.step, ($event.target as HTMLInputElement).checked)" />
+              <input type="checkbox" :checked="completedSteps.includes(step.step)" @change="handleStepChange(step.step, $event)" />
               <span class="recipe-cook-step-number">{{ step.step }}</span>
               <span class="recipe-cook-step-content">
                 <span class="recipe-cook-step-text">{{ step.text }}</span>
