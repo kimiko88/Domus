@@ -4207,6 +4207,7 @@
     "failureTitle": "Échec de l’archivage",
     "failureMessage": "Vérifiez le lien, le format PDF et les autorisations.",
     "tooLargeTitle": "Fichier trop volumineux",
-    "tooLargeMessage": "La taille maximale est de 12 Mio."
+    "tooLargeMessage": "La taille maximale est de 12 Mio.",
+    "categoryLabel": "Catégorie"
   }
 }
