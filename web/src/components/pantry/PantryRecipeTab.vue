@@ -1046,6 +1046,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 }
 
 @media (max-width: 620px) {
+  .recipes-grid { grid-template-columns: minmax(0, 1fr); }
   .recipe-actions { grid-template-columns: minmax(0, 1fr); }
   .recipe-card { padding: 16px; }
 }
