@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { X, Save, AlertCircle, AlertTriangle, Check } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, PantryUnit } from '../../api/types'
 import { usePantryStore } from '../../stores/pantry'
@@ -11,6 +12,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const { t } = useI18n()
 useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
