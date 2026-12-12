@@ -78,6 +78,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
@@ -107,6 +108,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
@@ -141,6 +143,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
@@ -177,6 +180,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
@@ -225,6 +229,7 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
         isOpen: true
       },
       global: {
+        plugins: [i18n],
         stubs: { Teleport: true }
       }
     })
