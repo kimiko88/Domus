@@ -10,7 +10,7 @@ export const useChoresStore = defineStore('chores', () => {
   const choresPage = ref(1)
   const choresPageSize = ref(25)
   const choreStats = ref({ total: 0, pending: 0, overdue: 0, completed: 0 })
-  let currentFilter: { status?: string; user_id?: string; area_id?: string } = {}
+  let currentFilter: { status?: string; user_id?: string; area_id?: string; from?: string; before?: string } = {}
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -27,7 +27,7 @@ export const useChoresStore = defineStore('chores', () => {
   )
 
   async function fetchChores(
-    filter?: { status?: string; user_id?: string; area_id?: string },
+    filter?: { status?: string; user_id?: string; area_id?: string; from?: string; before?: string },
     options: { page?: number; pageSize?: number } = {}
   ): Promise<Chore[]> {
     try {
@@ -53,7 +53,7 @@ export const useChoresStore = defineStore('chores', () => {
     }
   }
 
-  async function fetchAllChores(filter?: { status?: string; user_id?: string; area_id?: string }): Promise<Chore[]> {
+  async function fetchAllChores(filter?: { status?: string; user_id?: string; area_id?: string; from?: string; before?: string }): Promise<Chore[]> {
     if (filter !== undefined) currentFilter = { ...filter }
     try {
       loading.value = true
