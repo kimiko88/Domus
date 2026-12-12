@@ -194,6 +194,35 @@ func (s *Service) ListPantryItems(ctx context.Context, category domain.Category,
 	return s.repo.ListPantryItems(ctx, category, location)
 }
 
+// ListPantryItemsPage returns a filtered, bounded inventory page and its full match count.
+func (s *Service) ListPantryItemsPage(ctx context.Context, filter domain.PantryItemListFilter) ([]domain.PantryItem, int, error) {
+	if repo, ok := s.repo.(domain.PagedPantryItemRepository); ok {
+		return repo.ListPantryItemsPage(ctx, filter)
+	}
+
+	items, err := s.repo.ListPantryItems(ctx, filter.Category, filter.Location)
+	if err != nil {
+		return nil, 0, err
+	}
+	if search := strings.ToLower(strings.TrimSpace(filter.Search)); search != "" {
+		filtered := items[:0]
+		for _, item := range items {
+			if strings.Contains(strings.ToLower(item.Name), search) || strings.Contains(strings.ToLower(item.Barcode), search) {
+				filtered = append(filtered, item)
+			}
+		}
+		items = filtered
+	}
+	total := len(items)
+	start := filter.Offset
+	if start < 0 { start = 0 }
+	if start > total { start = total }
+	end := start + filter.Limit
+	if filter.Limit <= 0 { end = start + 25 }
+	if end > total { end = total }
+	return items[start:end], total, nil
+}
+
 func (s *Service) ListExpiringItems(ctx context.Context, days int) ([]domain.PantryItem, error) {
 	if days <= 0 {
 		days = 3
@@ -393,6 +422,63 @@ func (s *Service) DeleteRecipe(ctx context.Context, id string) error {
 
 func (s *Service) ListRecipes(ctx context.Context, category domain.RecipeCategory) ([]domain.Recipe, error) {
 	return s.repo.ListRecipes(ctx, category)
+}
+
+// ListRecipesPage returns one page of full recipe records. SQLite implements the
+// optional paged repository contract so ingredients are loaded only for this page.
+func (s *Service) ListRecipesPage(ctx context.Context, filter domain.RecipeListFilter) ([]domain.Recipe, int, error) {
+	if repo, ok := s.repo.(domain.PagedRecipeRepository); ok {
+		return repo.ListRecipesPage(ctx, filter)
+	}
+
+	recipes, err := s.repo.ListRecipes(ctx, filter.Category)
+	if err != nil {
+		return nil, 0, err
+	}
+	search := strings.ToLower(strings.TrimSpace(filter.Search))
+	ids := make(map[string]struct{}, len(filter.IDs))
+	for _, id := range filter.IDs { ids[id] = struct{}{} }
+	filtered := make([]domain.Recipe, 0, len(recipes))
+	for _, recipe := range recipes {
+		if filter.FilterIDs {
+			if _, ok := ids[recipe.ID]; !ok { continue }
+		}
+		if search != "" {
+			matched := strings.Contains(strings.ToLower(recipe.Title), search) ||
+				strings.Contains(strings.ToLower(recipe.Description), search) ||
+				strings.Contains(strings.ToLower(recipe.Instructions), search)
+			for _, ingredient := range recipe.Ingredients {
+				if strings.Contains(strings.ToLower(ingredient.Name), search) { matched = true; break }
+			}
+			for _, tag := range recipe.Tags {
+				if strings.Contains(strings.ToLower(tag), search) { matched = true; break }
+			}
+			if !matched { continue }
+		}
+		excluded := false
+		for _, allergen := range filter.ExcludeAllergens {
+			for _, value := range recipe.Allergens {
+				if strings.EqualFold(value, allergen) { excluded = true; break }
+			}
+			for _, ingredient := range recipe.Ingredients {
+				for _, value := range ingredient.Allergens {
+					if strings.EqualFold(value, allergen) { excluded = true; break }
+				}
+				if excluded { break }
+			}
+			if excluded { break }
+		}
+		if !excluded { filtered = append(filtered, recipe) }
+	}
+	total := len(filtered)
+	start := filter.Offset
+	if start < 0 { start = 0 }
+	if start > total { start = total }
+	limit := filter.Limit
+	if limit <= 0 { limit = 25 }
+	end := start + limit
+	if end > total { end = total }
+	return filtered[start:end], total, nil
 }
 
 type CookableRecipeResult struct {
