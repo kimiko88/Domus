@@ -306,6 +306,9 @@ export interface AuditEntry {
 export interface AuditListResponse {
   entries: AuditEntry[]
   total: number
+  page?: number
+  page_size?: number
+  total_pages?: number
 }
 
 export interface FamilyMember {
