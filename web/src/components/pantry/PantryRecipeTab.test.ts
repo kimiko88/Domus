@@ -82,7 +82,6 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     expect(wrapper.find('.recipe-card').exists()).toBe(true)
     await wrapper.get('[aria-label="Rimuovi dai preferiti"]').trigger('click')
     expect(localStorage.getItem('domus.pantry.recipe-favorites.v1')).toBe('[]')
-    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
     expect(wrapper.find('.recipe-card').exists()).toBe(false)
   })
 
