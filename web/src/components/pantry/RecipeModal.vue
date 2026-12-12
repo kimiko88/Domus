@@ -321,6 +321,15 @@ function handleSubmit() {
     errorMessage.value = t('pantry.view.recipeEditor.portionsRequired')
     return
   }
+  const hasInvalidIngredientQuantity = ingredients.value.some((ingredient) =>
+    ingredient.name.trim().length > 0 &&
+    (!Number.isFinite(Number(ingredient.quantity)) || Number(ingredient.quantity) <= 0)
+  )
+  if (hasInvalidIngredientQuantity) {
+    errorMessage.value = t('pantry.view.recipeEditor.ingredientQuantityRequired')
+    return
+  }
+
   const validIngredients = ingredients.value
     .filter((i) => i.name.trim().length > 0)
     .map((i) => ({
