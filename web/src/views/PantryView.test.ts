@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import PantryView from './PantryView.vue'
 import { apiClient } from '../api/client'
@@ -102,6 +102,37 @@ describe('PantryView.vue', () => {
     await tabs[2].trigger('click')
     expect(wrapper.text()).toContain(i18n.global.t('pantry.view.mealCalendar.planMeal'))
 
+  })
+
+  it('uses the selected participant count when requesting meal suggestions', async () => {
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/meals/suggestions') {
+        return Promise.resolve({
+          start_date: '2026-12-12',
+          days: 7,
+          persons_count: 4,
+          suggestions: [],
+          shopping_list: []
+        })
+      }
+      return Promise.resolve([])
+    })
+
+    const wrapper = mount(PantryView)
+    await flushPromises()
+
+    const peopleInput = wrapper.find('#meal-suggestion-persons')
+    expect((peopleInput.element as HTMLInputElement).value).toBe('2')
+    await peopleInput.setValue('4')
+    await wrapper.find('.meal-suggestions-trigger').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/meals/suggestions', {
+      start_date: expect.any(String),
+      days: '7',
+      persons: '4'
+    })
+    expect(wrapper.text()).toContain('4')
   })
 
   it('opens and closes item creation modal', async () => {
