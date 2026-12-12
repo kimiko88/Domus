@@ -28,6 +28,7 @@ const minThreshold = ref<number>(1)
 const expirationDate = ref<string>('')
 const location = ref<PantryLocation>('pantry')
 const cost = ref<number>(0)
+const unitCost = ref<number>(0)
 const errorMessage = ref<string | null>(null)
 
 const modalRef = ref<HTMLElement | null>(null)
@@ -201,6 +202,7 @@ watch(
         expirationDate.value = props.itemToEdit.expiration_date || ''
         location.value = props.itemToEdit.location
         cost.value = props.itemToEdit.cost || 0
+        unitCost.value = props.itemToEdit.unit_cost ?? (props.itemToEdit.quantity > 0 ? (props.itemToEdit.cost || 0) / props.itemToEdit.quantity : 0)
       } else {
         name.value = ''
         category.value = 'pantry'
@@ -210,6 +212,7 @@ watch(
         expirationDate.value = ''
         location.value = 'pantry'
         cost.value = 0
+        unitCost.value = 0
       }
     }
   },
@@ -279,7 +282,10 @@ function handleSubmit() {
     min_threshold: Number(minThreshold.value),
     expiration_date: expirationDate.value ? expirationDate.value : undefined,
     location: location.value,
-    cost: Number(cost.value) || 0
+    cost: Number(cost.value) || 0,
+    unit_cost: Number(unitCost.value) > 0
+      ? Number(unitCost.value)
+      : (Number(cost.value) > 0 && Number(quantity.value) > 0 ? Number(cost.value) / Number(quantity.value) : 0)
   }
 
   // If adding a food item whose name matches an existing product with a different alert threshold, confirm!
@@ -559,6 +565,20 @@ function executeSave(payload: Partial<PantryItem>) {
                 class="form-control"
                 placeholder="0.00"
               />
+            </div>
+            <div class="form-group">
+              <label for="pantry-unit-cost" class="form-label">{{ t('pantry.view.unitCostLabel', { unit: unit }) }}</label>
+              <input
+                id="pantry-unit-cost"
+                name="pantry_unit_cost"
+                v-model.number="unitCost"
+                type="number"
+                step="0.000001"
+                min="0"
+                class="form-control"
+                placeholder="0.000000"
+              />
+              <p class="form-hint">{{ t('pantry.view.unitCostHint') }}</p>
             </div>
           </div>
 
