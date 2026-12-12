@@ -319,9 +319,12 @@ cd web && npm run build
 
 ## 📖 Documentazione
 
-- **[Manuale Utente](docs/USER-MANUAL.md)** — Guida completa dall'installazione all'uso quotidiano (IT)
-- **[Swagger UI](http://localhost:8080/docs)** — Documentazione API REST interattiva (quando il server è attivo)
-- **[OpenAPI YAML](docs/openapi/domus.yaml)** — Specifica OpenAPI 3.1 completa
+- **[Guida rapida](docs/QUICK-START.md)** — Le procedure quotidiane più comuni, con un percorso mobile-first (IT).
+- **[Manuale utente completo](docs/USER-MANUAL.md)** — Installazione, configurazione, funzioni, flussi operativi e limiti noti (IT).
+- **[Audit e piano UX](docs/UX-ROADMAP.md)** — Modifiche applicate e miglioramenti UX proposti, ordinati per priorità.
+- **[Guida in-app](web/src/views/GuideView.vue)** — Ricerca per argomento, filtri e tour interattivo.
+- **[Swagger UI](http://localhost:8080/docs)** — Documentazione API REST interattiva (quando il server è attivo).
+- **[OpenAPI YAML](docs/openapi/domus.yaml)** — Specifica OpenAPI 3.1 completa.
 - **[Xiaomi Home & Imou Life](docs/integrations/xiaomi-home-imou-life.md)** — Guida a Xiaomi MiIO locale, token LAN, Xiaomi Open Platform OAuth e Imou Life.
 - **[VeSync Cloud](docs/integrations/vesync.md)** — Registrazione account, connessione Levoit, sessione cifrata, modelli supportati e troubleshooting.
 
