@@ -39,8 +39,7 @@ onMounted(() => {
   try {
     const stored = JSON.parse(localStorage.getItem(favoritesStorageKey) || '[]') as unknown
     if (Array.isArray(stored)) {
-      const availableIds = new Set(props.recipes.map(recipe => recipe.id))
-      favoriteRecipeIds.value = [...new Set(stored.filter((id): id is string => typeof id === 'string' && availableIds.has(id)))]
+      favoriteRecipeIds.value = [...new Set(stored.filter((id): id is string => typeof id === 'string' && id.length > 0))]
     }
   } catch {
     favoriteRecipeIds.value = []
