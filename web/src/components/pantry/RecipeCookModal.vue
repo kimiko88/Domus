@@ -68,8 +68,6 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
 const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
 const completedCount = computed(() => completedSteps.value.length)
 const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
-const allRecipeAllergens = computed(() => [...new Set([...(props.recipe?.allergens ?? []), ...(props.recipe?.ingredients ?? []).flatMap(item => item.allergens ?? [])])])
-
 const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
   g: { dimension: 'mass', factor: 1 }, kg: { dimension: 'mass', factor: 1000 },
   ml: { dimension: 'volume', factor: 1 }, l: { dimension: 'volume', factor: 1000 },
@@ -149,6 +147,8 @@ const scaledIngredients = computed(() => {
       alternatives,
       chosenSubstitution,
       usedName: chosenSubstitution?.name ?? ingredient.name,
+      usedAllergens: chosenSubstitution ? (chosenSubstitution.allergens ?? []) : (ingredient.allergens ?? []),
+      hasUnknownSubstitutionAllergens: !!chosenSubstitution && !(chosenSubstitution.allergens?.length),
       usedQuantity: chosenSubstitution?.scaledQuantity ?? scaledQuantity,
       usedUnit: chosenSubstitution?.unit ?? ingredient.unit,
       usedUnitCost: chosenSubstitution?.unitCost ?? originalStock.unitCost,
@@ -156,6 +156,12 @@ const scaledIngredients = computed(() => {
     }
   })
 })
+
+const allRecipeAllergens = computed(() => [...new Set([
+  ...(props.recipe?.allergens ?? []),
+  ...scaledIngredients.value.flatMap(item => item.usedAllergens)
+])])
+const hasUnknownSubstitutionAllergens = computed(() => scaledIngredients.value.some(item => item.hasUnknownSubstitutionAllergens))
 
 const costEstimate = computed(() => {
   let total = 0, pricedCount = 0, complete = true
@@ -295,10 +301,11 @@ onBeforeUnmount(clearTimers)
         </header>
 
         <div class="recipe-cook-body" data-modal-scrollable>
-          <div v-if="allRecipeAllergens.length" class="recipe-cook-allergens" role="alert">
+          <div v-if="allRecipeAllergens.length || hasUnknownSubstitutionAllergens" class="recipe-cook-allergens" role="alert">
             <div class="allergen-heading"><AlertTriangle :size="18" /><strong>{{ t('pantry.view.recipeCooking.allergenWarning') }}</strong></div>
-            <ul class="recipe-cook-chip-list"><li v-for="allergen in allRecipeAllergens" :key="allergen">{{ allergen }}</li></ul>
+            <ul v-if="allRecipeAllergens.length" class="recipe-cook-chip-list"><li v-for="allergen in allRecipeAllergens" :key="allergen">{{ allergen }}</li></ul>
             <p>{{ t('pantry.view.recipeCooking.allergenHint') }}</p>
+            <p v-if="hasUnknownSubstitutionAllergens" class="recipe-cook-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</p>
           </div>
 
           <div class="recipe-cook-progress" role="status" aria-live="polite">
@@ -324,10 +331,11 @@ onBeforeUnmount(clearTimers)
           <section class="recipe-cook-section">
             <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
             <ul class="recipe-cook-ingredients">
-              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.allergens?.length }">
+              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
                 <div class="recipe-cook-ingredient-name">
                   <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
-                  <span v-if="ingredient.allergens?.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.allergens.join(', ') }}</span>
+                  <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
+                  <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
                   <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
                   <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
                     <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
@@ -456,6 +464,7 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-tags{margin-top:10px}.recipe-cook-allergens{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid rgba(245,158,11,.45);border-radius:13px;background:rgba(245,158,11,.08)}
 .allergen-heading{display:flex;align-items:center;gap:8px;color:var(--warning,#fbbf24)}
 .recipe-cook-allergens p{margin:0;color:var(--text-muted,#94a3b8);font-size:.8rem}
+.ingredient-allergen-unknown{color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
 .recipe-cook-ingredients{display:grid;gap:0;padding:0;margin:0;list-style:none;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;overflow:hidden}
 .recipe-cook-ingredients li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.08));font-size:.86rem}
 .recipe-cook-ingredients li:last-child{border-bottom:0}.recipe-cook-ingredients li.ingredient-has-allergen{background:rgba(245,158,11,.06)}
