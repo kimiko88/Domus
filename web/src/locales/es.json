@@ -3975,7 +3975,10 @@
         "leftoversSaved": "Las sobras se han añadido al inventario de la despensa.",
         "leftoversSaveFailed": "No se pudieron guardar las sobras.",
         "leftoverExpiryManual": "La receta no indica una duración para este tipo de conservación. Establece manualmente la fecha de caducidad en el artículo de la despensa.",
-        "leftoversSuffix": "sobras"
+        "leftoversSuffix": "sobras",
+        "stockAvailable": "Disponible en la despensa",
+        "stockMissing": "Cantidad insuficiente",
+        "useOriginalIngredient": "Usar el ingrediente original"
       },
       "allergenFiltersLabel": "Excluir recetas por alérgeno",
       "clearAllergenFilters": "Borrar filtros de alérgenos",
