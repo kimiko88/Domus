@@ -133,6 +133,16 @@ describe('PantryView.vue', () => {
       persons: '4'
     })
     expect(wrapper.text()).toContain('4')
+
+    await peopleInput.setValue('25')
+    await wrapper.find('.meal-suggestions-trigger').trigger('click')
+    await flushPromises()
+    expect((peopleInput.element as HTMLInputElement).value).toBe('20')
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/meals/suggestions', {
+      start_date: expect.any(String),
+      days: '7',
+      persons: '20'
+    })
   })
 
   it('opens and closes item creation modal', async () => {
