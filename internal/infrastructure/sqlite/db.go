@@ -208,6 +208,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 40, file: "migrations/000040_recipe_enrichment.up.sql"},
 		{version: 41, file: "migrations/000041_pantry_unit_cost.up.sql"},
 		{version: 42, file: "migrations/000042_pantry_item_source_recipe.up.sql"},
+		{version: 43, file: "migrations/000043_recipe_ingredient_order.up.sql"},
 	}
 
 	for _, m := range migrations {
