@@ -3817,7 +3817,7 @@
         "ingredientAllergensLabel": "Ingredient allergens",
         "ingredientAllergensPlaceholder": "E.g. milk, eggs, tree nuts",
         "substitutionsLabel": "Ingredient substitutions and equivalent amounts",
-        "substitutionsPlaceholder": "One per line: name | quantity | unit | note",
+        "substitutionsPlaceholder": "One per line: name | quantity | unit | note | allergens (optional, comma-separated)",
         "substitutionsHint": "One per line: name | quantity | unit | note | allergens (comma-separated). E.g. Oat drink | 200 | ml | Unsweetened | soy",
         "allergensLabel": "Allergens in this recipe",
         "allergensPlaceholder": "E.g. gluten, milk, eggs, soy",
