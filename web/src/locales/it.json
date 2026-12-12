@@ -3979,7 +3979,8 @@
         "leftoversSuffix": "avanzi",
         "stockAvailable": "Disponibile in dispensa",
         "stockMissing": "Quantità mancante",
-        "useOriginalIngredient": "Usa ingrediente originale"
+        "useOriginalIngredient": "Usa ingrediente originale",
+        "substitutionAllergensUnknown": "Allergeni dell'alternativa non dichiarati: verifica l'etichetta del prodotto e le possibili contaminazioni."
       },
       "allergenFiltersLabel": "Filtra allergeni da escludere",
       "clearAllergenFilters": "Pulisci filtri allergeni",
