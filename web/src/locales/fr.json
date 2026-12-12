@@ -3817,7 +3817,7 @@
         "ingredientAllergensLabel": "Allergènes de l'ingrédient",
         "ingredientAllergensPlaceholder": "Ex. lait, œufs, fruits à coque",
         "substitutionsLabel": "Substitutions et quantités équivalentes",
-        "substitutionsPlaceholder": "Une par ligne : nom | quantité | unité | note",
+        "substitutionsPlaceholder": "Une par ligne : nom | quantité | unité | note | allergènes (facultatifs, séparés par des virgules)",
         "substitutionsHint": "Une par ligne : nom | quantité | unité | note | allergènes (séparés par des virgules). Ex. Boisson d'avoine | 200 | ml | Sans sucre | soja",
         "allergensLabel": "Allergènes présents dans la recette",
         "allergensPlaceholder": "Ex. gluten, lait, œufs, soja",
