@@ -3975,7 +3975,10 @@
         "leftoversSaved": "Les restes ont été ajoutés à votre inventaire.",
         "leftoversSaveFailed": "Impossible d’enregistrer les restes.",
         "leftoverExpiryManual": "La recette ne précise pas de durée pour ce mode de conservation. Définissez manuellement la date dans l'article du garde-manger.",
-        "leftoversSuffix": "restes"
+        "leftoversSuffix": "restes",
+        "stockAvailable": "Disponible dans le garde-manger",
+        "stockMissing": "Quantité manquante",
+        "useOriginalIngredient": "Utiliser l'ingrédient d'origine"
       },
       "allergenFiltersLabel": "Exclure les recettes par allergène",
       "clearAllergenFilters": "Effacer les filtres d'allergènes",
