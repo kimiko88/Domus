@@ -286,7 +286,7 @@ describe('Pantry Store bulk recipe deletion', () => {
     expect(result).toEqual({ deletedCount: 2, failedIds: [] })
     expect(apiClient.delete).toHaveBeenCalledTimes(2)
     expect(store.recipes).toEqual([])
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes/cookable')
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 25 })
   })
 
   it('keeps failed deletions visible and reports their identifiers', async () => {
@@ -298,7 +298,11 @@ describe('Pantry Store bulk recipe deletion', () => {
     vi.mocked(apiClient.delete)
       .mockRejectedValueOnce(new Error('forbidden'))
       .mockResolvedValueOnce({})
-    vi.mocked(apiClient.get).mockResolvedValue([])
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        items: [store.recipes[0]], total: 1, page: 1, page_size: 25, total_pages: 1
+      })
+      .mockResolvedValueOnce([])
 
     const result = await store.deleteRecipesBulk(['recipe-1', 'recipe-2'])
 
