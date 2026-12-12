@@ -124,7 +124,7 @@ onMounted(() => {
           <RouterView />
         </main>
       </div>
-      <nav v-if="authStore.isAuthenticated" class="mobile-bottom-nav" :aria-label="$t('common.navigation', 'Navigazione principale')">
+      <nav v-if="authStore.isAuthenticated" class="mobile-bottom-nav" :aria-label="$t('common.navigation')">
         <RouterLink to="/" class="mobile-nav-item" :class="{ active: route.path === '/' }" :aria-current="route.path === '/' ? 'page' : undefined">
           <Home :size="20" /><span>{{ $t('nav.dashboard') }}</span>
         </RouterLink>
@@ -138,7 +138,7 @@ onMounted(() => {
           <Cpu :size="20" /><span>{{ $t('nav.devices') }}</span>
         </RouterLink>
         <button type="button" class="mobile-nav-item" :aria-expanded="isSidebarOpen" aria-controls="app-navigation" @click="isSidebarOpen = !isSidebarOpen">
-          <Menu :size="20" /><span>{{ $t('common.menu', 'Menu') }}</span>
+          <Menu :size="20" /><span>{{ $t('common.menu') }}</span>
         </button>
       </nav>
     </div>
