@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -57,6 +58,9 @@ func TestPantryItemRepositoryCRUD(t *testing.T) {
 	if fetched.Name != item.Name || fetched.Quantity != 3.0 {
 		t.Errorf("mismatched fetched item: %+v", fetched)
 	}
+	if fetched.UnitCost <= 0 || math.Abs(fetched.UnitCost-(item.Cost/item.Quantity)) > 1e-9 {
+		t.Fatalf("expected unit cost to be derived from acquisition cost and original quantity, got %.8f", fetched.UnitCost)
+	}
 
 	// 3. Get by Name
 	byName, err := repo.GetPantryItemByName(ctx, "pasta spaghetti 500G")
@@ -71,6 +75,9 @@ func TestPantryItemRepositoryCRUD(t *testing.T) {
 	}
 	if updated.Quantity != 0.5 {
 		t.Errorf("expected 0.5 after deduction, got %.1f", updated.Quantity)
+	}
+	if math.Abs(updated.UnitCost-fetched.UnitCost) > 1e-9 {
+		t.Fatalf("unit cost must remain stable after stock consumption: before %.8f, after %.8f", fetched.UnitCost, updated.UnitCost)
 	}
 
 	// 5. Low stock list (0.5 <= 1.0 threshold)
