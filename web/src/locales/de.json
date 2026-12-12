@@ -3966,7 +3966,9 @@
         "familyRating": "Familienbewertung"
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
-      "clearAllergenFilters": "Allergenfilter löschen"
+      "clearAllergenFilters": "Allergenfilter löschen",
+      "unitCostLabel": "Stückpreis (€ / {unit})",
+      "unitCostHint": "Preis pro Maßeinheit. Damit werden Rezeptkosten auch nach Verbrauch eines Teils des Vorrats geschätzt."
     },
     "weeklyPlanStartDate": "Wochenbeginn",
     "weeklyPlanSelectedCount": "{count} Mahlzeiten ausgewählt",
