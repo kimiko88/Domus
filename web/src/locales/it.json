@@ -3966,7 +3966,9 @@
         "familyRating": "Valutazione familiare"
       },
       "allergenFiltersLabel": "Filtra allergeni da escludere",
-      "clearAllergenFilters": "Pulisci filtri allergeni"
+      "clearAllergenFilters": "Pulisci filtri allergeni",
+      "unitCostLabel": "Costo unitario (€ / {unit})",
+      "unitCostHint": "Prezzo per la singola unità di misura: usato per stimare il costo delle ricette anche dopo aver consumato parte della scorta."
     },
     "weeklyPlanStartDate": "Inizio settimana",
     "weeklyPlanSelectedCount": "{count} pasti selezionati",
