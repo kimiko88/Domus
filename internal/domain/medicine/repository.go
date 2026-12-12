@@ -14,6 +14,25 @@ type Filter struct {
 	LowStock     *bool // Filter by quantity <= min_threshold
 }
 
+// PageRepository is an optional extension for bounded medicine inventory queries.
+type PageRepository interface {
+	ListPage(ctx context.Context, filter Filter, limit, offset int) ([]*Medicine, int, error)
+}
+
+// Stats contains aggregate inventory counts without materializing every medicine row.
+type Stats struct {
+	Total      int `json:"total"`
+	Expired    int `json:"expired"`
+	Expiring   int `json:"expiring"`
+	ColdChain  int `json:"cold_chain"`
+	LowStock   int `json:"low_stock"`
+}
+
+// StatsRepository returns aggregate medicine counts for dashboard cards.
+type StatsRepository interface {
+	GetStats(ctx context.Context) (Stats, error)
+}
+
 // Repository defines persistence operations for medicine inventory.
 type Repository interface {
 	Create(ctx context.Context, item *Medicine) error

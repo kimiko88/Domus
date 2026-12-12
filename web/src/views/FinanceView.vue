@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Wallet,
@@ -25,6 +25,7 @@ import FinanceTrendChart from '@/components/finance/FinanceTrendChart.vue'
 import FinanceSavingsInsights from '@/components/finance/FinanceSavingsInsights.vue'
 import ExpenseModal from '@/components/finance/ExpenseModal.vue'
 import BudgetModal from '@/components/finance/BudgetModal.vue'
+import PaginationControls from '@/components/ui/PaginationControls.vue'
 import type { Expense, ExpenseCategory } from '@/api/types'
 
 const { t, locale } = useI18n()
@@ -76,7 +77,7 @@ async function loadFinanceData() {
   financeInitialLoading.value = true
   const results = await Promise.allSettled([
     financeStore.fetchSummary(),
-    financeStore.fetchExpenses(),
+    financeStore.fetchExpenses({ page: 1, search: searchQuery.value }),
     financeStore.fetchBudgets()
   ])
   summaryLoadFailed.value = results[0].status === 'rejected'
@@ -86,6 +87,31 @@ async function loadFinanceData() {
 }
 
 onMounted(loadFinanceData)
+
+let expenseFilterTimer: ReturnType<typeof setTimeout> | undefined
+watch([searchQuery, () => financeStore.selectedCategory], () => {
+  if (expenseFilterTimer) clearTimeout(expenseFilterTimer)
+  expenseFilterTimer = setTimeout(() => {
+    void financeStore.fetchExpenses({ page: 1, search: searchQuery.value })
+      .then(() => { expensesLoadFailed.value = false })
+      .catch(() => { expensesLoadFailed.value = true })
+  }, 250)
+})
+onBeforeUnmount(() => {
+  if (expenseFilterTimer) clearTimeout(expenseFilterTimer)
+})
+
+function changeExpensePage(page: number) {
+  void financeStore.fetchExpenses({ page, search: searchQuery.value })
+    .then(() => { expensesLoadFailed.value = false })
+    .catch(() => { expensesLoadFailed.value = true })
+}
+
+function changeExpensePageSize(pageSize: number) {
+  void financeStore.fetchExpenses({ page: 1, pageSize, search: searchQuery.value })
+    .then(() => { expensesLoadFailed.value = false })
+    .catch(() => { expensesLoadFailed.value = true })
+}
 
 async function onPeriodChange(p: 'day' | 'week' | 'month' | 'year') {
   summaryRefreshing.value = true
@@ -285,7 +311,7 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
       <div class="section-top">
         <div>
           <h2 class="section-title">{{ t('finance.transactionsTitle') }}</h2>
-          <span class="section-count">{{ t('finance.movementsCount', { count: filteredExpensesList.length }) }}</span>
+          <span class="section-count">{{ t('finance.movementsCount', { count: financeStore.expensesTotal }) }}</span>
         </div>
 
         <div class="filters-row">
@@ -325,7 +351,7 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
       <div v-if="financeInitialLoading" class="finance-feedback" role="status">{{ t('common.loading') }}</div>
       <div v-else-if="expensesLoadFailed" class="finance-feedback finance-feedback-error" role="alert">
         <span>{{ t('finance.expensesLoadFailed', 'Impossibile caricare le spese.') }}</span>
-        <button type="button" @click="financeStore.fetchExpenses().then(() => { expensesLoadFailed = false }).catch(() => { expensesLoadFailed = true })">
+        <button type="button" @click="financeStore.fetchExpenses({ page: 1, search: searchQuery }).then(() => { expensesLoadFailed = false }).catch(() => { expensesLoadFailed = true })">
           {{ t('common.retry', 'Riprova') }}
         </button>
       </div>
@@ -403,6 +429,15 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
           </tbody>
         </table>
       </div>
+      <PaginationControls
+        v-if="financeStore.expensesTotal > 0"
+        :page="financeStore.expensesPage"
+        :page-size="financeStore.expensesPageSize"
+        :total="financeStore.expensesTotal"
+        :loading="financeStore.loading"
+        @page-change="changeExpensePage"
+        @page-size-change="changeExpensePageSize"
+      />
     </section>
 
     <!-- Modals -->

@@ -24,34 +24,62 @@ func NewAuditHandler(repo audit.Repository) *AuditHandler {
 //
 //	limit int  (default 50, max 500)
 func (h *AuditHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Must be authenticated
 	if domusmw.GetUser(r.Context()) == nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 		return
 	}
 
+	q := r.URL.Query()
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		var entries []*audit.Entry
+		var total int
+		var err error
+		if repo, ok := h.repo.(audit.PagedRepository); ok {
+			entries, total, err = repo.ListPage(r.Context(), page.PageSize, page.Offset())
+		} else {
+			// Compatibility fallback for repositories without the optional page API.
+			all, listErr := h.repo.List(r.Context(), page.Offset()+page.PageSize)
+			err = listErr
+			total = len(all)
+			start := page.Offset()
+			if start > total { start = total }
+			end := start + page.PageSize
+			if end > total { end = total }
+			entries = all[start:end]
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "failed to retrieve audit log")
+			return
+		}
+		if entries == nil { entries = []*audit.Entry{} }
+		response := page.Response(entries, total)
+		delete(response, "items")
+		response["entries"] = entries
+		writeJSON(w, http.StatusOK, response)
+		return
+	}
+
+	// Preserve the legacy limit-only response for existing clients.
 	limit := 50
-	if v := r.URL.Query().Get("limit"); v != "" {
+	if v := q.Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			if n > 500 {
-				n = 500
-			}
+			if n > 500 { n = 500 }
 			limit = n
 		}
 	}
-
 	entries, err := h.repo.List(r.Context(), limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to retrieve audit log")
 		return
 	}
-
-	if entries == nil {
-		entries = []*audit.Entry{}
-	}
-
+	if entries == nil { entries = []*audit.Entry{} }
 	writeJSON(w, http.StatusOK, map[string]any{
 		"entries": entries,
-		"total":   len(entries),
+		"total": len(entries),
 	})
 }

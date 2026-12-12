@@ -20,6 +20,14 @@
     "skipToContent": "Aller au contenu principal",
     "offlineReconnecting": "Connexion au hub local interrompue. Reconnexion automatique en cours...",
     "done": "Terminé",
+    "pagination": {
+      "label": "Pagination",
+      "summary": "Affichage de {start} à {end} sur {total}",
+      "perPage": "Par page",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageOf": "Page {page} sur {pages}"
+    },
     "longTermStats": {
       "region": "Statistiques à long terme",
       "title": "Statistiques à long terme",

@@ -40,6 +40,9 @@ func (h *FinanceHandler) List(w http.ResponseWriter, r *http.Request) {
 			filter.StartDate = &t
 		} else if t, err := time.Parse("2006-01-02", from); err == nil {
 			filter.StartDate = &t
+		} else {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", "from must be an RFC3339 timestamp or YYYY-MM-DD date")
+			return
 		}
 	}
 	if to := q.Get("to"); to != "" {
@@ -47,15 +50,41 @@ func (h *FinanceHandler) List(w http.ResponseWriter, r *http.Request) {
 			filter.EndDate = &t
 		} else if t, err := time.Parse("2006-01-02", to); err == nil {
 			filter.EndDate = &t
+		} else {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", "to must be an RFC3339 timestamp or YYYY-MM-DD date")
+			return
 		}
 	}
 	if isFixed := q.Get("is_fixed"); isFixed != "" {
-		b := isFixed == "true" || isFixed == "1"
+		b, err := strconv.ParseBool(isFixed)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", "is_fixed must be true or false")
+			return
+		}
 		filter.IsFixed = &b
 	}
 	if payer := q.Get("payer_user_id"); payer != "" {
 		filter.PayerUserID = &payer
 	}
+	filter.Search = q.Get("q")
+
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		expenses, total, err := h.svc.ListExpensesPage(r.Context(), filter, page.PageSize, page.Offset())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			return
+		}
+		if expenses == nil { expenses = []*domainFinance.Expense{} }
+		writeJSON(w, http.StatusOK, page.Response(expenses, total))
+		return
+	}
+
+	// Preserve the legacy limit/offset contract for mobile and older clients.
 	if lim := q.Get("limit"); lim != "" {
 		if l, err := strconv.Atoi(lim); err == nil && l > 0 {
 			filter.Limit = l

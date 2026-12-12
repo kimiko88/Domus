@@ -3,12 +3,12 @@ import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuditStore } from '../stores/audit'
 import BaseButton from '../components/ui/BaseButton.vue'
+import PaginationControls from '../components/ui/PaginationControls.vue'
 import { ShieldCheck, RefreshCw, ChevronDown, ChevronUp, User, Terminal, Cpu, Cog } from '@lucide/vue'
 
 const { t } = useI18n()
 const auditStore = useAuditStore()
 
-const limit = ref<number>(50)
 const expandedPayloads = ref<Record<number, boolean>>({})
 
 function togglePayload(id: number) {
@@ -43,8 +43,16 @@ function getActorLabel(type: string): string {
   return translated !== key ? translated : type
 }
 
+function changePage(nextPage: number) {
+  void auditStore.fetchAuditLogs(nextPage, auditStore.pageSize)
+}
+
+function changePageSize(nextPageSize: number) {
+  void auditStore.fetchAuditLogs(1, nextPageSize)
+}
+
 async function refresh() {
-  await auditStore.fetchAuditLogs(limit.value)
+  await auditStore.fetchAuditLogs()
 }
 
 onMounted(() => {
@@ -68,16 +76,6 @@ onMounted(() => {
       </div>
 
       <div class="header-actions">
-        <div class="limit-selector">
-          <label class="limit-label">{{ t('audit.limitLabel') }}:</label>
-          <select v-model.number="limit" class="limit-select" @change="refresh">
-            <option :value="25">25</option>
-            <option :value="50">50</option>
-            <option :value="100">100</option>
-            <option :value="200">200</option>
-          </select>
-        </div>
-
         <BaseButton variant="secondary" :loading="auditStore.loading" @click="refresh">
           <RefreshCw :size="16" />
           <span>{{ t('common.refresh') }}</span>
@@ -152,6 +150,15 @@ onMounted(() => {
         </tbody>
       </table>
     </div>
+    <PaginationControls
+      v-if="auditStore.total > 0"
+      :page="auditStore.page"
+      :page-size="auditStore.pageSize"
+      :total="auditStore.total"
+      :loading="auditStore.loading"
+      @page-change="changePage"
+      @page-size-change="changePageSize"
+    />
   </div>
 </template>
 

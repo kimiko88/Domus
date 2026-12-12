@@ -171,6 +171,64 @@ func (r *PantryRepository) ListPantryItems(ctx context.Context, category domain.
 	return items, rows.Err()
 }
 
+// ListPantryItemsPage applies filters and pagination in SQLite, before rows reach the application.
+func (r *PantryRepository) ListPantryItemsPage(ctx context.Context, filter domain.PantryItemListFilter) ([]domain.PantryItem, int, error) {
+	var where strings.Builder
+	where.WriteString(" WHERE 1=1")
+	var args []any
+
+	if filter.Category != "" {
+		where.WriteString(" AND category = ?")
+		args = append(args, string(filter.Category))
+	}
+	if filter.Location != "" {
+		where.WriteString(" AND location = ?")
+		args = append(args, string(filter.Location))
+	}
+	if search := strings.TrimSpace(filter.Search); search != "" {
+		where.WriteString(" AND (instr(lower(name), lower(?)) > 0 OR instr(COALESCE(barcode, ''), ?) > 0)")
+		args = append(args, search, search)
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pantry_items"+where.String(), args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+
+	query := `
+		SELECT id, name, category, quantity, unit, min_threshold,
+		       expiration_date, location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+		FROM pantry_items` + where.String() + " ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
+	pageArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, pageArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	items := make([]domain.PantryItem, 0, limit)
+	for rows.Next() {
+		item, scanErr := scanPantryItem(rows)
+		if scanErr != nil {
+			return nil, 0, scanErr
+		}
+		items = append(items, *item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
 func (r *PantryRepository) ListExpiringPantryItems(ctx context.Context, days int) ([]domain.PantryItem, error) {
 	deadline := time.Now().UTC().AddDate(0, 0, days).Format("2006-01-02")
 	query := `
@@ -564,6 +622,123 @@ func (r *PantryRepository) ListRecipes(ctx context.Context, category domain.Reci
 	}
 
 	return recipes, rows.Err()
+}
+
+// ListRecipesPage returns only one bounded page of recipes and loads ingredients
+// only for those rows. COUNT is evaluated using the same filters as the page query.
+func (r *PantryRepository) ListRecipesPage(ctx context.Context, filter domain.RecipeListFilter) ([]domain.Recipe, int, error) {
+	var where strings.Builder
+	where.WriteString(" WHERE 1=1")
+	var args []any
+
+	if filter.Category != "" {
+		where.WriteString(" AND recipes.category = ?")
+		args = append(args, string(filter.Category))
+	}
+	if search := strings.TrimSpace(filter.Search); search != "" {
+		where.WriteString(` AND (
+			instr(lower(recipes.title), lower(?)) > 0
+			OR instr(lower(COALESCE(recipes.description, '')), lower(?)) > 0
+			OR instr(lower(COALESCE(recipes.instructions, '')), lower(?)) > 0
+			OR instr(lower(COALESCE(recipes.tags_json, '[]')), lower(?)) > 0
+			OR EXISTS (
+				SELECT 1 FROM recipe_ingredients ri
+				WHERE ri.recipe_id = recipes.id AND instr(lower(ri.name), lower(?)) > 0
+			)
+		)`)
+		args = append(args, search, search, search, search, search)
+	}
+	if filter.OnlyCookable {
+		where.WriteString(` AND NOT EXISTS (
+			SELECT 1
+			FROM recipe_ingredients ri
+			LEFT JOIN pantry_items pi
+			  ON pi.id = ri.pantry_item_id
+			  OR (
+			    lower(pi.name) = lower(ri.name)
+			    AND NOT EXISTS (SELECT 1 FROM pantry_items by_id WHERE by_id.id = ri.pantry_item_id)
+			  )
+			WHERE ri.recipe_id = recipes.id
+			  AND ri.is_optional = 0
+			  AND (pi.id IS NULL OR pi.quantity < ri.quantity)
+		)`)
+	}
+	if filter.FilterIDs {
+		if len(filter.IDs) == 0 {
+			return []domain.Recipe{}, 0, nil
+		}
+		placeholders := make([]string, len(filter.IDs))
+		for i, id := range filter.IDs {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		where.WriteString(" AND recipes.id IN (" + strings.Join(placeholders, ",") + ")")
+	}
+	for _, allergen := range filter.ExcludeAllergens {
+		allergen = strings.TrimSpace(allergen)
+		if allergen == "" {
+			continue
+		}
+		// JSON arrays contain quoted values; match the complete allergen token
+		// rather than accidentally excluding e.g. "peanut" for "nut".
+		needle := "\"" + strings.ToLower(allergen) + "\""
+		where.WriteString(` AND NOT (
+			instr(lower(COALESCE(recipes.allergens_json, '[]')), ?) > 0
+			OR EXISTS (
+				SELECT 1 FROM recipe_ingredients ri
+				WHERE ri.recipe_id = recipes.id
+				  AND instr(lower(COALESCE(ri.allergens_json, '[]')), ?) > 0
+			)
+		)`)
+		args = append(args, needle, needle)
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM recipes"+where.String(), args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	offset := filter.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	query := `
+		SELECT id, title, description, category, portions_base,
+		       prep_time_minutes, cook_time_minutes, instructions, image_url,
+		       appliances_json, equipment_json, allergens_json, nutrition_json, storage_json,
+		       tags_json, prep_ahead_json, personal_notes, family_rating, created_at, updated_at
+		FROM recipes` + where.String() + " ORDER BY title COLLATE NOCASE ASC, id ASC LIMIT ? OFFSET ?"
+	pageArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, pageArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	recipes := make([]domain.Recipe, 0, limit)
+	for rows.Next() {
+		rec, scanErr := scanRecipe(rows)
+		if scanErr != nil {
+			return nil, 0, scanErr
+		}
+		recipes = append(recipes, *rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	for i := range recipes {
+		ingredients, loadErr := r.loadRecipeIngredients(ctx, recipes[i].ID)
+		if loadErr != nil {
+			return nil, 0, loadErr
+		}
+		recipes[i].Ingredients = ingredients
+	}
+	return recipes, total, nil
 }
 
 func (r *PantryRepository) loadRecipeIngredients(ctx context.Context, recipeID string) ([]domain.RecipeIngredient, error) {

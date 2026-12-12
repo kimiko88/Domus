@@ -284,6 +284,44 @@ func (s *Service) ListMedicines(ctx context.Context, filter domain.Filter) ([]*d
 	return s.repo.List(ctx, filter)
 }
 
+// ListMedicinesPage returns one bounded page and the full count of filtered rows.
+func (s *Service) ListMedicinesPage(ctx context.Context, filter domain.Filter, limit, offset int) ([]*domain.Medicine, int, error) {
+	if repo, ok := s.repo.(domain.PageRepository); ok {
+		return repo.ListPage(ctx, filter, limit, offset)
+	}
+	items, err := s.repo.List(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(items)
+	if limit <= 0 { limit = 25 }
+	if offset < 0 { offset = 0 }
+	if offset > total { offset = total }
+	end := offset + limit
+	if end > total { end = total }
+	return items[offset:end], total, nil
+}
+
+// GetListStats returns aggregate dashboard counts without materializing inventory rows.
+func (s *Service) GetListStats(ctx context.Context) (domain.Stats, error) {
+	if repo, ok := s.repo.(domain.StatsRepository); ok {
+		return repo.GetStats(ctx)
+	}
+	items, err := s.repo.List(ctx, domain.Filter{})
+	if err != nil { return domain.Stats{}, err }
+	now := time.Now().UTC()
+	today := now.Format("2006-01-02")
+	in30 := now.AddDate(0, 0, 30).Format("2006-01-02")
+	stats := domain.Stats{Total: len(items)}
+	for _, item := range items {
+		expiry := item.CalculateEffectiveExpiration()
+		if expiry < today { stats.Expired++ } else if expiry <= in30 { stats.Expiring++ }
+		if item.RequiresColdChain { stats.ColdChain++ }
+		if item.MinThreshold > 0 && item.Quantity <= item.MinThreshold { stats.LowStock++ }
+	}
+	return stats, nil
+}
+
 // OpenMedicine marks a medicine as opened on a specific date (or today), recalculating PAO expiration.
 func (s *Service) OpenMedicine(ctx context.Context, id string, openedAt *time.Time) (*domain.Medicine, error) {
 	med, err := s.repo.GetByID(ctx, id)
@@ -362,10 +400,18 @@ func (s *Service) LookupAIFA(query string, aic string) []domain.AIFARecord {
 
 // GetAlerts returns critical notifications for medicines: expired, expiring soon, low stock, or fridge cold chain issues.
 func (s *Service) GetAlerts(ctx context.Context, fridgeTemp *float64) ([]domain.MedicineAlert, error) {
-	all, err := s.repo.List(ctx, domain.Filter{})
-	if err != nil {
-		return nil, err
+	var candidates []*domain.Medicine
+	if repo, ok := s.repo.(domain.PageRepository); ok {
+		// The alert banner only displays a handful of messages. Bound candidate
+		// rows so opening the medicines view never scans thousands into memory.
+		var err error
+		candidates, _, err = repo.ListPage(ctx, domain.Filter{}, 100, 0)
+		if err != nil { return nil, err }
+	} else {
+		var err error
+		candidates, err = s.repo.List(ctx, domain.Filter{})
+		if err != nil { return nil, err }
 	}
 	now := time.Now().UTC()
-	return domain.ComputeAlerts(all, now, fridgeTemp), nil
+	return domain.ComputeAlerts(candidates, now, fridgeTemp), nil
 }

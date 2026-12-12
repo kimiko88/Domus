@@ -73,17 +73,34 @@ func (h *PantryHandler) RegisterRoutes(r chi.Router) {
 // --- PANTRY ITEMS ---
 
 func (h *PantryHandler) ListItems(w http.ResponseWriter, r *http.Request) {
-	category := domainPantry.Category(r.URL.Query().Get("category"))
-	location := domainPantry.Location(r.URL.Query().Get("location"))
+	q := r.URL.Query()
+	category := domainPantry.Category(q.Get("category"))
+	location := domainPantry.Location(q.Get("location"))
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		items, total, err := h.svc.ListPantryItemsPage(r.Context(), domainPantry.PantryItemListFilter{
+			Category: category, Location: location, Search: q.Get("q"),
+			Limit: page.PageSize, Offset: page.Offset(),
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			return
+		}
+		if items == nil { items = []domainPantry.PantryItem{} }
+		writeJSON(w, http.StatusOK, page.Response(items, total))
+		return
+	}
 
 	items, err := h.svc.ListPantryItems(r.Context(), category, location)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
-	if items == nil {
-		items = []domainPantry.PantryItem{}
-	}
+	if items == nil { items = []domainPantry.PantryItem{} }
 	writeJSON(w, http.StatusOK, items)
 }
 
@@ -213,15 +230,68 @@ func (h *PantryHandler) ListLowStock(w http.ResponseWriter, r *http.Request) {
 // --- RECIPES ---
 
 func (h *PantryHandler) ListRecipes(w http.ResponseWriter, r *http.Request) {
-	category := domainPantry.RecipeCategory(r.URL.Query().Get("category"))
+	q := r.URL.Query()
+	category := domainPantry.RecipeCategory(q.Get("category"))
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		var ids []string
+		filterIDs := false
+		if raw, present := q["ids"]; present {
+			filterIDs = true
+			for _, value := range raw {
+				for _, id := range strings.Split(value, ",") {
+					id = strings.TrimSpace(id)
+					if id != "" { ids = append(ids, id) }
+				}
+			}
+			if len(ids) > 900 {
+				writeError(w, http.StatusBadRequest, "INVALID_FILTER", "at most 900 recipe IDs may be filtered at once")
+				return
+			}
+		}
+		excludeAllergens := make([]string, 0)
+		for _, raw := range q["exclude_allergen"] {
+			for _, allergen := range strings.Split(raw, ",") {
+				if allergen = strings.TrimSpace(allergen); allergen != "" {
+					excludeAllergens = append(excludeAllergens, allergen)
+				}
+			}
+		}
+		onlyCookable := false
+		if raw := strings.TrimSpace(q.Get("cookable")); raw != "" {
+			parsed, err := strconv.ParseBool(raw)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "INVALID_FILTER", "cookable must be true or false")
+				return
+			}
+			onlyCookable = parsed
+		}
+		filter := domainPantry.RecipeListFilter{
+			Category: category, Search: q.Get("q"),
+			ExcludeAllergens: excludeAllergens,
+			IDs: ids, FilterIDs: filterIDs, OnlyCookable: onlyCookable,
+			Limit: page.PageSize, Offset: page.Offset(),
+		}
+		recipes, total, err := h.svc.ListRecipesPage(r.Context(), filter)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			return
+		}
+		if recipes == nil { recipes = []domainPantry.Recipe{} }
+		writeJSON(w, http.StatusOK, page.Response(recipes, total))
+		return
+	}
+
 	recipes, err := h.svc.ListRecipes(r.Context(), category)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
-	if recipes == nil {
-		recipes = []domainPantry.Recipe{}
-	}
+	if recipes == nil { recipes = []domainPantry.Recipe{} }
 	writeJSON(w, http.StatusOK, recipes)
 }
 
@@ -304,14 +374,29 @@ func (h *PantryHandler) DeleteRecipe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PantryHandler) FindCookableRecipes(w http.ResponseWriter, r *http.Request) {
-	cookable, err := h.svc.FindCookableRecipes(r.Context())
+	var (
+		cookable []appPantry.CookableRecipeResult
+		err error
+	)
+	if raw := strings.TrimSpace(r.URL.Query().Get("ids")); raw != "" {
+		ids := make([]string, 0)
+		for _, id := range strings.Split(raw, ",") {
+			id = strings.TrimSpace(id)
+			if id != "" { ids = append(ids, id) }
+		}
+		if len(ids) > 100 {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", "at most 100 recipe IDs may be evaluated at once")
+			return
+		}
+		cookable, err = h.svc.FindCookableRecipesFor(r.Context(), ids)
+	} else {
+		cookable, err = h.svc.FindCookableRecipes(r.Context())
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
-	if cookable == nil {
-		cookable = []appPantry.CookableRecipeResult{}
-	}
+	if cookable == nil { cookable = []appPantry.CookableRecipeResult{} }
 	writeJSON(w, http.StatusOK, cookable)
 }
 

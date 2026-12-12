@@ -20,6 +20,14 @@
     "skipToContent": "Saltar al contenido principal",
     "offlineReconnecting": "Se ha perdido la conexión con el hub local. Reconectando automáticamente...",
     "done": "Hecho",
+    "pagination": {
+      "label": "Paginación",
+      "summary": "Mostrando {start}–{end} de {total}",
+      "perPage": "Por página",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "pageOf": "Página {page} de {pages}"
+    },
     "longTermStats": {
       "region": "Estadísticas a largo plazo",
       "title": "Estadísticas a largo plazo",

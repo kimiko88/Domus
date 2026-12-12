@@ -177,7 +177,7 @@ const itemsToTransfer = ref<ShoppingItemForTransfer[]>([])
 const transferFeedback = ref<{ message: string; type: 'success' | 'error' } | null>(null)
 
 async function openTransferModal() {
-  await pantryStore.fetchPantryItems().catch(() => {})
+  await pantryStore.fetchAllPantryItems().catch(() => {})
   const sourceItems = completedCount.value > 0
     ? items.value.filter(i => i.completed)
     : items.value
@@ -195,7 +195,7 @@ async function openTransferModal() {
 }
 
 async function openTransferSingle(item: ShoppingItem) {
-  await pantryStore.fetchPantryItems().catch(() => {})
+  await pantryStore.fetchAllPantryItems().catch(() => {})
   itemsToTransfer.value = [{
     id: item.id,
     name: item.name,

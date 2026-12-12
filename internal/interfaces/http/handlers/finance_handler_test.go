@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -181,4 +182,56 @@ func TestFinanceHandler_Endpoints(t *testing.T) {
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestFinanceHandler_PaginatesFilteredExpenseResults(t *testing.T) {
+	repo := newMemoryFinanceRepo()
+	for i := 1; i <= 12; i++ {
+		id := fmt.Sprintf("expense-%02d", i)
+		repo.expenses[id] = &domainFinance.Expense{
+			ID: id,
+			Title: fmt.Sprintf("Spesa %02d", i),
+			Amount: float64(i),
+			Currency: "EUR",
+			Category: domainFinance.CategoryFood,
+			ExpenseDate: time.Date(2026, 10, i, 12, 0, 0, 0, time.UTC),
+			CreatedAt: time.Now().UTC(),
+			UpdatedAt: time.Now().UTC(),
+		}
+	}
+	svc := appFinance.NewService(repo, nil)
+	h := handlers.NewFinanceHandler(svc)
+	r := chi.NewRouter()
+	r.Get("/api/v1/finance/expenses", h.List)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/finance/expenses?page=1&page_size=10", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var page struct {
+		Items []*domainFinance.Expense `json:"items"`
+		Total int `json:"total"`
+		Page int `json:"page"`
+		PageSize int `json:"page_size"`
+		TotalPages int `json:"total_pages"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	assert.Len(t, page.Items, 10)
+	assert.Equal(t, 12, page.Total)
+	assert.Equal(t, 1, page.Page)
+	assert.Equal(t, 10, page.PageSize)
+	assert.Equal(t, 2, page.TotalPages)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/finance/expenses?page=2&page_size=10", nil)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	assert.Len(t, page.Items, 2)
+	assert.Equal(t, 2, page.Page)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/finance/expenses?page=1&page_size=20", nil)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
 }

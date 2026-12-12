@@ -143,11 +143,15 @@ describe('Finance Store', () => {
 
   it('filters expenses by category', async () => {
     const store = useFinanceStore()
-    vi.mocked(apiClient.get).mockResolvedValueOnce(mockExpenses)
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: mockExpenses, total: 2, page: 1, page_size: 25, total_pages: 1
+    })
 
     await store.fetchExpenses()
     expect(store.expenses.length).toBe(2)
     expect(store.filteredExpenses.length).toBe(2)
+    expect(store.expensesTotal).toBe(2)
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/finance/expenses', { page: 1, page_size: 25 })
 
     store.setCategory('food')
     expect(store.filteredExpenses.length).toBe(1)
@@ -157,7 +161,7 @@ describe('Finance Store', () => {
     expect(store.filteredExpenses.length).toBe(2)
   })
 
-  it('creates an expense and prepends it to expenses list', async () => {
+  it('creates an expense and reloads the current paginated list', async () => {
     const store = useFinanceStore()
     const newExp: Expense = {
       id: 'exp-new',
@@ -172,7 +176,9 @@ describe('Finance Store', () => {
       updated_at: ''
     }
     vi.mocked(apiClient.post).mockResolvedValueOnce(newExp)
-    vi.mocked(apiClient.get).mockResolvedValueOnce(mockSummary)
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ items: [newExp], total: 1, page: 1, page_size: 25, total_pages: 1 })
+      .mockResolvedValueOnce(mockSummary)
 
     const result = await store.createExpense(newExp)
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/finance/expenses', newExp)
@@ -184,7 +190,9 @@ describe('Finance Store', () => {
     const store = useFinanceStore()
     store.expenses = [...mockExpenses]
     vi.mocked(apiClient.delete).mockResolvedValueOnce(undefined)
-    vi.mocked(apiClient.get).mockResolvedValueOnce(mockSummary)
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ items: [mockExpenses[1]], total: 1, page: 1, page_size: 25, total_pages: 1 })
+      .mockResolvedValueOnce(mockSummary)
 
     await store.deleteExpense('exp-1')
     expect(apiClient.delete).toHaveBeenCalledWith('/api/v1/finance/expenses/exp-1')

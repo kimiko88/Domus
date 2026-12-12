@@ -6,6 +6,7 @@ import type {
   Expense,
   ExpenseCategory,
   BudgetTarget,
+  PaginatedResponse,
   FinancialSummary,
   SavingsInsight,
   CategoryBreakdown,
@@ -16,6 +17,10 @@ import type {
 export const useFinanceStore = defineStore('finance', () => {
   const summary = ref<FinancialSummary | null>(null)
   const expenses = ref<Expense[]>([])
+  const expensesTotal = ref(0)
+  const expensesPage = ref(1)
+  const expensesPageSize = ref(25)
+  let expenseSearch = ''
   const budgets = ref<BudgetTarget[]>([])
   const selectedPeriod = ref<'day' | 'week' | 'month' | 'year'>('month')
   const selectedCategory = ref<ExpenseCategory | 'all'>('all')
@@ -92,22 +97,24 @@ export const useFinanceStore = defineStore('finance', () => {
     }
   }
 
-  async function fetchExpenses(filter?: {
-    category?: string
-    subcategory?: string
-    start_date?: string
-    end_date?: string
-    is_fixed?: boolean
-    limit?: number
-    offset?: number
-  }): Promise<Expense[]> {
+  async function fetchExpenses(options: { page?: number; pageSize?: number; search?: string } = {}): Promise<Expense[]> {
     try {
       loading.value = true
       error.value = null
-      const raw = await apiClient.get<Expense[] | null>('/api/v1/finance/expenses', filter as any)
-      const data = raw ?? []
-      expenses.value = data
-      return data
+      if (options.search !== undefined) expenseSearch = options.search.trim()
+      const page = Math.max(1, options.page ?? expensesPage.value)
+      const pageSize = [10, 25, 100].includes(options.pageSize ?? expensesPageSize.value)
+        ? (options.pageSize ?? expensesPageSize.value)
+        : 25
+      const params: Record<string, string | number> = { page, page_size: pageSize }
+      if (selectedCategory.value !== 'all') params.category = selectedCategory.value
+      if (expenseSearch) params.q = expenseSearch
+      const response = await apiClient.get<PaginatedResponse<Expense>>('/api/v1/finance/expenses', params)
+      expenses.value = response?.items ?? []
+      expensesTotal.value = response?.total ?? expenses.value.length
+      expensesPage.value = response?.page ?? page
+      expensesPageSize.value = response?.page_size ?? pageSize
+      return expenses.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
       throw err
@@ -116,12 +123,18 @@ export const useFinanceStore = defineStore('finance', () => {
     }
   }
 
+  async function refreshCurrentExpensePage(): Promise<void> {
+    const lastPage = Math.max(1, Math.ceil(expensesTotal.value / expensesPageSize.value))
+    await fetchExpenses({ page: Math.min(expensesPage.value, lastPage), pageSize: expensesPageSize.value })
+  }
+
   async function createExpense(payload: Partial<Expense>): Promise<Expense> {
     try {
       loading.value = true
       error.value = null
       const created = await apiClient.post<Expense>('/api/v1/finance/expenses', payload)
-      expenses.value.unshift(created)
+      expensesTotal.value += 1
+      await refreshCurrentExpensePage()
       // refresh summary asynchronously
       fetchSummary().catch(() => {})
       return created
@@ -138,10 +151,7 @@ export const useFinanceStore = defineStore('finance', () => {
       loading.value = true
       error.value = null
       const updated = await apiClient.put<Expense>(`/api/v1/finance/expenses/${id}`, payload)
-      const idx = expenses.value.findIndex((e) => e.id === id)
-      if (idx !== -1) {
-        expenses.value[idx] = updated
-      }
+      await refreshCurrentExpensePage()
       fetchSummary().catch(() => {})
       return updated
     } catch (err: any) {
@@ -157,7 +167,8 @@ export const useFinanceStore = defineStore('finance', () => {
       loading.value = true
       error.value = null
       await apiClient.delete(`/api/v1/finance/expenses/${id}`)
-      expenses.value = expenses.value.filter((e) => e.id !== id)
+      expensesTotal.value = Math.max(0, expensesTotal.value - 1)
+      await refreshCurrentExpensePage()
       fetchSummary().catch(() => {})
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.deleteFailed')
@@ -220,6 +231,9 @@ export const useFinanceStore = defineStore('finance', () => {
   return {
     summary,
     expenses,
+    expensesTotal,
+    expensesPage,
+    expensesPageSize,
     budgets,
     selectedPeriod,
     selectedCategory,

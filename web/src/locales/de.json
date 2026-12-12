@@ -20,6 +20,14 @@
     "skipToContent": "Zum Hauptinhalt springen",
     "offlineReconnecting": "Verbindung zum lokalen Hub unterbrochen. Automatische Wiederverbindung läuft...",
     "done": "Fertig",
+    "pagination": {
+      "label": "Seitennavigation",
+      "summary": "{start}–{end} von {total}",
+      "perPage": "Pro Seite",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "pageOf": "Seite {page} von {pages}"
+    },
     "longTermStats": {
       "region": "Langzeitstatistiken",
       "title": "Langzeitstatistiken",

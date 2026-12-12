@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Pill,
@@ -22,6 +22,7 @@ import {
   MinusCircle
 } from '@lucide/vue'
 import { useMedicineStore } from '../stores/medicine'
+import PaginationControls from '../components/ui/PaginationControls.vue'
 import { useFamilyStore } from '../stores/family'
 import { useAuthStore } from '../stores/auth'
 import type { Medicine, MedicineLocation, MedicineUnit, MedicineTherapy } from '../api/types'
@@ -530,13 +531,38 @@ function getExpirationStatus(med: Medicine): { label: string; class: string; isU
   return { label: t('medicines.expiryShort', { date: eff }), class: 'badge-valid', isUrgent: false }
 }
 
+let medicineFilterTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(
+  [() => medicineStore.searchQuery, () => medicineStore.selectedLocation, () => medicineStore.selectedStatus],
+  () => {
+    if (medicineFilterTimer) clearTimeout(medicineFilterTimer)
+    medicineFilterTimer = setTimeout(() => {
+      void medicineStore.fetchMedicines({ page: 1 })
+    }, 250)
+  }
+)
+
+onBeforeUnmount(() => {
+  if (medicineFilterTimer) clearTimeout(medicineFilterTimer)
+})
+
+function changeMedicinePage(page: number) {
+  void medicineStore.fetchMedicines({ page })
+}
+
+function changeMedicinePageSize(pageSize: number) {
+  void medicineStore.fetchMedicines({ page: 1, pageSize })
+}
+
 onMounted(async () => {
   await handleNotificationIntakeAction()
   const [, , therapies] = await Promise.all([
-    medicineStore.fetchMedicines(),
+    medicineStore.fetchMedicines({ page: 1 }),
     medicineStore.fetchAlerts(),
     medicineStore.fetchTherapies().catch(() => []),
-    familyStore.fetchMembers().catch(() => undefined)
+    familyStore.fetchMembers().catch(() => undefined),
+    medicineStore.fetchSummary()
   ])
   await loadAssignedTherapyIntakes(therapies)
 })
@@ -563,8 +589,8 @@ onMounted(async () => {
           v-if="canManageTherapies"
           class="btn-therapy-plan-header"
           type="button"
-          :disabled="medicineStore.medicines.length === 0"
-          :title="medicineStore.medicines.length === 0 ? t('medicines.therapyNoMedicines') : t('medicines.planTherapy')"
+          :disabled="medicineStore.totalCount === 0"
+          :title="medicineStore.totalCount === 0 ? t('medicines.therapyNoMedicines') : t('medicines.planTherapy')"
           @click="openTherapyModal()"
         >
           <Clock :size="16" />
@@ -828,6 +854,16 @@ onMounted(async () => {
         </footer>
       </article>
     </div>
+
+    <PaginationControls
+      v-if="medicineStore.totalCount > 0"
+      :page="medicineStore.medicinesPage"
+      :page-size="medicineStore.medicinesPageSize"
+      :total="medicineStore.medicinesTotal"
+      :loading="medicineStore.loading"
+      @page-change="changeMedicinePage"
+      @page-size-change="changeMedicinePageSize"
+    />
 
     <!-- MODAL: Inserimento Rapido / Modifica -->
     <div

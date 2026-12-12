@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckSquare,
@@ -23,6 +23,7 @@ import {
   List
 } from '@lucide/vue'
 import { useChoresStore } from '../stores/chores'
+import PaginationControls from '../components/ui/PaginationControls.vue'
 import { useAreasStore } from '../stores/areas'
 import { useFamilyStore } from '../stores/family'
 import { useNotificationsStore } from '../stores/notifications'
@@ -62,26 +63,42 @@ const form = ref({
   recurrence_interval: 1
 })
 
+function activeChoreFilter() {
+  return currentTab.value === 'all' ? {} : { status: currentTab.value }
+}
+
+watch(currentTab, (tab) => {
+  if (viewMode.value === 'list') {
+    void choresStore.fetchChores(tab === 'all' ? {} : { status: tab }, { page: 1 })
+  }
+})
+
+watch([viewMode, calendarDate, calendarViewMode], ([mode]) => {
+  if (mode === 'calendar') {
+    void choresStore.fetchAllChores(calendarDateFilter())
+  } else if (mode === 'list') {
+    void choresStore.fetchChores(activeChoreFilter(), { page: 1 })
+  }
+})
+
+function changeChorePage(page: number) {
+  void choresStore.fetchChores(undefined, { page })
+}
+
+function changeChorePageSize(pageSize: number) {
+  void choresStore.fetchChores(undefined, { page: 1, pageSize })
+}
+
 onMounted(async () => {
   await Promise.allSettled([
-    choresStore.fetchChores(),
+    choresStore.fetchChores({}, { page: 1 }),
+    choresStore.fetchSummary(),
     areasStore.fetchAreas(),
     familyStore.fetchMembers()
   ])
 })
 
-const filteredChores = computed(() => {
-  switch (currentTab.value) {
-    case 'pending':
-      return choresStore.chores.filter((c) => c.status === 'pending')
-    case 'overdue':
-      return choresStore.overdueChores
-    case 'completed':
-      return choresStore.completedChores
-    default:
-      return choresStore.chores
-  }
-})
+const filteredChores = computed(() => choresStore.chores)
 
 function getAreaName(areaId?: string) {
   if (!areaId) return null
@@ -434,6 +451,26 @@ const selectedDayData = computed(() => {
   }
 })
 
+function calendarDateFilter(): { from: string; before: string } {
+  let from: string
+  let spanDays: number
+
+  if (calendarViewMode.value === 'month') {
+    from = calendarDays.value[0]?.dateString ?? localDateKey(new Date(calendarDate.value.getFullYear(), calendarDate.value.getMonth(), 1))
+    spanDays = calendarDays.value.length || 42
+  } else if (calendarViewMode.value === 'week') {
+    from = weekDays.value[0]?.dateString ?? localDateKey(getStartOfWeek(calendarDate.value))
+    spanDays = 7
+  } else {
+    from = selectedDayData.value.dateString
+    spanDays = 1
+  }
+
+  const [year, month, day] = from.split('-').map(Number)
+  const before = localDateKey(new Date(year, month - 1, day + spanDays))
+  return { from, before }
+}
+
 const currentPeriodLabel = computed(() => {
   const d = calendarDate.value
   if (calendarViewMode.value === 'month') {
@@ -507,7 +544,7 @@ function selectDayView(dateStr: string) {
       <div>
         <div class="title-with-badge">
           <h1>{{ t('chores.title') }}</h1>
-          <span class="badge-pill">{{ choresStore.pendingChores.length }} {{ t('chores.view.toDo') }}</span>
+          <span class="badge-pill">{{ choresStore.choreStats.pending }} {{ t('chores.view.toDo') }}</span>
         </div>
         <p class="subtitle">{{ t('chores.subtitle') }}</p>
       </div>
@@ -556,7 +593,7 @@ function selectDayView(dateStr: string) {
           <AlertTriangle class="stat-icon" />
         </div>
         <div class="stat-data">
-          <span class="stat-value">{{ choresStore.overdueChores.length }}</span>
+          <span class="stat-value">{{ choresStore.choreStats.overdue }}</span>
           <span class="stat-label">{{ t('chores.view.dueOrOverdue') }}</span>
         </div>
       </div>
@@ -566,7 +603,7 @@ function selectDayView(dateStr: string) {
           <Clock class="stat-icon" />
         </div>
         <div class="stat-data">
-          <span class="stat-value">{{ choresStore.pendingChores.length }}</span>
+          <span class="stat-value">{{ choresStore.choreStats.pending }}</span>
           <span class="stat-label">{{ t('chores.view.activeTasks') }}</span>
         </div>
       </div>
@@ -576,7 +613,7 @@ function selectDayView(dateStr: string) {
           <CheckCircle2 class="stat-icon" />
         </div>
         <div class="stat-data">
-          <span class="stat-value">{{ choresStore.completedChores.length }}</span>
+          <span class="stat-value">{{ choresStore.choreStats.completed }}</span>
           <span class="stat-label">{{ t('chores.completed') }}</span>
         </div>
       </div>
@@ -592,7 +629,7 @@ function selectDayView(dateStr: string) {
             :class="{ active: currentTab === 'all' }"
             @click="currentTab = 'all'"
           >
-            {{ t('chores.all') }} ({{ choresStore.chores.length }})
+            {{ t('chores.all') }} ({{ choresStore.choresTotal }})
           </button>
           <button
             class="tab-btn"
@@ -606,14 +643,14 @@ function selectDayView(dateStr: string) {
             :class="{ active: currentTab === 'overdue' }"
             @click="currentTab = 'overdue'"
           >
-            {{ t('chores.overdue') }} ({{ choresStore.overdueChores.length }})
+            {{ t('chores.overdue') }} ({{ choresStore.choreStats.overdue }})
           </button>
           <button
             class="tab-btn"
             :class="{ active: currentTab === 'completed' }"
             @click="currentTab = 'completed'"
           >
-            {{ t('chores.completed') }} ({{ choresStore.completedChores.length }})
+            {{ t('chores.completed') }} ({{ choresStore.choreStats.completed }})
           </button>
         </div>
       </div>
@@ -716,6 +753,15 @@ function selectDayView(dateStr: string) {
           </button>
         </div>
       </div>
+      <PaginationControls
+        v-if="choresStore.choresTotal > 0"
+        :page="choresStore.choresPage"
+        :page-size="choresStore.choresPageSize"
+        :total="choresStore.choresTotal"
+        :loading="choresStore.loading"
+        @page-change="changeChorePage"
+        @page-size-change="changeChorePageSize"
+      />
     </div>
 
     <!-- CALENDAR VIEW -->

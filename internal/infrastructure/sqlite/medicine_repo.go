@@ -167,75 +167,124 @@ func (r *MedicineRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *MedicineRepository) List(ctx context.Context, filter domain.Filter) ([]*domain.Medicine, error) {
-	var sb strings.Builder
+func medicineListWhere(filter domain.Filter) (string, []any) {
+	var where strings.Builder
 	var args []any
+	where.WriteString(" WHERE 1=1")
 
-	sb.WriteString(`
+	if filter.Location != "" {
+		where.WriteString(" AND location = ?")
+		args = append(args, string(filter.Location))
+	}
+	if filter.Search != "" {
+		pattern := "%" + strings.ToLower(strings.TrimSpace(filter.Search)) + "%"
+		where.WriteString(" AND (LOWER(name) LIKE ? OR LOWER(active_ingredient) LIKE ? OR aic LIKE ? OR barcode LIKE ? OR LOWER(COALESCE(lot_number, '')) LIKE ?)")
+		args = append(args, pattern, pattern, pattern, pattern, pattern)
+	}
+	if filter.ColdChain != nil {
+		if *filter.ColdChain {
+			where.WriteString(" AND requires_cold_chain = 1")
+		} else {
+			where.WriteString(" AND requires_cold_chain = 0")
+		}
+	}
+	if filter.LowStock != nil && *filter.LowStock {
+		where.WriteString(" AND min_threshold > 0 AND quantity <= min_threshold")
+	}
+
+	nowStr := time.Now().UTC().Format("2006-01-02")
+	if filter.IsExpired != nil && *filter.IsExpired {
+		where.WriteString(" AND effective_expiration_date < ?")
+		args = append(args, nowStr)
+	}
+	if filter.ExpiringDays != nil && *filter.ExpiringDays > 0 {
+		targetDate := time.Now().UTC().AddDate(0, 0, *filter.ExpiringDays).Format("2006-01-02")
+		where.WriteString(" AND effective_expiration_date >= ? AND effective_expiration_date <= ?")
+		args = append(args, nowStr, targetDate)
+	}
+	return where.String(), args
+}
+
+func (r *MedicineRepository) List(ctx context.Context, filter domain.Filter) ([]*domain.Medicine, error) {
+	items, _, err := r.list(ctx, filter, 0, 0, false)
+	return items, err
+}
+
+// ListPage counts and loads only the requested page using the same SQL filters.
+func (r *MedicineRepository) ListPage(ctx context.Context, filter domain.Filter, limit, offset int) ([]*domain.Medicine, int, error) {
+	return r.list(ctx, filter, limit, offset, true)
+}
+
+func (r *MedicineRepository) list(ctx context.Context, filter domain.Filter, limit, offset int, paged bool) ([]*domain.Medicine, int, error) {
+	where, args := medicineListWhere(filter)
+	total := 0
+	if paged {
+		if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM medicines"+where, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("sqlite: count medicines failed: %w", err)
+		}
+		if limit != 10 && limit != 25 && limit != 100 {
+			limit = 25
+		}
+		if offset < 0 {
+			offset = 0
+		}
+	}
+
+	query := `
 		SELECT id, name, active_ingredient, dosage, form,
 		       aic, barcode, lot_number, package_group_id, package_number, package_total,
 		       expiration_date, pao_days, opened_at, effective_expiration_date, location,
 		       requires_cold_chain, quantity, unit, min_threshold,
 		       prescription_required, notes, created_at, updated_at
-		FROM medicines
-		WHERE 1=1
-	`)
-
-	if filter.Location != "" {
-		sb.WriteString(" AND location = ?")
-		args = append(args, string(filter.Location))
+		FROM medicines` + where + " ORDER BY effective_expiration_date ASC, name COLLATE NOCASE ASC, id ASC"
+	queryArgs := append([]any{}, args...)
+	if paged {
+		query += " LIMIT ? OFFSET ?"
+		queryArgs = append(queryArgs, limit, offset)
 	}
 
-	if filter.Search != "" {
-		pattern := "%" + strings.ToLower(filter.Search) + "%"
-		sb.WriteString(" AND (LOWER(name) LIKE ? OR LOWER(active_ingredient) LIKE ? OR aic LIKE ? OR barcode LIKE ?)")
-		args = append(args, pattern, pattern, pattern, pattern)
-	}
-
-	if filter.ColdChain != nil {
-		if *filter.ColdChain {
-			sb.WriteString(" AND requires_cold_chain = 1")
-		} else {
-			sb.WriteString(" AND requires_cold_chain = 0")
-		}
-	}
-
-	if filter.LowStock != nil && *filter.LowStock {
-		sb.WriteString(" AND min_threshold > 0 AND quantity <= min_threshold")
-	}
-
-	nowStr := time.Now().UTC().Format("2006-01-02")
-	if filter.IsExpired != nil && *filter.IsExpired {
-		sb.WriteString(" AND effective_expiration_date < ?")
-		args = append(args, nowStr)
-	}
-
-	if filter.ExpiringDays != nil && *filter.ExpiringDays > 0 {
-		targetDate := time.Now().UTC().AddDate(0, 0, *filter.ExpiringDays).Format("2006-01-02")
-		sb.WriteString(" AND effective_expiration_date >= ? AND effective_expiration_date <= ?")
-		args = append(args, nowStr, targetDate)
-	}
-
-	sb.WriteString(" ORDER BY effective_expiration_date ASC, name ASC")
-
-	rows, err := r.db.QueryContext(ctx, sb.String(), args...)
+	rows, err := r.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
-		return nil, fmt.Errorf("sqlite: list medicines failed: %w", err)
+		return nil, 0, fmt.Errorf("sqlite: list medicines failed: %w", err)
 	}
 	defer rows.Close()
 
-	var items []*domain.Medicine
+	items := make([]*domain.Medicine, 0)
 	for rows.Next() {
-		m, err := r.scanMedicineRow(rows)
-		if err != nil {
-			return nil, fmt.Errorf("sqlite: scan medicine failed: %w", err)
+		m, scanErr := r.scanMedicineRow(rows)
+		if scanErr != nil {
+			return nil, 0, fmt.Errorf("sqlite: scan medicine failed: %w", scanErr)
 		}
 		items = append(items, m)
 	}
-	if items == nil {
-		items = []*domain.Medicine{}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
-	return items, nil
+	if !paged {
+		total = len(items)
+	}
+	return items, total, nil
+}
+
+// GetStats computes dashboard totals directly in SQLite without loading the inventory.
+func (r *MedicineRepository) GetStats(ctx context.Context) (domain.Stats, error) {
+	now := time.Now().UTC()
+	today := now.Format("2006-01-02")
+	in30Days := now.AddDate(0, 0, 30).Format("2006-01-02")
+	var stats domain.Stats
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*),
+			COALESCE(SUM(CASE WHEN effective_expiration_date < ? THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN effective_expiration_date >= ? AND effective_expiration_date <= ? THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN requires_cold_chain = 1 THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN min_threshold > 0 AND quantity <= min_threshold THEN 1 ELSE 0 END), 0)
+		FROM medicines
+	`, today, today, in30Days).Scan(&stats.Total, &stats.Expired, &stats.Expiring, &stats.ColdChain, &stats.LowStock)
+	if err != nil {
+		return domain.Stats{}, fmt.Errorf("sqlite: get medicine stats failed: %w", err)
+	}
+	return stats, nil
 }
 
 func (r *MedicineRepository) scanMedicine(s scanner) (*domain.Medicine, error) {
