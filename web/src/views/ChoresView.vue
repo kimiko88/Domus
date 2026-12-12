@@ -73,10 +73,10 @@ watch(currentTab, (tab) => {
   }
 })
 
-watch(viewMode, (mode) => {
+watch([viewMode, calendarDate, calendarViewMode], ([mode]) => {
   if (mode === 'calendar') {
-    void choresStore.fetchAllChores({})
-  } else {
+    void choresStore.fetchAllChores(calendarDateFilter())
+  } else if (mode === 'list') {
     void choresStore.fetchChores(activeChoreFilter(), { page: 1 })
   }
 })
@@ -450,6 +450,26 @@ const selectedDayData = computed(() => {
     chores: getChoresForDate(dStr)
   }
 })
+
+function calendarDateFilter(): { from: string; before: string } {
+  let from: string
+  let spanDays: number
+
+  if (calendarViewMode.value === 'month') {
+    from = calendarDays.value[0]?.dateString ?? localDateKey(new Date(calendarDate.value.getFullYear(), calendarDate.value.getMonth(), 1))
+    spanDays = calendarDays.value.length || 42
+  } else if (calendarViewMode.value === 'week') {
+    from = weekDays.value[0]?.dateString ?? localDateKey(getStartOfWeek(calendarDate.value))
+    spanDays = 7
+  } else {
+    from = selectedDayData.value.dateString
+    spanDays = 1
+  }
+
+  const [year, month, day] = from.split('-').map(Number)
+  const before = localDateKey(new Date(year, month - 1, day + spanDays))
+  return { from, before }
+}
 
 const currentPeriodLabel = computed(() => {
   const d = calendarDate.value
