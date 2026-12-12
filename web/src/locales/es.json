@@ -3895,7 +3895,10 @@
     "shoppingListBasedOnCurrentStock": "Cantidades calculadas según las existencias actuales y el número de personas.",
     "shoppingListAdded": "Añadidos {added} artículos; {skipped} ya estaban en la lista.",
     "shoppingListPartial": "Añadidos {added}; ya existentes {skipped}; fallidos {failed}.",
-    "shoppingListFailed": "No se pudo leer o actualizar la lista de compra."
+    "shoppingListFailed": "No se pudo leer o actualizar la lista de compra.",
+    "selectAllSuggestedMeals": "Seleccionar todos",
+    "clearMealSelection": "Quitar selección",
+    "weeklyPlanSelection": "Selección de comidas semanales"
   },
   "predictiveClimate": {
     "view": {
