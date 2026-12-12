@@ -19,7 +19,15 @@
     "no_data": "No data available",
     "skipToContent": "Skip to main content",
     "offlineReconnecting": "Connection to the local hub lost. Reconnecting automatically...",
-    "done": "Done",
+    "done": "Done",,
+    "pagination": {
+      "label": "Pagination",
+      "summary": "Showing {start}–{end} of {total}",
+      "perPage": "Per page",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {pages}"
+    },
     "longTermStats": {
       "region": "Statistics over the long term",
       "title": "Long-term statistics",
