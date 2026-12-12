@@ -3984,7 +3984,9 @@
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
       "unitCostLabel": "Unit cost (€ / {unit})",
-      "unitCostHint": "Price per measurement unit. Used to estimate recipe costs even after part of the stock has been consumed."
+      "unitCostHint": "Price per measurement unit. Used to estimate recipe costs even after part of the stock has been consumed.",
+      "leftoverFromRecipe": "Leftover from: {title}",
+      "sourceRecipeUnavailable": "recipe no longer in the cookbook"
     },
     "weeklyPlanStartDate": "Week starts",
     "weeklyPlanSelectedCount": "{count} meals selected",
