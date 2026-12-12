@@ -1011,6 +1011,8 @@ export interface Recipe {
   cook_time_minutes: number
   instructions: string
   image_url?: string
+  appliances?: string[]
+  equipment?: string[]
   ingredients: RecipeIngredient[]
   created_at: string
   updated_at: string
