@@ -158,6 +158,7 @@ export const usePantryStore = defineStore('pantry', () => {
       error.value = null
       const created = await apiClient.post<PantryItem>('/api/v1/pantry/items', item)
       items.value.unshift(created)
+      itemsTotal.value += 1
       if (created.quantity <= created.min_threshold) {
         lowStockItems.value.unshift(created)
       }
@@ -205,6 +206,7 @@ export const usePantryStore = defineStore('pantry', () => {
       error.value = null
       await apiClient.delete(`/api/v1/pantry/items/${id}`)
       items.value = items.value.filter((i) => i.id !== id)
+      itemsTotal.value = Math.max(0, itemsTotal.value - 1)
       lowStockItems.value = lowStockItems.value.filter((i) => i.id !== id)
       expiringItems.value = expiringItems.value.filter((i) => i.id !== id)
     } catch (err: any) {
@@ -618,9 +620,16 @@ export const usePantryStore = defineStore('pantry', () => {
 
   return {
     items,
+    itemsTotal,
+    itemsPage,
+    itemsPageSize,
     expiringItems,
     lowStockItems,
     recipes,
+    recipesTotal,
+    recipesPage,
+    recipesPageSize,
+    recipesTotalPages,
     cookableRecipes,
     mealPlans,
     parsedReceipt,
