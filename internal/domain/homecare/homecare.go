@@ -165,17 +165,20 @@ func (m *MaintenanceRecord) Validate() error {
 // Document stores both searchable metadata and its bounded binary payload in SQLite.
 // Content is deliberately omitted from JSON responses and is only returned by download.
 type Document struct {
-	ID            string    `json:"id"`
-	AssetID       string    `json:"asset_id,omitempty"`
-	MaintenanceID string    `json:"maintenance_id,omitempty"`
-	Title         string    `json:"title"`
-	Category      string    `json:"category"`
-	Filename      string    `json:"filename"`
-	ContentType   string    `json:"content_type"`
-	SizeBytes     int64     `json:"size_bytes"`
-	SHA256        string    `json:"sha256"`
-	Content       []byte    `json:"-"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID              string    `json:"id"`
+	AssetID         string    `json:"asset_id,omitempty"`
+	MaintenanceID   string    `json:"maintenance_id,omitempty"`
+	Title           string    `json:"title"`
+	Category        string    `json:"category"`
+	Filename        string    `json:"filename"`
+	ContentType     string    `json:"content_type"`
+	SizeBytes       int64     `json:"size_bytes"`
+	StoredSizeBytes int64     `json:"stored_size_bytes"`
+	ContentEncoding string    `json:"content_encoding,omitempty"`
+	SourceURL       string    `json:"source_url,omitempty"`
+	SHA256          string    `json:"sha256"`
+	Content         []byte    `json:"-"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 func (d *Document) Validate() error {

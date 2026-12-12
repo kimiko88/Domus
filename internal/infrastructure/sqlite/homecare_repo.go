@@ -2,10 +2,13 @@
 package sqlite
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
@@ -290,6 +293,22 @@ func (r *HomeCareRepository) CreateDocument(ctx context.Context, d *domainhome.D
 		d.ID = uuid.NewString()
 	}
 	payload := append([]byte(nil), d.Content...)
+	encoding := "identity"
+	// PDFs, JPEGs and DOCX files are already compressed. Keep them unchanged
+	// unless gzip actually reduces the stored payload.
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(payload); err != nil {
+		_ = writer.Close()
+		return fmt.Errorf("sqlite: compress home document: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("sqlite: finalize home document compression: %w", err)
+	}
+	if compressed.Len() < len(payload) {
+		payload = append([]byte(nil), compressed.Bytes()...)
+		encoding = "gzip"
+	}
 	encrypted := 0
 	if r.cipher != nil {
 		ciphertext, err := r.cipher.Encrypt(string(payload))
@@ -299,14 +318,17 @@ func (r *HomeCareRepository) CreateDocument(ctx context.Context, d *domainhome.D
 		payload = []byte(ciphertext)
 		encrypted = 1
 	}
+	d.ContentEncoding = encoding
+	d.StoredSizeBytes = int64(len(payload))
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO home_documents (
 			id,asset_id,maintenance_id,title,category,filename,content_type,size_bytes,
-			sha256,content,content_encrypted,created_at
-		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+			stored_size_bytes,content_encoding,source_url,sha256,content,content_encrypted,created_at
+		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 	`,
 		d.ID, nullableHomeString(d.AssetID), nullableHomeString(d.MaintenanceID),
-		d.Title, d.Category, d.Filename, d.ContentType, d.SizeBytes, d.SHA256,
+		d.Title, d.Category, d.Filename, d.ContentType, d.SizeBytes,
+		d.StoredSizeBytes, encoding, nullableHomeString(d.SourceURL), d.SHA256,
 		payload, encrypted, d.CreatedAt.UTC().Format(time.RFC3339Nano),
 	)
 	if err != nil {
@@ -320,17 +342,19 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 		d          domainhome.Document
 		assetID    sql.NullString
 		maintID    sql.NullString
+		sourceURL  sql.NullString
 		payload    []byte
+		encoding   string
 		encrypted  int
 		createdAt  string
 	)
 	err := r.db.QueryRowContext(ctx, `
 		SELECT id,asset_id,maintenance_id,title,category,filename,content_type,size_bytes,
-			sha256,content,content_encrypted,created_at
+			stored_size_bytes,content_encoding,source_url,sha256,content,content_encrypted,created_at
 		FROM home_documents WHERE id=?
 	`, id).Scan(
 		&d.ID, &assetID, &maintID, &d.Title, &d.Category, &d.Filename, &d.ContentType,
-		&d.SizeBytes, &d.SHA256, &payload, &encrypted, &createdAt,
+		&d.SizeBytes, &d.StoredSizeBytes, &encoding, &sourceURL, &d.SHA256, &payload, &encrypted, &createdAt,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -338,8 +362,8 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 		}
 		return nil, fmt.Errorf("sqlite: get home document: %w", err)
 	}
-	d.AssetID, d.MaintenanceID = assetID.String, maintID.String
-	d.Content = payload
+	d.AssetID, d.MaintenanceID, d.SourceURL = assetID.String, maintID.String, sourceURL.String
+	d.ContentEncoding = encoding
 	if encrypted == 1 {
 		if r.cipher == nil {
 			return nil, errors.New("sqlite: home document is encrypted but no envelope cipher is configured")
@@ -348,7 +372,30 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: decrypt home document: %w", err)
 		}
-		d.Content = []byte(plain)
+		payload = []byte(plain)
+	}
+	switch encoding {
+	case "", "identity":
+		d.Content = payload
+	case "gzip":
+		reader, err := gzip.NewReader(bytes.NewReader(payload))
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: open compressed home document: %w", err)
+		}
+		plain, readErr := io.ReadAll(io.LimitReader(reader, domainhome.MaxDocumentSize+1))
+		closeErr := reader.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("sqlite: decompress home document: %w", readErr)
+		}
+		if closeErr != nil {
+			return nil, fmt.Errorf("sqlite: close compressed home document: %w", closeErr)
+		}
+		if int64(len(plain)) > domainhome.MaxDocumentSize {
+			return nil, errors.New("sqlite: decompressed home document exceeds the configured size limit")
+		}
+		d.Content = plain
+	default:
+		return nil, fmt.Errorf("sqlite: unsupported home document content encoding %q", encoding)
 	}
 	d.CreatedAt, _ = parseHomeTime(createdAt)
 	return &d, nil
@@ -356,7 +403,8 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 
 func (r *HomeCareRepository) ListDocuments(ctx context.Context, assetID, maintenanceID string) ([]*domainhome.Document, error) {
 	query := `
-		SELECT id,asset_id,maintenance_id,title,category,filename,content_type,size_bytes,sha256,created_at
+		SELECT id,asset_id,maintenance_id,title,category,filename,content_type,size_bytes,
+			stored_size_bytes,content_encoding,source_url,sha256,created_at
 		FROM home_documents
 	`
 	conditions := make([]string, 0, 2)
@@ -384,13 +432,13 @@ func (r *HomeCareRepository) ListDocuments(ctx context.Context, assetID, mainten
 	result := make([]*domainhome.Document, 0)
 	for rows.Next() {
 		var d domainhome.Document
-		var asset, maintenance sql.NullString
+		var asset, maintenance, sourceURL sql.NullString
 		var created string
 		if err := rows.Scan(&d.ID, &asset, &maintenance, &d.Title, &d.Category, &d.Filename,
-			&d.ContentType, &d.SizeBytes, &d.SHA256, &created); err != nil {
+			&d.ContentType, &d.SizeBytes, &d.StoredSizeBytes, &d.ContentEncoding, &sourceURL, &d.SHA256, &created); err != nil {
 			return nil, err
 		}
-		d.AssetID, d.MaintenanceID = asset.String, maintenance.String
+		d.AssetID, d.MaintenanceID, d.SourceURL = asset.String, maintenance.String, sourceURL.String
 		d.CreatedAt, _ = parseHomeTime(created)
 		result = append(result, &d)
 	}

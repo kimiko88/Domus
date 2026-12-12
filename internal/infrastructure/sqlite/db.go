@@ -202,6 +202,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 34, file: "migrations/000034_medicine_intake_notifications.up.sql"},
 		{version: 35, file: "migrations/000035_maintenance_reminder_preferences.up.sql"},
 		{version: 36, file: "migrations/000036_energy_tariff_schedules.up.sql"},
+		{version: 37, file: "migrations/000037_home_document_sources_and_compression.up.sql"},
 	}
 
 	for _, m := range migrations {

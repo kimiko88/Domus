@@ -113,6 +113,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: 'Impianti e manutenzioni' }
   },
   {
+    path: '/manuals',
+    name: 'manuals',
+    component: HomeCareView,
+    props: { initialTab: 'documents', manualsOnly: true },
+    meta: { requiresAuth: true, title: 'Manuali dei prodotti' }
+  },
+  {
     path: '/chores',
     name: 'chores',
     component: ChoresView,

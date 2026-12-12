@@ -104,7 +104,8 @@ describe('MedicinesView.vue', () => {
 
     expect(wrapper.find('.modal-card').exists()).toBe(true)
     expect(wrapper.find('#medicine-expiration-date').classes()).toContain('date-form-input')
-    expect(wrapper.find('#medicine-opening-date').classes()).toContain('date-form-input')
+    expect(wrapper.find('.quick-mode-toggle').exists()).toBe(true)
+    expect(wrapper.find('#medicine-opening-date').exists()).toBe(false)
     expect(wrapper.text()).toContain('Scansione Datamatrix GS1 o Codice AIC')
 
     // Trigger decodifica
@@ -136,6 +137,8 @@ describe('MedicinesView.vue', () => {
     await flushPromises()
     await wrapper.find('.btn-primary-add').trigger('click')
     await wrapper.find('#medicine-name').setValue('Tobral Collirio 5ml')
+    await flushPromises()
+    await wrapper.find('.quick-mode-toggle').trigger('click')
     await flushPromises()
 
     expect((wrapper.find('#medicine-pao-days').element as HTMLInputElement).value).toBe('28')

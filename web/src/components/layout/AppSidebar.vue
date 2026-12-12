@@ -95,6 +95,7 @@ const macroSections: NavMacroSection[] = [
       { name: 'Armadietto Farmaci', labelKey: 'nav.medicines', path: '/medicines', icon: Pill },
       { name: 'Faccende', labelKey: 'nav.chores', path: '/chores', icon: CheckSquare },
       { name: 'Impianti & Manutenzioni', labelKey: 'nav.homeCare', path: '/home-care', icon: Wrench },
+      { name: 'Manuali elettrodomestici', labelKey: 'nav.manuals', path: '/manuals', icon: BookOpen },
       { name: 'Bilancio Casa', labelKey: 'nav.finance', path: '/finance', icon: Wallet },
       { name: 'Famiglia', labelKey: 'nav.family', path: '/family', icon: Users }
     ]
@@ -299,11 +300,12 @@ onUnmounted(() => {
     />
 
     <aside
+      id="app-navigation"
       ref="sidebarRef"
       :class="['app-sidebar glass-panel', { 'is-open': isOpen }]"
       :role="isOpen ? 'dialog' : undefined"
       :aria-modal="isOpen ? 'true' : undefined"
-      :aria-label="isOpen ? t('common.navigation', 'Navigation') : undefined"
+      :aria-label="isOpen ? t('common.navigation') : undefined"
       tabindex="-1"
     >
       <!-- Logo Branding -->
