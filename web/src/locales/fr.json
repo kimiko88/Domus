@@ -3979,7 +3979,8 @@
         "leftoversSuffix": "restes",
         "stockAvailable": "Disponible dans le garde-manger",
         "stockMissing": "Quantité manquante",
-        "useOriginalIngredient": "Utiliser l'ingrédient d'origine"
+        "useOriginalIngredient": "Utiliser l'ingrédient d'origine",
+        "substitutionAllergensUnknown": "Les allergènes de cette alternative ne sont pas déclarés. Vérifiez l'étiquette et les risques de contamination croisée."
       },
       "allergenFiltersLabel": "Exclure les recettes par allergène",
       "clearAllergenFilters": "Effacer les filtres d'allergènes",
