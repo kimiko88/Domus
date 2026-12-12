@@ -139,9 +139,12 @@ domus/
 │
 ├── docs/
 │   ├── adr/                # Architecture Decision Records (ADR-001 to ADR-013)
+│   ├── integrations/       # Provider and device integration guides
 │   ├── openapi/            # OpenAPI 3.1 YAML REST specification
 │   ├── os/                 # Domus OS BSP and Appliance guides (MS-OS-01)
-│   └── USER-MANUAL.md      # Comprehensive user and administrator manual (IT)
+│   ├── QUICK-START.md      # Common daily workflows and first steps (IT)
+│   ├── USER-MANUAL.md      # Comprehensive user and administrator manual (IT)
+│   └── UX-ROADMAP.md       # Mobile-first UX audit and prioritized improvements
 │
 ├── deployments/
 │   ├── docker/             # Multi-stage Dockerfile and Docker Compose stack
