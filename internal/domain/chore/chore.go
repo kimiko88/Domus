@@ -188,4 +188,6 @@ type Filter struct {
 	Status         Status
 	AssignedUserID string
 	AreaID         string
+	DueFrom        *time.Time
+	DueBefore      *time.Time
 }
