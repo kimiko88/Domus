@@ -2,6 +2,7 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { X, Calendar, AlertCircle } from '@lucide/vue'
 import type { MealPlan, MealType, Recipe } from '../../api/types'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 interface Props {
   isOpen: boolean
@@ -12,6 +13,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -145,7 +147,7 @@ function handleSubmit() {
           </button>
         </div>
 
-        <form class="modal-body" @submit.prevent="handleSubmit">
+        <form class="modal-body" data-modal-scrollable @submit.prevent="handleSubmit">
           <div v-if="errorMessage" class="error-banner" role="alert">
             <AlertCircle :size="18" />
             <span>{{ errorMessage }}</span>
@@ -269,13 +271,18 @@ function handleSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 1090;
   padding: var(--space-4, 16px);
+  overscroll-behavior: contain;
 }
 
 .modal-dialog {
   width: 100%;
   max-width: 540px;
+  max-height: min(90dvh, 900px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--surface-card, #1e293b);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
   border-radius: var(--radius-xl, 20px);
@@ -289,6 +296,7 @@ function handleSubmit() {
   justify-content: space-between;
   padding: var(--space-4, 16px) var(--space-6, 24px);
   border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+  flex: 0 0 auto;
 }
 
 .modal-title {
@@ -303,6 +311,11 @@ function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4, 16px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .form-group {
@@ -453,8 +466,8 @@ select.form-control option {
 
 /* Mobile meal planner: constrain the sheet and scroll the form independently. */
 @media (max-width: 600px) {
-  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); display: flex; flex-direction: column; min-height: 0; border-radius: 18px 18px 0 0; }
+  .modal-backdrop { inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1090; align-items: flex-end; padding: max(8px, env(safe-area-inset-top, 0px)) 0 0; overflow: hidden; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - 66px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; min-height: 0; border-radius: 18px 18px 0 0; }
   .modal-header { padding: 12px 14px; gap: 10px; }
   .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
   .modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; }
