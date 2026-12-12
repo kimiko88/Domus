@@ -58,6 +58,57 @@ describe('recipe JSON import validation', () => {
     expect(result.recipes[0].equipment).toEqual(['teglia', 'coltello'])
   })
 
+  it('imports allergens, substitutions, nutrition, storage, tags and make-ahead tasks', () => {
+    const enriched = {
+      ...validRecipe,
+      allergens: ['glutine', 'latte'],
+      tags: ['veloce', 'economica'],
+      nutrition: { calories_kcal: 420, protein_g: 14, carbs_g: 68, fat_g: 10, fiber_g: 5 },
+      storage: { fridge_days: 2, freezer_days: 30, notes: 'Contenitore ermetico.' },
+      prep_ahead: [{ title: 'Preparare la salsa', duration_minutes: 10, notes: 'Il giorno prima.' }],
+      personal_notes: 'Aggiungere basilico alla fine.',
+      family_rating: 4.5,
+      ingredients: [{
+        ...validRecipe.ingredients[0],
+        allergens: ['glutine'],
+        substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.' }]
+      }],
+      steps: [{ text: 'Cuocere la pasta.', time_minutes: 10, image_url: 'https://example.test/step.jpg', prep_ahead: true }]
+    }
+    const result = validateRecipeImportJson(documentWith([enriched]))
+    expect(result.issues).toEqual([])
+    expect(result.recipes[0]).toMatchObject({
+      allergens: ['glutine', 'latte'],
+      tags: ['veloce', 'economica'],
+      nutrition: { calories_kcal: 420, protein_g: 14, carbs_g: 68, fat_g: 10, fiber_g: 5 },
+      storage: { fridge_days: 2, freezer_days: 30, notes: 'Contenitore ermetico.' },
+      prep_ahead: [{ title: 'Preparare la salsa', duration_minutes: 10, notes: 'Il giorno prima.' }],
+      personal_notes: 'Aggiungere basilico alla fine.',
+      family_rating: 4.5,
+      ingredients: [{ allergens: ['glutine'], substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.' }] }]
+    })
+    expect(JSON.parse(result.recipes[0].instructions)[0]).toMatchObject({
+      image_url: 'https://example.test/step.jpg',
+      prep_ahead: true
+    })
+  })
+
+  it('rejects invalid nutrition, ratings, storage and substitution quantities', () => {
+    const invalid = {
+      ...validRecipe,
+      family_rating: 5.5,
+      nutrition: { calories_kcal: -1, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 },
+      storage: { fridge_days: 366, freezer_days: 0 },
+      ingredients: [{
+        ...validRecipe.ingredients[0],
+        substitutions: [{ name: 'Alternativa', quantity: 0, unit: 'g' }]
+      }]
+    }
+    const result = validateRecipeImportJson(documentWith([invalid]))
+    expect(result.issues.length).toBeGreaterThan(0)
+    expect(result.recipes).toEqual([])
+  })
+
   it('rejects malformed or oversized appliance and tool lists', () => {
     const result = validateRecipeImportJson(documentWith([{
       ...validRecipe,
