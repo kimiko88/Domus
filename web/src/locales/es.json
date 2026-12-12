@@ -3817,7 +3817,7 @@
         "ingredientAllergensLabel": "Alérgenos del ingrediente",
         "ingredientAllergensPlaceholder": "Ej. leche, huevos, frutos de cáscara",
         "substitutionsLabel": "Sustituciones y cantidades equivalentes",
-        "substitutionsPlaceholder": "Una por línea: nombre | cantidad | unidad | nota",
+        "substitutionsPlaceholder": "Una por línea: nombre | cantidad | unidad | nota | alérgenos (opcional, separados por comas)",
         "substitutionsHint": "Una por línea: nombre | cantidad | unidad | nota | alérgenos (separados por comas). Ej.: Bebida de avena | 200 | ml | Sin azúcar | soja",
         "allergensLabel": "Alérgenos presentes en la receta",
         "allergensPlaceholder": "Ej. gluten, leche, huevos, soja",
