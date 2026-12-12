@@ -22,7 +22,7 @@ func TestRecipeValidateAcceptsEnrichedMetadata(t *testing.T) {
 	recipe.Ingredients = []RecipeIngredient{{
 		Name: "Latte", Quantity: 100, Unit: UnitMillilit,
 		Allergens: []string{" latte ", "LATTE"},
-		Substitutions: []RecipeIngredientSubstitution{{Name: "Bevanda di avena", Quantity: 100, Unit: UnitMillilit}},
+		Substitutions: []RecipeIngredientSubstitution{{Name: "Bevanda di avena", Quantity: 100, Unit: UnitMillilit, Allergens: []string{" soia ", "SOIA"}}},
 	}}
 
 	if err := recipe.Validate(); err != nil {
@@ -36,6 +36,9 @@ func TestRecipeValidateAcceptsEnrichedMetadata(t *testing.T) {
 	}
 	if len(recipe.Ingredients[0].Allergens) != 1 || recipe.Ingredients[0].Allergens[0] != "latte" {
 		t.Fatalf("expected normalized ingredient allergens, got %#v", recipe.Ingredients[0].Allergens)
+	}
+	if len(recipe.Ingredients[0].Substitutions[0].Allergens) != 1 || recipe.Ingredients[0].Substitutions[0].Allergens[0] != "soia" {
+		t.Fatalf("expected normalized substitute allergens, got %#v", recipe.Ingredients[0].Substitutions[0].Allergens)
 	}
 }
 
