@@ -331,7 +331,7 @@ function openEditRecipe(recipe: Recipe) {
 }
 
 function normalizeRecipeTitle(title: string): string {
-  return title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+  return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 }
 
 async function handleSaveRecipe(payload: Partial<Recipe>) {
