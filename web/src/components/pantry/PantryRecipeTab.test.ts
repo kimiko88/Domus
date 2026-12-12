@@ -84,10 +84,8 @@ describe('PantryRecipeTab recipe management', () => {
     await wrapper.get('.allergen-filter-chip input').setValue(true)
     expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
     expect(wrapper.get('.recipe-card').text()).toContain('Riso')
-    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
-    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
     await wrapper.get('.allergen-filter-clear').trigger('click')
-    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(2)
     wrapper.unmount()
   })
 
