@@ -17,7 +17,7 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     })
 
     expect(wrapper.get('[data-testid="recipe-import-open"]').text()).toContain('Importa ricette (JSON)')
-    expect(wrapper.get('[data-testid="recipe-import-empty-open"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="recipe-import-empty-open"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Non hai ancora ricette?')
   })
 
