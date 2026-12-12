@@ -222,7 +222,8 @@
         },
         "image_url": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 500,
+          "pattern": "^(https?://|/(?!/))[^\\s]+$"
         },
         "prep_ahead": {
           "type": "boolean",
