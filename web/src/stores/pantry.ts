@@ -307,6 +307,31 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
+  async function deleteRecipesBulk(ids: string[]): Promise<{ deletedCount: number; failedIds: string[] }> {
+    const uniqueIds = [...new Set(ids.filter(Boolean))]
+    const failedIds: string[] = []
+    let deletedCount = 0
+    loading.value = true
+    error.value = null
+    try {
+      for (const id of uniqueIds) {
+        try {
+          await apiClient.delete(`/api/v1/recipes/${id}`)
+          recipes.value = recipes.value.filter((recipe) => recipe.id !== id)
+          cookableRecipes.value = cookableRecipes.value.filter((result) => result.recipe.id !== id)
+          deletedCount += 1
+        } catch {
+          failedIds.push(id)
+        }
+      }
+      await fetchCookableRecipes()
+      if (failedIds.length > 0) error.value = i18n.global.t('common.errors.deleteFailed')
+      return { deletedCount, failedIds }
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function deleteRecipe(id: string): Promise<void> {
     try {
       loading.value = true
@@ -563,6 +588,7 @@ export const usePantryStore = defineStore('pantry', () => {
     createRecipesBulk,
     updateRecipe,
     deleteRecipe,
+    deleteRecipesBulk,
     fetchMealPlans,
     createMealPlan,
     updateMealPlan,
