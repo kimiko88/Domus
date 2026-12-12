@@ -100,6 +100,8 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 	recipe := &domain.Recipe{
 		Title:        "Risotto allo Zafferano",
 		Category:     domain.RecipeFirstCourse,
+		Appliances:   []string{"fornello", "frullatore a immersione"},
+		Equipment:    []string{"casseruola", "mestolo"},
 		PortionsBase: 4,
 		Instructions: "Tostare il riso, aggiungere brodo bollente e zafferano.",
 		Ingredients: []domain.RecipeIngredient{
@@ -120,6 +122,26 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 	}
 	if len(fetchedRecipe.Ingredients) != 4 {
 		t.Fatalf("expected 4 ingredients loaded, got %d", len(fetchedRecipe.Ingredients))
+	}
+	if len(fetchedRecipe.Appliances) != 2 || fetchedRecipe.Appliances[0] != "fornello" {
+		t.Fatalf("expected recipe appliances to persist, got %#v", fetchedRecipe.Appliances)
+	}
+	if len(fetchedRecipe.Equipment) != 2 || fetchedRecipe.Equipment[1] != "mestolo" {
+		t.Fatalf("expected recipe equipment to persist, got %#v", fetchedRecipe.Equipment)
+	}
+
+	recipe.Appliances = []string{"piano a induzione"}
+	recipe.Equipment = []string{"padella"}
+	if err := repo.UpdateRecipe(ctx, recipe); err != nil {
+		t.Fatalf("failed to update recipe equipment: %v", err)
+	}
+	updatedRecipe, err := repo.GetRecipe(ctx, recipe.ID)
+	if err != nil { t.Fatalf("failed to reload updated recipe: %v", err) }
+	if len(updatedRecipe.Appliances) != 1 || updatedRecipe.Appliances[0] != "piano a induzione" {
+		t.Fatalf("expected updated appliances, got %#v", updatedRecipe.Appliances)
+	}
+	if len(updatedRecipe.Equipment) != 1 || updatedRecipe.Equipment[0] != "padella" {
+		t.Fatalf("expected updated equipment, got %#v", updatedRecipe.Equipment)
 	}
 
 	// 2. Create Meal Plan
