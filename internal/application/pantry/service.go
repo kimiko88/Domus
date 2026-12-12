@@ -53,12 +53,12 @@ var (
 )
 
 type Service struct {
-	repo        domain.Repository
-	bus         events.Bus
-	ocrParser   *ReceiptParser
-	financeApp  FinanceRecorder
-	shoppingApp ShoppingListAdder
-	logger      *slog.Logger
+	repo          domain.Repository
+	bus           events.Bus
+	ocrParser     *ReceiptParser
+	financeApp    FinanceRecorder
+	shoppingApp   ShoppingListAdder
+	logger        *slog.Logger
 	recipeTitleMu sync.Mutex
 }
 
