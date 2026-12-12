@@ -40,6 +40,23 @@ func (h *ChoreHandler) List(w http.ResponseWriter, r *http.Request) {
 		AssignedUserID: q.Get("user_id"),
 		AreaID: q.Get("area_id"),
 	}
+	for key, target := range map[string]**time.Time{"from": &filter.DueFrom, "before": &filter.DueBefore} {
+		raw := strings.TrimSpace(q.Get(key))
+		if raw == "" {
+			continue
+		}
+		parsed, err := time.Parse("2006-01-02", raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", key+" must use YYYY-MM-DD format")
+			return
+		}
+		parsed = parsed.UTC()
+		*target = &parsed
+	}
+	if filter.DueFrom != nil && filter.DueBefore != nil && !filter.DueBefore.After(*filter.DueFrom) {
+		writeError(w, http.StatusBadRequest, "INVALID_FILTER", "before must be later than from")
+		return
+	}
 	page, paged, pageErr := parsePageRequest(q)
 	if pageErr != nil {
 		writePaginationError(w, pageErr)
