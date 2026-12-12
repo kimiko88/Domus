@@ -73,7 +73,7 @@ Il suggerimento non crea automaticamente i piani e non consuma le scorte. La qua
 4. Associa il documento a un impianto e, se pertinente, a un intervento di manutenzione.
 5. Ricerca e filtra l’archivio; usa il comando di download per riaprire il file.
 
-Per sfruttare l’archivio, registra prima l’impianto con marca, modello, matricola e data di acquisto. L’importazione da URL salva una copia locale: conserva il link originale come riferimento, ma non presume che la fonte resterà disponibile. Le azioni di gestione dei documenti richiedono i permessi previsti dall’app.
+Per sfruttare l’archivio, registra prima l’impianto con marca, modello, matricola e data di acquisto. L’importazione da URL richiede un PDF pubblico raggiungibile via HTTPS (non accetta host locali o IP privati) e salva una copia locale. Il link originale viene conservato come riferimento, ma la fonte può cambiare o sparire. Le azioni di gestione dei documenti richiedono i permessi previsti dall’app.
 
 ### Pianificare una manutenzione
 
