@@ -28,6 +28,7 @@ func NewMedicineHandler(svc *appMed.Service) *MedicineHandler {
 func (h *MedicineHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/medicines", func(mr chi.Router) {
 		mr.Get("/", h.List)
+		mr.Get("/summary", h.Summary)
 		mr.Post("/", h.Create)
 		mr.Get("/alerts", h.GetAlerts)
 		mr.Post("/parse-code", h.ParseCode)
@@ -83,7 +84,26 @@ func (h *MedicineHandler) List(w http.ResponseWriter, r *http.Request) {
 		case "low_stock":
 			val := true
 			filter.LowStock = &val
+		default:
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", "unknown medicine status filter")
+			return
 		}
+	}
+
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		items, total, err := h.svc.ListMedicinesPage(r.Context(), filter, page.PageSize, page.Offset())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			return
+		}
+		if items == nil { items = []*domainMed.Medicine{} }
+		writeJSON(w, http.StatusOK, page.Response(items, total))
+		return
 	}
 
 	items, err := h.svc.ListMedicines(r.Context(), filter)
@@ -91,7 +111,17 @@ func (h *MedicineHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
+	if items == nil { items = []*domainMed.Medicine{} }
 	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *MedicineHandler) Summary(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.svc.GetListStats(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
 }
 
 func (h *MedicineHandler) Create(w http.ResponseWriter, r *http.Request) {
