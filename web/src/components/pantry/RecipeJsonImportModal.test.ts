@@ -21,7 +21,7 @@ describe('RecipeJsonImportModal.vue', () => {
   it('previews valid data and emits recipes only after confirmation', async () => {
     const wrapper = mount(RecipeJsonImportModal, {
       props: { isOpen: true, existingTitles: [] },
-      global: { plugins: [i18n] }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.find('textarea').setValue(JSON.stringify(validDocument))
     expect(wrapper.text()).toContain('Frittata alle erbe')
@@ -38,7 +38,7 @@ describe('RecipeJsonImportModal.vue', () => {
   it('keeps confirmation disabled and shows the field path for invalid JSON data', async () => {
     const wrapper = mount(RecipeJsonImportModal, {
       props: { isOpen: true, existingTitles: [] },
-      global: { plugins: [i18n] }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.find('textarea').setValue(JSON.stringify({
       ...validDocument,
