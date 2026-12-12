@@ -108,3 +108,50 @@ func TestAuditHandler_List_LimitQueryParam(t *testing.T) {
 	require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
 	assert.Len(t, resp.Entries, 5)
 }
+
+func TestAuditHandler_PaginationMetadataAndOffsets(t *testing.T) {
+	repo := &mockAuditRepo{}
+	for i := 0; i < 22; i++ {
+		repo.entries = append(repo.entries, &audit.Entry{
+			ID: int64(i + 1),
+			ActorType: audit.ActorSystem,
+			Action: "audit.test",
+			CreatedAt: time.Now().UTC(),
+		})
+	}
+	h := handlers.NewAuditHandler(repo)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/audit?page=1&page_size=10", nil)
+	req = newAdminContext(req)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var page struct {
+		Entries []*audit.Entry `json:"entries"`
+		Total int `json:"total"`
+		Page int `json:"page"`
+		PageSize int `json:"page_size"`
+		TotalPages int `json:"total_pages"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&page))
+	assert.Len(t, page.Entries, 10)
+	assert.Equal(t, 22, page.Total)
+	assert.Equal(t, 1, page.Page)
+	assert.Equal(t, 10, page.PageSize)
+	assert.Equal(t, 3, page.TotalPages)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/audit?page=3&page_size=10", nil)
+	req = newAdminContext(req)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&page))
+	assert.Len(t, page.Entries, 2)
+	assert.Equal(t, 3, page.Page)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/audit?page=1&page_size=20", nil)
+	req = newAdminContext(req)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
