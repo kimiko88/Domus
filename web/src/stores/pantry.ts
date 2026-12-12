@@ -118,10 +118,10 @@ export const usePantryStore = defineStore('pantry', () => {
       if (options.search?.trim()) params.q = options.search.trim()
 
       const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', params)
-      items.value = response.items ?? []
-      itemsTotal.value = response.total ?? items.value.length
-      itemsPage.value = response.page ?? page
-      itemsPageSize.value = response.page_size ?? pageSize
+      items.value = response?.items ?? []
+      itemsTotal.value = response?.total ?? items.value.length
+      itemsPage.value = response?.page ?? page
+      itemsPageSize.value = response?.page_size ?? pageSize
       return items.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
@@ -300,11 +300,11 @@ export const usePantryStore = defineStore('pantry', () => {
       if (query.onlyCookable) params.cookable = 'true'
 
       const response = await apiClient.get<PaginatedResponse<Recipe>>('/api/v1/recipes', params)
-      recipes.value = response.items ?? []
-      recipesTotal.value = response.total ?? recipes.value.length
-      recipesPage.value = response.page ?? page
-      recipesPageSize.value = response.page_size ?? pageSize
-      recipesTotalPages.value = response.total_pages ?? Math.ceil(recipesTotal.value / recipesPageSize.value)
+      recipes.value = response?.items ?? []
+      recipesTotal.value = response?.total ?? recipes.value.length
+      recipesPage.value = response?.page ?? page
+      recipesPageSize.value = response?.page_size ?? pageSize
+      recipesTotalPages.value = response?.total_pages ?? Math.ceil(recipesTotal.value / recipesPageSize.value)
       return recipes.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
