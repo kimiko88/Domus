@@ -163,6 +163,17 @@ function readStringArray(
   return values
 }
 
+function isSafeRecipeImageURL(value: string): boolean {
+  const candidate = value.trim()
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return true
+  try {
+    const url = new URL(candidate)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 function readNonNegativeNumber(value: unknown, path: string, issues: RecipeImportIssue[], max = 100000): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) {
     addIssue(issues, path, 'outOfRange')
@@ -390,7 +401,9 @@ export function validateRecipeImportJson(
           }
           checkUnknownProperties(rawStep, ['text', 'time_minutes', 'image_url', 'prep_ahead'], stepPath, issues)
           const imageURL = readString(rawStep.image_url, stepPath + '.image_url', issues, false, 500)
-          const prepAheadStep = rawStep.prep_ahead === undefined ? false : rawStep.prep_ahead === true
+          if (imageURL && !isSafeRecipeImageURL(imageURL)) addIssue(issues, stepPath + '.image_url', 'invalidValue')
+          if (rawStep.prep_ahead !== undefined && typeof rawStep.prep_ahead !== 'boolean') addIssue(issues, stepPath + '.prep_ahead', 'invalidValue')
+          const prepAheadStep = rawStep.prep_ahead === true
           const text = readString(rawStep.text, stepPath + '.text', issues, true, 1000)
           const timeMinutes = rawStep.time_minutes === undefined
             ? 0
