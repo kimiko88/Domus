@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X, Clock, Users, RotateCcw, CheckCircle2, Play, Pause, Timer, AlertTriangle } from '@lucide/vue'
-import type { PantryItem, PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
+import type { PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
@@ -83,13 +83,44 @@ function convertQuantity(quantity: number, from: PantryUnit, to: PantryUnit): nu
 function normalizeName(value: string): string {
   return value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
-function findPantryItem(ingredient: RecipeIngredient): PantryItem | undefined {
-  if (ingredient.pantry_item_id) {
-    const linked = pantryStore.items.find(item => item.id === ingredient.pantry_item_id)
-    if (linked) return linked
+function findPantryItems(name: string, linkedItemId?: string): typeof pantryStore.items {
+  const linked = linkedItemId ? pantryStore.items.find(item => item.id === linkedItemId) : undefined
+  const normalized = normalizeName(linked?.name ?? name)
+  const matchingBatches = pantryStore.items.filter(item => normalizeName(item.name) === normalized)
+  if (matchingBatches.length > 0) return matchingBatches
+  return linked ? [linked] : []
+}
+
+function summarizePantryStock(items: typeof pantryStore.items, requestedUnit: PantryUnit, requiredQuantity: number) {
+  let availableQuantity = 0
+  let weightedUnitCost = 0
+  let pricedQuantity = 0
+  let unpricedQuantity = 0
+
+  for (const item of items) {
+    if (item.quantity <= 0) continue
+    const quantity = convertQuantity(item.quantity, item.unit, requestedUnit)
+    if (quantity === null) continue
+    availableQuantity += quantity
+    if (typeof item.unit_cost === 'number' && item.unit_cost > 0) {
+      const requestedUnitInStockUnit = convertQuantity(1, requestedUnit, item.unit)
+      if (requestedUnitInStockUnit === null) {
+        unpricedQuantity += quantity
+        continue
+      }
+      weightedUnitCost += item.unit_cost * requestedUnitInStockUnit * quantity
+      pricedQuantity += quantity
+    } else {
+      unpricedQuantity += quantity
+    }
   }
-  const normalized = normalizeName(ingredient.name)
-  return pantryStore.items.find(item => normalizeName(item.name) === normalized)
+
+  return {
+    available: availableQuantity + 1e-9 >= requiredQuantity,
+    availableQuantity,
+    unitCost: pricedQuantity > 0 ? weightedUnitCost / pricedQuantity : 0,
+    priceComplete: pricedQuantity > 0 && unpricedQuantity <= 1e-9
+  }
 }
 
 const scaledIngredients = computed(() => {
@@ -97,38 +128,31 @@ const scaledIngredients = computed(() => {
   if (!recipe) return []
   const multiplier = Math.max(1, portions.value) / Math.max(1, recipe.portions_base || 1)
   return (recipe.ingredients ?? []).map(ingredient => {
-    const pantryItem = findPantryItem(ingredient)
     const scaledQuantity = Math.round(ingredient.quantity * multiplier * 100) / 100
+    const originalStock = summarizePantryStock(findPantryItems(ingredient.name, ingredient.pantry_item_id), ingredient.unit, scaledQuantity)
     const alternatives = (ingredient.substitutions ?? []).map(substitution => {
       const quantity = Math.round(substitution.quantity * multiplier * 100) / 100
-      const substituteItem = pantryStore.items.find(item => normalizeName(item.name) === normalizeName(substitution.name))
-      const needed = substituteItem ? convertQuantity(quantity, substitution.unit, substituteItem.unit) : null
-      return { ...substitution, scaledQuantity: quantity, pantryItem: substituteItem, available: !!substituteItem && needed !== null && substituteItem.quantity >= needed }
+      const stock = summarizePantryStock(findPantryItems(substitution.name), substitution.unit, quantity)
+      return { ...substitution, scaledQuantity: quantity, available: stock.available, unitCost: stock.unitCost, priceComplete: stock.priceComplete }
     })
-    const needed = pantryItem ? convertQuantity(scaledQuantity, ingredient.unit, pantryItem.unit) : null
-    const originalAvailable = !!pantryItem && needed !== null && pantryItem.quantity >= needed
     const selectionKey = ingredient.id || ingredient.name
     const explicitlySelected = substitutionSelections.value[selectionKey]
-    const selectedAlternative = explicitlySelected
-      ? alternatives.find(item => item.name === explicitlySelected)
-      : undefined
-    const suggestedAlternative = !originalAvailable
-      ? alternatives.find(item => item.available)
-      : undefined
+    const selectedAlternative = explicitlySelected ? alternatives.find(item => item.name === explicitlySelected) : undefined
+    const suggestedAlternative = !originalStock.available ? alternatives.find(item => item.available) : undefined
     const chosenSubstitution = selectedAlternative || suggestedAlternative
     return {
       ...ingredient,
       scaledQuantity,
-      pantryItem,
-      available: chosenSubstitution ? chosenSubstitution.available : originalAvailable,
-      originalAvailable,
+      available: chosenSubstitution ? chosenSubstitution.available : originalStock.available,
+      originalAvailable: originalStock.available,
       selectionKey,
       alternatives,
       chosenSubstitution,
       usedName: chosenSubstitution?.name ?? ingredient.name,
       usedQuantity: chosenSubstitution?.scaledQuantity ?? scaledQuantity,
       usedUnit: chosenSubstitution?.unit ?? ingredient.unit,
-      usedPantryItem: chosenSubstitution?.pantryItem ?? pantryItem
+      usedUnitCost: chosenSubstitution?.unitCost ?? originalStock.unitCost,
+      usedPriceComplete: chosenSubstitution?.priceComplete ?? originalStock.priceComplete
     }
   })
 })
@@ -137,11 +161,8 @@ const costEstimate = computed(() => {
   let total = 0, pricedCount = 0, complete = true
   for (const ingredient of scaledIngredients.value) {
     if (ingredient.is_optional) continue
-    const item = ingredient.usedPantryItem
-    if (!item || typeof item.unit_cost !== 'number' || item.unit_cost <= 0) { complete = false; continue }
-    const quantity = convertQuantity(ingredient.usedQuantity, ingredient.usedUnit, item.unit)
-    if (quantity === null) { complete = false; continue }
-    total += quantity * item.unit_cost
+    if (ingredient.usedUnitCost <= 0 || !ingredient.usedPriceComplete) { complete = false; continue }
+    total += ingredient.usedQuantity * ingredient.usedUnitCost
     pricedCount += 1
   }
   return { total, perPortion: portions.value > 0 ? total / portions.value : 0, complete: complete && pricedCount > 0, pricedCount, requiredCount: scaledIngredients.value.filter(item => !item.is_optional).length }
