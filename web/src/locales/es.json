@@ -3841,7 +3841,8 @@
         "personalNotesPlaceholder": "Tus variantes, observaciones y consejos...",
         "familyRatingLabel": "Valoración familiar",
         "stepImageURLLabel": "URL de foto del paso",
-        "stepPrepAheadLabel": "Este paso se puede preparar con antelación"
+        "stepPrepAheadLabel": "Este paso se puede preparar con antelación",
+        "ingredientQuantityRequired": "La cantidad de cada ingrediente debe ser mayor que cero."
       },
       "kpis": {
         "totalItems": "Artículos de despensa",
