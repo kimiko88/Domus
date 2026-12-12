@@ -3966,7 +3966,9 @@
         "familyRating": "Note de la famille"
       },
       "allergenFiltersLabel": "Exclure les recettes par allergène",
-      "clearAllergenFilters": "Effacer les filtres d'allergènes"
+      "clearAllergenFilters": "Effacer les filtres d'allergènes",
+      "unitCostLabel": "Coût unitaire (€ / {unit})",
+      "unitCostHint": "Prix par unité de mesure, utilisé pour estimer le coût des recettes même après consommation d'une partie du stock."
     },
     "weeklyPlanStartDate": "Début de semaine",
     "weeklyPlanSelectedCount": "{count} repas sélectionnés",
