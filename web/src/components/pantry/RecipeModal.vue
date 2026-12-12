@@ -43,6 +43,8 @@ const portionsBase = ref<number>(2)
 const prepTimeMinutes = ref<number>(10)
 const cookTimeMinutes = ref<number>(15)
 const ingredients = ref<Array<{ name: string; quantity: number; unit: PantryUnit; is_optional: boolean }>>([])
+const appliancesText = ref('')
+const equipmentText = ref('')
 const steps = ref<RecipeStep[]>([])
 const errorMessage = ref<string | null>(null)
 
@@ -134,6 +136,8 @@ watch(
           unit: ing.unit,
           is_optional: !!ing.is_optional
         }))
+        appliancesText.value = (props.recipeToEdit.appliances || []).join('\\n')
+        equipmentText.value = (props.recipeToEdit.equipment || []).join('\\n')
       } else {
         title.value = ''
         category.value = 'first_course'
@@ -147,6 +151,8 @@ watch(
           { id: 'step_1', step: 1, text: '', time_minutes: 5 },
           { id: 'step_2', step: 2, text: '', time_minutes: 10 }
         ]
+        appliancesText.value = ''
+        equipmentText.value = ''
       }
     }
   },
@@ -217,6 +223,16 @@ function applyStepsTotalToCookTime() {
   }
 }
 
+function parseKitchenList(value: string): string[] {
+  const unique = new Map<string, string>()
+  value.split(/[\\n,;]+/).map(item => item.trim()).filter(Boolean).forEach(item => {
+    const normalized = item.slice(0, 80)
+    const key = normalized.toLocaleLowerCase()
+    if (!unique.has(key) && unique.size < 20) unique.set(key, normalized)
+  })
+  return [...unique.values()]
+}
+
 function handleSubmit() {
   const trimmedTitle = title.value.trim()
   if (!trimmedTitle) {
@@ -260,6 +276,8 @@ function handleSubmit() {
     prep_time_minutes: Number(prepTimeMinutes.value) || 0,
     cook_time_minutes: Number(cookTimeMinutes.value) || 0,
     instructions: serializedInstructions,
+    appliances: parseKitchenList(appliancesText.value),
+    equipment: parseKitchenList(equipmentText.value),
     ingredients: validIngredients
   })
   emit('close')
@@ -423,6 +441,31 @@ function handleSubmit() {
                 </button>
               </div>
             </div>
+          </div>
+
+          <!-- Kitchen appliances and utensils -->
+          <div class="kitchen-equipment-section">
+            <div class="form-group">
+              <label for="recipe-appliances" class="form-label">{{ t('pantry.view.recipeEditor.appliancesLabel') }}</label>
+              <textarea
+                id="recipe-appliances"
+                v-model="appliancesText"
+                class="form-control kitchen-list-textarea"
+                rows="2"
+                :placeholder="t('pantry.view.recipeEditor.appliancesPlaceholder')"
+              ></textarea>
+            </div>
+            <div class="form-group">
+              <label for="recipe-equipment" class="form-label">{{ t('pantry.view.recipeEditor.equipmentLabel') }}</label>
+              <textarea
+                id="recipe-equipment"
+                v-model="equipmentText"
+                class="form-control kitchen-list-textarea"
+                rows="2"
+                :placeholder="t('pantry.view.recipeEditor.equipmentPlaceholder')"
+              ></textarea>
+            </div>
+            <p class="kitchen-equipment-hint">{{ t('pantry.view.recipeEditor.equipmentHint') }}</p>
           </div>
 
           <!-- Recipe Steps & Timers Section -->
@@ -661,6 +704,18 @@ select.form-control option,
   background-color: #1e293b !important;
   color: #f8fafc !important;
 }
+
+.kitchen-equipment-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed var(--border-color, rgba(255, 255, 255, 0.14));
+  border-radius: var(--radius-lg, 14px);
+}
+.kitchen-list-textarea { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; line-height: 1.4; }
+.kitchen-equipment-hint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--text-muted, #94a3b8); font-size: .78rem; }
 
 .ingredients-section,
 .steps-section {
@@ -995,7 +1050,9 @@ select.form-control option,
   .modal-header { padding: 12px 14px; gap: 10px; }
   .modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
   .modal-body.scrollable { min-height: 0; padding: 14px; }
-  .ingredients-section, .steps-section { padding: 12px; }
+  .ingredients-section, .steps-section, .kitchen-equipment-section { padding: 12px; }
+  .kitchen-equipment-section { grid-template-columns: 1fr; }
+  .kitchen-equipment-hint { grid-column: auto; }
   .ingredient-row { grid-template-columns: minmax(0, 1fr) 78px 72px 40px; gap: 6px; }
   .ing-name { grid-column: 1 / -1; }
   .ing-qty { grid-column: 1; }
