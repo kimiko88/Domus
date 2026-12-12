@@ -4,6 +4,7 @@ package pantry
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"time"
 )
@@ -90,6 +91,7 @@ type PantryItem struct {
 	Location       Location  `json:"location"`
 	Barcode        *string   `json:"barcode,omitempty"`
 	Cost           float64   `json:"cost"`
+	UnitCost       float64   `json:"unit_cost"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -106,6 +108,9 @@ func (p *PantryItem) Validate() error {
 	}
 	if p.MinThreshold < 0 {
 		return ErrInvalidThreshold
+	}
+	if p.Cost < 0 || p.UnitCost < 0 || math.IsNaN(p.Cost) || math.IsNaN(p.UnitCost) || math.IsInf(p.Cost, 0) || math.IsInf(p.UnitCost, 0) {
+		return ErrInvalidRecipeMetadata
 	}
 	if p.Category == "" {
 		p.Category = CategoryOther
