@@ -27,6 +27,18 @@ const leftoverSaving = ref(false)
 const leftoverSaved = ref(false)
 const leftoverError = ref('')
 
+function safeRecipeImageURL(value: string | undefined): string | undefined {
+  const candidate = value?.trim()
+  if (!candidate || candidate.length > 500) return undefined
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return candidate
+  try {
+    const url = new URL(candidate)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? candidate : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
   if (!instructions?.trim()) return []
   const trimmed = instructions.trim()
@@ -42,7 +54,7 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
         return [{
           step: index + 1, text,
           time_minutes: Number.isFinite(rawTime) ? Math.min(1440, Math.max(0, rawTime)) : 0,
-          image_url: typeof record.image_url === 'string' ? record.image_url : undefined,
+          image_url: safeRecipeImageURL(typeof record.image_url === 'string' ? record.image_url : undefined),
           prep_ahead: record.prep_ahead === true
         }]
       })
