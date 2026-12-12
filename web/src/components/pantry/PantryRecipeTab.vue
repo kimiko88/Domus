@@ -147,6 +147,22 @@ const cookableMap = computed(() => {
 
 const filteredRecipes = computed(() => props.recipes.filter((recipe) => {
   if (showFavoritesOnly.value && !isFavorite(recipe.id)) return false
+  if (selectedCategory.value !== 'all' && recipe.category !== selectedCategory.value) return false
+  const recipeAllergens = [...new Set([
+    ...(recipe.allergens ?? []),
+    ...(recipe.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])
+  ])]
+  if (selectedAllergens.value.some(allergen => recipeAllergens.includes(allergen))) return false
+  if (searchQuery.value.trim()) {
+    const query = searchQuery.value.trim().toLocaleLowerCase()
+    const matchesText =
+      recipe.title.toLocaleLowerCase().includes(query) ||
+      (recipe.description ?? '').toLocaleLowerCase().includes(query) ||
+      (recipe.ingredients ?? []).some(ingredient => ingredient.name.toLocaleLowerCase().includes(query)) ||
+      (recipe.tags ?? []).some(tag => tag.toLocaleLowerCase().includes(query)) ||
+      recipeAllergens.some(allergen => allergen.toLocaleLowerCase().includes(query))
+    if (!matchesText) return false
+  }
   if (onlyCookable.value) {
     const cookable = cookableMap.value.get(recipe.id)
     if (!cookable?.is_cookable) return false
