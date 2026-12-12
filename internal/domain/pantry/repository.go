@@ -48,6 +48,7 @@ type RecipeListFilter struct {
 	ExcludeAllergens []string
 	IDs              []string
 	FilterIDs        bool
+	OnlyCookable     bool
 	Limit            int
 	Offset           int
 }
