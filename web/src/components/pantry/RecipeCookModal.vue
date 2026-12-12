@@ -20,6 +20,7 @@ const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
 const activeTimers = ref<number[]>([])
 const finishedTimers = ref<number[]>([])
+const substitutionSelections = ref<Record<string, string>>({})
 const leftoverPortions = ref(0)
 const leftoverLocation = ref<'fridge' | 'freezer'>('fridge')
 const leftoverSaving = ref(false)
@@ -93,7 +94,30 @@ const scaledIngredients = computed(() => {
       return { ...substitution, scaledQuantity: quantity, pantryItem: substituteItem, available: !!substituteItem && needed !== null && substituteItem.quantity >= needed }
     })
     const needed = pantryItem ? convertQuantity(scaledQuantity, ingredient.unit, pantryItem.unit) : null
-    return { ...ingredient, scaledQuantity, pantryItem, available: !!pantryItem && needed !== null && pantryItem.quantity >= needed, alternatives }
+    const originalAvailable = !!pantryItem && needed !== null && pantryItem.quantity >= needed
+    const selectionKey = ingredient.id || ingredient.name
+    const explicitlySelected = substitutionSelections.value[selectionKey]
+    const selectedAlternative = explicitlySelected
+      ? alternatives.find(item => item.name === explicitlySelected)
+      : undefined
+    const suggestedAlternative = !originalAvailable
+      ? alternatives.find(item => item.available)
+      : undefined
+    const chosenSubstitution = selectedAlternative || suggestedAlternative
+    return {
+      ...ingredient,
+      scaledQuantity,
+      pantryItem,
+      available: chosenSubstitution ? chosenSubstitution.available : originalAvailable,
+      originalAvailable,
+      selectionKey,
+      alternatives,
+      chosenSubstitution,
+      usedName: chosenSubstitution?.name ?? ingredient.name,
+      usedQuantity: chosenSubstitution?.scaledQuantity ?? scaledQuantity,
+      usedUnit: chosenSubstitution?.unit ?? ingredient.unit,
+      usedPantryItem: chosenSubstitution?.pantryItem ?? pantryItem
+    }
   })
 })
 
@@ -101,9 +125,9 @@ const costEstimate = computed(() => {
   let total = 0, pricedCount = 0, complete = true
   for (const ingredient of scaledIngredients.value) {
     if (ingredient.is_optional) continue
-    const item = ingredient.pantryItem
+    const item = ingredient.usedPantryItem
     if (!item || typeof item.unit_cost !== 'number' || item.unit_cost <= 0) { complete = false; continue }
-    const quantity = convertQuantity(ingredient.scaledQuantity, ingredient.unit, item.unit)
+    const quantity = convertQuantity(ingredient.usedQuantity, ingredient.usedUnit, item.unit)
     if (quantity === null) { complete = false; continue }
     total += quantity * item.unit_cost
     pricedCount += 1
@@ -122,6 +146,7 @@ function initializeCooking() {
   portions.value = Math.max(1, props.recipe?.portions_base || 2)
   completedSteps.value = []
   finishedTimers.value = []
+  substitutionSelections.value = {}
   leftoverPortions.value = 0
   leftoverLocation.value = 'fridge'
   leftoverSaved.value = false
@@ -129,6 +154,13 @@ function initializeCooking() {
   remainingSeconds.value = Object.fromEntries(steps.value.filter(step => step.time_minutes > 0).map(step => [step.step, step.time_minutes * 60]))
 }
 watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
+
+function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
+  const next = { ...substitutionSelections.value }
+  if (substituteName) next[ingredientKey] = substituteName
+  else delete next[ingredientKey]
+  substitutionSelections.value = next
+}
 
 function toggleStep(step: number, checked: boolean) {
   completedSteps.value = checked ? [...new Set([...completedSteps.value, step])] : completedSteps.value.filter(item => item !== step)
@@ -260,11 +292,18 @@ onBeforeUnmount(clearTimers)
             <ul class="recipe-cook-ingredients">
               <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.allergens?.length }">
                 <div class="recipe-cook-ingredient-name">
-                  <span>{{ ingredient.name }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
                   <span v-if="ingredient.allergens?.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.allergens.join(', ') }}</span>
-                  <span v-if="ingredient.alternatives.length" class="ingredient-substitutions">{{ t('pantry.view.recipeCooking.substitutions') }}: <span v-for="sub in ingredient.alternatives" :key="sub.name" :class="{ 'substitution-available': sub.available }">{{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }})<span v-if="sub.available"> ✓</span></span></span>
+                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
+                  <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
+                    <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
+                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
+                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
+                      {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
+                    </button>
+                  </div>
                 </div>
-                <strong>{{ ingredient.scaledQuantity }} {{ ingredient.unit }}</strong>
+                <strong>{{ ingredient.usedQuantity }} {{ ingredient.usedUnit }}</strong>
               </li>
             </ul>
           </section>
@@ -389,9 +428,13 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}
 .recipe-cook-ingredients small{color:var(--text-muted,#94a3b8)}.recipe-cook-ingredients strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
 .ingredient-allergen-label{display:inline-flex;align-items:center;gap:4px;color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
-.ingredient-substitutions{display:flex;flex-wrap:wrap;gap:4px;color:var(--text-muted,#94a3b8);font-size:.76rem}
-.ingredient-substitutions>span{padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.05)}
-.ingredient-substitutions>span.substitution-available{color:var(--success,#10b981);border:1px solid rgba(16,185,129,.28)}
+.ingredient-stock-label{width:max-content;padding:2px 6px;border-radius:6px;font-size:.73rem;font-weight:650}
+.ingredient-stock-label.stock-available{color:var(--success,#10b981);background:rgba(16,185,129,.08)}
+.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}
+.ingredient-substitutions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--text-muted,#94a3b8);font-size:.76rem}
+.substitution-choice{padding:4px 7px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:7px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:.74rem;cursor:pointer}
+.substitution-choice.substitution-available{color:var(--success,#10b981);border-color:rgba(16,185,129,.28)}
+.substitution-choice.selected{outline:2px solid var(--primary,#3b82f6);outline-offset:1px}
 .recipe-cook-nutrition-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .recipe-cook-nutrition-grid>div{display:flex;flex-direction:column;gap:3px;align-items:center;padding:10px 7px;border-radius:10px;background:rgba(255,255,255,.045);text-align:center}
 .recipe-cook-nutrition-grid strong{font-size:.95rem}.recipe-cook-nutrition-grid small,.recipe-cook-muted{color:var(--text-muted,#94a3b8);font-size:.76rem}
