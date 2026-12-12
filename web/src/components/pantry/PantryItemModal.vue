@@ -29,6 +29,7 @@ const expirationDate = ref<string>('')
 const location = ref<PantryLocation>('pantry')
 const cost = ref<number>(0)
 const unitCost = ref<number>(0)
+const unitCostManuallyEdited = ref(false)
 const errorMessage = ref<string | null>(null)
 
 const modalRef = ref<HTMLElement | null>(null)
@@ -182,6 +183,18 @@ const thresholdDifference = ref<{
   batchesCount: number
 } | null>(null)
 
+watch([cost, quantity], () => {
+  if (!unitCostManuallyEdited.value) {
+    unitCost.value = cost.value > 0 && quantity.value > 0
+      ? cost.value / quantity.value
+      : 0
+  }
+})
+
+function markUnitCostManuallyEdited() {
+  unitCostManuallyEdited.value = true
+}
+
 watch(
   () => props.isOpen,
   (val) => {
@@ -193,6 +206,7 @@ watch(
       thresholdDifference.value = null
       highlightedIndex.value = -1
 
+      unitCostManuallyEdited.value = false
       if (props.itemToEdit) {
         name.value = props.itemToEdit.name
         category.value = props.itemToEdit.category
@@ -203,6 +217,7 @@ watch(
         location.value = props.itemToEdit.location
         cost.value = props.itemToEdit.cost || 0
         unitCost.value = props.itemToEdit.unit_cost ?? (props.itemToEdit.quantity > 0 ? (props.itemToEdit.cost || 0) / props.itemToEdit.quantity : 0)
+        unitCostManuallyEdited.value = typeof props.itemToEdit.unit_cost === 'number'
       } else {
         name.value = ''
         category.value = 'pantry'
@@ -283,9 +298,7 @@ function handleSubmit() {
     expiration_date: expirationDate.value ? expirationDate.value : undefined,
     location: location.value,
     cost: Number(cost.value) || 0,
-    unit_cost: Number(unitCost.value) > 0
-      ? Number(unitCost.value)
-      : (Number(cost.value) > 0 && Number(quantity.value) > 0 ? Number(cost.value) / Number(quantity.value) : 0)
+    unit_cost: Math.max(0, Number(unitCost.value) || 0)
   }
 
   // If adding a food item whose name matches an existing product with a different alert threshold, confirm!
@@ -572,6 +585,7 @@ function executeSave(payload: Partial<PantryItem>) {
                 id="pantry-unit-cost"
                 name="pantry_unit_cost"
                 v-model.number="unitCost"
+                @input="markUnitCostManuallyEdited"
                 type="number"
                 step="0.000001"
                 min="0"
