@@ -299,7 +299,8 @@ function parseSubstitutions(value: string) {
     name: parts[0].slice(0, 100),
     quantity: Number(parts[1]),
     unit: parts[2] as PantryUnit,
-    ...(parts[3] ? { note: parts[3].slice(0, 240) } : {})
+    ...(parts[3] ? { note: parts[3].slice(0, 240) } : {}),
+    ...(parts[4] ? { allergens: parseDelimitedList(parts[4]) } : {})
   }))
 }
 
