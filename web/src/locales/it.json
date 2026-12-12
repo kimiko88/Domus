@@ -3975,7 +3975,10 @@
         "leftoversSaved": "Avanzi aggiunti alla dispensa e disponibili nell'inventario.",
         "leftoversSaveFailed": "Non è stato possibile salvare gli avanzi.",
         "leftoverExpiryManual": "La ricetta non specifica una durata per questa modalità di conservazione: imposta manualmente la scadenza nell'articolo della dispensa.",
-        "leftoversSuffix": "avanzi"
+        "leftoversSuffix": "avanzi",
+        "stockAvailable": "Disponibile in dispensa",
+        "stockMissing": "Quantità mancante",
+        "useOriginalIngredient": "Usa ingrediente originale"
       },
       "allergenFiltersLabel": "Filtra allergeni da escludere",
       "clearAllergenFilters": "Pulisci filtri allergeni",
