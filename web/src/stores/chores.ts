@@ -40,10 +40,10 @@ export const useChoresStore = defineStore('chores', () => {
         : 25
       const params: Record<string, string | number> = { ...currentFilter, page, page_size: pageSize }
       const response = await apiClient.get<PaginatedResponse<Chore>>('/api/v1/chores', params)
-      chores.value = response.items ?? []
-      choresTotal.value = response.total ?? chores.value.length
-      choresPage.value = response.page ?? page
-      choresPageSize.value = response.page_size ?? pageSize
+      chores.value = response?.items ?? []
+      choresTotal.value = response?.total ?? chores.value.length
+      choresPage.value = response?.page ?? page
+      choresPageSize.value = response?.page_size ?? pageSize
       return chores.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
@@ -65,9 +65,9 @@ export const useChoresStore = defineStore('chores', () => {
         const response = await apiClient.get<PaginatedResponse<Chore>>('/api/v1/chores', {
           ...currentFilter, page, page_size: 100
         })
-        const received = response.items ?? []
+        const received = response?.items ?? []
         all.push(...received)
-        total = response.total ?? all.length
+        total = response?.total ?? all.length
         if (received.length === 0) break
         page += 1
       } while (all.length < total)
@@ -82,7 +82,7 @@ export const useChoresStore = defineStore('chores', () => {
 
   async function fetchSummary(): Promise<void> {
     try {
-      choreStats.value = await apiClient.get<typeof choreStats.value>('/api/v1/chores/summary')
+      choreStats.value = (await apiClient.get<typeof choreStats.value>('/api/v1/chores/summary')) ?? { total: 0, pending: 0, overdue: 0, completed: 0 }
     } catch (err) {
       console.warn('Impossibile recuperare il riepilogo delle attività:', err)
     }
