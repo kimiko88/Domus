@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 const responsiveComponents = [
   './TwoFactorModal.vue',
@@ -24,7 +25,7 @@ const responsiveComponents = [
 
 describe('mobile modal layout regressions', () => {
   it.each(responsiveComponents)('%s keeps mobile viewport and safe-area rules', (componentPath) => {
-    const source = readFileSync(new URL(componentPath, import.meta.url), 'utf8')
+    const source = readFileSync(resolve(process.cwd(), 'src/components', componentPath), 'utf8')
     expect(source).toMatch(/@media\s*\(max-width:\s*\d+px\)/)
     expect(source).toContain('100dvh')
     expect(source).toContain('safe-area-inset-bottom')
@@ -32,11 +33,11 @@ describe('mobile modal layout regressions', () => {
 })
 
 describe('mobile first-run and manual archive journeys', () => {
-  const appShell = readFileSync(new URL('../App.vue', import.meta.url), 'utf8')
-  const sidebar = readFileSync(new URL('./layout/AppSidebar.vue', import.meta.url), 'utf8')
-  const router = readFileSync(new URL('../router/index.ts', import.meta.url), 'utf8')
-  const homeCare = readFileSync(new URL('../views/HomeCareView.vue', import.meta.url), 'utf8')
-  const medicines = readFileSync(new URL('../views/MedicinesView.vue', import.meta.url), 'utf8')
+  const appShell = readFileSync(resolve(process.cwd(), 'src', 'App.vue'), 'utf8')
+  const sidebar = readFileSync(resolve(process.cwd(), 'src', 'components/layout/AppSidebar.vue'), 'utf8')
+  const router = readFileSync(resolve(process.cwd(), 'src', 'router/index.ts'), 'utf8')
+  const homeCare = readFileSync(resolve(process.cwd(), 'src', 'views/HomeCareView.vue'), 'utf8')
+  const medicines = readFileSync(resolve(process.cwd(), 'src', 'views/MedicinesView.vue'), 'utf8')
 
   it('keeps quick navigation available without covering the drawer', () => {
     expect(appShell).toContain('mobile-bottom-nav')
