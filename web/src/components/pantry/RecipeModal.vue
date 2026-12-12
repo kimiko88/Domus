@@ -279,12 +279,12 @@ function parseKitchenList(value: string): string[] {
 }
 
 function parseDelimitedList(value: string): string[] {
-  return [...new Set(value.split(/[\\n,;]+/).map(item => item.trim()).filter(Boolean).map(item => item.slice(0, 80)))]
+  return [...new Set(value.split(/[\n,;]+/).map(item => item.trim()).filter(Boolean).map(item => item.slice(0, 80)))]
     .slice(0, 20)
 }
 
 function parseSubstitutions(value: string) {
-  return value.split(/\\r?\\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts.length >= 3 && parts[0] && Number(parts[1]) > 0 && units.value.some(unit => unit.key === parts[2])).slice(0, 10).map(parts => ({
+  return value.split(/\r?\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts.length >= 3 && parts[0] && Number(parts[1]) > 0 && units.value.some(unit => unit.key === parts[2])).slice(0, 10).map(parts => ({
     name: parts[0].slice(0, 100),
     quantity: Number(parts[1]),
     unit: parts[2] as PantryUnit,
@@ -293,7 +293,7 @@ function parseSubstitutions(value: string) {
 }
 
 function parsePrepAhead(value: string) {
-  return value.split(/\\r?\\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts[0]).slice(0, 20).map(parts => ({
+  return value.split(/\r?\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts[0]).slice(0, 20).map(parts => ({
     title: parts[0].slice(0, 120),
     duration_minutes: Math.min(1440, Math.max(0, Number(parts[1]) || 0)),
     ...(parts[2] ? { notes: parts[2].slice(0, 500) } : {})
