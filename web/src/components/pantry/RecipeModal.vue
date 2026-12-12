@@ -164,7 +164,7 @@ watch(
           unit: ing.unit,
           is_optional: !!ing.is_optional,
           allergensText: (ing.allergens || []).join(', '),
-          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || ''].join(' | ')).join('\n')
+          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || '', (item.allergens || []).join(', ')].join(' | ')).join('\n')
         }))
         appliancesText.value = (props.recipeToEdit.appliances || []).join('\n')
         equipmentText.value = (props.recipeToEdit.equipment || []).join('\n')
@@ -880,7 +880,7 @@ select.form-control option,
 .nutrition-editor h4, .storage-editor h4, .nutrition-editor > .kitchen-equipment-hint { grid-column:1 / -1; }
 .storage-notes { grid-column:1 / -1; }
 .rating-range { width:100%; accent-color:var(--warning,#fbbf24); }
-.ingredient-extra-fields { display:grid; grid-template-columns:1fr 1.2fr; gap:10px; padding:8px 0 14px 34px; }
+.ingredient-extra-fields { display:grid; grid-column:1 / -1; grid-template-columns:1fr 1.2fr; gap:10px; padding:8px 0 14px 34px; }
 .ingredient-extra-fields .kitchen-equipment-hint { grid-column:1 / -1; margin:0; }
 .step-extra-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; margin-top:10px; }
 .prep-ahead-step-label { display:flex; align-items:center; gap:7px; min-height:42px; color:var(--text-muted,#94a3b8); font-size:.82rem; }
