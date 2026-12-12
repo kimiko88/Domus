@@ -32,17 +32,23 @@ describe('useAuditStore', () => {
           created_at: '2026-10-04T12:00:00Z'
         }
       ],
-      total: 1
+      total: 1,
+      page: 1,
+      page_size: 10,
+      total_pages: 1
     }
 
     vi.spyOn(apiClient, 'get').mockResolvedValueOnce(mockData)
 
     const store = useAuditStore()
-    await store.fetchAuditLogs(50)
+    await store.fetchAuditLogs(1, 10)
 
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/audit', { limit: 50 })
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/audit', { page: 1, page_size: 10 })
     expect(store.entries).toEqual(mockData.entries)
     expect(store.total).toBe(1)
+    expect(store.page).toBe(1)
+    expect(store.pageSize).toBe(10)
+    expect(store.totalPages).toBe(1)
     expect(store.loading).toBe(false)
     expect(store.error).toBeNull()
   })
