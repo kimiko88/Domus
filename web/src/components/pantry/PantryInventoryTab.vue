@@ -10,16 +10,18 @@ import {
   AlertTriangle,
   Clock,
   ShoppingCart,
+  ChefHat,
   MapPin,
   Check
 } from '@lucide/vue'
-import type { PantryItem, PantryCategory, PantryLocation } from '../../api/types'
+import type { PantryItem, PantryCategory, PantryLocation, Recipe } from '../../api/types'
 import { apiClient } from '../../api/client'
 
 const { t } = useI18n()
 
 interface Props {
   items: PantryItem[]
+  recipes?: Recipe[]
   loading?: boolean
 }
 
@@ -61,6 +63,10 @@ const locations: { key: PantryLocation | 'all'; label: string }[] = [
   { key: 'pantry', label: 'Dispensa' },
   { key: 'cellar', label: 'Cantina' }
 ]
+
+function getSourceRecipeTitle(recipeId: string): string {
+  return props.recipes?.find(recipe => recipe.id === recipeId)?.title || t('pantry.view.sourceRecipeUnavailable')
+}
 
 const filteredItems = computed(() => {
   return props.items.filter((item) => {
@@ -293,6 +299,10 @@ async function addToShoppingList(item: PantryItem) {
         </div>
 
         <h4 class="item-title">{{ item.name }}</h4>
+        <div v-if="item.source_recipe_id" class="source-recipe-label">
+          <ChefHat :size="13" />
+          <span>{{ t('pantry.view.leftoverFromRecipe', { title: getSourceRecipeTitle(item.source_recipe_id) }) }}</span>
+        </div>
 
         <div class="meta-row">
           <span class="location-tag">
@@ -565,6 +575,7 @@ async function addToShoppingList(item: PantryItem) {
   color: var(--danger, #ef4444);
 }
 
+.source-recipe-label { display:flex; align-items:center; gap:5px; margin:-5px 0 10px; color:var(--primary,#60a5fa); font-size:.75rem; line-height:1.35; }
 .item-title {
   font-size: 1.05rem;
   font-weight: 600;
