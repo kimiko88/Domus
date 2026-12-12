@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Plus,
@@ -16,12 +16,16 @@ import {
 } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe } from '../../api/types'
 import { apiClient } from '../../api/client'
+import PaginationControls from '../ui/PaginationControls.vue'
 
 const { t } = useI18n()
 
 interface Props {
   items: PantryItem[]
   recipes?: Recipe[]
+  itemsTotal?: number
+  itemsPage?: number
+  itemsPageSize?: number
   loading?: boolean
 }
 
@@ -34,6 +38,9 @@ const emit = defineEmits<{
   (e: 'adjust-qty', id: string, delta: number): void
   (e: 'set-qty', id: string, quantity: number): void
   (e: 'toast', msg: string): void
+  (e: 'filter-change', filters: { category: PantryCategory | 'all'; location: PantryLocation | 'all'; search: string }): void
+  (e: 'page-change', page: number): void
+  (e: 'page-size-change', pageSize: number): void
 }>()
 
 const searchQuery = ref('')
@@ -68,20 +75,21 @@ function getSourceRecipeTitle(recipeId: string): string {
   return props.recipes?.find(recipe => recipe.id === recipeId)?.title || t('pantry.view.sourceRecipeUnavailable')
 }
 
-const filteredItems = computed(() => {
-  return props.items.filter((item) => {
-    if (selectedCategory.value !== 'all' && item.category !== selectedCategory.value) {
-      return false
-    }
-    if (selectedLocation.value !== 'all' && item.location !== selectedLocation.value) {
-      return false
-    }
-    if (searchQuery.value.trim()) {
-      const q = searchQuery.value.toLowerCase()
-      return item.name.toLowerCase().includes(q) || (item.barcode && item.barcode.includes(q))
-    }
-    return true
-  })
+const filteredItems = computed(() => props.items)
+
+let filterTimer: ReturnType<typeof setTimeout> | undefined
+watch([searchQuery, selectedCategory, selectedLocation], () => {
+  if (filterTimer) clearTimeout(filterTimer)
+  filterTimer = setTimeout(() => {
+    emit('filter-change', {
+      category: selectedCategory.value,
+      location: selectedLocation.value,
+      search: searchQuery.value.trim()
+    })
+  }, 250)
+})
+onBeforeUnmount(() => {
+  if (filterTimer) clearTimeout(filterTimer)
 })
 
 function getCategoryBadge(cat: PantryCategory): { label: string; emoji: string } {
@@ -393,6 +401,15 @@ async function addToShoppingList(item: PantryItem) {
         </div>
       </div>
     </div>
+    <PaginationControls
+      v-if="(props.itemsTotal ?? props.items.length) > 0"
+      :page="props.itemsPage ?? 1"
+      :page-size="props.itemsPageSize ?? 25"
+      :total="props.itemsTotal ?? props.items.length"
+      :loading="props.loading"
+      @page-change="(page) => emit('page-change', page)"
+      @page-size-change="(size) => emit('page-size-change', size)"
+    />
   </div>
 </template>
 
