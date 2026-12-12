@@ -326,13 +326,31 @@ function openEditRecipe(recipe: Recipe) {
   isRecipeModalOpen.value = true
 }
 
+function normalizeRecipeTitle(title: string): string {
+  return title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+}
+
 async function handleSaveRecipe(payload: Partial<Recipe>) {
-  if (recipeToEdit.value) {
-    await pantryStore.updateRecipe(recipeToEdit.value.id, payload)
-    showToast(t('pantry.view.recipeUpdated'))
-  } else {
-    await pantryStore.createRecipe(payload)
-    showToast(t('pantry.view.recipeCreated'))
+  const title = payload.title ?? ''
+  const duplicate = pantryStore.recipes.some(recipe =>
+    recipe.id !== recipeToEdit.value?.id &&
+    normalizeRecipeTitle(recipe.title) === normalizeRecipeTitle(title)
+  )
+  if (duplicate) {
+    showToast(t('pantry.view.duplicateRecipeTitle'))
+    return
+  }
+
+  try {
+    if (recipeToEdit.value) {
+      await pantryStore.updateRecipe(recipeToEdit.value.id, payload)
+      showToast(t('pantry.view.recipeUpdated'))
+    } else {
+      await pantryStore.createRecipe(payload)
+      showToast(t('pantry.view.recipeCreated'))
+    }
+  } catch {
+    showToast(t('pantry.view.duplicateRecipeTitle'))
   }
 }
 
@@ -556,6 +574,7 @@ async function handleDeleteMeal(id: string) {
       >
         <ChefHat :size="18" />
         <span>{{ t('pantry.view.recipesTab') }}</span>
+        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipes.length }}</span>
         <span v-if="pantryStore.cookableCount > 0" class="badge-cookable">
           {{ pantryStore.cookableCount }} {{ t('pantry.view.cookableRecipes') }}
         </span>
