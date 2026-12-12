@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   ChefHat,
   Plus,
@@ -10,9 +11,12 @@ import {
   Calendar,
   Edit2,
   Trash2,
-  Sparkles
+  Sparkles,
+  Upload
 } from '@lucide/vue'
 import type { Recipe, RecipeCategory, CookableRecipeResult } from '../../api/types'
+import type { RecipeImportPayload } from '../../utils/recipeImport'
+import RecipeJsonImportModal from './RecipeJsonImportModal.vue'
 
 interface Props {
   recipes: Recipe[]
@@ -21,12 +25,16 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+const { t } = useI18n()
+const isRecipeImportOpen = ref(false)
+const existingRecipeTitles = computed(() => props.recipes.map((recipe) => recipe.title))
 
 const emit = defineEmits<{
   (e: 'add-recipe'): void
   (e: 'edit-recipe', recipe: Recipe): void
   (e: 'delete-recipe', id: string): void
   (e: 'schedule-recipe', recipe: Recipe): void
+  (e: 'import-recipes', recipes: RecipeImportPayload[]): void
 }>()
 
 const selectedCategory = ref<RecipeCategory | 'all'>('all')
@@ -144,6 +152,15 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           </span>
         </label>
 
+        <button
+          type="button"
+          class="btn btn-import"
+          data-testid="recipe-import-open"
+          @click="isRecipeImportOpen = true"
+        >
+          <Upload :size="18" />
+          <span>{{ t('pantry.view.recipeImport.openButton') }}</span>
+        </button>
         <button
           type="button"
           class="btn btn-primary"
@@ -327,6 +344,12 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       </div>
     </div>
   </div>
+  <RecipeJsonImportModal
+    :is-open="isRecipeImportOpen"
+    :existing-titles="existingRecipeTitles"
+    @close="isRecipeImportOpen = false"
+    @import="(recipes) => emit('import-recipes', recipes)"
+  />
 </template>
 
 <style scoped>
@@ -756,6 +779,12 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   cursor: pointer;
   border: none;
 }
+.btn-import {
+  background: var(--bg-surface-hover, rgba(255,255,255,.07));
+  color: var(--text-main, #f8fafc);
+  border: 1px solid var(--border-card, rgba(255,255,255,.16));
+}
+.btn-import:hover { border-color: var(--primary, #3b82f6); color: var(--primary, #60a5fa); }
 .btn-primary {
   background: var(--primary, #3b82f6);
   color: #fff;

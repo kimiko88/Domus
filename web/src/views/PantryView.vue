@@ -18,6 +18,7 @@ import PantryItemModal from '../components/pantry/PantryItemModal.vue'
 import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
 import type { PantryItem, Recipe, MealPlan, MealType } from '../api/types'
+import type { RecipeImportPayload } from '../utils/recipeImport'
 
 const { t } = useI18n()
 const pantryStore = usePantryStore()
@@ -205,6 +206,27 @@ async function handleSaveRecipe(payload: Partial<Recipe>) {
   } else {
     await pantryStore.createRecipe(payload)
     showToast(t('pantry.view.recipeCreated'))
+  }
+}
+
+
+async function handleImportRecipes(payloads: RecipeImportPayload[]) {
+  try {
+    const result = await pantryStore.createRecipesBulk(payloads)
+    if (result.failedTitle) {
+      if (result.created.length > 0) {
+        showToast(t('pantry.view.recipeImport.partialSuccess', {
+          count: result.created.length,
+          title: result.failedTitle
+        }))
+      } else {
+        showToast(t('pantry.view.recipeImport.failed', { title: result.failedTitle }))
+      }
+      return
+    }
+    showToast(t('pantry.view.recipeImport.success', { count: result.created.length }))
+  } catch {
+    showToast(t('pantry.view.recipeImport.failed', { title: '' }))
   }
 }
 
@@ -407,6 +429,7 @@ async function handleDeleteMeal(id: string) {
         @edit-recipe="openEditRecipe"
         @delete-recipe="handleDeleteRecipe"
         @schedule-recipe="handleScheduleRecipe"
+        @import-recipes="handleImportRecipes"
       />
 
       <!-- 3. Meal Calendar -->

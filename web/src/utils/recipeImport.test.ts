@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { validateRecipeImportJson } from './recipeImport'
+
+const validRecipe = {
+  title: 'Pasta al pomodoro',
+  description: 'Un primo semplice.',
+  category: 'first_course',
+  portions_base: 2,
+  prep_time_minutes: 10,
+  cook_time_minutes: 15,
+  ingredients: [
+    { name: 'Pasta', quantity: 180, unit: 'g' },
+    { name: 'Passata di pomodoro', quantity: 200, unit: 'g', is_optional: false }
+  ],
+  steps: [
+    { text: 'Portare a ebollizione l’acqua.', time_minutes: 5 },
+    { text: 'Cuocere la pasta e condirla.', time_minutes: 10 }
+  ]
+}
+
+function documentWith(recipes: unknown[]) {
+  return JSON.stringify({ format: 'domus.recipe-import', version: 1, recipes })
+}
+
+describe('recipe JSON import validation', () => {
+  it('accepts the documented format and converts steps to internal instructions JSON', () => {
+    const result = validateRecipeImportJson(documentWith([validRecipe]))
+    expect(result.issues).toEqual([])
+    expect(result.recipes).toHaveLength(1)
+    expect(result.recipes[0]).toMatchObject({
+      title: 'Pasta al pomodoro',
+      category: 'first_course',
+      portions_base: 2,
+      ingredients: [
+        { name: 'Pasta', quantity: 180, unit: 'g', is_optional: false },
+        { name: 'Passata di pomodoro', quantity: 200, unit: 'g', is_optional: false }
+      ]
+    })
+    expect(JSON.parse(result.recipes[0].instructions)).toEqual([
+      { step: 1, text: 'Portare a ebollizione l’acqua.', time_minutes: 5 },
+      { step: 2, text: 'Cuocere la pasta e condirla.', time_minutes: 10 }
+    ])
+  })
+
+  it('rejects malformed JSON and unsupported format versions', () => {
+    expect(validateRecipeImportJson('{').issues[0].code).toBe('invalidJson')
+    const result = validateRecipeImportJson(JSON.stringify({
+      format: 'other', version: 2, recipes: [validRecipe]
+    }))
+    expect(result.issues.map(issue => issue.code)).toContain('invalidFormat')
+    expect(result.issues.map(issue => issue.code)).toContain('invalidVersion')
+    expect(result.recipes).toEqual([])
+  })
+
+  it('rejects unsupported units, categories, non-positive quantities and unknown fields', () => {
+    const invalid = {
+      ...validRecipe,
+      category: 'soup',
+      unexpected: 'not supported',
+      ingredients: [{ name: 'Pasta', quantity: 0, unit: 'cup' }]
+    }
+    const result = validateRecipeImportJson(documentWith([invalid]))
+    const paths = result.issues.map(issue => issue.path)
+    expect(paths).toContain('$.recipes[0].unexpected')
+    expect(paths).toContain('$.recipes[0].category')
+    expect(paths).toContain('$.recipes[0].ingredients[0].unit')
+    expect(paths).toContain('$.recipes[0].ingredients[0].quantity')
+    expect(result.recipes).toEqual([])
+  })
+
+  it('blocks duplicate titles within the file and existing in the cookbook', () => {
+    const duplicate = { ...validRecipe, title: ' pasta al pomodoro ' }
+    const withinFile = validateRecipeImportJson(documentWith([validRecipe, duplicate]))
+    expect(withinFile.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
+    const existing = validateRecipeImportJson(documentWith([validRecipe]), ['PASTA AL POMODORO'])
+    expect(existing.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
+  })
+
+  it('does not expose partially valid recipes if any recipe has an error', () => {
+    const result = validateRecipeImportJson(documentWith([
+      validRecipe, { ...validRecipe, title: '', portions_base: 0 }
+    ]))
+    expect(result.issues.length).toBeGreaterThan(0)
+    expect(result.recipes).toEqual([])
+  })
+})

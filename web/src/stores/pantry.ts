@@ -255,6 +255,41 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
+
+  async function createRecipesBulk(drafts: Partial<Recipe>[]): Promise<{ created: Recipe[]; failedTitle?: string }> {
+    const created: Recipe[] = []
+    let failedTitle: string | undefined
+    loading.value = true
+    error.value = null
+    try {
+      for (const draft of drafts) {
+        try {
+          const recipe = await apiClient.post<Recipe>('/api/v1/recipes', draft)
+          created.push(recipe)
+        } catch {
+          failedTitle = draft.title || i18n.global.t('pantry.view.recipeImport.unknownRecipe')
+          error.value = i18n.global.t('common.errors.createFailed')
+          break
+        }
+      }
+
+      // Re-read to reconcile even when a failed network response reached the server.
+      try {
+        const latest = await apiClient.get<Recipe[]>('/api/v1/recipes')
+        recipes.value = latest ?? []
+      } catch {
+        if (created.length > 0) {
+          const createdIds = new Set(created.map((recipe) => recipe.id))
+          recipes.value = [...created.slice().reverse(), ...recipes.value.filter((recipe) => !createdIds.has(recipe.id))]
+        }
+      }
+      await fetchCookableRecipes()
+      return { created, failedTitle }
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function updateRecipe(id: string, recipe: Partial<Recipe>): Promise<Recipe> {
     try {
       loading.value = true
@@ -525,6 +560,7 @@ export const usePantryStore = defineStore('pantry', () => {
     fetchRecipes,
     fetchCookableRecipes,
     createRecipe,
+    createRecipesBulk,
     updateRecipe,
     deleteRecipe,
     fetchMealPlans,

@@ -1,0 +1,48 @@
+{
+  "format": "domus.recipe-import",
+  "version": 1,
+  "recipes": [
+    {
+      "title": "Pasta al pomodoro",
+      "description": "Un primo semplice per tutti i giorni.",
+      "category": "first_course",
+      "portions_base": 2,
+      "prep_time_minutes": 10,
+      "cook_time_minutes": 15,
+      "ingredients": [
+        {
+          "name": "Pasta",
+          "quantity": 180,
+          "unit": "g",
+          "is_optional": false
+        },
+        {
+          "name": "Passata di pomodoro",
+          "quantity": 200,
+          "unit": "g",
+          "is_optional": false
+        },
+        {
+          "name": "Olio extravergine di oliva",
+          "quantity": 15,
+          "unit": "ml",
+          "is_optional": true
+        }
+      ],
+      "steps": [
+        {
+          "text": "Porta a ebollizione l’acqua e sala.",
+          "time_minutes": 5
+        },
+        {
+          "text": "Cuoci la pasta secondo il tempo indicato.",
+          "time_minutes": 10
+        },
+        {
+          "text": "Condisci con la salsa di pomodoro e servi.",
+          "time_minutes": 5
+        }
+      ]
+    }
+  ]
+}

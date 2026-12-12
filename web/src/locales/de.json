@@ -3822,7 +3822,50 @@
         "filterExpiring": "Bald ablaufende Artikel filtern",
         "showCookable": "Heute kochbare Rezepte anzeigen"
       },
-      "cookableRecipes": "zubereitbare Rezepte"
+      "cookableRecipes": "zubereitbare Rezepte",
+      "recipeImport": {
+        "openButton": "JSON importieren",
+        "title": "Rezepte aus JSON importieren",
+        "version": "Domus-Rezeptformat · v1",
+        "description": "Wähle eine JSON-Datei oder füge ihren Inhalt ein. Domus prüft alle Rezepte und zeigt vor dem Speichern eine Vorschau.",
+        "chooseFile": "JSON-Datei auswählen",
+        "downloadTemplate": "JSON-Vorlage herunterladen",
+        "pasteLabel": "Oder JSON hier einfügen",
+        "placeholder": "Füge hier den Inhalt der JSON-Vorlage ein…",
+        "hint": "Die Datei muss das Format domus.recipe-import, Version 1, verwenden. Du kannst bis zu 50 Rezepte auf einmal importieren.",
+        "validationFailed": "Behebe diese Probleme vor dem Import:",
+        "moreErrors": "Und {count} weitere Probleme.",
+        "validCount": "{count} Rezepte geprüft. Es wurde noch nichts gespeichert.",
+        "preview": "Importvorschau",
+        "ingredients": "Zutaten",
+        "cancel": "Abbrechen",
+        "close": "Schließen",
+        "importCount": "{count} Rezepte importieren",
+        "success": "{count} Rezepte importiert.",
+        "partialSuccess": "{count} Rezepte importiert. Import bei folgendem Rezept angehalten: {title}.",
+        "failed": "Weitere Rezepte konnten nicht importiert werden. Rezept: {title}. Prüfe Verbindung und Kochbuch.",
+        "unknownRecipe": "Rezept ohne Titel",
+        "errors": {
+          "emptyInput": "Füge JSON ein oder wähle eine .json-Datei.",
+          "invalidJson": "Der Inhalt ist kein gültiges JSON.",
+          "expectedObject": "Ein JSON-Objekt wird erwartet.",
+          "missingRequired": "Ein Pflichtfeld fehlt oder ist leer.",
+          "expectedArray": "Ein JSON-Array wird erwartet.",
+          "expectedString": "Text wird erwartet.",
+          "expectedInteger": "Eine ganze Zahl wird erwartet.",
+          "invalidValue": "Dieser Wert wird vom Format nicht unterstützt.",
+          "outOfRange": "Wert außerhalb des zulässigen Bereichs.",
+          "tooFewEntries": "Mindestens ein Eintrag ist erforderlich.",
+          "tooManyEntries": "Die maximale Anzahl von Einträgen wurde überschritten.",
+          "stringTooLong": "Der Text überschreitet die maximale Länge.",
+          "duplicateTitle": "Ein Rezept mit diesem Titel ist in der Datei oder im Kochbuch bereits vorhanden.",
+          "unknownProperty": "Unbekanntes Feld. Entferne es oder nutze die dokumentierte Vorlage.",
+          "invalidFormat": "Das Format muss domus.recipe-import sein.",
+          "invalidVersion": "Nur Formatversion 1 wird unterstützt.",
+          "fileTooLarge": "Die JSON-Datei ist größer als 1 MB.",
+          "fileMustBeJson": "Wähle eine Datei mit der Erweiterung .json."
+        }
+      }
     }
   },
   "predictiveClimate": {

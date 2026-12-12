@@ -904,6 +904,23 @@ Non dedurre il PAO dalla sola data di scadenza: inserisci il periodo solo quando
 
 La Dispensa permette di registrare prodotti alimentari, quantità, unità, soglie di scorta e date di scadenza. Le viste di riepilogo e il ricettario usano le informazioni inserite: aggiorna le quantità quando consumi o acquisti prodotti per mantenere attendibili i suggerimenti.
 
+#### Importazione rapida di ricette in formato JSON
+
+Nella scheda **Ricettario** premi **Importa JSON**. Puoi selezionare un file JSON, incollare direttamente il contenuto oppure scaricare il template pronto da compilare. Domus valida l'intero documento e mostra l'elenco delle ricette riconosciute; il pulsante di importazione resta disabilitato finché esiste anche un solo errore. La conferma salva le ricette una alla volta tramite l'API del ricettario. Se la connessione si interrompe durante l'operazione, Domus segnala quante ricette sono state salvate e su quale si è fermata, senza dichiarare riuscita l'importazione completa.
+
+Il formato è versionato e rigoroso:
+- **format** deve essere **domus.recipe-import** e **version** deve essere il numero **1**.
+- **recipes** è un array da 1 a 50 ricette. Ogni ricetta richiede **title**, **category**, **portions_base**, **prep_time_minutes**, **cook_time_minutes** e almeno un **ingredient**.
+- Le categorie ammesse sono **first_course**, **main_course**, **side_dish**, **single_dish**, **breakfast**, **dessert** e **snack**.
+- Ogni ingrediente richiede **name**, **quantity** numerica positiva e **unit**. Le unità ammesse sono **g**, **kg**, **pz**, **ml**, **l** e **pack**. **is_optional** è facoltativo e, se omesso, vale **false**.
+- **steps** è facoltativo; se presente contiene oggetti con **text** e **time_minutes** (facoltativo, predefinito a zero). I passaggi vengono convertiti nel formato interno **instructions** già utilizzato dal ricettario.
+- **description** è facoltativa. Il file è limitato a 1 MB. I campi sconosciuti sono rifiutati per evitare importazioni ambigue.
+- Non inserire ID, **pantry_item_id**, **recipe_id**, timestamp o quantità di magazzino: sono dati specifici della singola installazione e non fanno parte del formato portabile.
+
+I titoli vengono confrontati senza distinzione tra maiuscole/minuscole e spazi esterni: se una ricetta esiste già nel ricettario o compare due volte nel file, l'intero documento viene bloccato prima del salvataggio. Correggi il JSON e ripeti la validazione.
+
+**Template e schema:** [template JSON scaricabile](../web/public/templates/recipe-import.template.json), [esempio JSON](examples/recipe-import.example.json) e [JSON Schema v1](schemas/recipe-import-v1.schema.json). Il validatore nell'interfaccia applica gli stessi vincoli essenziali dello schema.
+
 ### Terapie familiari e assunzioni programmate
 
 La pianificazione delle terapie è distinta dall'inventario delle confezioni. Un amministratore o un operatore autorizzato può creare una terapia associando un medicinale a un membro della famiglia. La scheda richiede destinatario, dose descrittiva, almeno un orario, data iniziale e data finale; consente di aggiungere istruzioni e di scegliere se notificare la famiglia. Gli orari sono configurabili fino al limite previsto dall'interfaccia.
