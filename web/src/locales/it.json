@@ -19,7 +19,7 @@
     "no_data": "Nessun dato disponibile",
     "skipToContent": "Salta al contenuto principale",
     "offlineReconnecting": "Connessione all'hub locale interrotta. Riconnessione automatica in corso...",
-    "done": "Fatto",,
+    "done": "Fatto",
     "pagination": {
       "label": "Paginazione",
       "summary": "Visualizzati {start}–{end} di {total}",
