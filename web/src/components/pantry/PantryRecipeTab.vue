@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChefHat,
@@ -43,11 +43,6 @@ const onlyCookable = ref(false)
 const searchQuery = ref('')
 const viewMode = ref<'cards' | 'titles'>('cards')
 const selectedRecipeIds = ref<string[]>([])
-const allFilteredSelected = computed(() =>
-  filteredRecipes.value.length > 0 &&
-  filteredRecipes.value.every((recipe) => selectedRecipeIds.value.includes(recipe.id))
-)
-
 function toggleRecipeSelection(id: string) {
   selectedRecipeIds.value = selectedRecipeIds.value.includes(id)
     ? selectedRecipeIds.value.filter((selectedId) => selectedId !== id)
@@ -67,7 +62,6 @@ function toggleAllFilteredRecipes() {
 function deleteSelectedRecipes() {
   if (selectedRecipeIds.value.length === 0) return
   emit('delete-recipes', [...selectedRecipeIds.value])
-  selectedRecipeIds.value = []
 }
 
 const categories: { key: RecipeCategory | 'all'; label: string }[] = [
@@ -114,6 +108,19 @@ const filteredRecipes = computed(() => {
     return true
   })
 })
+
+const allFilteredSelected = computed(() =>
+  filteredRecipes.value.length > 0 &&
+  filteredRecipes.value.every((recipe) => selectedRecipeIds.value.includes(recipe.id))
+)
+
+watch(
+  () => props.recipes.map((recipe) => recipe.id),
+  (currentIds) => {
+    const current = new Set(currentIds)
+    selectedRecipeIds.value = selectedRecipeIds.value.filter((id) => current.has(id))
+  }
+)
 
 function getCategoryLabel(cat: RecipeCategory): string {
   switch (cat) {
