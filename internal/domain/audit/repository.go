@@ -7,6 +7,11 @@ import (
 )
 
 // Repository is the domain port for recording and querying audit logs.
+// PagedRepository provides bounded audit queries and the total matching entry count.
+type PagedRepository interface {
+	ListPage(ctx context.Context, limit, offset int) ([]*Entry, int, error)
+}
+
 type Repository interface {
 	Record(ctx context.Context, entry *Entry) error
 	List(ctx context.Context, limit int) ([]*Entry, error)
