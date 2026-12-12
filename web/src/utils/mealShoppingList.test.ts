@@ -68,14 +68,22 @@ describe('weekly meal shopping list', () => {
     ])
   })
 
-  it('uses the linked pantry item when names differ and avoids negative quantities', () => {
-    const meals = [{
-      recipe: recipe('Pasta', [{ name: 'Passata', quantity: 200, unit: 'g', pantry_item_id: 'p-1' }]),
-      persons_count: 2
-    }]
+  it('aggregates ingredient aliases linked to the same pantry item before subtracting stock', () => {
+    const meals = [
+      {
+        recipe: recipe('Pasta', [{ name: 'Passata', quantity: 200, unit: 'g', pantry_item_id: 'p-1' }]),
+        persons_count: 2
+      },
+      {
+        recipe: recipe('Pizza', [{ name: 'Polpa di pomodoro', quantity: 200, unit: 'g', pantry_item_id: 'p-1' }]),
+        persons_count: 2
+      }
+    ]
 
     expect(calculateMissingShoppingItems(meals, [
       stock('Polpa di pomodoro', 250, 'g', 'p-1')
-    ])).toEqual([])
+    ])).toEqual([
+      { name: 'Polpa di pomodoro', quantity: 150, unit: 'g' }
+    ])
   })
 })
