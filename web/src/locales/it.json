@@ -3817,7 +3817,7 @@
         "ingredientAllergensLabel": "Allergeni dell'ingrediente",
         "ingredientAllergensPlaceholder": "Es. latte, uova, frutta a guscio",
         "substitutionsLabel": "Sostituzioni e quantità equivalenti",
-        "substitutionsPlaceholder": "Una per riga: nome | quantità | unità | nota",
+        "substitutionsPlaceholder": "Una per riga: nome | quantità | unità | nota | allergeni (facoltativi, separati da virgola)",
         "substitutionsHint": "Una per riga: nome | quantità | unità | nota | allergeni (separati da virgola). Es.: Bevanda di avena | 200 | ml | Non zuccherata | soia",
         "allergensLabel": "Allergeni presenti nella ricetta",
         "allergensPlaceholder": "Es. glutine, latte, uova, soia",
