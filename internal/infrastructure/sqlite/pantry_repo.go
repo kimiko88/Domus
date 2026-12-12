@@ -370,6 +370,11 @@ func (r *PantryRepository) GetRecipe(ctx context.Context, id string) (*domain.Re
 func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Recipe) error {
 	recipe.UpdatedAt = time.Now().UTC()
 
+	appliancesJSON, err := marshalRecipeList(recipe.Appliances)
+	if err != nil { return err }
+	equipmentJSON, err := marshalRecipeList(recipe.Equipment)
+	if err != nil { return err }
+
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
