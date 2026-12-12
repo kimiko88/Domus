@@ -4207,6 +4207,7 @@
     "failureTitle": "Could not archive document",
     "failureMessage": "Check the link, PDF format and permissions.",
     "tooLargeTitle": "File too large",
-    "tooLargeMessage": "The maximum file size is 12 MiB."
+    "tooLargeMessage": "The maximum file size is 12 MiB.",
+    "categoryLabel": "Category"
   }
 }
