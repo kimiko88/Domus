@@ -3975,7 +3975,10 @@
         "leftoversSaved": "Leftovers added to your pantry inventory.",
         "leftoversSaveFailed": "Could not save leftovers.",
         "leftoverExpiryManual": "This recipe does not specify a storage duration for this location. Set the expiry date manually in the pantry item.",
-        "leftoversSuffix": "leftovers"
+        "leftoversSuffix": "leftovers",
+        "stockAvailable": "Available in pantry",
+        "stockMissing": "Missing from pantry",
+        "useOriginalIngredient": "Use original ingredient"
       },
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
