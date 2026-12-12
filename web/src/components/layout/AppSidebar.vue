@@ -95,6 +95,7 @@ const macroSections: NavMacroSection[] = [
       { name: 'Armadietto Farmaci', labelKey: 'nav.medicines', path: '/medicines', icon: Pill },
       { name: 'Faccende', labelKey: 'nav.chores', path: '/chores', icon: CheckSquare },
       { name: 'Impianti & Manutenzioni', labelKey: 'nav.homeCare', path: '/home-care', icon: Wrench },
+      { name: 'Manuali elettrodomestici', labelKey: 'nav.manuals', path: '/manuals', icon: BookOpen },
       { name: 'Bilancio Casa', labelKey: 'nav.finance', path: '/finance', icon: Wallet },
       { name: 'Famiglia', labelKey: 'nav.family', path: '/family', icon: Users }
     ]
