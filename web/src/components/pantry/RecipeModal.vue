@@ -30,7 +30,7 @@ const emit = defineEmits<{
   (e: 'save', payload: Partial<Recipe>): void
 }>()
 
-export interface RecipeStep {
+interface RecipeStep {
   id: string
   step: number
   text: string
