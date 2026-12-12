@@ -3841,7 +3841,8 @@
         "personalNotesPlaceholder": "Eigene Varianten, Beobachtungen und Tipps...",
         "familyRatingLabel": "Familienbewertung",
         "stepImageURLLabel": "Foto-URL des Schritts",
-        "stepPrepAheadLabel": "Dieser Schritt kann vorbereitet werden"
+        "stepPrepAheadLabel": "Dieser Schritt kann vorbereitet werden",
+        "ingredientQuantityRequired": "Die Menge jeder Zutat muss größer als null sein."
       },
       "kpis": {
         "totalItems": "Vorratsartikel",
