@@ -144,56 +144,62 @@ func (r *FinanceRepository) Delete(ctx context.Context, id string) error {
 }
 
 // List queries expenses according to filter options.
-func (r *FinanceRepository) List(ctx context.Context, f finance.Filter) ([]*finance.Expense, error) {
+func financeWhere(filter finance.Filter) (string, []any) {
 	var whereClauses []string
-	var args []interface{}
+	var args []any
 
-	if f.Category != nil {
+	if filter.Category != nil {
 		whereClauses = append(whereClauses, "category = ?")
-		args = append(args, string(*f.Category))
+		args = append(args, string(*filter.Category))
 	}
-	if f.Subcategory != nil {
+	if filter.Subcategory != nil {
 		whereClauses = append(whereClauses, "subcategory = ?")
-		args = append(args, string(*f.Subcategory))
+		args = append(args, string(*filter.Subcategory))
 	}
-	if f.StartDate != nil {
+	if filter.StartDate != nil {
 		whereClauses = append(whereClauses, "expense_date >= ?")
-		args = append(args, f.StartDate.UTC().Format(time.RFC3339))
+		args = append(args, filter.StartDate.UTC().Format(time.RFC3339))
 	}
-	if f.EndDate != nil {
+	if filter.EndDate != nil {
 		whereClauses = append(whereClauses, "expense_date <= ?")
-		args = append(args, f.EndDate.UTC().Format(time.RFC3339))
+		args = append(args, filter.EndDate.UTC().Format(time.RFC3339))
 	}
-	if f.IsFixed != nil {
+	if filter.IsFixed != nil {
 		whereClauses = append(whereClauses, "is_fixed = ?")
-		if *f.IsFixed {
+		if *filter.IsFixed {
 			args = append(args, 1)
 		} else {
 			args = append(args, 0)
 		}
 	}
-	if f.PayerUserID != nil && *f.PayerUserID != "" {
+	if filter.PayerUserID != nil && *filter.PayerUserID != "" {
 		whereClauses = append(whereClauses, "payer_user_id = ?")
-		args = append(args, *f.PayerUserID)
+		args = append(args, *filter.PayerUserID)
+	}
+	if search := strings.TrimSpace(filter.Search); search != "" {
+		pattern := "%" + strings.ToLower(search) + "%"
+		whereClauses = append(whereClauses, "(LOWER(title) LIKE ? OR LOWER(COALESCE(notes, '')) LIKE ? OR LOWER(COALESCE(payment_method, '')) LIKE ?)")
+		args = append(args, pattern, pattern, pattern)
 	}
 
+	if len(whereClauses) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(whereClauses, " AND "), args
+}
+
+func (r *FinanceRepository) List(ctx context.Context, f finance.Filter) ([]*finance.Expense, error) {
+	where, args := financeWhere(f)
 	query := `
 		SELECT id, title, amount, currency, category, subcategory,
 		       expense_date, is_fixed, payment_method, payer_user_id,
 		       notes, recurring_frequency, contract_expiry_date,
 		       energy_kwh, gas_smc, food_waste_value, created_at, updated_at
-		FROM expenses
-	`
-	if len(whereClauses) > 0 {
-		query += " WHERE " + strings.Join(whereClauses, " AND ")
-	}
-	query += " ORDER BY expense_date DESC"
+		FROM expenses` + where + " ORDER BY expense_date DESC, id DESC"
 
 	if f.Limit > 0 {
-		query += fmt.Sprintf(" LIMIT %d", f.Limit)
-		if f.Offset > 0 {
-			query += fmt.Sprintf(" OFFSET %d", f.Offset)
-		}
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, f.Limit, max(0, f.Offset))
 	}
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -202,7 +208,7 @@ func (r *FinanceRepository) List(ctx context.Context, f finance.Filter) ([]*fina
 	}
 	defer rows.Close()
 
-	var result []*finance.Expense
+	result := make([]*finance.Expense, 0)
 	for rows.Next() {
 		exp, err := scanExpense(rows)
 		if err != nil {
@@ -211,6 +217,47 @@ func (r *FinanceRepository) List(ctx context.Context, f finance.Filter) ([]*fina
 		result = append(result, exp)
 	}
 	return result, rows.Err()
+}
+
+// ListPage returns one filtered page and a COUNT computed with identical criteria.
+func (r *FinanceRepository) ListPage(ctx context.Context, filter finance.Filter, limit, offset int) ([]*finance.Expense, int, error) {
+	where, args := financeWhere(filter)
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM expenses"+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("finance_repo: failed to count expenses: %w", err)
+	}
+	if limit != 10 && limit != 25 && limit != 100 {
+		limit = 25
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := `
+		SELECT id, title, amount, currency, category, subcategory,
+		       expense_date, is_fixed, payment_method, payer_user_id,
+		       notes, recurring_frequency, contract_expiry_date,
+		       energy_kwh, gas_smc, food_waste_value, created_at, updated_at
+		FROM expenses` + where + " ORDER BY expense_date DESC, id DESC LIMIT ? OFFSET ?"
+	pageArgs := append(append([]any{}, args...), limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, pageArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("finance_repo: failed to query expense page: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]*finance.Expense, 0, limit)
+	for rows.Next() {
+		exp, scanErr := scanExpense(rows)
+		if scanErr != nil {
+			return nil, 0, scanErr
+		}
+		items = append(items, exp)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
 }
 
 // GetSummary calculates aggregated financial metrics, category breakdown, 12-month trends, and budget stats.
