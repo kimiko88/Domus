@@ -9,7 +9,8 @@ import type {
   MedicineTherapy,
   MedicineTherapyIntake,
   AIFARecord,
-  DatamatrixParseResult
+  DatamatrixParseResult,
+  PaginatedResponse
 } from '../api/types'
 
 export const useMedicineStore = defineStore('medicine', () => {
@@ -18,6 +19,10 @@ export const useMedicineStore = defineStore('medicine', () => {
   const therapies = ref<MedicineTherapy[]>([])
   const therapyIntakes = ref<Record<string, MedicineTherapyIntake[]>>({})
   const aifaSearchResults = ref<AIFARecord[]>([])
+  const medicinesTotal = ref(0)
+  const medicinesPage = ref(1)
+  const medicinesPageSize = ref(25)
+  const medicineStats = ref({ total: 0, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 })
 
   const selectedLocation = ref<MedicineLocation | 'all'>('all')
   const selectedStatus = ref<'all' | 'expired' | 'expiring_7d' | 'expiring_30d' | 'cold_chain' | 'low_stock'>('all')
@@ -28,90 +33,49 @@ export const useMedicineStore = defineStore('medicine', () => {
 
   // --- COMPUTED ---
 
-  const totalCount = computed(() => medicines.value.length)
+  const totalCount = computed(() => medicinesTotal.value || medicineStats.value.total)
 
-  const expiredCount = computed(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    return medicines.value.filter((m) => m.effective_expiration_date < today).length
-  })
+  const expiredCount = computed(() => medicineStats.value.expired)
 
-  const expiringCount = computed(() => {
-    const today = new Date()
-    const in30d = new Date()
-    in30d.setDate(today.getDate() + 30)
-    const todayStr = today.toISOString().slice(0, 10)
-    const in30dStr = in30d.toISOString().slice(0, 10)
+  const expiringCount = computed(() => medicineStats.value.expiring)
 
-    return medicines.value.filter((m) => {
-      return m.effective_expiration_date >= todayStr && m.effective_expiration_date <= in30dStr
-    }).length
-  })
+  const coldChainCount = computed(() => medicineStats.value.cold_chain)
+  const lowStockCount = computed(() => medicineStats.value.low_stock)
 
-  const coldChainCount = computed(() => {
-    return medicines.value.filter((m) => m.requires_cold_chain).length
-  })
-
-  const lowStockCount = computed(() => {
-    return medicines.value.filter((m) => m.min_threshold > 0 && m.quantity <= m.min_threshold).length
-  })
-
-  const filteredMedicines = computed(() => {
-    const todayStr = new Date().toISOString().slice(0, 10)
-    const in7d = new Date()
-    in7d.setDate(new Date().getDate() + 7)
-    const in7dStr = in7d.toISOString().slice(0, 10)
-
-    const in30d = new Date()
-    in30d.setDate(new Date().getDate() + 30)
-    const in30dStr = in30d.toISOString().slice(0, 10)
-
-    return medicines.value.filter((m) => {
-      // Filter location
-      if (selectedLocation.value !== 'all' && m.location !== selectedLocation.value) {
-        return false
-      }
-
-      // Filter status
-      if (selectedStatus.value === 'expired') {
-        if (m.effective_expiration_date >= todayStr) return false
-      } else if (selectedStatus.value === 'expiring_7d') {
-        if (m.effective_expiration_date < todayStr || m.effective_expiration_date > in7dStr) return false
-      } else if (selectedStatus.value === 'expiring_30d') {
-        if (m.effective_expiration_date < todayStr || m.effective_expiration_date > in30dStr) return false
-      } else if (selectedStatus.value === 'cold_chain') {
-        if (!m.requires_cold_chain) return false
-      } else if (selectedStatus.value === 'low_stock') {
-        if (!(m.min_threshold > 0 && m.quantity <= m.min_threshold)) return false
-      }
-
-      // Filter search
-      if (searchQuery.value.trim()) {
-        const q = searchQuery.value.toLowerCase().trim()
-        const matchName = m.name.toLowerCase().includes(q)
-        const matchIngredient = m.active_ingredient?.toLowerCase().includes(q) ?? false
-        const matchAic = m.aic?.includes(q) ?? false
-        const matchLot = m.lot_number?.toLowerCase().includes(q) ?? false
-        if (!matchName && !matchIngredient && !matchAic && !matchLot) {
-          return false
-        }
-      }
-
-      return true
-    })
-  })
+  const filteredMedicines = computed(() => medicines.value)
 
   // --- ACTIONS ---
 
-  async function fetchMedicines() {
+  async function fetchMedicines(options: { page?: number; pageSize?: number } = {}) {
     loading.value = true
     error.value = null
     try {
-      const data = await apiClient.get<Medicine[]>('/api/v1/medicines')
-      medicines.value = data || []
+      const page = Math.max(1, options.page ?? medicinesPage.value)
+      const pageSize = [10, 25, 100].includes(options.pageSize ?? medicinesPageSize.value)
+        ? (options.pageSize ?? medicinesPageSize.value)
+        : 25
+      const params: Record<string, string | number> = { page, page_size: pageSize }
+      if (selectedLocation.value !== 'all') params.location = selectedLocation.value
+      if (selectedStatus.value !== 'all') params.status = selectedStatus.value
+      if (searchQuery.value.trim()) params.q = searchQuery.value.trim()
+      const response = await apiClient.get<PaginatedResponse<Medicine>>('/api/v1/medicines', params)
+      medicines.value = response.items ?? []
+      medicinesTotal.value = response.total ?? medicines.value.length
+      medicinesPage.value = response.page ?? page
+      medicinesPageSize.value = response.page_size ?? pageSize
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
+      throw err
     } finally {
       loading.value = false
+    }
+  }
+
+  async function fetchSummary(): Promise<void> {
+    try {
+      medicineStats.value = await apiClient.get<typeof medicineStats.value>('/api/v1/medicines/summary')
+    } catch (err: any) {
+      console.warn('Impossibile recuperare il riepilogo farmaci:', err)
     }
   }
 
@@ -304,6 +268,10 @@ export const useMedicineStore = defineStore('medicine', () => {
     therapies,
     therapyIntakes,
     aifaSearchResults,
+    medicinesTotal,
+    medicinesPage,
+    medicinesPageSize,
+    medicineStats,
     selectedLocation,
     selectedStatus,
     searchQuery,
@@ -316,6 +284,7 @@ export const useMedicineStore = defineStore('medicine', () => {
     lowStockCount,
     filteredMedicines,
     fetchMedicines,
+    fetchSummary,
     fetchAlerts,
     fetchTherapies,
     createTherapy,
