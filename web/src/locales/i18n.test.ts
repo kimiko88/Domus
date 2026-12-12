@@ -60,6 +60,7 @@ describe('Localization (i18n)', () => {
       ['pantry', 'view', 'recipeEditor', 'recipeMetadataTitle'],
       ['pantry', 'view', 'recipeEditor', 'ingredientAllergensLabel'],
       ['pantry', 'view', 'recipeEditor', 'substitutionsLabel'],
+      ['pantry', 'view', 'recipeEditor', 'substitutionsPlaceholder'],
       ['pantry', 'view', 'recipeEditor', 'substitutionsHint'],
       ['pantry', 'view', 'recipeEditor', 'allergensHint'],
       ['pantry', 'view', 'recipeEditor', 'nutritionSection'],
