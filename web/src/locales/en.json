@@ -3841,7 +3841,8 @@
         "personalNotesPlaceholder": "Your variations, observations and tips...",
         "familyRatingLabel": "Family rating",
         "stepImageURLLabel": "Step photo URL",
-        "stepPrepAheadLabel": "This step can be prepared ahead"
+        "stepPrepAheadLabel": "This step can be prepared ahead",
+        "ingredientQuantityRequired": "Each ingredient quantity must be greater than zero."
       },
       "kpis": {
         "totalItems": "Pantry items",
