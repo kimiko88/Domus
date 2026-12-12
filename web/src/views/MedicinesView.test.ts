@@ -62,9 +62,17 @@ describe('MedicinesView.vue', () => {
     }
   ]
 
+  const pagedMedicines = () => ({
+    items: mockMedicines,
+    total: mockMedicines.length,
+    page: 1,
+    page_size: 25,
+    total_pages: 1
+  })
+
   it('renders page header and medicine cards', async () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       return Promise.resolve([])
     })
@@ -181,7 +189,7 @@ describe('MedicinesView.vue', () => {
 
   it('allows consuming a dose and calls apiClient.post', async () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       return Promise.resolve([])
     })
     vi.mocked(apiClient.post).mockResolvedValue({
@@ -203,7 +211,7 @@ describe('MedicinesView.vue', () => {
   it('creates a therapy for a selected family member with times and a date range', async () => {
     const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
       if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
@@ -260,7 +268,7 @@ describe('MedicinesView.vue', () => {
   it('opens the therapy planner from the cabinet header and lets an administrator select the medicine', async () => {
     const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
       if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
@@ -316,7 +324,7 @@ describe('MedicinesView.vue', () => {
       scheduled_time: '08:00', status: 'pending', created_at: new Date().toISOString()
     }
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       if (url === '/api/v1/medicines/therapies') return Promise.resolve([therapy])
       if (url === `/api/v1/medicines/therapies/${therapy.id}/intakes`) return Promise.resolve([intake])
@@ -345,7 +353,7 @@ describe('MedicinesView.vue', () => {
       created_at: new Date().toISOString(), updated_at: new Date().toISOString()
     }
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       if (url === '/api/v1/medicines/therapies') return Promise.resolve([therapy])
       if (url === '/api/v1/family/members') return Promise.resolve({ members: [], total: 0 })
@@ -365,7 +373,7 @@ describe('MedicinesView.vue', () => {
   it('requires an explicit end date before saving a therapy', async () => {
     const member = { id: 'member-anna', username: 'Anna', role: 'viewer', enabled: true, created_at: '2026-01-01T00:00:00Z' }
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/api/v1/medicines') return Promise.resolve(mockMedicines)
+      if (url === '/api/v1/medicines') return Promise.resolve(pagedMedicines())
       if (url === '/api/v1/medicines/alerts') return Promise.resolve([])
       if (url === '/api/v1/medicines/therapies') return Promise.resolve([])
       if (url === '/api/v1/family/members') return Promise.resolve({ members: [member], total: 1 })
