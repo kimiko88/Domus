@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChefHat,
@@ -19,22 +19,29 @@ import type { Recipe, RecipeCategory, CookableRecipeResult } from '../../api/typ
 import type { RecipeImportPayload } from '../../utils/recipeImport'
 import RecipeJsonImportModal from './RecipeJsonImportModal.vue'
 import RecipeCookModal from './RecipeCookModal.vue'
+import PaginationControls from '../ui/PaginationControls.vue'
 
 interface Props {
   recipes: Recipe[]
   cookableResults: CookableRecipeResult[]
+  recipesTotal?: number
+  recipesPage?: number
+  recipesPageSize?: number
   loading?: boolean
 }
 
 const props = defineProps<Props>()
 const { t } = useI18n()
+const recipesTotal = computed(() => props.recipesTotal ?? props.recipes.length)
+const recipesPage = computed(() => props.recipesPage ?? 1)
+const recipesPageSize = computed(() => props.recipesPageSize ?? 25)
 const isRecipeImportOpen = ref(false)
 const existingRecipeTitles = computed(() => props.recipes.map((recipe) => recipe.title))
 const favoritesStorageKey = 'domus.pantry.recipe-favorites.v1'
 const favoriteRecipeIds = ref<string[]>([])
 const showFavoritesOnly = ref(false)
 const openedRecipe = ref<Recipe | null>(null)
-const favoriteCount = computed(() => props.recipes.filter(recipe => isFavorite(recipe.id)).length)
+const favoriteCount = computed(() => favoriteRecipeIds.value.length)
 
 onMounted(() => {
   try {
@@ -68,6 +75,9 @@ const emit = defineEmits<{
   (e: 'delete-recipes', ids: string[]): void
   (e: 'schedule-recipe', recipe: Recipe): void
   (e: 'import-recipes', recipes: RecipeImportPayload[]): void
+  (e: 'filter-change', filters: { category: RecipeCategory | 'all'; search: string; excludeAllergens: string[]; favoriteIds?: string[] }): void
+  (e: 'page-change', page: number): void
+  (e: 'page-size-change', pageSize: number): void
 }>()
 
 const selectedCategory = ref<RecipeCategory | 'all'>('all')
@@ -128,32 +138,33 @@ const cookableMap = computed(() => {
   return map
 })
 
-const filteredRecipes = computed(() => {
-  return props.recipes.filter((rec) => {
-    if (showFavoritesOnly.value && !isFavorite(rec.id)) return false
-    const recipeAllergens = [...new Set([...(rec.allergens ?? []), ...(rec.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])])]
-    if (selectedAllergens.value.some(allergen => recipeAllergens.includes(allergen))) return false
-    if (selectedCategory.value !== 'all' && rec.category !== selectedCategory.value) {
-      return false
-    }
+const filteredRecipes = computed(() => props.recipes.filter((recipe) => {
+  if (showFavoritesOnly.value && !isFavorite(recipe.id)) return false
+  if (onlyCookable.value) {
+    const cookable = cookableMap.value.get(recipe.id)
+    if (!cookable?.is_cookable) return false
+  }
+  return true
+}))
 
-    const cookable = cookableMap.value.get(rec.id)
-    if (onlyCookable.value) {
-      if (!cookable || !cookable.is_cookable) {
-        return false
-      }
-    }
-
-    if (searchQuery.value.trim()) {
-      const q = searchQuery.value.toLowerCase()
-      const titleMatch = rec.title.toLowerCase().includes(q)
-      const ingMatch = rec.ingredients?.some((i) => i.name.toLowerCase().includes(q))
-      const tagMatch = rec.tags?.some(tag => tag.toLowerCase().includes(q))
-      const allergenMatch = recipeAllergens.some(allergen => allergen.toLowerCase().includes(q))
-      return titleMatch || ingMatch || tagMatch || allergenMatch
-    }
-    return true
-  })
+let filterTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  [selectedCategory, searchQuery, selectedAllergens, showFavoritesOnly, favoriteRecipeIds],
+  () => {
+    if (filterTimer) clearTimeout(filterTimer)
+    filterTimer = setTimeout(() => {
+      emit('filter-change', {
+        category: selectedCategory.value,
+        search: searchQuery.value.trim(),
+        excludeAllergens: [...selectedAllergens.value],
+        favoriteIds: showFavoritesOnly.value ? [...favoriteRecipeIds.value] : undefined
+      })
+    }, 250)
+  },
+  { deep: true }
+)
+onBeforeUnmount(() => {
+  if (filterTimer) clearTimeout(filterTimer)
 })
 
 const allFilteredSelected = computed(() =>
@@ -256,7 +267,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
     </div>
 
     <div class="recipe-overview">
-      <strong data-testid="recipe-total-count">{{ t('pantry.view.recipeCount', { count: props.recipes.length }) }}</strong>
+      <strong data-testid="recipe-total-count">{{ t('pantry.view.recipeCount', { count: recipesTotal }) }}</strong>
       <div class="recipe-overview-actions">
         <button
           type="button"
@@ -315,7 +326,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       <p class="empty-desc">
         {{ onlyCookable ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.' : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
       </p>
-      <div v-if="props.recipes.length === 0" class="empty-import-callout">
+      <div v-if="recipesTotal === 0" class="empty-import-callout">
         <p>{{ t('pantry.view.recipeImport.emptyImportHint') }}</p>
         <button
           type="button"
@@ -526,6 +537,15 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
         </div>
       </div>
     </div>
+  <PaginationControls
+    v-if="recipesTotal > 0"
+    :page="recipesPage"
+    :page-size="recipesPageSize"
+    :total="recipesTotal"
+    :loading="props.loading"
+    @page-change="(page) => emit('page-change', page)"
+    @page-size-change="(size) => emit('page-size-change', size)"
+  />
   </div>
   <RecipeCookModal :is-open="!!openedRecipe" :recipe="openedRecipe" @close="openedRecipe = null" />
   <RecipeJsonImportModal
