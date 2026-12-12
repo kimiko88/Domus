@@ -648,6 +648,21 @@ func (r *PantryRepository) ListRecipesPage(ctx context.Context, filter domain.Re
 		)`)
 		args = append(args, search, search, search, search, search)
 	}
+	if filter.OnlyCookable {
+		where.WriteString(` AND NOT EXISTS (
+			SELECT 1
+			FROM recipe_ingredients ri
+			LEFT JOIN pantry_items pi
+			  ON pi.id = ri.pantry_item_id
+			  OR (
+			    lower(pi.name) = lower(ri.name)
+			    AND NOT EXISTS (SELECT 1 FROM pantry_items by_id WHERE by_id.id = ri.pantry_item_id)
+			  )
+			WHERE ri.recipe_id = recipes.id
+			  AND ri.is_optional = 0
+			  AND (pi.id IS NULL OR pi.quantity < ri.quantity)
+		)`)
+	}
 	if filter.FilterIDs {
 		if len(filter.IDs) == 0 {
 			return []domain.Recipe{}, 0, nil
