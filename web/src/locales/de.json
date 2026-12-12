@@ -3975,7 +3975,10 @@
         "leftoversSaved": "Reste wurden zum Vorrat hinzugefügt.",
         "leftoversSaveFailed": "Reste konnten nicht gespeichert werden.",
         "leftoverExpiryManual": "Für diesen Aufbewahrungsort ist keine Dauer im Rezept angegeben. Legen Sie das Ablaufdatum beim Vorratsartikel manuell fest.",
-        "leftoversSuffix": "Reste"
+        "leftoversSuffix": "Reste",
+        "stockAvailable": "Im Vorrat vorhanden",
+        "stockMissing": "Nicht ausreichend vorhanden",
+        "useOriginalIngredient": "Ursprüngliche Zutat verwenden"
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",
