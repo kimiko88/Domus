@@ -4,6 +4,7 @@ import en from './en.json'
 // remaining hard-coded copy is migrated to vue-i18n.
 let ru = {
   ...en,
+  common: { ...en.common, pagination: { label: "Постраничная навигация", summary: "Показано {start}–{end} из {total}", perPage: "На странице", previous: "Назад", next: "Далее", pageOf: "Страница {page} из {pages}" } },
   maintenanceAutomation: {...en.maintenanceAutomation, ...{"title": "Автоматические связи",
     "createChore": "Автоматически создать семейную задачу",
     "createAppointment": "Автоматически добавить встречу в календарь",
