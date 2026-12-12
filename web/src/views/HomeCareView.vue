@@ -443,12 +443,12 @@ async function uploadDocument() {
         asset_id: documentForm.value.asset_id,
         maintenance_id: documentForm.value.maintenance_id
       })
-      notify.success('PDF importato', 'Il file originale è stato scaricato e salvato nell’archivio Domus.')
+      notify.success(t('manuals.importedTitle'), t('manuals.importedMessage'))
     } else {
       const file = selectedFile.value
       if (!file) return
       if (file.size > 12 * 1024 * 1024) {
-        notify.error('File troppo grande', 'La dimensione massima è 12 MiB.')
+        notify.error(t('manuals.tooLargeTitle'), t('manuals.tooLargeMessage'))
         return
       }
       const body = new FormData()
@@ -458,7 +458,7 @@ async function uploadDocument() {
       if (documentForm.value.asset_id) body.append('asset_id', documentForm.value.asset_id)
       if (documentForm.value.maintenance_id) body.append('maintenance_id', documentForm.value.maintenance_id)
       await apiClient.request<HomeCareDocument>('/api/v1/home-care/documents', { method: 'POST', body })
-      notify.success('Documento archiviato', 'Il file è collegato alla scheda selezionata.')
+      notify.success(t('manuals.uploadedTitle'), t('manuals.uploadedMessage'))
     }
     showDocumentForm.value = false
     selectedFile.value = null
@@ -468,7 +468,7 @@ async function uploadDocument() {
     if (fileInput.value) fileInput.value.value = ''
     await loadData()
   } catch (error: any) {
-    notify.error('Archiviazione non riuscita', error?.message || 'Controlla il link, il formato PDF e i permessi.')
+    notify.error(t('manuals.failureTitle'), error?.message || t('manuals.failureMessage'))
   } finally {
     saving.value = false
   }
@@ -539,8 +539,8 @@ onMounted(loadData)
     <header class="page-header">
       <div>
         <div class="eyebrow">DOMUS · CASA</div>
-        <h1>{{ props.manualsOnly ? 'Manuali di elettrodomestici e prodotti' : 'Impianti e manutenzioni' }}</h1>
-        <p>{{ props.manualsOnly ? 'Raccogli in un solo posto manuali, istruzioni e PDF originali dei prodotti acquistati.' : 'Un unico registro per impianti, scadenze, consumi, documenti ed emergenze.' }}</p>
+        <h1>{{ props.manualsOnly ? t('manuals.title') : t('homeCare.title', 'Impianti e manutenzioni') }}</h1>
+        <p>{{ props.manualsOnly ? t('manuals.description') : t('homeCare.subtitle', 'Un unico registro per impianti, scadenze, consumi, documenti ed emergenze.') }}</p>
       </div>
       <button class="action-btn secondary" type="button" :disabled="loading" @click="loadData">
         <RefreshCw :size="16" :class="{ spinning: loading }" />
@@ -697,29 +697,29 @@ onMounted(loadData)
 
     <section v-else-if="props.manualsOnly || activeTab === 'documents'" class="tab-content">
       <div class="section-heading">
-        <div><h2>{{ props.manualsOnly ? 'Manuali dei prodotti' : 'Archivio documentale' }}</h2><p>{{ props.manualsOnly ? 'PDF scaricati e conservati localmente oppure caricati dal telefono.' : 'Manuali, fatture, garanzie, certificazioni e documentazione degli impianti.' }}</p></div>
-        <button v-if="auth.isAdmin" class="action-btn primary" type="button" @click="openDocumentForm()"><UploadCloud :size="16" /> Aggiungi manuale o documento</button>
+        <div><h2>{{ props.manualsOnly ? t('manuals.sectionTitle') : t('manuals.archiveTitle') }}</h2><p>{{ props.manualsOnly ? t('manuals.sectionDescription') : t('manuals.archiveDescription') }}</p></div>
+        <button v-if="auth.isAdmin" class="action-btn primary" type="button" @click="openDocumentForm()"><UploadCloud :size="16" /> {{ t('manuals.add') }}</button>
       </div>
-      <div class="document-note"><ShieldAlert :size="18" /><span>PDF, immagini e documenti fino a 12 MiB. I file vengono cifrati nel database; la compressione viene applicata solo quando riduce lo spazio occupato. I PDF da URL vengono scaricati e verificati prima del salvataggio.</span></div>
+      <div class="document-note"><ShieldAlert :size="18" /><span>{{ t('manuals.fileNote') }}</span></div>
       <div class="document-filters">
-        <input v-model="documentSearch" type="search" placeholder="Cerca per prodotto, marca, modello o nome del file" aria-label="Cerca manuali e documenti" />
-        <select v-model="documentCategoryFilter" aria-label="Filtra categoria documento">
-          <option value="all">Tutte le categorie</option>
-          <option value="manual">Manuali</option>
-          <option value="invoice">Fatture</option>
-          <option value="warranty">Garanzie</option>
-          <option value="certificate">Certificazioni</option>
-          <option value="installation">Installazione</option>
-          <option value="other">Altro</option>
+        <input v-model="documentSearch" type="search" :placeholder="t('manuals.search')" :aria-label="t('manuals.searchAria')" />
+        <select v-if="!props.manualsOnly" v-model="documentCategoryFilter" :aria-label="t('manuals.filterAria')">
+          <option value="all">{{ t('manuals.allCategories') }}</option>
+          <option value="manual">{{ t('manuals.categories.manual') }}</option>
+          <option value="invoice">{{ t('manuals.categories.invoice') }}</option>
+          <option value="warranty">{{ t('manuals.categories.warranty') }}</option>
+          <option value="certificate">{{ t('manuals.categories.certificate') }}</option>
+          <option value="installation">{{ t('manuals.categories.installation') }}</option>
+          <option value="other">{{ t('manuals.categories.other') }}</option>
         </select>
       </div>
       <div v-if="visibleDocuments.length" class="document-grid">
         <article v-for="item in visibleDocuments" :key="item.id" class="content-card document-card">
           <div class="document-icon"><FileText :size="22" /></div>
-          <div class="document-info"><span class="category-pill">{{ item.category }}</span><h3>{{ item.title }}</h3><p>{{ item.filename }}</p><small>{{ formatBytes(item.size_bytes) }} · {{ formatDate(item.created_at) }}</small>
-            <small v-if="item.asset_id">{{ assetName(item.asset_id) }}<span v-if="assetPurchasedAt(item.asset_id)"> · Acquistato il {{ assetPurchasedAt(item.asset_id) }}</span></small>
-            <small v-if="item.stored_size_bytes">Archiviazione: {{ formatBytes(item.stored_size_bytes) }}{{ item.content_encoding === 'gzip' ? ' · compresso' : '' }}</small>
-            <a v-if="item.source_url" class="source-link" :href="item.source_url" target="_blank" rel="noopener noreferrer">PDF originale <ExternalLink :size="13" /></a>
+          <div class="document-info"><span class="category-pill">{{ t('manuals.categories.' + item.category) }}</span><h3>{{ item.title }}</h3><p>{{ item.filename }}</p><small>{{ formatBytes(item.size_bytes) }} · {{ formatDate(item.created_at) }}</small>
+            <small v-if="item.asset_id">{{ assetName(item.asset_id) }}<span v-if="assetPurchasedAt(item.asset_id)"> · {{ t('manuals.purchasedOn', { date: assetPurchasedAt(item.asset_id) }) }}</span></small>
+            <small v-if="item.stored_size_bytes">{{ t('manuals.storage', { size: formatBytes(item.stored_size_bytes) }) }}{{ item.content_encoding === 'gzip' ? ' · ' + t('manuals.compressed') : '' }}</small>
+            <a v-if="item.source_url" class="source-link" :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ t('manuals.originalPdf') }} <ExternalLink :size="13" /></a>
           </div>
           <div class="document-actions">
             <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" @click="downloadDocument(item)"><Download :size="17" /></button>
@@ -727,7 +727,7 @@ onMounted(loadData)
           </div>
         </article>
       </div>
-      <div v-else class="empty-state"><FileText :size="30" /><strong>{{ documentSearch || documentCategoryFilter !== 'all' ? 'Nessun documento corrispondente' : 'Archivio ancora vuoto' }}</strong><span>{{ props.manualsOnly ? 'Aggiungi il manuale del tuo elettrodomestico caricando un PDF o incollando il link al PDF del produttore.' : 'Carica un manuale, una fattura di acquisto o una certificazione.' }}</span></div>
+      <div v-else class="empty-state"><FileText :size="30" /><strong>{{ documentSearch || documentCategoryFilter !== 'all' ? t('manuals.noResults') : props.manualsOnly ? t('manuals.emptyManualTitle') : t('manuals.emptyTitle') }}</strong><span>{{ props.manualsOnly ? t('manuals.emptyManualDescription') : t('manuals.emptyDescription') }}</span></div>
     </section>
 
     <section v-else-if="activeTab === 'emergencies'" class="tab-content">
@@ -844,7 +844,7 @@ onMounted(loadData)
         <div class="modal-heading"><div><h2>Nuovo impianto</h2><p>Registra i dati utili per manutenzione e garanzia.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showAssetForm = false"><X :size="18" /></button></div>
         <label>Nome impianto *<input v-model="assetForm.name" required maxlength="150" placeholder="Es. Caldaia piano terra" /></label>
         <div class="form-grid">
-          <label>Categoria<select v-model="assetForm.category"><option value="boiler">Caldaia</option><option value="air_conditioner">Climatizzatore</option><option value="filter">Filtro</option><option value="appliance">Elettrodomestico</option><option value="photovoltaic">Fotovoltaico</option><option value="electrical">Impianto elettrico</option><option value="plumbing">Idraulica</option><option value="safety">Sicurezza</option><option value="other">Altro</option></select></label>
+          <label>Categoria<select v-model="assetForm.category"><option value="boiler">Caldaia</option><option value="air_conditioner">Climatizzatore</option><option value="filter">Filtro</option><option value="appliance">Elettrodomestico</option><option value="photovoltaic">Fotovoltaico</option><option value="electrical">Impianto elettrico</option><option value="plumbing">Idraulica</option><option value="safety">Sicurezza</option><option value="other">{{ t('manuals.categories.other') }}</option></select></label>
           <label>Posizione<input v-model="assetForm.location" placeholder="Locale tecnico, cucina…" /></label>
           <label>Marca<input v-model="assetForm.manufacturer" /></label>
           <label>Modello<input v-model="assetForm.model" /></label>
@@ -868,7 +868,7 @@ onMounted(loadData)
         <label>Impianto<select v-model="maintenanceForm.asset_id"><option value="">Generale / non associato</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select></label>
         <label>Intervento *<input v-model="maintenanceForm.title" required maxlength="150" placeholder="Es. Revisione annuale caldaia" /></label>
         <div class="form-grid">
-          <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">Garanzia</option><option value="other">Altro</option></select></label>
+          <label>Tipo<select v-model="maintenanceForm.kind"><option value="inspection">Revisione / controllo</option><option value="cleaning">Pulizia</option><option value="filter">Sostituzione filtro</option><option value="repair">Riparazione</option><option value="warranty">{{ t('manuals.categories.warranty') }}</option><option value="other">{{ t('manuals.categories.other') }}</option></select></label>
           <label>Scadenza<input v-model="maintenanceForm.due_at" type="datetime-local" /></label>
           <label>Appuntamento tecnico<input v-model="maintenanceForm.appointment_at" type="datetime-local" /></label>
           <label>Ricorrenza<select v-model="maintenanceForm.recurrence"><option value="none">Nessuna</option><option value="monthly">Mensile</option><option value="yearly">Annuale</option><option value="weekly">Settimanale</option><option value="daily">Giornaliera</option></select></label>
@@ -898,23 +898,23 @@ onMounted(loadData)
 
     <div v-if="showDocumentForm" class="modal-backdrop" @click.self="showDocumentForm = false">
       <form class="modal-card document-modal-card" @submit.prevent="uploadDocument">
-        <div class="modal-heading"><div><h2>{{ documentSourceMode === 'url' ? 'Importa PDF originale' : 'Carica manuale o documento' }}</h2><p>Associa il documento a un prodotto per ritrovare subito marca, modello e data di acquisto.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
+        <div class="modal-heading"><div><h2>{{ documentSourceMode === 'url' ? t('manuals.importTitle') : t('manuals.uploadTitle') }}</h2><p>{{ t('manuals.modalDescription') }}</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
         <div class="document-source-switch" role="group" aria-label="Origine del documento">
-          <button type="button" :class="{ active: documentSourceMode === 'upload' }" @click="documentSourceMode = 'upload'">Carica dal telefono</button>
-          <button type="button" :class="{ active: documentSourceMode === 'url' }" @click="documentSourceMode = 'url'">Importa da link PDF</button>
+          <button type="button" :class="{ active: documentSourceMode === 'upload' }" @click="documentSourceMode = 'upload'">{{ t('manuals.uploadFromPhone') }}</button>
+          <button type="button" :class="{ active: documentSourceMode === 'url' }" @click="documentSourceMode = 'url'">{{ t('manuals.importFromLink') }}</button>
         </div>
         <label>Titolo<input v-model="documentForm.title" placeholder="Es. Manuale lavatrice" /></label>
         <div class="form-grid">
-          <label>Categoria<select v-model="documentForm.category"><option value="manual">Manuale</option><option value="invoice">Fattura</option><option value="warranty">Garanzia</option><option value="certificate">Certificazione</option><option value="installation">Installazione</option><option value="other">Altro</option></select></label>
-          <label>Prodotto / impianto<select v-model="documentForm.asset_id"><option value="">Nessuno</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }} · {{ [asset.manufacturer, asset.model].filter(Boolean).join(' ') }}</option></select></label>
+          <label>{{ t('manuals.categoryLabel') }}<select v-model="documentForm.category"><option value="manual">{{ t('manuals.categories.manual') }}</option><option value="invoice">{{ t('manuals.categories.invoice') }}</option><option value="warranty">{{ t('manuals.categories.warranty') }}</option><option value="certificate">{{ t('manuals.categories.certificate') }}</option><option value="installation">{{ t('manuals.categories.installation') }}</option><option value="other">{{ t('manuals.categories.other') }}</option></select></label>
+          <label>{{ t('manuals.productLabel') }}<select v-model="documentForm.asset_id"><option value="">{{ t('manuals.productNone') }}</option><option v-for="asset in assets" :key="asset.id" :value="asset.id">{{ asset.name }} · {{ [asset.manufacturer, asset.model].filter(Boolean).join(' ') }}</option></select></label>
         </div>
-        <label v-if="documentSourceMode === 'url'">Link PDF originale<input v-model="documentSourceURL" type="url" inputmode="url" autocomplete="url" required placeholder="https://produttore.it/manuale.pdf" /></label>
+        <label v-if="documentSourceMode === 'url'">{{ t('manuals.sourceURLLabel') }}<input v-model="documentSourceURL" type="url" inputmode="url" autocomplete="url" required placeholder="https://produttore.it/manuale.pdf" /></label>
         <template v-else>
-          <label>File *<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" required @change="onFileChange" /></label>
+          <label>{{ t('manuals.fileLabel') }}<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" required @change="onFileChange" /></label>
           <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
         </template>
-        <p v-if="documentSourceMode === 'url'" class="document-import-hint">Domus scarica il PDF e lo conserva in locale. Sono accettati solo link HTTPS pubblici che restituiscono un PDF valido.</p>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">Annulla</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? 'Archiviazione…' : documentSourceMode === 'url' ? 'Scarica e salva PDF' : 'Carica documento' }}</button></div>
+        <p v-if="documentSourceMode === 'url'" class="document-import-hint">{{ t('manuals.sourceHint') }}</p>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
       </form>
     </div>
   </div>
