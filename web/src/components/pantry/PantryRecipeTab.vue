@@ -762,11 +762,6 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   color: var(--danger, #ef4444); font-weight: 600; cursor: pointer;
 }
 .btn-danger:disabled { opacity: .45; cursor: not-allowed; }
-@media (max-width: 620px) {
-  .recipe-actions { grid-template-columns: minmax(0, 1fr); }
-  .recipe-card { padding: 16px; }
-}
-
 @media (max-width: 520px) {
   .recipe-title-list-toolbar { align-items: stretch; }
   .recipe-select-all { width: 100%; }
@@ -1048,6 +1043,11 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 .btn-schedule:hover {
   background: var(--primary, #3b82f6);
   color: #fff;
+}
+
+@media (max-width: 620px) {
+  .recipe-actions { grid-template-columns: minmax(0, 1fr); }
+  .recipe-card { padding: 16px; }
 }
 
 .empty-state {
