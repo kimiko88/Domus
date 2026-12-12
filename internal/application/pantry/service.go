@@ -214,6 +214,8 @@ type CreateRecipeRequest struct {
 	CookTimeMinutes int                       `json:"cook_time_minutes"`
 	Instructions    string                    `json:"instructions"`
 	ImageURL        *string                   `json:"image_url,omitempty"`
+	Appliances      []string                  `json:"appliances,omitempty"`
+	Equipment       []string                  `json:"equipment,omitempty"`
 	Ingredients     []RecipeIngredientRequest `json:"ingredients"`
 }
 
@@ -262,6 +264,8 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 		CookTimeMinutes: req.CookTimeMinutes,
 		Instructions:    req.Instructions,
 		ImageURL:        req.ImageURL,
+		Appliances:      req.Appliances,
+		Equipment:       req.Equipment,
 		Ingredients:     ingredients,
 		CreatedAt:       now,
 		UpdatedAt:       now,
@@ -314,6 +318,8 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	existing.CookTimeMinutes = req.CookTimeMinutes
 	existing.Instructions = req.Instructions
 	existing.ImageURL = req.ImageURL
+	existing.Appliances = req.Appliances
+	existing.Equipment = req.Equipment
 	existing.Ingredients = ingredients
 	existing.UpdatedAt = time.Now().UTC()
 
