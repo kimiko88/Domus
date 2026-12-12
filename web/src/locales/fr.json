@@ -3824,7 +3824,8 @@
       },
       "cookableRecipes": "recettes réalisables",
       "recipeImport": {
-        "openButton": "Importer JSON",
+        "openButton": "Importer des recettes (JSON)",
+        "emptyImportHint": "Pas encore de recettes ? Chargez un fichier JSON contenant une collection complète, vérifiez-la et importez-la en une seule fois.",
         "title": "Importer des recettes depuis JSON",
         "version": "Format de recettes Domus · v1",
         "description": "Choisissez un fichier JSON ou collez son contenu. Domus vérifie chaque recette et affiche un aperçu avant l’enregistrement.",

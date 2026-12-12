@@ -136,7 +136,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
         />
       </div>
 
-      <div class="toolbar-actions">
+      <div class="toolbar-actions" data-testid="recipe-toolbar-actions">
         <!-- Cookable Only Switch -->
         <label class="switch-control" title="Mostra solo le ricette che puoi preparare con gli alimenti attualmente in dispensa">
           <input
@@ -194,6 +194,18 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       <p class="empty-desc">
         {{ onlyCookable ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.' : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
       </p>
+      <div v-if="props.recipes.length === 0" class="empty-import-callout">
+        <p>{{ t('pantry.view.recipeImport.emptyImportHint') }}</p>
+        <button
+          type="button"
+          class="btn btn-import empty-import-button"
+          data-testid="recipe-import-empty-open"
+          @click="isRecipeImportOpen = true"
+        >
+          <Upload :size="18" />
+          <span>{{ t('pantry.view.recipeImport.openButton') }}</span>
+        </button>
+      </div>
       <button
         type="button"
         class="btn btn-primary"
@@ -393,7 +405,11 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 .toolbar-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-4, 16px);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .switch-control {
@@ -767,15 +783,50 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   margin: 0 0 20px 0;
 }
 
+.empty-import-callout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 440px);
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid var(--primary, #3b82f6);
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, var(--primary, #3b82f6) 8%, transparent);
+}
+
+.empty-import-callout p {
+  margin: 0;
+  color: var(--text-main, #f8fafc);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.empty-import-button {
+  width: 100%;
+  justify-content: center;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--primary, #60a5fa);
+  outline-offset: 3px;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 20px;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 16px;
   border-radius: var(--radius-md, 10px);
   font-size: 0.92rem;
   font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
   cursor: pointer;
   border: none;
 }
@@ -791,5 +842,51 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 }
 .btn-primary:hover {
   background: #2563eb;
+}
+
+@media (max-width: 760px) {
+  .toolbar-row {
+    align-items: stretch;
+  }
+
+  .search-box {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .toolbar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+
+  .switch-control {
+    grid-column: 1 / -1;
+    min-height: 40px;
+  }
+
+  .toolbar-actions .btn {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .empty-import-callout {
+    width: 100%;
+  }
+}
+
+@media (max-width: 400px) {
+  .toolbar-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .switch-control {
+    grid-column: auto;
+  }
 }
 </style>
