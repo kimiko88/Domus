@@ -82,6 +82,14 @@ func (r *choreRepo) List(ctx context.Context, f chore.Filter) ([]*chore.Chore, e
 		conditions = append(conditions, "area_id = ?")
 		args = append(args, f.AreaID)
 	}
+	if f.DueFrom != nil {
+		conditions = append(conditions, "due_date >= ?")
+		args = append(args, f.DueFrom.UTC().Format(time.RFC3339))
+	}
+	if f.DueBefore != nil {
+		conditions = append(conditions, "due_date < ?")
+		args = append(args, f.DueBefore.UTC().Format(time.RFC3339))
+	}
 
 	query := `
 		SELECT id, title, COALESCE(description, ''), COALESCE(area_id, ''), COALESCE(assigned_user_id, ''),
@@ -126,6 +134,14 @@ func (r *choreRepo) ListPage(ctx context.Context, f chore.Filter, limit, offset 
 	if f.AreaID != "" {
 		conditions = append(conditions, "area_id = ?")
 		args = append(args, f.AreaID)
+	}
+	if f.DueFrom != nil {
+		conditions = append(conditions, "due_date >= ?")
+		args = append(args, f.DueFrom.UTC().Format(time.RFC3339))
+	}
+	if f.DueBefore != nil {
+		conditions = append(conditions, "due_date < ?")
+		args = append(args, f.DueBefore.UTC().Format(time.RFC3339))
 	}
 	where := ""
 	if len(conditions) > 0 {
