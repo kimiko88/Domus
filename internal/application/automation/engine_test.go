@@ -316,7 +316,7 @@ func TestEngine_RestartMode(t *testing.T) {
 	repos, bus, engine, cleanup := setupEngineTest(t)
 	defer cleanup()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
 	auto := &automation.Automation{
@@ -328,32 +328,88 @@ func TestEngine_RestartMode(t *testing.T) {
 			{Platform: "event", EventType: "sensor.motion"},
 		},
 		Actions: []automation.Action{
-			{Type: "delay", DelayMs: 250}, // Long delay
+			{Type: "delay", DelayMs: 250},
 			{Type: "event", EventType: "light.off_after_delay"},
 		},
 	}
 	require.NoError(t, repos.Automations.Create(ctx, auto))
 
-	offEvents := 0
-	bus.Subscribe("light.off_after_delay", func(c context.Context, e events.Event) error {
-		offEvents++
+	// MemoryBus delivers published events on background workers. Use a channel
+	// rather than sharing a counter with the dispatcher goroutines.
+	offEvents := make(chan struct{}, 2)
+	unsub := bus.Subscribe("light.off_after_delay", func(_ context.Context, _ events.Event) error {
+		select {
+		case offEvents <- struct{}{}:
+		default:
+		}
 		return nil
 	})
+	defer unsub()
 
 	require.NoError(t, engine.Start(ctx))
 
-	// Trigger #1: starts 250ms sleep
-	_ = bus.Publish(ctx, events.Event{Type: "sensor.motion", OccurredAt: time.Now()})
+	// Trigger #1 and wait until its run record exists before sending #2. This
+	// guarantees the second trigger actually exercises cancellation of a run
+	// that has started, rather than racing the event-bus dispatcher.
+	require.NoError(t, bus.Publish(ctx, events.Event{Type: "sensor.motion", OccurredAt: time.Now()}))
+	firstRunDeadline := time.Now().Add(2 * time.Second)
+	firstRunStarted := false
+	for time.Now().Before(firstRunDeadline) {
+		runs, err := repos.Automations.ListRuns(ctx, auto.ID, 10)
+		require.NoError(t, err)
+		for _, run := range runs {
+			if run.Status == automation.RunStatusRunning {
+				firstRunStarted = true
+				break
+			}
+		}
+		if firstRunStarted {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.True(t, firstRunStarted, "first automation run did not start")
+	// Allow the first run to enter its delay action before restarting it.
 	time.Sleep(50 * time.Millisecond)
 
-	// Trigger #2: aborts #1 and restarts the 250ms timer
-	_ = bus.Publish(ctx, events.Event{Type: "sensor.motion", OccurredAt: time.Now()})
+	// Trigger #2 must cancel the first delay and start a fresh 250ms delay.
+	require.NoError(t, bus.Publish(ctx, events.Event{Type: "sensor.motion", OccurredAt: time.Now()}))
 
-	// Wait for the second one to finish
-	time.Sleep(350 * time.Millisecond)
+	// Verify the execution records, which is independent of the asynchronous
+	// delivery latency of the event subscriber.
+	secondRunDeadline := time.Now().Add(3 * time.Second)
+	var failedRun, completedRun bool
+	for time.Now().Before(secondRunDeadline) {
+		runs, err := repos.Automations.ListRuns(ctx, auto.ID, 10)
+		require.NoError(t, err)
+		failedRun, completedRun = false, false
+		for _, run := range runs {
+			failedRun = failedRun || run.Status == automation.RunStatusFailed
+			completedRun = completedRun || run.Status == automation.RunStatusCompleted
+		}
+		if len(runs) == 2 && failedRun && completedRun {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	require.True(t, failedRun, "the first run should be cancelled by restart")
+	require.True(t, completedRun, "the second run should complete")
+	runs, err := repos.Automations.ListRuns(ctx, auto.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 2, "each trigger should create exactly one run")
 
-	// Only 1 event should have been emitted because the first was canceled
-	assert.Equal(t, 1, offEvents)
+	// Wait for the action event through the event bus, then ensure the canceled
+	// run did not emit a second one.
+	select {
+	case <-offEvents:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the restarted run to emit its event")
+	}
+	select {
+	case <-offEvents:
+		t.Fatal("the canceled run emitted an event after restart")
+	case <-time.After(750 * time.Millisecond):
+	}
 }
 
 func TestEngine_DailyTimeTriggerDispatchesThermostatSetpoint(t *testing.T) {
