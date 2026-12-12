@@ -347,14 +347,14 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		return err
 	}
 
-	for _, ing := range recipe.Ingredients {
+	for position, ing := range recipe.Ingredients {
 		if ing.ID == "" {
 			ing.ID = "ing_" + uuid.New().String()
 		}
 		ingQuery := `
 			INSERT INTO recipe_ingredients (
-				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json, position
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 		opt := 0
 		if ing.IsOptional { opt = 1 }
@@ -372,6 +372,7 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 			opt,
 			ingredientAllergensJSON,
 			substitutionsJSON,
+			position,
 		)
 		if err != nil {
 			return err
@@ -475,7 +476,7 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		return err
 	}
 
-	for _, ing := range recipe.Ingredients {
+	for position, ing := range recipe.Ingredients {
 		if ing.ID == "" {
 			ing.ID = "ing_" + uuid.New().String()
 		}
@@ -487,8 +488,8 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		if err != nil { return err }
 		ingQuery := `
 			INSERT INTO recipe_ingredients (
-				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json, position
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 		_, err = tx.ExecContext(ctx, ingQuery,
 			ing.ID,
@@ -500,6 +501,7 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 			opt,
 			ingredientAllergensJSON,
 			substitutionsJSON,
+			position,
 		)
 		if err != nil {
 			return err
@@ -569,7 +571,7 @@ func (r *PantryRepository) loadRecipeIngredients(ctx context.Context, recipeID s
 		SELECT id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json
 		FROM recipe_ingredients
 		WHERE recipe_id = ?
-		ORDER BY id ASC
+		ORDER BY position ASC, id ASC
 	`
 	rows, err := r.db.QueryContext(ctx, query, recipeID)
 	if err != nil {
