@@ -132,6 +132,8 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 	if err := s.repo.CreatePantryItem(ctx, item); err != nil {
 		return nil, fmt.Errorf("pantry: failed to create item: %w", err)
 	}
+	// This flag only distinguishes omitted from explicitly supplied zero on insert.
+	item.UnitCostProvided = false
 
 	if item.IsLowStock() {
 		s.publishLowStockEvent(item)
