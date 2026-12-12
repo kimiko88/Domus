@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiClient, ApiError } from '../api/client'
 import {
@@ -17,7 +17,7 @@ import PantryMealCalendarTab from '../components/pantry/PantryMealCalendarTab.vu
 import PantryItemModal from '../components/pantry/PantryItemModal.vue'
 import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
-import type { PantryItem, Recipe, MealPlan, MealType } from '../api/types'
+import type { PantryItem, PantryCategory, PantryLocation, Recipe, RecipeCategory, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
 import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
 
@@ -26,6 +26,80 @@ const pantryStore = usePantryStore()
 
 type TabKey = 'inventory' | 'recipes' | 'calendar'
 const activeTab = ref<TabKey>('inventory')
+
+const inventoryFilters = ref({
+  category: 'all' as PantryCategory | 'all',
+  location: 'all' as PantryLocation | 'all',
+  search: ''
+})
+const recipeFilters = ref({
+  category: 'all' as RecipeCategory | 'all',
+  search: '',
+  excludeAllergens: [] as string[],
+  favoriteIds: undefined as string[] | undefined,
+  onlyCookable: false
+})
+
+async function loadInventoryPage(page = pantryStore.itemsPage, pageSize = pantryStore.itemsPageSize) {
+  await pantryStore.fetchPantryItems(
+    inventoryFilters.value.category,
+    inventoryFilters.value.location,
+    { search: inventoryFilters.value.search, page, pageSize }
+  )
+}
+
+async function loadRecipePage(page = pantryStore.recipesPage, pageSize = pantryStore.recipesPageSize) {
+  await pantryStore.fetchRecipes({
+    category: recipeFilters.value.category,
+    search: recipeFilters.value.search,
+    excludeAllergens: recipeFilters.value.excludeAllergens,
+    ids: recipeFilters.value.favoriteIds,
+    onlyCookable: recipeFilters.value.onlyCookable,
+    page,
+    pageSize
+  })
+  await pantryStore.fetchCookableRecipes(pantryStore.recipes.map(recipe => recipe.id))
+}
+
+function onInventoryFiltersChange(filters: typeof inventoryFilters.value) {
+  inventoryFilters.value = filters
+  void loadInventoryPage(1)
+}
+
+function onInventoryPageChange(page: number) {
+  void loadInventoryPage(page)
+}
+
+function onInventoryPageSizeChange(pageSize: number) {
+  void loadInventoryPage(1, pageSize)
+}
+
+function onRecipeFiltersChange(filters: {
+  category: RecipeCategory | 'all'
+  search: string
+  excludeAllergens: string[]
+  favoriteIds?: string[]
+  onlyCookable: boolean
+}) {
+  recipeFilters.value = {
+    ...filters,
+    excludeAllergens: [...filters.excludeAllergens],
+    favoriteIds: filters.favoriteIds ? [...filters.favoriteIds] : undefined
+  }
+  void loadRecipePage(1)
+}
+
+function onRecipePageChange(page: number) {
+  void loadRecipePage(page)
+}
+
+function onRecipePageSizeChange(pageSize: number) {
+  void loadRecipePage(1, pageSize)
+}
+
+watch(activeTab, tab => {
+  if (tab === 'recipes') void loadRecipePage(1)
+})
 
 // Modals
 const isItemModalOpen = ref(false)
@@ -230,11 +304,9 @@ function showToast(msg: string) {
 
 onMounted(async () => {
   await Promise.allSettled([
-    pantryStore.fetchPantryItems(),
+    loadInventoryPage(1),
     pantryStore.fetchExpiringItems(),
     pantryStore.fetchLowStockItems(),
-    pantryStore.fetchRecipes(),
-    pantryStore.fetchCookableRecipes(),
     pantryStore.fetchMealPlans()
   ])
 })
@@ -247,6 +319,7 @@ function onFilterExpiring() {
   activeTab.value = 'inventory'
 }
 function onGoRecipesCookable() {
+  recipeFilters.value.onlyCookable = true
   activeTab.value = 'recipes'
 }
 
@@ -589,7 +662,9 @@ async function handleDeleteMeal(id: string) {
       <PantryInventoryTab
         v-if="activeTab === 'inventory'"
         :items="pantryStore.items"
-        :recipes="pantryStore.recipes"
+        :items-total="pantryStore.itemsTotal"
+        :items-page="pantryStore.itemsPage"
+        :items-page-size="pantryStore.itemsPageSize"
         :loading="pantryStore.loading"
         @add-item="openAddItem"
         @edit-item="openEditItem"
@@ -597,6 +672,9 @@ async function handleDeleteMeal(id: string) {
         @adjust-qty="handleAdjustQty"
         @set-qty="handleSetQty"
         @toast="showToast"
+        @filter-change="onInventoryFiltersChange"
+        @page-change="onInventoryPageChange"
+        @page-size-change="onInventoryPageSizeChange"
       />
 
       <!-- 2. Recipes -->
@@ -604,6 +682,9 @@ async function handleDeleteMeal(id: string) {
         v-else-if="activeTab === 'recipes'"
         :recipes="pantryStore.recipes"
         :cookable-results="pantryStore.cookableRecipes"
+        :recipes-total="pantryStore.recipesTotal"
+        :recipes-page="pantryStore.recipesPage"
+        :recipes-page-size="pantryStore.recipesPageSize"
         :loading="pantryStore.loading"
         @add-recipe="openAddRecipe"
         @edit-recipe="openEditRecipe"
@@ -611,6 +692,9 @@ async function handleDeleteMeal(id: string) {
         @delete-recipes="handleDeleteRecipes"
         @schedule-recipe="handleScheduleRecipe"
         @import-recipes="handleImportRecipes"
+        @filter-change="onRecipeFiltersChange"
+        @page-change="onRecipePageChange"
+        @page-size-change="onRecipePageSizeChange"
       />
 
       <!-- 3. Meal Calendar -->
