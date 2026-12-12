@@ -18,6 +18,20 @@ type PantryRepository interface {
 	AdjustPantryQuantity(ctx context.Context, id string, delta float64) (*PantryItem, error)
 }
 
+// PantryItemListFilter contains server-side filters and bounds for inventory pages.
+type PantryItemListFilter struct {
+	Category Category
+	Location Location
+	Search   string
+	Limit    int
+	Offset   int
+}
+
+// PagedPantryItemRepository is an optional extension used by paginated HTTP list views.
+type PagedPantryItemRepository interface {
+	ListPantryItemsPage(ctx context.Context, filter PantryItemListFilter) ([]PantryItem, int, error)
+}
+
 // RecipeRepository abstracts persistence for culinary recipes and their ingredients.
 type RecipeRepository interface {
 	CreateRecipe(ctx context.Context, recipe *Recipe) error
@@ -25,6 +39,23 @@ type RecipeRepository interface {
 	UpdateRecipe(ctx context.Context, recipe *Recipe) error
 	DeleteRecipe(ctx context.Context, id string) error
 	ListRecipes(ctx context.Context, category RecipeCategory) ([]Recipe, error)
+}
+
+// RecipeListFilter contains search and pagination criteria for the recipe catalogue.
+type RecipeListFilter struct {
+	Category         RecipeCategory
+	Search           string
+	ExcludeAllergens []string
+	IDs              []string
+	FilterIDs        bool
+	Limit            int
+	Offset           int
+}
+
+// PagedRecipeRepository is an optional extension that avoids loading the complete
+// recipe catalogue and all of its ingredients for a single page request.
+type PagedRecipeRepository interface {
+	ListRecipesPage(ctx context.Context, filter RecipeListFilter) ([]Recipe, int, error)
 }
 
 // MealPlanRepository abstracts persistence for the household dining calendar.
