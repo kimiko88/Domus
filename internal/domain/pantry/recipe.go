@@ -40,6 +40,8 @@ type Recipe struct {
 	CookTimeMinutes int                `json:"cook_time_minutes"`
 	Instructions    string             `json:"instructions"`
 	ImageURL        *string            `json:"image_url,omitempty"`
+	Appliances      []string           `json:"appliances,omitempty"`
+	Equipment       []string           `json:"equipment,omitempty"`
 	Ingredients     []RecipeIngredient `json:"ingredients,omitempty"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
