@@ -59,10 +59,10 @@ export const useMedicineStore = defineStore('medicine', () => {
       if (selectedStatus.value !== 'all') params.status = selectedStatus.value
       if (searchQuery.value.trim()) params.q = searchQuery.value.trim()
       const response = await apiClient.get<PaginatedResponse<Medicine>>('/api/v1/medicines', params)
-      medicines.value = response.items ?? []
-      medicinesTotal.value = response.total ?? medicines.value.length
-      medicinesPage.value = response.page ?? page
-      medicinesPageSize.value = response.page_size ?? pageSize
+      medicines.value = response?.items ?? []
+      medicinesTotal.value = response?.total ?? medicines.value.length
+      medicinesPage.value = response?.page ?? page
+      medicinesPageSize.value = response?.page_size ?? pageSize
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
       throw err
@@ -73,7 +73,7 @@ export const useMedicineStore = defineStore('medicine', () => {
 
   async function fetchSummary(): Promise<void> {
     try {
-      medicineStats.value = await apiClient.get<typeof medicineStats.value>('/api/v1/medicines/summary')
+      medicineStats.value = (await apiClient.get<typeof medicineStats.value>('/api/v1/medicines/summary')) ?? { total: 0, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 }
     } catch (err: any) {
       console.warn('Impossibile recuperare il riepilogo farmaci:', err)
     }
