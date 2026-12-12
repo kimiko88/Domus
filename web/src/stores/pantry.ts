@@ -131,6 +131,39 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
+  // Explicit bulk workflows (e.g. moving completed shopping items into stock)
+  // can request the complete inventory. Ordinary page entry never calls this.
+  async function fetchAllPantryItems(): Promise<PantryItem[]> {
+    try {
+      loading.value = true
+      error.value = null
+      const allItems: PantryItem[] = []
+      let total = 0
+      let page = 1
+      do {
+        const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
+          page,
+          page_size: 100
+        })
+        const received = response.items ?? []
+        allItems.push(...received)
+        total = response.total ?? allItems.length
+        if (received.length === 0) break
+        page += 1
+      } while (allItems.length < total)
+      items.value = allItems
+      itemsTotal.value = total
+      itemsPage.value = 1
+      itemsPageSize.value = 100
+      return items.value
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.loadFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function fetchExpiringItems(days: number = 3): Promise<PantryItem[]> {
     try {
       const data = await apiClient.get<PantryItem[]>('/api/v1/pantry/expiring', { days })
@@ -642,6 +675,7 @@ export const usePantryStore = defineStore('pantry', () => {
     filteredRecipes,
     mealPlansByDate,
     fetchPantryItems,
+    fetchAllPantryItems,
     fetchExpiringItems,
     fetchLowStockItems,
     createPantryItem,
