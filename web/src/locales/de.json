@@ -3984,7 +3984,9 @@
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",
       "unitCostLabel": "Stückpreis (€ / {unit})",
-      "unitCostHint": "Preis pro Maßeinheit. Damit werden Rezeptkosten auch nach Verbrauch eines Teils des Vorrats geschätzt."
+      "unitCostHint": "Preis pro Maßeinheit. Damit werden Rezeptkosten auch nach Verbrauch eines Teils des Vorrats geschätzt.",
+      "leftoverFromRecipe": "Rest von: {title}",
+      "sourceRecipeUnavailable": "Rezept nicht mehr im Kochbuch"
     },
     "weeklyPlanStartDate": "Wochenbeginn",
     "weeklyPlanSelectedCount": "{count} Mahlzeiten ausgewählt",
