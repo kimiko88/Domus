@@ -484,7 +484,7 @@ func (h *HomeCareHandler) ImportDocumentFromURL(w http.ResponseWriter, r *http.R
 		MaintenanceID: strings.TrimSpace(req.MaintenanceID),
 		Title: title, Category: category, Filename: filename, ContentType: "application/pdf",
 		SizeBytes: int64(len(content)), SHA256: hex.EncodeToString(sum[:]), Content: content,
-		SourceURL: rawURL, CreatedAt: time.Now().UTC(),
+		SourceURL: sanitizeHomeDocumentSourceURL(rawURL), CreatedAt: time.Now().UTC(),
 	}
 	if err := h.service.CreateDocument(r.Context(), item); err != nil {
 		writeHomeCareValidationError(w, err)
@@ -492,6 +492,38 @@ func (h *HomeCareHandler) ImportDocumentFromURL(w http.ResponseWriter, r *http.R
 	}
 	item.Content = nil
 	writeJSON(w, http.StatusCreated, item)
+}
+
+func sanitizeHomeDocumentSourceURL(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	parsed.User = nil
+	parsed.Fragment = ""
+	query := parsed.Query()
+	for key := range query {
+		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "-", "_"), ".", "_"))
+		switch {
+		case strings.Contains(normalized, "token"),
+			strings.Contains(normalized, "secret"),
+			strings.Contains(normalized, "signature"),
+			strings.Contains(normalized, "credential"),
+			strings.Contains(normalized, "password"),
+			strings.Contains(normalized, "passwd"),
+			strings.Contains(normalized, "authorization"),
+			strings.Contains(normalized, "api_key"),
+			strings.Contains(normalized, "apikey"),
+			strings.Contains(normalized, "access_key"),
+			strings.Contains(normalized, "auth_code"),
+			normalized == "key",
+			normalized == "auth",
+			normalized == "code":
+			query.Del(key)
+		}
+	}
+	parsed.RawQuery = query.Encode()
+	return parsed.String()
 }
 
 func downloadPublicPDF(ctx context.Context, rawURL string) ([]byte, *url.URL, error) {
@@ -601,10 +633,21 @@ func isPublicDocumentIP(ip net.IP) bool {
 	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
 		return false
 	}
-	v4 := ip.To4()
-	if v4 == nil {
+	// Reject transition, documentation, benchmarking and special-purpose
+	// IPv6 ranges even when IsGlobalUnicast reports them as globally scoped.
+	if ip.To4() == nil {
+		for _, rawCIDR := range []string{
+			"64:ff9b::/96", "64:ff9b:1::/48", "100::/64",
+			"2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
+		} {
+			_, block, err := net.ParseCIDR(rawCIDR)
+			if err == nil && block.Contains(ip) {
+				return false
+			}
+		}
 		return true
 	}
+	v4 := ip.To4()
 	if v4[0] == 0 || v4[0] == 10 || v4[0] == 127 || v4[0] >= 224 ||
 		(v4[0] == 169 && v4[1] == 254) ||
 		(v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31) ||
