@@ -27,6 +27,13 @@ interface Props {
   recipesTotal?: number
   recipesPage?: number
   recipesPageSize?: number
+  filters?: {
+    category: RecipeCategory | 'all'
+    search: string
+    excludeAllergens: string[]
+    favoriteIds?: string[]
+    onlyCookable: boolean
+  }
   loading?: boolean
 }
 
@@ -80,12 +87,12 @@ const emit = defineEmits<{
   (e: 'page-size-change', pageSize: number): void
 }>()
 
-const selectedCategory = ref<RecipeCategory | 'all'>('all')
-const onlyCookable = ref(false)
-const searchQuery = ref('')
+const selectedCategory = ref<RecipeCategory | 'all'>(props.filters?.category ?? 'all')
+const onlyCookable = ref(props.filters?.onlyCookable ?? false)
+const searchQuery = ref(props.filters?.search ?? '')
 const viewMode = ref<'cards' | 'titles'>('cards')
 const selectedRecipeIds = ref<string[]>([])
-const selectedAllergens = ref<string[]>([])
+const selectedAllergens = ref<string[]>(props.filters?.excludeAllergens ?? [])
 const availableAllergens = computed(() => [...new Set(props.recipes.flatMap(recipe => [
   ...(recipe.allergens ?? []),
   ...(recipe.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])
@@ -137,6 +144,20 @@ const cookableMap = computed(() => {
   }
   return map
 })
+
+watch(
+  () => props.filters,
+  (filters) => {
+    if (!filters) return
+    selectedCategory.value = filters.category
+    searchQuery.value = filters.search
+    selectedAllergens.value = [...filters.excludeAllergens]
+    onlyCookable.value = filters.onlyCookable
+    showFavoritesOnly.value = filters.favoriteIds !== undefined
+    if (filters.favoriteIds) favoriteRecipeIds.value = [...filters.favoriteIds]
+  },
+  { deep: true, immediate: true }
+)
 
 const filteredRecipes = computed(() => props.recipes.filter((recipe) => {
   if (showFavoritesOnly.value && !isFavorite(recipe.id)) return false
