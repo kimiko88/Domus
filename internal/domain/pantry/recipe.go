@@ -84,6 +84,15 @@ type Recipe struct {
 	UpdatedAt       time.Time          `json:"updated_at"`
 }
 
+func isValidRecipeUnit(unit Unit) bool {
+	switch unit {
+	case UnitPiece, UnitGram, UnitKilogram, UnitMillilit, UnitLiter, UnitPack:
+		return true
+	default:
+		return false
+	}
+}
+
 func normalizeRecipeEquipment(values []string) ([]string, error) {
 	if len(values) > 20 {
 		return nil, ErrInvalidRecipeEquipment
@@ -141,11 +150,15 @@ func (r *Recipe) Validate() error {
 	if len(r.PersonalNotes) > 2000 || len(r.PrepAhead) > 20 { return ErrInvalidRecipeMetadata }
 	for _, task := range r.PrepAhead { if strings.TrimSpace(task.Title) == "" || len(task.Title) > 120 || task.DurationMinutes < 0 || task.DurationMinutes > 1440 || len(task.Notes) > 500 { return ErrInvalidRecipeMetadata } }
 	for i := range r.Ingredients {
-		r.Ingredients[i].Allergens, err = normalizeRecipeEquipment(r.Ingredients[i].Allergens)
+		ingredient := &r.Ingredients[i]
+		if strings.TrimSpace(ingredient.Name) == "" || len(ingredient.Name) > 150 || ingredient.Quantity <= 0 || math.IsNaN(ingredient.Quantity) || math.IsInf(ingredient.Quantity, 0) || !isValidRecipeUnit(ingredient.Unit) {
+			return ErrInvalidRecipeMetadata
+		}
+		ingredient.Allergens, err = normalizeRecipeEquipment(ingredient.Allergens)
 		if err != nil { return err }
-		if len(r.Ingredients[i].Substitutions) > 10 { return ErrInvalidRecipeMetadata }
-		for _, substitution := range r.Ingredients[i].Substitutions {
-			if strings.TrimSpace(substitution.Name) == "" || len(substitution.Name) > 100 || substitution.Quantity <= 0 || math.IsNaN(substitution.Quantity) || math.IsInf(substitution.Quantity, 0) || len(substitution.Note) > 240 { return ErrInvalidRecipeMetadata }
+		if len(ingredient.Substitutions) > 10 { return ErrInvalidRecipeMetadata }
+		for _, substitution := range ingredient.Substitutions {
+			if strings.TrimSpace(substitution.Name) == "" || len(substitution.Name) > 100 || substitution.Quantity <= 0 || math.IsNaN(substitution.Quantity) || math.IsInf(substitution.Quantity, 0) || len(substitution.Note) > 240 || !isValidRecipeUnit(substitution.Unit) { return ErrInvalidRecipeMetadata }
 		}
 	}
 	return nil
