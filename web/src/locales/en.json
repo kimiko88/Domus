@@ -3691,6 +3691,7 @@
     "sections": "Pantry sections",
     "inventoryTab": "Pantry & inventory",
     "recipesTab": "Recipe book",
+    "mealSuggestionsPersons": "People",
     "mealSuggestionsButton": "Plan meals",
     "suggestionsLoading": "Calculating suggestions…",
     "mealSuggestionsTitle": "Smart meal planning",
