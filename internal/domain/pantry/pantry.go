@@ -17,6 +17,7 @@ var (
 	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
 	ErrInvalidPortions     = errors.New("pantry: portions base must be strictly positive (>= 1)")
 	ErrInvalidRecipeEquipment = errors.New("pantry: recipe equipment must contain at most 20 non-empty items of up to 80 characters")
+	ErrInvalidRecipeMetadata = errors.New("pantry: invalid recipe metadata, nutrition, storage, tags, rating or substitutions")
 	ErrRecipeNotFound      = errors.New("pantry: recipe not found")
 	ErrInvalidMealDate     = errors.New("pantry: meal plan date must follow YYYY-MM-DD")
 	ErrMealPlanNotFound    = errors.New("pantry: meal plan not found")
