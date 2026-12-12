@@ -978,6 +978,7 @@ export interface PantryItem {
   location: PantryLocation
   barcode?: string
   cost?: number
+  unit_cost?: number
   created_at: string
   updated_at: string
 }
