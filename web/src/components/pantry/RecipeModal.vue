@@ -35,6 +35,8 @@ export interface RecipeStep {
   step: number
   text: string
   time_minutes: number
+  image_url?: string
+  prep_ahead?: boolean
 }
 
 const title = ref('')
@@ -42,9 +44,22 @@ const category = ref<RecipeCategory>('first_course')
 const portionsBase = ref<number>(2)
 const prepTimeMinutes = ref<number>(10)
 const cookTimeMinutes = ref<number>(15)
-const ingredients = ref<Array<{ name: string; quantity: number; unit: PantryUnit; is_optional: boolean }>>([])
+const ingredients = ref<Array<{ name: string; quantity: number; unit: PantryUnit; is_optional: boolean; allergensText: string; substitutionsText: string }>>([])
 const appliancesText = ref('')
 const equipmentText = ref('')
+const allergensText = ref('')
+const tagsText = ref('')
+const prepAheadText = ref('')
+const personalNotes = ref('')
+const familyRating = ref(0)
+const caloriesKcal = ref<number | null>(null)
+const proteinG = ref<number | null>(null)
+const carbsG = ref<number | null>(null)
+const fatG = ref<number | null>(null)
+const fiberG = ref<number | null>(null)
+const fridgeDays = ref(0)
+const freezerDays = ref(0)
+const storageNotes = ref('')
 const steps = ref<RecipeStep[]>([])
 const errorMessage = ref<string | null>(null)
 
@@ -82,7 +97,9 @@ function parseInstructionsToSteps(raw: string): RecipeStep[] {
           id: 'step_' + (idx + 1) + '_' + Math.random().toString(36).substring(2, 7),
           step: idx + 1,
           text: s.text || s.instruction || '',
-          time_minutes: Number(s.time_minutes || s.time || s.duration) || 0
+          time_minutes: Number(s.time_minutes || s.time || s.duration) || 0,
+          image_url: typeof s.image_url === 'string' ? s.image_url : '',
+          prep_ahead: s.prep_ahead === true
         }))
       }
     } catch {}
@@ -134,10 +151,25 @@ watch(
           name: ing.name,
           quantity: ing.quantity,
           unit: ing.unit,
-          is_optional: !!ing.is_optional
+          is_optional: !!ing.is_optional,
+          allergensText: (ing.allergens || []).join(', '),
+          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || ''].join(' | ')).join('\\n')
         }))
         appliancesText.value = (props.recipeToEdit.appliances || []).join('\\n')
         equipmentText.value = (props.recipeToEdit.equipment || []).join('\\n')
+        allergensText.value = (props.recipeToEdit.allergens || []).join(', ')
+        tagsText.value = (props.recipeToEdit.tags || []).join(', ')
+        prepAheadText.value = (props.recipeToEdit.prep_ahead || []).map(task => [task.title, task.duration_minutes || 0, task.notes || ''].join(' | ')).join('\\n')
+        personalNotes.value = props.recipeToEdit.personal_notes || ''
+        familyRating.value = props.recipeToEdit.family_rating || 0
+        caloriesKcal.value = props.recipeToEdit.nutrition?.calories_kcal ?? null
+        proteinG.value = props.recipeToEdit.nutrition?.protein_g ?? null
+        carbsG.value = props.recipeToEdit.nutrition?.carbs_g ?? null
+        fatG.value = props.recipeToEdit.nutrition?.fat_g ?? null
+        fiberG.value = props.recipeToEdit.nutrition?.fiber_g ?? null
+        fridgeDays.value = props.recipeToEdit.storage?.fridge_days || 0
+        freezerDays.value = props.recipeToEdit.storage?.freezer_days || 0
+        storageNotes.value = props.recipeToEdit.storage?.notes || ''
       } else {
         title.value = ''
         category.value = 'first_course'
@@ -145,14 +177,23 @@ watch(
         prepTimeMinutes.value = 10
         cookTimeMinutes.value = 15
         ingredients.value = [
-          { name: '', quantity: 100, unit: 'g', is_optional: false }
+          { name: '', quantity: 100, unit: 'g', is_optional: false, allergensText: '', substitutionsText: '' }
         ]
         steps.value = [
-          { id: 'step_1', step: 1, text: '', time_minutes: 5 },
-          { id: 'step_2', step: 2, text: '', time_minutes: 10 }
+          { id: 'step_1', step: 1, text: '', time_minutes: 5, image_url: '', prep_ahead: false },
+          { id: 'step_2', step: 2, text: '', time_minutes: 10, image_url: '', prep_ahead: false }
         ]
         appliancesText.value = ''
         equipmentText.value = ''
+        allergensText.value = ''
+        tagsText.value = ''
+        prepAheadText.value = ''
+        personalNotes.value = ''
+        familyRating.value = 0
+        caloriesKcal.value = proteinG.value = carbsG.value = fatG.value = fiberG.value = null
+        fridgeDays.value = 0
+        freezerDays.value = 0
+        storageNotes.value = ''
       }
     }
   },
@@ -178,7 +219,9 @@ function addIngredient() {
     name: '',
     quantity: 100,
     unit: 'g',
-    is_optional: false
+    is_optional: false,
+    allergensText: '',
+    substitutionsText: ''
   })
 }
 
@@ -191,7 +234,9 @@ function addStep() {
     id: 'step_' + (steps.value.length + 1) + '_' + Math.random().toString(36).substring(2, 7),
     step: steps.value.length + 1,
     text: '',
-    time_minutes: 5
+    time_minutes: 5,
+    image_url: '',
+    prep_ahead: false
   })
 }
 
@@ -233,6 +278,28 @@ function parseKitchenList(value: string): string[] {
   return [...unique.values()]
 }
 
+function parseDelimitedList(value: string): string[] {
+  return [...new Set(value.split(/[\\n,;]+/).map(item => item.trim()).filter(Boolean).map(item => item.slice(0, 80)))]
+    .slice(0, 20)
+}
+
+function parseSubstitutions(value: string) {
+  return value.split(/\\r?\\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts.length >= 3 && parts[0] && Number(parts[1]) > 0 && units.value.some(unit => unit.key === parts[2])).slice(0, 10).map(parts => ({
+    name: parts[0].slice(0, 100),
+    quantity: Number(parts[1]),
+    unit: parts[2] as PantryUnit,
+    ...(parts[3] ? { note: parts[3].slice(0, 240) } : {})
+  }))
+}
+
+function parsePrepAhead(value: string) {
+  return value.split(/\\r?\\n/).map(line => line.split('|').map(part => part.trim())).filter(parts => parts[0]).slice(0, 20).map(parts => ({
+    title: parts[0].slice(0, 120),
+    duration_minutes: Math.min(1440, Math.max(0, Number(parts[1]) || 0)),
+    ...(parts[2] ? { notes: parts[2].slice(0, 500) } : {})
+  }))
+}
+
 function handleSubmit() {
   const trimmedTitle = title.value.trim()
   if (!trimmedTitle) {
@@ -249,7 +316,9 @@ function handleSubmit() {
       name: i.name.trim(),
       quantity: Number(i.quantity) || 0,
       unit: i.unit,
-      is_optional: i.is_optional
+      is_optional: i.is_optional,
+      allergens: parseDelimitedList(i.allergensText),
+      substitutions: parseSubstitutions(i.substitutionsText)
     }))
 
   if (validIngredients.length === 0) {
@@ -262,7 +331,9 @@ function handleSubmit() {
     .map((s, idx) => ({
       step: idx + 1,
       text: s.text.trim(),
-      time_minutes: Number(s.time_minutes) || 0
+      time_minutes: Number(s.time_minutes) || 0,
+      ...(s.image_url?.trim() ? { image_url: s.image_url.trim().slice(0, 500) } : {}),
+      prep_ahead: s.prep_ahead === true
     }))
 
   const serializedInstructions = validSteps.length > 0
@@ -278,6 +349,21 @@ function handleSubmit() {
     instructions: serializedInstructions,
     appliances: parseKitchenList(appliancesText.value),
     equipment: parseKitchenList(equipmentText.value),
+    allergens: parseDelimitedList(allergensText.value),
+    tags: parseDelimitedList(tagsText.value),
+    prep_ahead: parsePrepAhead(prepAheadText.value),
+    personal_notes: personalNotes.value.trim().slice(0, 2000),
+    family_rating: Math.min(5, Math.max(0, Number(familyRating.value) || 0)),
+    ...(caloriesKcal.value !== null || proteinG.value !== null || carbsG.value !== null || fatG.value !== null || fiberG.value !== null ? {
+      nutrition: {
+        calories_kcal: Math.max(0, Number(caloriesKcal.value) || 0),
+        protein_g: Math.max(0, Number(proteinG.value) || 0),
+        carbs_g: Math.max(0, Number(carbsG.value) || 0),
+        fat_g: Math.max(0, Number(fatG.value) || 0),
+        fiber_g: Math.max(0, Number(fiberG.value) || 0)
+      }
+    } : {}),
+    storage: { fridge_days: Math.min(365, Math.max(0, Number(fridgeDays.value) || 0)), freezer_days: Math.min(730, Math.max(0, Number(freezerDays.value) || 0)), notes: storageNotes.value.trim().slice(0, 500) },
     ingredients: validIngredients
   })
   emit('close')
