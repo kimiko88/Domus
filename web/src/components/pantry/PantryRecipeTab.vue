@@ -45,8 +45,8 @@ const recipesPageSize = computed(() => props.recipesPageSize ?? 25)
 const isRecipeImportOpen = ref(false)
 const existingRecipeTitles = computed(() => props.recipes.map((recipe) => recipe.title))
 const favoritesStorageKey = 'domus.pantry.recipe-favorites.v1'
-const favoriteRecipeIds = ref<string[]>([])
-const showFavoritesOnly = ref(false)
+const favoriteRecipeIds = ref<string[]>(props.filters?.favoriteIds ?? [])
+const showFavoritesOnly = ref(props.filters?.favoriteIds !== undefined)
 const openedRecipe = ref<Recipe | null>(null)
 const favoriteCount = computed(() => favoriteRecipeIds.value.length)
 
@@ -144,20 +144,6 @@ const cookableMap = computed(() => {
   }
   return map
 })
-
-watch(
-  () => props.filters,
-  (filters) => {
-    if (!filters) return
-    selectedCategory.value = filters.category
-    searchQuery.value = filters.search
-    selectedAllergens.value = [...filters.excludeAllergens]
-    onlyCookable.value = filters.onlyCookable
-    showFavoritesOnly.value = filters.favoriteIds !== undefined
-    if (filters.favoriteIds) favoriteRecipeIds.value = [...filters.favoriteIds]
-  },
-  { deep: true, immediate: true }
-)
 
 const filteredRecipes = computed(() => props.recipes.filter((recipe) => {
   if (showFavoritesOnly.value && !isFavorite(recipe.id)) return false
