@@ -33,11 +33,20 @@ export interface RecipeImportPayload {
   instructions: string
   appliances?: string[]
   equipment?: string[]
+  allergens?: string[]
+  nutrition?: { calories_kcal: number; protein_g: number; carbs_g: number; fat_g: number; fiber_g: number }
+  storage?: { fridge_days: number; freezer_days: number; notes?: string }
+  tags?: string[]
+  prep_ahead?: Array<{ title: string; duration_minutes?: number; notes?: string }>
+  personal_notes?: string
+  family_rating?: number
   ingredients: Array<{
     name: string
     quantity: number
     unit: PantryUnit
     is_optional: boolean
+    allergens?: string[]
+    substitutions?: Array<{ name: string; quantity: number; unit: PantryUnit; note?: string }>
   }>
 }
 
@@ -154,6 +163,14 @@ function readStringArray(
   return values
 }
 
+function readNonNegativeNumber(value: unknown, path: string, issues: RecipeImportIssue[], max = 100000): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) {
+    addIssue(issues, path, 'outOfRange')
+    return undefined
+  }
+  return value
+}
+
 function normalizeTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 }
@@ -212,7 +229,7 @@ export function validateRecipeImportJson(
       rawRecipe,
       [
         'title', 'description', 'category', 'portions_base',
-        'prep_time_minutes', 'cook_time_minutes', 'ingredients', 'steps', 'appliances', 'equipment'
+        'prep_time_minutes', 'cook_time_minutes', 'ingredients', 'steps', 'appliances', 'equipment', 'allergens', 'nutrition', 'storage', 'tags', 'prep_ahead', 'personal_notes', 'family_rating'
       ],
       path,
       issues
@@ -238,6 +255,53 @@ export function validateRecipeImportJson(
     const cookTime = readInteger(rawRecipe.cook_time_minutes, path + '.cook_time_minutes', issues, 0, 1440)
     const appliances = readStringArray(rawRecipe.appliances, path + '.appliances', issues)
     const equipment = readStringArray(rawRecipe.equipment, path + '.equipment', issues)
+    const allergens = readStringArray(rawRecipe.allergens, path + '.allergens', issues)
+    const tags = readStringArray(rawRecipe.tags, path + '.tags', issues)
+    const personalNotes = readString(rawRecipe.personal_notes, path + '.personal_notes', issues, false, 2000)
+    const familyRating = rawRecipe.family_rating === undefined ? undefined : readNonNegativeNumber(rawRecipe.family_rating, path + '.family_rating', issues, 5)
+
+    let nutrition: RecipeImportPayload['nutrition']
+    if (rawRecipe.nutrition !== undefined) {
+      if (!isRecord(rawRecipe.nutrition)) addIssue(issues, path + '.nutrition', 'expectedObject')
+      else {
+        checkUnknownProperties(rawRecipe.nutrition, ['calories_kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g'], path + '.nutrition', issues)
+        const calories = readNonNegativeNumber(rawRecipe.nutrition.calories_kcal, path + '.nutrition.calories_kcal', issues)
+        const protein = readNonNegativeNumber(rawRecipe.nutrition.protein_g, path + '.nutrition.protein_g', issues)
+        const carbs = readNonNegativeNumber(rawRecipe.nutrition.carbs_g, path + '.nutrition.carbs_g', issues)
+        const fat = readNonNegativeNumber(rawRecipe.nutrition.fat_g, path + '.nutrition.fat_g', issues)
+        const fiber = readNonNegativeNumber(rawRecipe.nutrition.fiber_g, path + '.nutrition.fiber_g', issues)
+        if ([calories, protein, carbs, fat, fiber].every(value => value !== undefined)) nutrition = { calories_kcal: calories!, protein_g: protein!, carbs_g: carbs!, fat_g: fat!, fiber_g: fiber! }
+      }
+    }
+
+    let storage: RecipeImportPayload['storage']
+    if (rawRecipe.storage !== undefined) {
+      if (!isRecord(rawRecipe.storage)) addIssue(issues, path + '.storage', 'expectedObject')
+      else {
+        checkUnknownProperties(rawRecipe.storage, ['fridge_days', 'freezer_days', 'notes'], path + '.storage', issues)
+        const fridge = rawRecipe.storage.fridge_days === undefined ? 0 : readInteger(rawRecipe.storage.fridge_days, path + '.storage.fridge_days', issues, 0, 365)
+        const freezer = rawRecipe.storage.freezer_days === undefined ? 0 : readInteger(rawRecipe.storage.freezer_days, path + '.storage.freezer_days', issues, 0, 730)
+        const notes = readString(rawRecipe.storage.notes, path + '.storage.notes', issues, false, 500)
+        if (fridge !== undefined && freezer !== undefined) storage = { fridge_days: fridge, freezer_days: freezer, ...(notes !== undefined ? { notes } : {}) }
+      }
+    }
+
+    const prepAhead: NonNullable<RecipeImportPayload['prep_ahead']> = []
+    if (rawRecipe.prep_ahead !== undefined) {
+      if (!Array.isArray(rawRecipe.prep_ahead)) addIssue(issues, path + '.prep_ahead', 'expectedArray')
+      else {
+        if (rawRecipe.prep_ahead.length > 20) addIssue(issues, path + '.prep_ahead', 'tooManyEntries')
+        rawRecipe.prep_ahead.slice(0, 20).forEach((rawTask, taskIndex) => {
+          const taskPath = path + '.prep_ahead[' + taskIndex + ']'
+          if (!isRecord(rawTask)) { addIssue(issues, taskPath, 'expectedObject'); return }
+          checkUnknownProperties(rawTask, ['title', 'duration_minutes', 'notes'], taskPath, issues)
+          const taskTitle = readString(rawTask.title, taskPath + '.title', issues, true, 120)
+          const duration = rawTask.duration_minutes === undefined ? 0 : readInteger(rawTask.duration_minutes, taskPath + '.duration_minutes', issues, 0, 1440)
+          const taskNotes = readString(rawTask.notes, taskPath + '.notes', issues, false, 500)
+          if (taskTitle !== undefined && duration !== undefined) prepAhead.push({ title: taskTitle, duration_minutes: duration, ...(taskNotes !== undefined ? { notes: taskNotes } : {}) })
+        })
+      }
+    }
 
     const ingredients: RecipeImportPayload['ingredients'] = []
     if (!Array.isArray(rawRecipe.ingredients)) {
@@ -251,7 +315,8 @@ export function validateRecipeImportJson(
           addIssue(issues, ingredientPath, 'expectedObject')
           return
         }
-        checkUnknownProperties(rawIngredient, ['name', 'quantity', 'unit', 'is_optional'], ingredientPath, issues)
+        checkUnknownProperties(rawIngredient, ['name', 'quantity', 'unit', 'is_optional', 'allergens', 'substitutions'], ingredientPath, issues)
+        const ingredientAllergens = readStringArray(rawIngredient.allergens, ingredientPath + '.allergens', issues)
         const name = readString(rawIngredient.name, ingredientPath + '.name', issues, true, 150)
         const quantity = rawIngredient.quantity
         if (quantity === undefined) {
@@ -281,12 +346,32 @@ export function validateRecipeImportJson(
           }
         }
 
+        const substitutions: NonNullable<RecipeImportPayload['ingredients'][number]['substitutions']> = []
+        if (rawIngredient.substitutions !== undefined) {
+          if (!Array.isArray(rawIngredient.substitutions)) addIssue(issues, ingredientPath + '.substitutions', 'expectedArray')
+          else {
+            if (rawIngredient.substitutions.length > 10) addIssue(issues, ingredientPath + '.substitutions', 'tooManyEntries')
+            rawIngredient.substitutions.slice(0, 10).forEach((rawSub, subIndex) => {
+              const subPath = ingredientPath + '.substitutions[' + subIndex + ']'
+              if (!isRecord(rawSub)) { addIssue(issues, subPath, 'expectedObject'); return }
+              checkUnknownProperties(rawSub, ['name', 'quantity', 'unit', 'note'], subPath, issues)
+              const subName = readString(rawSub.name, subPath + '.name', issues, true, 100)
+              const subQuantity = rawSub.quantity
+              if (typeof subQuantity !== 'number' || !Number.isFinite(subQuantity) || subQuantity <= 0 || subQuantity > 1000000) addIssue(issues, subPath + '.quantity', 'outOfRange')
+              const subUnit = typeof rawSub.unit === 'string' && units.includes(rawSub.unit as PantryUnit) ? rawSub.unit as PantryUnit : undefined
+              if (!subUnit) addIssue(issues, subPath + '.unit', 'invalidValue')
+              const subNote = readString(rawSub.note, subPath + '.note', issues, false, 240)
+              if (subName !== undefined && typeof subQuantity === 'number' && subQuantity > 0 && subUnit) substitutions.push({ name: subName, quantity: subQuantity, unit: subUnit, ...(subNote ? { note: subNote } : {}) })
+            })
+          }
+        }
+
         if (
           name !== undefined && typeof quantity === 'number' &&
           Number.isFinite(quantity) && quantity > 0 && quantity <= 1_000_000 &&
           unit !== undefined
         ) {
-          ingredients.push({ name, quantity, unit, is_optional: isOptional })
+          ingredients.push({ name, quantity, unit, is_optional: isOptional, ...(ingredientAllergens !== undefined ? { allergens: ingredientAllergens } : {}), ...(substitutions.length ? { substitutions } : {}) })
         }
       })
     }
@@ -303,13 +388,15 @@ export function validateRecipeImportJson(
             addIssue(issues, stepPath, 'expectedObject')
             return
           }
-          checkUnknownProperties(rawStep, ['text', 'time_minutes'], stepPath, issues)
+          checkUnknownProperties(rawStep, ['text', 'time_minutes', 'image_url', 'prep_ahead'], stepPath, issues)
+          const imageURL = readString(rawStep.image_url, stepPath + '.image_url', issues, false, 500)
+          const prepAheadStep = rawStep.prep_ahead === undefined ? false : rawStep.prep_ahead === true
           const text = readString(rawStep.text, stepPath + '.text', issues, true, 1000)
           const timeMinutes = rawStep.time_minutes === undefined
             ? 0
             : readInteger(rawStep.time_minutes, stepPath + '.time_minutes', issues, 0, 1440)
           if (text !== undefined && timeMinutes !== undefined) {
-            steps.push({ step: stepIndex + 1, text, time_minutes: timeMinutes })
+            steps.push({ step: stepIndex + 1, text, time_minutes: timeMinutes, ...(imageURL ? { image_url: imageURL } : {}), prep_ahead: prepAheadStep })
           }
         })
       }
@@ -339,6 +426,13 @@ export function validateRecipeImportJson(
         instructions: steps.length > 0 ? JSON.stringify(steps) : '',
         ...(appliances !== undefined ? { appliances } : {}),
         ...(equipment !== undefined ? { equipment } : {}),
+        ...(allergens !== undefined ? { allergens } : {}),
+        ...(nutrition !== undefined ? { nutrition } : {}),
+        ...(storage !== undefined ? { storage } : {}),
+        ...(tags !== undefined ? { tags } : {}),
+        ...(prepAhead.length ? { prep_ahead: prepAhead } : {}),
+        ...(personalNotes !== undefined ? { personal_notes: personalNotes } : {}),
+        ...(familyRating !== undefined ? { family_rating: familyRating } : {}),
         ingredients
       })
     }
