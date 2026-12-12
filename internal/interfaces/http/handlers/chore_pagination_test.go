@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -26,7 +25,6 @@ func TestChoreHandler_PaginationSummaryAndCalendarRange(t *testing.T) {
 	router.Get("/chores/summary", handler.Summary)
 	router.Post("/chores", handler.Create)
 
-	ctx := context.Background()
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	for i := 1; i <= 11; i++ {
 		due := today.Add(time.Duration(i%2) * 24 * time.Hour)
