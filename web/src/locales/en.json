@@ -19,7 +19,7 @@
     "no_data": "No data available",
     "skipToContent": "Skip to main content",
     "offlineReconnecting": "Connection to the local hub lost. Reconnecting automatically...",
-    "done": "Done",,
+    "done": "Done",
     "pagination": {
       "label": "Pagination",
       "summary": "Showing {start}–{end} of {total}",
