@@ -20,6 +20,11 @@ const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
 const activeTimers = ref<number[]>([])
 const finishedTimers = ref<number[]>([])
+const leftoverPortions = ref(0)
+const leftoverLocation = ref<'fridge' | 'freezer'>('fridge')
+const leftoverSaving = ref(false)
+const leftoverSaved = ref(false)
+const leftoverError = ref('')
 
 function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
   if (!instructions?.trim()) return []
@@ -117,6 +122,10 @@ function initializeCooking() {
   portions.value = Math.max(1, props.recipe?.portions_base || 2)
   completedSteps.value = []
   finishedTimers.value = []
+  leftoverPortions.value = 0
+  leftoverLocation.value = 'fridge'
+  leftoverSaved.value = false
+  leftoverError.value = ''
   remainingSeconds.value = Object.fromEntries(steps.value.filter(step => step.time_minutes > 0).map(step => [step.step, step.time_minutes * 60]))
 }
 watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
@@ -158,6 +167,42 @@ function resetTimer(step: CookingStep) {
   finishedTimers.value = finishedTimers.value.filter(item => item !== step.step)
   remainingSeconds.value[step.step] = step.time_minutes * 60
 }
+function localDateAfterDays(days: number): string | undefined {
+  if (days <= 0) return undefined
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+async function saveLeftovers() {
+  const recipe = props.recipe
+  if (!recipe || leftoverPortions.value <= 0 || leftoverSaving.value) return
+  leftoverSaving.value = true
+  leftoverError.value = ''
+  try {
+    const days = leftoverLocation.value === 'fridge'
+      ? (recipe.storage?.fridge_days ?? 0)
+      : (recipe.storage?.freezer_days ?? 0)
+    await pantryStore.createPantryItem({
+      name: recipe.title + ' — ' + t('pantry.view.recipeCooking.leftoversSuffix'),
+      category: 'other',
+      quantity: Math.min(100, Math.max(0.1, Number(leftoverPortions.value))),
+      unit: 'pz',
+      min_threshold: 0,
+      location: leftoverLocation.value,
+      cost: 0,
+      unit_cost: 0,
+      ...(localDateAfterDays(days) ? { expiration_date: localDateAfterDays(days) } : {})
+    })
+    leftoverSaved.value = true
+    leftoverPortions.value = 0
+  } catch {
+    leftoverError.value = t('pantry.view.recipeCooking.leftoversSaveFailed')
+  } finally {
+    leftoverSaving.value = false
+  }
+}
+
 function formatTimer(step: CookingStep): string {
   const seconds = remainingSeconds.value[step.step] ?? step.time_minutes * 60
   return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + (seconds % 60).toString().padStart(2, '0')
@@ -247,6 +292,30 @@ onBeforeUnmount(clearTimers)
             <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.storageDisclaimer') }}</p>
           </section>
 
+          <section class="recipe-cook-section recipe-leftovers-section">
+            <h3>{{ t('pantry.view.recipeCooking.leftoversTitle') }}</h3>
+            <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.leftoversDescription') }}</p>
+            <div class="recipe-leftovers-controls">
+              <label>
+                <span>{{ t('pantry.view.recipeCooking.leftoverPortions') }}</span>
+                <input v-model.number="leftoverPortions" type="number" min="0" max="100" step="0.5" inputmode="decimal" />
+              </label>
+              <label>
+                <span>{{ t('pantry.view.recipeCooking.leftoverLocation') }}</span>
+                <select v-model="leftoverLocation">
+                  <option value="fridge">{{ t('pantry.view.recipeCooking.fridge') }}</option>
+                  <option value="freezer">{{ t('pantry.view.recipeCooking.freezer') }}</option>
+                </select>
+              </label>
+              <button type="button" class="recipe-leftover-save" :disabled="leftoverPortions <= 0 || leftoverSaving" @click="saveLeftovers">
+                {{ leftoverSaving ? t('pantry.view.recipeCooking.savingLeftovers') : t('pantry.view.recipeCooking.saveLeftovers') }}
+              </button>
+            </div>
+            <p v-if="leftoverLocation === 'fridge' && !recipe.storage?.fridge_days || leftoverLocation === 'freezer' && !recipe.storage?.freezer_days" class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.leftoverExpiryManual') }}</p>
+            <p v-if="leftoverSaved" class="recipe-leftover-success" role="status">{{ t('pantry.view.recipeCooking.leftoversSaved') }}</p>
+            <p v-if="leftoverError" class="recipe-cook-error" role="alert">{{ leftoverError }}</p>
+          </section>
+
           <section class="recipe-cook-section">
             <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.cost') }}</h3><span v-if="costEstimate.complete" class="recipe-cook-cost-value">{{ costEstimate.perPortion.toLocaleString(undefined, { style: 'currency', currency: 'EUR' }) }} / {{ t('pantry.view.recipeCooking.portion') }}</span></div>
             <p v-if="costEstimate.complete" class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.costTotal', { total: costEstimate.total.toLocaleString(undefined, { style: 'currency', currency: 'EUR' }), count: portions }) }}</p>
@@ -328,6 +397,14 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-nutrition-grid strong{font-size:.95rem}.recipe-cook-nutrition-grid small,.recipe-cook-muted{color:var(--text-muted,#94a3b8);font-size:.76rem}
 .recipe-cook-info-card,.recipe-cook-notes{padding:12px;margin:0;border:1px solid var(--border-card,rgba(255,255,255,.1));border-radius:11px;background:rgba(255,255,255,.035)}
 .recipe-cook-info-card p{margin:4px 0;font-size:.86rem;line-height:1.45}.recipe-cook-info-card small{color:var(--text-muted,#94a3b8)}
+.recipe-leftovers-section{padding:13px;border:1px dashed var(--border-card,rgba(255,255,255,.16));border-radius:12px}
+.recipe-leftovers-controls{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px}
+.recipe-leftovers-controls label{display:flex;flex-direction:column;gap:5px;color:var(--text-muted,#94a3b8);font-size:.78rem}
+.recipe-leftovers-controls input,.recipe-leftovers-controls select{width:100%;min-height:40px;padding:7px 9px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:8px;background:var(--bg-surface,#111827);color:inherit;font:inherit}
+.recipe-leftover-save{min-height:40px;padding:7px 11px;border:0;border-radius:8px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-size:.8rem;font-weight:650;cursor:pointer}
+.recipe-leftover-save:disabled{opacity:.5;cursor:not-allowed}
+.recipe-leftover-success{margin:0;color:var(--success,#10b981);font-size:.82rem;font-weight:650}
+.recipe-cook-error{margin:0;color:var(--danger,#f87171);font-size:.82rem}
 .recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
 .recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
 .recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
@@ -351,5 +428,5 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
 .recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}
 .recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
-@media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
 </style>
