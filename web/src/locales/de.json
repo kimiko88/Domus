@@ -3959,7 +3959,7 @@
         "costDisclaimer": "Schätzung anhand der in der Vorratskammer gespeicherten Stückpreise und benötigten Mengen. Zutaten ohne Preis und mögliche Verluste sind nicht enthalten.",
         "prepAheadStep": "Kann vorbereitet werden",
         "stepPhoto": "Foto für Schritt {number}",
-        "startTimer": "Start",
+        "startTimer": "Starten",
         "pauseTimer": "Pause",
         "resetTimer": "Timer zurücksetzen",
         "timerDone": "Zeit abgelaufen",
