@@ -207,7 +207,11 @@ func (s *Service) ListPantryItemsPage(ctx context.Context, filter domain.PantryI
 	if search := strings.ToLower(strings.TrimSpace(filter.Search)); search != "" {
 		filtered := items[:0]
 		for _, item := range items {
-			if strings.Contains(strings.ToLower(item.Name), search) || strings.Contains(strings.ToLower(item.Barcode), search) {
+			barcode := ""
+			if item.Barcode != nil {
+				barcode = *item.Barcode
+			}
+			if strings.Contains(strings.ToLower(item.Name), search) || strings.Contains(strings.ToLower(barcode), search) {
 				filtered = append(filtered, item)
 			}
 		}
