@@ -131,6 +131,56 @@ func (r *AuditRepository) List(ctx context.Context, limit int) ([]*audit.Entry, 
 }
 
 // PurgeOlderThan deletes all audit log entries prior to the cutoff timestamp.
+// ListPage returns one descending page of audit events without loading the complete log.
+func (r *AuditRepository) ListPage(ctx context.Context, limit, offset int) ([]*audit.Entry, int, error) {
+	var total int
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_log").Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("sqlite: failed to count audit entries: %w", err)
+	}
+	if limit != 10 && limit != 25 && limit != 100 {
+		limit = 25
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, actor_type, actor_id, action, target_type, target_id, payload, created_at
+		FROM audit_log
+		ORDER BY id DESC
+		LIMIT ? OFFSET ?;
+	`, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("sqlite: failed to list audit page: %w", err)
+	}
+	defer rows.Close()
+
+	entries := make([]*audit.Entry, 0, limit)
+	for rows.Next() {
+		var entry audit.Entry
+		var actorType string
+		var actorID, targetType, targetID sql.NullString
+		var createdAt string
+		if err := rows.Scan(
+			&entry.ID, &actorType, &actorID, &entry.Action,
+			&targetType, &targetID, &entry.Payload, &createdAt,
+		); err != nil {
+			return nil, 0, fmt.Errorf("sqlite: scan audit entry: %w", err)
+		}
+		entry.ActorType = audit.ActorType(actorType)
+		if actorID.Valid { entry.ActorID = actorID.String }
+		if targetType.Valid { entry.TargetType = targetType.String }
+		if targetID.Valid { entry.TargetID = targetID.String }
+		if parsed, err := time.Parse(time.RFC3339, createdAt); err == nil {
+			entry.CreatedAt = parsed
+		}
+		entries = append(entries, &entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return entries, total, nil
+}
+
 func (r *AuditRepository) PurgeOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	query := `DELETE FROM audit_log WHERE created_at < ?;`
 	res, err := r.db.ExecContext(ctx, query, cutoff.UTC().Format(time.RFC3339))
