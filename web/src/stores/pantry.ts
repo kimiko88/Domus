@@ -293,13 +293,18 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
+  async function refreshCurrentPageCookable(): Promise<CookableRecipeResult[]> {
+    return fetchCookableRecipes(recipes.value.map(recipe => recipe.id))
+  }
+
   async function createRecipe(recipe: Partial<Recipe>): Promise<Recipe> {
     try {
       loading.value = true
       error.value = null
       const created = await apiClient.post<Recipe>('/api/v1/recipes', recipe)
       recipes.value.unshift(created)
-      await fetchCookableRecipes()
+      recipesTotal.value += 1
+      await refreshCurrentPageCookable()
       return created
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.createFailed')
@@ -327,17 +332,18 @@ export const usePantryStore = defineStore('pantry', () => {
         }
       }
 
-      // Re-read to reconcile even when a failed network response reached the server.
+      // Reconcile only the selected page. Never re-read the complete recipe catalogue.
+      recipesTotal.value += created.length
       try {
-        const latest = await apiClient.get<Recipe[]>('/api/v1/recipes')
-        recipes.value = latest ?? []
+        await fetchRecipes({ ...currentRecipeQuery, page: recipesPage.value })
+        await refreshCurrentPageCookable()
       } catch {
         if (created.length > 0) {
           const createdIds = new Set(created.map((recipe) => recipe.id))
           recipes.value = [...created.slice().reverse(), ...recipes.value.filter((recipe) => !createdIds.has(recipe.id))]
+          await refreshCurrentPageCookable()
         }
       }
-      await fetchCookableRecipes()
       return { created, failedTitle }
     } finally {
       loading.value = false
@@ -351,7 +357,7 @@ export const usePantryStore = defineStore('pantry', () => {
       const updated = await apiClient.put<Recipe>(`/api/v1/recipes/${id}`, recipe)
       const idx = recipes.value.findIndex((r) => r.id === id)
       if (idx !== -1) recipes.value[idx] = updated
-      await fetchCookableRecipes()
+      await refreshCurrentPageCookable()
       return updated
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.updateFailed')
@@ -378,7 +384,8 @@ export const usePantryStore = defineStore('pantry', () => {
           failedIds.push(id)
         }
       }
-      await fetchCookableRecipes()
+      recipesTotal.value = Math.max(0, recipesTotal.value - deletedCount)
+      await refreshCurrentPageCookable()
       if (failedIds.length > 0) error.value = i18n.global.t('common.errors.deleteFailed')
       return { deletedCount, failedIds }
     } finally {
@@ -393,6 +400,7 @@ export const usePantryStore = defineStore('pantry', () => {
       await apiClient.delete(`/api/v1/recipes/${id}`)
       recipes.value = recipes.value.filter((r) => r.id !== id)
       cookableRecipes.value = cookableRecipes.value.filter((c) => c.recipe.id !== id)
+      recipesTotal.value = Math.max(0, recipesTotal.value - 1)
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.deleteFailed')
       throw err
@@ -476,7 +484,7 @@ export const usePantryStore = defineStore('pantry', () => {
       if (idx !== -1) mealPlans.value[idx] = consumed
 
       // Re-fetch pantry & low stock since quantities were proportionally decremented
-      await Promise.all([fetchPantryItems(), fetchLowStockItems(), fetchCookableRecipes()])
+      await Promise.all([fetchPantryItems(), fetchLowStockItems(), refreshCurrentPageCookable()])
       return consumed
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.actionFailed')
@@ -594,7 +602,7 @@ export const usePantryStore = defineStore('pantry', () => {
       parsedReceipt.value = null
       // The server has already committed the import. Refresh failures must not
       // make the caller retry the POST and create a duplicate expense.
-      await Promise.allSettled([fetchPantryItems(), fetchLowStockItems(), fetchCookableRecipes(), fetchReceiptHistory()])
+      await Promise.allSettled([fetchPantryItems(), fetchLowStockItems(), refreshCurrentPageCookable(), fetchReceiptHistory()])
       return res
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.syncFailed')
