@@ -31,6 +31,8 @@ export interface RecipeImportPayload {
   prep_time_minutes: number
   cook_time_minutes: number
   instructions: string
+  appliances?: string[]
+  equipment?: string[]
   ingredients: Array<{
     name: string
     quantity: number
@@ -114,6 +116,44 @@ function readInteger(
   return value
 }
 
+function readStringArray(
+  value: unknown,
+  path: string,
+  issues: RecipeImportIssue[],
+  maxItems = 20,
+  maxLength = 80
+): string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) {
+    addIssue(issues, path, 'expectedArray')
+    return undefined
+  }
+  if (value.length > maxItems) addIssue(issues, path, 'tooManyEntries')
+  const values: string[] = []
+  const seen = new Set<string>()
+  value.slice(0, maxItems).forEach((item, index) => {
+    if (typeof item !== 'string') {
+      addIssue(issues, path + '[' + index + ']', 'expectedString')
+      return
+    }
+    const normalized = item.trim()
+    if (!normalized) {
+      addIssue(issues, path + '[' + index + ']', 'missingRequired')
+      return
+    }
+    if (normalized.length > maxLength) {
+      addIssue(issues, path + '[' + index + ']', 'stringTooLong')
+      return
+    }
+    const key = normalized.toLocaleLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      values.push(normalized)
+    }
+  })
+  return values
+}
+
 function normalizeTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 }
@@ -172,7 +212,7 @@ export function validateRecipeImportJson(
       rawRecipe,
       [
         'title', 'description', 'category', 'portions_base',
-        'prep_time_minutes', 'cook_time_minutes', 'ingredients', 'steps'
+        'prep_time_minutes', 'cook_time_minutes', 'ingredients', 'steps', 'appliances', 'equipment'
       ],
       path,
       issues
@@ -196,6 +236,8 @@ export function validateRecipeImportJson(
     const portionsBase = readInteger(rawRecipe.portions_base, path + '.portions_base', issues, 1, 100)
     const prepTime = readInteger(rawRecipe.prep_time_minutes, path + '.prep_time_minutes', issues, 0, 1440)
     const cookTime = readInteger(rawRecipe.cook_time_minutes, path + '.cook_time_minutes', issues, 0, 1440)
+    const appliances = readStringArray(rawRecipe.appliances, path + '.appliances', issues)
+    const equipment = readStringArray(rawRecipe.equipment, path + '.equipment', issues)
 
     const ingredients: RecipeImportPayload['ingredients'] = []
     if (!Array.isArray(rawRecipe.ingredients)) {
@@ -295,6 +337,8 @@ export function validateRecipeImportJson(
         prep_time_minutes: prepTime,
         cook_time_minutes: cookTime,
         instructions: steps.length > 0 ? JSON.stringify(steps) : '',
+        ...(appliances !== undefined ? { appliances } : {}),
+        ...(equipment !== undefined ? { equipment } : {}),
         ingredients
       })
     }
