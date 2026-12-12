@@ -33,6 +33,7 @@ const emit = defineEmits<{
   (e: 'add-recipe'): void
   (e: 'edit-recipe', recipe: Recipe): void
   (e: 'delete-recipe', id: string): void
+  (e: 'delete-recipes', ids: string[]): void
   (e: 'schedule-recipe', recipe: Recipe): void
   (e: 'import-recipes', recipes: RecipeImportPayload[]): void
 }>()
@@ -40,6 +41,34 @@ const emit = defineEmits<{
 const selectedCategory = ref<RecipeCategory | 'all'>('all')
 const onlyCookable = ref(false)
 const searchQuery = ref('')
+const viewMode = ref<'cards' | 'titles'>('cards')
+const selectedRecipeIds = ref<string[]>([])
+const allFilteredSelected = computed(() =>
+  filteredRecipes.value.length > 0 &&
+  filteredRecipes.value.every((recipe) => selectedRecipeIds.value.includes(recipe.id))
+)
+
+function toggleRecipeSelection(id: string) {
+  selectedRecipeIds.value = selectedRecipeIds.value.includes(id)
+    ? selectedRecipeIds.value.filter((selectedId) => selectedId !== id)
+    : [...selectedRecipeIds.value, id]
+}
+
+function toggleAllFilteredRecipes() {
+  const visibleIds = filteredRecipes.value.map((recipe) => recipe.id)
+  if (allFilteredSelected.value) {
+    const visible = new Set(visibleIds)
+    selectedRecipeIds.value = selectedRecipeIds.value.filter((id) => !visible.has(id))
+  } else {
+    selectedRecipeIds.value = [...new Set([...selectedRecipeIds.value, ...visibleIds])]
+  }
+}
+
+function deleteSelectedRecipes() {
+  if (selectedRecipeIds.value.length === 0) return
+  emit('delete-recipes', [...selectedRecipeIds.value])
+  selectedRecipeIds.value = []
+}
 
 const categories: { key: RecipeCategory | 'all'; label: string }[] = [
   { key: 'all', label: 'Tutte' },
@@ -172,6 +201,25 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       </div>
     </div>
 
+    <div class="recipe-overview">
+      <strong data-testid="recipe-total-count">{{ t('pantry.view.recipeCount', { count: props.recipes.length }) }}</strong>
+      <div class="recipe-view-controls" role="group" :aria-label="t('pantry.view.recipeDisplayMode')">
+        <button
+          type="button"
+          :class="['recipe-view-btn', { active: viewMode === 'cards' }]"
+          :aria-pressed="viewMode === 'cards'"
+          @click="viewMode = 'cards'"
+        >{{ t('pantry.view.recipeCardsView') }}</button>
+        <button
+          type="button"
+          data-testid="recipe-titles-view"
+          :class="['recipe-view-btn', { active: viewMode === 'titles' }]"
+          :aria-pressed="viewMode === 'titles'"
+          @click="viewMode = 'titles'"
+        >{{ t('pantry.view.recipeTitlesView') }}</button>
+      </div>
+    </div>
+
     <!-- Category Filter Bar -->
     <div class="categories-row" role="tablist" aria-label="Categorie ricette">
       <button
@@ -214,6 +262,38 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
         <Plus :size="18" />
         <span>Crea Nuova Ricetta</span>
       </button>
+    </div>
+
+    <!-- Compact title-only list for bulk selection -->
+    <div v-else-if="viewMode === 'titles'" class="recipe-title-list glass-panel" data-testid="recipe-title-list">
+      <div class="recipe-title-list-toolbar">
+        <label class="recipe-select-all">
+          <input type="checkbox" :checked="allFilteredSelected" @change="toggleAllFilteredRecipes" />
+          <span>{{ t('pantry.view.selectAllFilteredRecipes') }}</span>
+        </label>
+        <span class="recipe-selection-count">{{ t('pantry.view.selectedRecipesCount', { count: selectedRecipeIds.length }) }}</span>
+        <button
+          type="button"
+          class="btn btn-danger"
+          data-testid="recipe-bulk-delete"
+          :disabled="selectedRecipeIds.length === 0"
+          @click="deleteSelectedRecipes"
+        >{{ t('pantry.view.deleteSelectedRecipes') }}</button>
+      </div>
+      <label
+        v-for="recipe in filteredRecipes"
+        :key="recipe.id"
+        class="recipe-title-row"
+      >
+        <input
+          type="checkbox"
+          :checked="selectedRecipeIds.includes(recipe.id)"
+          :aria-label="t('pantry.view.selectRecipe', { title: recipe.title })"
+          @change="toggleRecipeSelection(recipe.id)"
+        />
+        <span>{{ recipe.title }}</span>
+      </label>
+      <p v-if="filteredRecipes.length === 0" class="recipe-title-empty">{{ t('pantry.view.noRecipesToDisplay') }}</p>
     </div>
 
     <!-- Recipe Cards Grid -->
@@ -495,6 +575,51 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   border-color: var(--primary, #3b82f6);
   color: #fff;
   font-weight: 500;
+}
+
+.recipe-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.recipe-overview strong { color: var(--text-main, #f8fafc); font-size: .95rem; }
+.recipe-view-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.recipe-view-btn {
+  min-height: 38px; padding: 7px 12px; border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border-color, rgba(255,255,255,.12));
+  background: transparent; color: var(--text-muted, #94a3b8); cursor: pointer;
+}
+.recipe-view-btn.active { background: var(--primary, #3b82f6); border-color: var(--primary, #3b82f6); color: #fff; }
+.recipe-title-list {
+  display: flex; flex-direction: column; padding: 10px 14px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.1));
+  border-radius: var(--radius-lg, 16px);
+}
+.recipe-title-list-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding: 8px 0 12px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.1));
+}
+.recipe-select-all, .recipe-title-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.recipe-select-all { min-height: 40px; font-size: .86rem; font-weight: 600; }
+.recipe-selection-count { color: var(--text-muted, #94a3b8); font-size: .82rem; margin-left: auto; }
+.recipe-title-row { min-height: 46px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.07)); color: var(--text-main, #f8fafc); }
+.recipe-title-row:last-of-type { border-bottom: 0; }
+.recipe-title-row span { overflow-wrap: anywhere; }
+.recipe-title-list input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary, #3b82f6); flex: 0 0 auto; }
+.recipe-title-empty { color: var(--text-muted, #94a3b8); text-align: center; padding: 14px; }
+.btn-danger {
+  min-height: 38px; padding: 7px 12px; border: 1px solid var(--danger, #ef4444);
+  border-radius: var(--radius-md, 10px); background: transparent;
+  color: var(--danger, #ef4444); font-weight: 600; cursor: pointer;
+}
+.btn-danger:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 520px) {
+  .recipe-title-list-toolbar { align-items: stretch; }
+  .recipe-select-all { width: 100%; }
+  .recipe-selection-count { margin-left: 0; align-self: center; }
+  .recipe-title-list-toolbar .btn-danger { flex: 1; }
 }
 
 .recipes-grid {
