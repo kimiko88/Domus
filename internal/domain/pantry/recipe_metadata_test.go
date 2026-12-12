@@ -20,9 +20,9 @@ func TestRecipeValidateAcceptsEnrichedMetadata(t *testing.T) {
 	recipe.PersonalNotes = "Mantecare fuori dal fuoco."
 	recipe.FamilyRating = 4.5
 	recipe.Ingredients = []RecipeIngredient{{
-		Name: "Latte", Quantity: 100, Unit: UnitMilliliter,
+		Name: "Latte", Quantity: 100, Unit: UnitMillilit,
 		Allergens: []string{" latte ", "LATTE"},
-		Substitutions: []RecipeIngredientSubstitution{{Name: "Bevanda di avena", Quantity: 100, Unit: UnitMilliliter}},
+		Substitutions: []RecipeIngredientSubstitution{{Name: "Bevanda di avena", Quantity: 100, Unit: UnitMillilit}},
 	}}
 
 	if err := recipe.Validate(); err != nil {
