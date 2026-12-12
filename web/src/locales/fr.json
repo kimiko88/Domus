@@ -3807,7 +3807,12 @@
         "create": "Créer la recette",
         "titleRequired": "Le titre de la recette est obligatoire.",
         "portionsRequired": "Les portions de base doivent être au moins égales à 1.",
-        "ingredientRequired": "Ajoutez au moins un ingrédient à la recette."
+        "ingredientRequired": "Ajoutez au moins un ingrédient à la recette.",
+        "appliancesLabel": "Électroménager",
+        "appliancesPlaceholder": "Ex. four, friteuse à air, robot pâtissier…",
+        "equipmentLabel": "Outils et ustensiles",
+        "equipmentPlaceholder": "Ex. plaque, fouet, couteau, balance…",
+        "equipmentHint": "Saisissez un élément par ligne ou séparez-les par des virgules ou des points-virgules."
       },
       "kpis": {
         "totalItems": "Articles du garde-manger",
@@ -3879,7 +3884,30 @@
       "confirmDeleteSelectedRecipes": "Supprimer définitivement les {count} recettes sélectionnées ?",
       "deletedSelectedRecipes": "{count} recettes supprimées.",
       "partialDeleteSelectedRecipes": "Supprimées : {deleted} ; échec : {failed}.",
-      "duplicateRecipeTitle": "Une recette portant ce nom existe déjà. Modifiez le titre pour éviter les doublons."
+      "duplicateRecipeTitle": "Une recette portant ce nom existe déjà. Modifiez le titre pour éviter les doublons.",
+      "favoritesOnly": "Favoris uniquement",
+      "addFavorite": "Ajouter aux favoris",
+      "removeFavorite": "Retirer des favoris",
+      "recipeCooking": {
+        "mode": "Mode cuisine",
+        "open": "Ouvrir et cuisiner",
+        "close": "Fermer la recette",
+        "prepTime": "Préparation {minutes} min",
+        "cookTime": "Cuisson {minutes} min",
+        "portions": "portions",
+        "adjustPortions": "Portions à préparer",
+        "progress": "Progression",
+        "appliances": "Électroménager nécessaire",
+        "equipment": "Outils nécessaires",
+        "ingredients": "Ingrédients et quantités",
+        "optional": "facultatif",
+        "steps": "Préparation étape par étape",
+        "stepTime": "{minutes} min",
+        "stepTimeTotal": "Durée estimée des étapes : {minutes} min",
+        "noSteps": "Cette recette ne comporte pas encore d'étapes détaillées.",
+        "reset": "Réinitialiser la liste",
+        "allDone": "Toutes les étapes sont terminées. Bon appétit !"
+      }
     },
     "weeklyPlanStartDate": "Début de semaine",
     "weeklyPlanSelectedCount": "{count} repas sélectionnés",
