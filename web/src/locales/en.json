@@ -3818,7 +3818,7 @@
         "ingredientAllergensPlaceholder": "E.g. milk, eggs, tree nuts",
         "substitutionsLabel": "Ingredient substitutions and equivalent amounts",
         "substitutionsPlaceholder": "One per line: name | quantity | unit | note",
-        "substitutionsHint": "Example: Gluten-free pasta | 180 | g | Check the package cooking time.",
+        "substitutionsHint": "One per line: name | quantity | unit | note | allergens (comma-separated). E.g. Oat drink | 200 | ml | Unsweetened | soy",
         "allergensLabel": "Allergens in this recipe",
         "allergensPlaceholder": "E.g. gluten, milk, eggs, soy",
         "allergensHint": "Enter declared allergens. Always verify ingredient labels and cross-contamination warnings.",
