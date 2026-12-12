@@ -76,7 +76,7 @@ describe('recipe JSON import validation', () => {
     expect(existing.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
   })
 
-  it('normalizes case, unicode compatibility forms and repeated whitespace when checking duplicates', () => {
+  it('normalizes case and repeated whitespace when checking duplicates', () => {
     const duplicate = { ...validRecipe, title: '  PASTA   AL POMODORO  ' }
     const withinFile = validateRecipeImportJson(documentWith([validRecipe, duplicate]))
     expect(withinFile.issues.some(issue => issue.code === 'duplicateTitle')).toBe(true)
