@@ -96,7 +96,7 @@ func (h *PantryHandler) CreateItem(w http.ResponseWriter, r *http.Request) {
 
 	item, err := h.svc.CreatePantryItem(r.Context(), req)
 	if err != nil {
-		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) {
+		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -134,7 +134,7 @@ func (h *PantryHandler) UpdateItem(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "pantry item not found")
 			return
 		}
-		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) {
+		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
