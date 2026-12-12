@@ -980,7 +980,7 @@ Da **Manuali elettrodomestici** o dalla scheda di un impianto, premi **Aggiungi 
 3. carica un PDF dal dispositivo oppure passa alla modalità di importazione tramite URL;
 4. verifica che il documento compaia nell'archivio e che possa essere scaricato.
 
-L'importazione da URL recupera una copia PDF locale da una fonte raggiungibile e la salva nell'archivio. Domus valida il contenuto e applica i controlli di sicurezza previsti; non inserire URL che contengano credenziali o token. Il link originale può essere conservato come provenienza, ma la disponibilità futura del server remoto non è garantita.
+L'importazione da URL richiede un indirizzo **HTTPS pubblico** che restituisca un PDF verificabile. Gli host locali e gli indirizzi IP privati non sono ammessi: non è un metodo per caricare file da NAS o dispositivi della rete domestica. Domus applica limiti di rete, timeout e verifiche del contenuto; non inserire URL che contengano credenziali o token. Il link originale viene conservato come provenienza con la rimozione dei parametri sensibili riconosciuti, ma la disponibilità futura del server remoto non è garantita.
 
 I documenti sono conservati nel database e, quando la cifratura documentale è configurata, i contenuti vengono cifrati a riposo. La compressione viene conservata solo se riduce davvero la dimensione; i file già compressi non vengono gonfiati artificialmente. L'elenco documenti espone metadati senza caricare ogni volta l'intero contenuto. Usa ricerca e filtri per ritrovare rapidamente marca, modello, titolo o categoria. Le azioni di modifica e gestione richiedono i permessi appropriati; l'importazione e la cancellazione sono operazioni amministrative.
 
@@ -1040,7 +1040,47 @@ Se disponibile il riquadro di importazione amministrativa:
 3. controlla unità, data, intervalli e valori;
 4. invia e verifica il risultato.
 
-Il campo fonte conserva il testo dichiarato dall'utente: Domus non certifica che i dati provengano davvero dal fornitore indicato. Non importare una curva incompleta o costruita a partire da valori stimati spacciandoli per prezzi reali. Le curve sintetiche sono visualizzazioni di stima e non sono fonti verificate per l'attuazione automatica.
+Il campo fonte conserva il testo dichiarato dall'utente: Domus non certifica che i dati provengano davvero dal fornitore indicato. La struttura accettata è una curva giornaliera `DailyTariffSchedule`: `date` in formato `YYYY-MM-DD`, `market` (per esempio `PUN_ITALY`, `NORD_POOL`, `OCTOPUS_AGILE` o `CUSTOM_SLOTS`), `currency: "EUR"`, `source`, `is_estimate: false` e `hourly_prices` con esattamente 24 elementi. Ogni elemento deve avere un `hour` univoco da 0 a 23 e un `price_per_kwh` numerico finito. Il server ricalcola media, minimo, massimo e ore più economiche; i campi derivati non devono essere calcolati a mano.
+
+Esempio **solo dimostrativo**: i prezzi qui sotto sono tutti fittizi e non devono essere importati come quotazioni reali.
+
+```json
+{
+  "date": "2026-12-12",
+  "market": "PUN_ITALY",
+  "currency": "EUR",
+  "source": "esempio-locale-da-sostituire",
+  "is_estimate": false,
+  "hourly_prices": [
+    {"hour": 0, "price_per_kwh": 0.12},
+    {"hour": 1, "price_per_kwh": 0.12},
+    {"hour": 2, "price_per_kwh": 0.12},
+    {"hour": 3, "price_per_kwh": 0.12},
+    {"hour": 4, "price_per_kwh": 0.12},
+    {"hour": 5, "price_per_kwh": 0.12},
+    {"hour": 6, "price_per_kwh": 0.12},
+    {"hour": 7, "price_per_kwh": 0.12},
+    {"hour": 8, "price_per_kwh": 0.12},
+    {"hour": 9, "price_per_kwh": 0.12},
+    {"hour": 10, "price_per_kwh": 0.12},
+    {"hour": 11, "price_per_kwh": 0.12},
+    {"hour": 12, "price_per_kwh": 0.12},
+    {"hour": 13, "price_per_kwh": 0.12},
+    {"hour": 14, "price_per_kwh": 0.12},
+    {"hour": 15, "price_per_kwh": 0.12},
+    {"hour": 16, "price_per_kwh": 0.12},
+    {"hour": 17, "price_per_kwh": 0.12},
+    {"hour": 18, "price_per_kwh": 0.12},
+    {"hour": 19, "price_per_kwh": 0.12},
+    {"hour": 20, "price_per_kwh": 0.12},
+    {"hour": 21, "price_per_kwh": 0.12},
+    {"hour": 22, "price_per_kwh": 0.12},
+    {"hour": 23, "price_per_kwh": 0.12}
+  ]
+}
+```
+
+Non importare una curva incompleta o costruita a partire da valori stimati spacciandoli per prezzi reali. Il campo `is_estimate` deve essere `false` per l'import; ciò non prova l'autenticità della fonte. Le curve sintetiche restano visualizzazioni di stima e non sono fonti verificate per l'attuazione automatica.
 
 Per usare le funzioni solari configura le coordinate della casa e i dati dell'impianto fotovoltaico dove richiesto. Per stimare il costo di un carico flessibile occorre anche la potenza media del carico. Controlla sempre la fonte dei prezzi, l'intervallo e l'entità associata prima di abilitare un programma automatico.
 
