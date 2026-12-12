@@ -38,8 +38,8 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 	query := `
 		INSERT INTO pantry_items (
 			id, name, category, quantity, unit, min_threshold,
-			expiration_date, location, barcode, cost, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -53,6 +53,7 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 		string(item.Location),
 		item.Barcode,
 		item.Cost,
+		item.UnitCost,
 		item.CreatedAt.Format(time.RFC3339),
 		item.UpdatedAt.Format(time.RFC3339),
 	)
@@ -62,7 +63,7 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 func (r *PantryRepository) GetPantryItem(ctx context.Context, id string) (*domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE id = ?
 	`
@@ -73,7 +74,7 @@ func (r *PantryRepository) GetPantryItem(ctx context.Context, id string) (*domai
 func (r *PantryRepository) GetPantryItemByName(ctx context.Context, name string) (*domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
 		LIMIT 1
@@ -87,7 +88,7 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 	query := `
 		UPDATE pantry_items
 		SET name = ?, category = ?, quantity = ?, unit = ?, min_threshold = ?,
-		    expiration_date = ?, location = ?, barcode = ?, cost = ?, updated_at = ?
+		    expiration_date = ?, location = ?, barcode = ?, cost = ?, unit_cost = ?, updated_at = ?
 		WHERE id = ?
 	`
 	res, err := r.db.ExecContext(ctx, query,
@@ -100,6 +101,7 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 		string(item.Location),
 		item.Barcode,
 		item.Cost,
+		item.UnitCost,
 		item.UpdatedAt.Format(time.RFC3339),
 		item.ID,
 	)
@@ -130,7 +132,7 @@ func (r *PantryRepository) ListPantryItems(ctx context.Context, category domain.
 	var sb strings.Builder
 	sb.WriteString(`
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE 1=1
 	`)
@@ -168,7 +170,7 @@ func (r *PantryRepository) ListExpiringPantryItems(ctx context.Context, days int
 	deadline := time.Now().UTC().AddDate(0, 0, days).Format("2006-01-02")
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE expiration_date IS NOT NULL
 		  AND expiration_date <= ?
@@ -194,7 +196,7 @@ func (r *PantryRepository) ListExpiringPantryItems(ctx context.Context, days int
 func (r *PantryRepository) ListLowStockPantryItems(ctx context.Context) ([]domain.PantryItem, error) {
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE quantity <= min_threshold
 		ORDER BY quantity ASC
@@ -225,7 +227,7 @@ func (r *PantryRepository) AdjustPantryQuantity(ctx context.Context, id string, 
 
 	query := `
 		SELECT id, name, category, quantity, unit, min_threshold,
-		       expiration_date, location, barcode, cost, created_at, updated_at
+		       expiration_date, location, barcode, cost, unit_cost, created_at, updated_at
 		FROM pantry_items
 		WHERE id = ?
 	`
@@ -780,6 +782,7 @@ func scanPantryItem(s scannable) (*domain.PantryItem, error) {
 		&locStr,
 		&item.Barcode,
 		&item.Cost,
+		&item.UnitCost,
 		&createdAtStr,
 		&updatedAtStr,
 	)
