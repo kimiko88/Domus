@@ -19,7 +19,15 @@
     "no_data": "Nessun dato disponibile",
     "skipToContent": "Salta al contenuto principale",
     "offlineReconnecting": "Connessione all'hub locale interrotta. Riconnessione automatica in corso...",
-    "done": "Fatto",
+    "done": "Fatto",,
+    "pagination": {
+      "label": "Paginazione",
+      "summary": "Visualizzati {start}–{end} di {total}",
+      "perPage": "Per pagina",
+      "previous": "Precedente",
+      "next": "Successiva",
+      "pageOf": "Pagina {page} di {pages}"
+    },
     "longTermStats": {
       "region": "Statistiche di lungo periodo",
       "title": "Statistiche di lungo periodo",
