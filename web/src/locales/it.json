@@ -3841,7 +3841,8 @@
         "personalNotesPlaceholder": "Le tue varianti, osservazioni e suggerimenti...",
         "familyRatingLabel": "Valutazione familiare",
         "stepImageURLLabel": "URL foto del passaggio",
-        "stepPrepAheadLabel": "Questo passaggio si può preparare in anticipo"
+        "stepPrepAheadLabel": "Questo passaggio si può preparare in anticipo",
+        "ingredientQuantityRequired": "La quantità di ogni ingrediente deve essere maggiore di zero."
       },
       "kpis": {
         "totalItems": "Articoli in dispensa",
