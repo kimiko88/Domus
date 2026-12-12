@@ -3984,7 +3984,9 @@
       "allergenFiltersLabel": "Exclure les recettes par allergène",
       "clearAllergenFilters": "Effacer les filtres d'allergènes",
       "unitCostLabel": "Coût unitaire (€ / {unit})",
-      "unitCostHint": "Prix par unité de mesure, utilisé pour estimer le coût des recettes même après consommation d'une partie du stock."
+      "unitCostHint": "Prix par unité de mesure, utilisé pour estimer le coût des recettes même après consommation d'une partie du stock.",
+      "leftoverFromRecipe": "Reste de : {title}",
+      "sourceRecipeUnavailable": "recette absente du livre de recettes"
     },
     "weeklyPlanStartDate": "Début de semaine",
     "weeklyPlanSelectedCount": "{count} repas sélectionnés",
