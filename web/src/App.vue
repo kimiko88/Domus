@@ -10,7 +10,7 @@ import BaseToast from './components/ui/BaseToast.vue'
 import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt.vue'
 import AppTourModal from './components/modals/AppTourModal.vue'
 import { useTourStore } from './stores/tour'
-import { WifiOff } from '@lucide/vue'
+import { WifiOff, Home, Pill, CheckSquare, Cpu, Menu } from '@lucide/vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -124,6 +124,23 @@ onMounted(() => {
           <RouterView />
         </main>
       </div>
+      <nav v-if="authStore.isAuthenticated" class="mobile-bottom-nav" :aria-label="$t('common.navigation', 'Navigazione principale')">
+        <RouterLink to="/" class="mobile-nav-item" :class="{ active: route.path === '/' }" :aria-current="route.path === '/' ? 'page' : undefined">
+          <Home :size="20" /><span>{{ $t('nav.dashboard') }}</span>
+        </RouterLink>
+        <RouterLink to="/medicines" class="mobile-nav-item" :class="{ active: route.path.startsWith('/medicines') }" :aria-current="route.path.startsWith('/medicines') ? 'page' : undefined">
+          <Pill :size="20" /><span>{{ $t('nav.medicines') }}</span>
+        </RouterLink>
+        <RouterLink to="/chores" class="mobile-nav-item" :class="{ active: route.path.startsWith('/chores') }" :aria-current="route.path.startsWith('/chores') ? 'page' : undefined">
+          <CheckSquare :size="20" /><span>{{ $t('nav.chores') }}</span>
+        </RouterLink>
+        <RouterLink to="/devices" class="mobile-nav-item" :class="{ active: route.path.startsWith('/devices') }" :aria-current="route.path.startsWith('/devices') ? 'page' : undefined">
+          <Cpu :size="20" /><span>{{ $t('nav.devices') }}</span>
+        </RouterLink>
+        <button type="button" class="mobile-nav-item" :aria-expanded="isSidebarOpen" aria-controls="app-navigation" @click="isSidebarOpen = !isSidebarOpen">
+          <Menu :size="20" /><span>{{ $t('common.menu', 'Menu') }}</span>
+        </button>
+      </nav>
     </div>
   </div>
 </template>
@@ -205,5 +222,25 @@ onMounted(() => {
   .page-content {
     padding: 12px 10px calc(12px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+.mobile-bottom-nav { display:none; }
+@media (max-width: 768px) {
+  .page-content { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .mobile-bottom-nav {
+    position:fixed; z-index:1100; inset:auto 0 0; display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr)); gap:0;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top:1px solid var(--border-subtle,rgba(148,163,184,.25));
+    background:var(--bg-primary,rgba(15,23,42,.96));
+    -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  }
+  .mobile-nav-item {
+    min-width:0; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:3px; border:0; border-radius:10px; background:transparent; color:var(--text-muted);
+    text-decoration:none; font:inherit; font-size:10px; line-height:1.15; cursor:pointer;
+  }
+  .mobile-nav-item span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mobile-nav-item.active { color:var(--accent,#38bdf8); background:var(--bg-surface-hover,rgba(148,163,184,.12)); font-weight:750; }
 }
 </style>
