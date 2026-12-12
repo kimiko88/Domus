@@ -473,9 +473,11 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 			ing.ID = "ing_" + uuid.New().String()
 		}
 		opt := 0
-		if ing.IsOptional {
-			opt = 1
-		}
+		if ing.IsOptional { opt = 1 }
+		ingredientAllergensJSON, err := marshalRecipeList(ing.Allergens)
+		if err != nil { return err }
+		substitutionsJSON, err := marshalRecipeJSON(ing.Substitutions)
+		if err != nil { return err }
 		ingQuery := `
 			INSERT INTO recipe_ingredients (
 				id, recipe_id, pantry_item_id, name, quantity, unit, is_optional, allergens_json, substitutions_json
