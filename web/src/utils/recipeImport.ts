@@ -376,7 +376,7 @@ export function validateRecipeImportJson(
       })
     }
 
-    const steps: Array<{ step: number; text: string; time_minutes: number }> = []
+    const steps: Array<{ step: number; text: string; time_minutes: number; image_url?: string; prep_ahead?: boolean }> = []
     if (rawRecipe.steps !== undefined) {
       if (!Array.isArray(rawRecipe.steps)) {
         addIssue(issues, path + '.steps', 'expectedArray')
