@@ -1076,6 +1076,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					choreH := handlers.NewChoreHandler(srv.repos.Chores, choreService)
 					domainRouter.Route("/chores", func(chRouter chi.Router) {
 						chRouter.Get("/", choreH.List)
+						chRouter.Get("/summary", choreH.Summary)
 						chRouter.Post("/", choreH.Create)
 						chRouter.Get("/calendar.ics", choreH.ExportICal)
 						chRouter.Post("/sync/google", choreH.SyncGoogleCalendar)
