@@ -4,6 +4,7 @@ package eventbus_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,44 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMemoryBus_ConcurrentPublishAndClose(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{
+		BufferSize:     8,
+		Workers:        2,
+		AsyncBufferSize: 8,
+		AsyncWorkers:   1,
+	})
+	bus.SubscribeAsync(events.SystemStarted, func(context.Context, events.Event) error {
+		return nil
+	})
+
+	start := make(chan struct{})
+	var publishers sync.WaitGroup
+	for worker := 0; worker < 32; worker++ {
+		publishers.Add(1)
+		go func(worker int) {
+			defer publishers.Done()
+			<-start
+			for i := 0; i < 100; i++ {
+				err := bus.Publish(context.Background(), events.Event{
+					ID: "publish-close-race",
+					Type: events.SystemStarted,
+					Source: "test",
+				})
+				if err != nil && !errors.Is(err, eventbus.ErrQueueFull) && !errors.Is(err, eventbus.ErrBusClosed) {
+					t.Errorf("unexpected Publish error during shutdown: %v", err)
+					return
+				}
+			}
+		}(worker)
+	}
+
+	close(start)
+	require.NoError(t, bus.Close())
+	publishers.Wait()
+	require.ErrorIs(t, bus.Publish(context.Background(), events.Event{Type: events.SystemStarted}), eventbus.ErrBusClosed)
+}
 
 func TestMemoryBus_PublishAndSubscribeSpecific(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{
