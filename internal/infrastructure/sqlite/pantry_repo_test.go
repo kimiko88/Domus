@@ -145,7 +145,7 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 		PersonalNotes: "Mantecare fuori dal fuoco.",
 		FamilyRating: 4.5,
 		Ingredients: []domain.RecipeIngredient{
-			{Name: "Riso Carnaroli", Quantity: 320, Unit: domain.UnitGram, Allergens: []string{"glutine"}, Substitutions: []domain.RecipeIngredientSubstitution{{Name: "Riso Arborio", Quantity: 320, Unit: domain.UnitGram, Note: "Stessa quantità."}}},
+			{Name: "Riso Carnaroli", Quantity: 320, Unit: domain.UnitGram, Allergens: []string{"glutine"}, Substitutions: []domain.RecipeIngredientSubstitution{{Name: "Riso Arborio", Quantity: 320, Unit: domain.UnitGram, Note: "Stessa quantità.", Allergens: []string{"soia"}}}},
 			{Name: "Zafferano", Quantity: 1, Unit: domain.UnitPiece},
 			{Name: "Burro", Quantity: 40, Unit: domain.UnitGram},
 			{Name: "Parmigiano Reggiano", Quantity: 60, Unit: domain.UnitGram},
@@ -201,7 +201,7 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 	if len(fetchedRecipe.Tags) != 2 || len(fetchedRecipe.PrepAhead) != 1 || fetchedRecipe.PersonalNotes == "" || fetchedRecipe.FamilyRating != 4.5 {
 		t.Fatalf("expected tags, make-ahead tasks, notes and rating to persist: %#v", fetchedRecipe)
 	}
-	if len(fetchedRecipe.Ingredients[0].Allergens) != 1 || len(fetchedRecipe.Ingredients[0].Substitutions) != 1 || fetchedRecipe.Ingredients[0].Substitutions[0].Name != "Riso Arborio" {
+	if len(fetchedRecipe.Ingredients[0].Allergens) != 1 || len(fetchedRecipe.Ingredients[0].Substitutions) != 1 || fetchedRecipe.Ingredients[0].Substitutions[0].Name != "Riso Arborio" || len(fetchedRecipe.Ingredients[0].Substitutions[0].Allergens) != 1 || fetchedRecipe.Ingredients[0].Substitutions[0].Allergens[0] != "soia" {
 		t.Fatalf("expected ingredient allergens and substitutions to persist, got %#v", fetchedRecipe.Ingredients[0])
 	}
 
@@ -215,7 +215,7 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 	recipe.PersonalNotes = "Aggiungere pepe nero."
 	recipe.FamilyRating = 5
 	recipe.Ingredients[0].Allergens = []string{"glutine", "soia"}
-	recipe.Ingredients[0].Substitutions = []domain.RecipeIngredientSubstitution{{Name: "Riso integrale", Quantity: 320, Unit: domain.UnitGram}}
+	recipe.Ingredients[0].Substitutions = []domain.RecipeIngredientSubstitution{{Name: "Riso integrale", Quantity: 320, Unit: domain.UnitGram, Allergens: []string{"sesamo"}}}
 	if err := repo.UpdateRecipe(ctx, recipe); err != nil {
 		t.Fatalf("failed to update recipe equipment: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestRecipeAndMealPlanRepository(t *testing.T) {
 	if updatedRecipe.Nutrition == nil || updatedRecipe.Nutrition.CaloriesKcal != 390 || updatedRecipe.FamilyRating != 5 || updatedRecipe.PersonalNotes == "" {
 		t.Fatalf("expected enriched metadata updates, got %#v", updatedRecipe)
 	}
-	if len(updatedRecipe.Ingredients[0].Allergens) != 2 || len(updatedRecipe.Ingredients[0].Substitutions) != 1 || updatedRecipe.Ingredients[0].Substitutions[0].Name != "Riso integrale" {
+	if len(updatedRecipe.Ingredients[0].Allergens) != 2 || len(updatedRecipe.Ingredients[0].Substitutions) != 1 || updatedRecipe.Ingredients[0].Substitutions[0].Name != "Riso integrale" || len(updatedRecipe.Ingredients[0].Substitutions[0].Allergens) != 1 || updatedRecipe.Ingredients[0].Substitutions[0].Allergens[0] != "sesamo" {
 		t.Fatalf("expected updated ingredient metadata, got %#v", updatedRecipe.Ingredients[0])
 	}
 
