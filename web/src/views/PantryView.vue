@@ -589,6 +589,7 @@ async function handleDeleteMeal(id: string) {
       <PantryInventoryTab
         v-if="activeTab === 'inventory'"
         :items="pantryStore.items"
+        :recipes="pantryStore.recipes"
         :loading="pantryStore.loading"
         @add-item="openAddItem"
         @edit-item="openEditItem"
