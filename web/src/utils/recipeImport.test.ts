@@ -93,6 +93,17 @@ describe('recipe JSON import validation', () => {
     })
   })
 
+  it('rejects unsafe step image URLs and non-boolean make-ahead flags', () => {
+    const invalid = {
+      ...validRecipe,
+      steps: [{ text: 'Step', image_url: 'javascript:alert(1)', prep_ahead: 'yes' }]
+    }
+    const result = validateRecipeImportJson(documentWith([invalid]))
+    expect(result.issues.some(issue => issue.path === '$.recipes[0].steps[0].image_url')).toBe(true)
+    expect(result.issues.some(issue => issue.path === '$.recipes[0].steps[0].prep_ahead')).toBe(true)
+    expect(result.recipes).toEqual([])
+  })
+
   it('rejects invalid nutrition, ratings, storage and substitution quantities', () => {
     const invalid = {
       ...validRecipe,
