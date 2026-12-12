@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { setActivePinia, createPinia } from 'pinia'
 import App from './App.vue'
 import { useAuthStore } from './stores/auth'
@@ -9,7 +10,7 @@ describe('App.vue', () => {
     setActivePinia(createPinia())
   })
 
-  it('renders router view and toast container', () => {
+  it('renders router view and toast container', async () => {
     const authStore = useAuthStore()
     authStore.user = {
       id: 'u1',
@@ -19,8 +20,16 @@ describe('App.vue', () => {
       updated_at: ''
     }
 
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }]
+    })
+    await testRouter.push('/')
+    await testRouter.isReady()
+
     const wrapper = mount(App, {
       global: {
+        plugins: [testRouter],
         stubs: {
           RouterView: { template: '<div class="routed-view">Home Content</div>' },
           AppSidebar: true,
