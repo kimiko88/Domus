@@ -25,6 +25,7 @@ type RecipeIngredientSubstitution struct {
 	Quantity float64 `json:"quantity"`
 	Unit     Unit    `json:"unit"`
 	Note     string  `json:"note,omitempty"`
+	Allergens []string `json:"allergens,omitempty"`
 }
 
 type RecipeIngredient struct {
@@ -157,8 +158,11 @@ func (r *Recipe) Validate() error {
 		ingredient.Allergens, err = normalizeRecipeEquipment(ingredient.Allergens)
 		if err != nil { return err }
 		if len(ingredient.Substitutions) > 10 { return ErrInvalidRecipeMetadata }
-		for _, substitution := range ingredient.Substitutions {
+		for substitutionIndex := range ingredient.Substitutions {
+			substitution := &ingredient.Substitutions[substitutionIndex]
 			if strings.TrimSpace(substitution.Name) == "" || len(substitution.Name) > 100 || substitution.Quantity <= 0 || math.IsNaN(substitution.Quantity) || math.IsInf(substitution.Quantity, 0) || len(substitution.Note) > 240 || !isValidRecipeUnit(substitution.Unit) { return ErrInvalidRecipeMetadata }
+			substitution.Allergens, err = normalizeRecipeEquipment(substitution.Allergens)
+			if err != nil { return err }
 		}
 	}
 	return nil
