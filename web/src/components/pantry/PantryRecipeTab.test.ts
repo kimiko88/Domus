@@ -63,6 +63,34 @@ describe('PantryRecipeTab recipe management', () => {
     localStorage.removeItem('domus.pantry.recipe-favorites.v1')
   })
 
+  it('filters recipes by declared allergens and highlights ingredient allergens', async () => {
+    const allergenRecipe = {
+      id: 'recipe-gluten', title: 'Pasta', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', allergens: ['glutine'], ingredients: [
+        { name: 'Pasta', quantity: 180, unit: 'g' as const, allergens: ['glutine'] }
+      ],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const safeRecipe = {
+      id: 'recipe-rice', title: 'Riso', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', ingredients: [{ name: 'Riso', quantity: 180, unit: 'g' as const }],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([allergenRecipe, safeRecipe])
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(2)
+    expect(wrapper.text()).toContain('glutine')
+    await wrapper.get('.allergen-filter-chip input').setValue(true)
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
+    expect(wrapper.get('.recipe-card').text()).toContain('Riso')
+    await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
+    await wrapper.get('.allergen-filter-clear').trigger('click')
+    expect(wrapper.findAll('.recipe-card')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('opens the large cooking view from a recipe title', async () => {
     const recipe = {
       id: 'recipe-cook', title: 'Pasta al forno', category: 'first_course' as const,
