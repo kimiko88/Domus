@@ -305,6 +305,7 @@ function openAddModal() {
 
 function resetForm() {
   editingId.value = null
+  isQuickScanMode.value = true
   formName.value = ''
   formActiveIngredient.value = ''
   formDosage.value = ''
@@ -443,6 +444,7 @@ async function submitMedicineForm() {
 
 function openEditModal(med: Medicine) {
   resetForm()
+  isQuickScanMode.value = false
   editingId.value = med.id
   formName.value = med.name
   formActiveIngredient.value = med.active_ingredient || ''
@@ -920,12 +922,12 @@ onMounted(async () => {
                 <input id="medicine-name" v-model="formName" type="text" class="form-input" required  :placeholder="t('medicines.medicineNamePlaceholder')" />
               </div>
 
-              <div class="form-group">
+              <div v-if="!isQuickScanMode" class="form-group">
                 <label class="form-label">{{ t('medicines.activeIngredient') }}</label>
                 <input v-model="formActiveIngredient" type="text" class="form-input"  :placeholder="t('medicines.activeIngredientPlaceholder')" />
               </div>
 
-              <div class="form-group">
+              <div v-if="!isQuickScanMode" class="form-group">
                 <label class="form-label">{{ t('medicines.aicCode') }}</label>
                 <input v-model="formAIC" type="text" class="form-input"  :placeholder="t('medicines.aicPlaceholder')" />
               </div>
@@ -935,7 +937,7 @@ onMounted(async () => {
                 <input id="medicine-expiration-date" v-model="formExpirationDate" type="date" class="form-input date-form-input" required />
               </div>
 
-              <div class="form-group">
+              <div v-if="!isQuickScanMode" class="form-group">
                 <label class="form-label">{{ t('medicines.lotNumber') }}</label>
                 <input v-model="formLotNumber" type="text" class="form-input"  :placeholder="t('medicines.lotPlaceholder')" />
               </div>
@@ -959,12 +961,17 @@ onMounted(async () => {
                 </select>
               </div>
 
-              <div class="form-group">
+              <div v-if="!isQuickScanMode" class="form-group">
                 <label class="form-label">{{ t('medicines.minimumAlert') }}</label>
                 <input v-model.number="formMinThreshold" type="number" step="1" class="form-input"  :placeholder="t('medicines.minimumPlaceholder')" />
               </div>
             </div>
+            <button v-if="!editingId" type="button" class="quick-mode-toggle" :aria-expanded="!isQuickScanMode" @click="isQuickScanMode = !isQuickScanMode">
+              {{ isQuickScanMode ? t('medicines.showAdvancedFields') : t('medicines.hideAdvancedFields') }}
+            </button>
+            <p v-if="isQuickScanMode && !editingId" class="quick-mode-hint">{{ t('medicines.quickModeHint') }}</p>
 
+            <div v-if="!isQuickScanMode" class="medicine-advanced-fields">
             <!-- PAO and opening date are tracked independently for each bottle/package. -->
             <div class="pao-config-box">
               <h4 class="pao-title">{{ t('medicines.paoTitle') }}</h4>
@@ -1028,6 +1035,7 @@ onMounted(async () => {
                 <input type="checkbox" v-model="formPrescriptionRequired" />
                 <span>{{ t('medicines.prescription') }}</span>
               </label>
+            </div>
             </div>
 
             <div class="modal-footer">
@@ -2530,4 +2538,35 @@ onMounted(async () => {
 .btn-intake-taken, .btn-intake-not-taken { border: 1px solid var(--border-color); border-radius: 7px; padding: 5px 8px; background: var(--surface-card); color: var(--text-main); font-size: .75rem; cursor: pointer; }
 .btn-intake-taken { border-color: var(--color-success, #228b5a); }
 .btn-intake-not-taken { border-color: var(--color-danger, #c44); }
+
+.quick-mode-toggle {
+  width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-color, rgba(148,163,184,.3)); border-radius: 11px;
+  background: var(--surface-card, rgba(15,23,42,.35)); color: var(--text-main);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.quick-mode-hint { margin: -8px 0 0; color: var(--text-muted); font-size: .8rem; line-height: 1.45; }
+.medicine-advanced-fields { display: flex; flex-direction: column; gap: 14px; }
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    align-items: end;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-card {
+    width: 100%;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 18px 18px 12px 12px;
+  }
+  .modal-card .form-input, .modal-card input, .modal-card select { min-height: 44px; font-size: 16px; }
+  .modal-footer {
+    position: sticky; bottom: 0; padding: 12px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface-card, #0f172a);
+  }
+}
+@media (max-width: 440px) {
+  .modal-card {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}
 </style>
