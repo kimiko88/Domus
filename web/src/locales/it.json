@@ -4207,6 +4207,7 @@
     "failureTitle": "Archiviazione non riuscita",
     "failureMessage": "Controlla il link, il formato PDF e i permessi.",
     "tooLargeTitle": "File troppo grande",
-    "tooLargeMessage": "La dimensione massima è 12 MiB."
+    "tooLargeMessage": "La dimensione massima è 12 MiB.",
+    "categoryLabel": "Categoria"
   }
 }
