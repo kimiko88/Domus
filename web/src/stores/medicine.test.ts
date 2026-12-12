@@ -63,31 +63,47 @@ describe('Medicine Store', () => {
     updated_at: '2026-10-18T00:00:00Z'
   }
 
-  it('fetches medicines and computes counts and filters', async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce([mockMed, mockDrops])
+  it('fetches bounded medicine pages and sends filters to the server', async () => {
+    const page = (items: Medicine[], total: number) => ({
+      items, total, page: 1, page_size: 25, total_pages: Math.ceil(total / 25)
+    })
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce(page([mockMed, mockDrops], 2))
+      .mockResolvedValueOnce({ total: 2, expired: 0, expiring: 1, cold_chain: 1, low_stock: 0 })
     const store = useMedicineStore()
 
     await store.fetchMedicines()
+    await store.fetchSummary()
 
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/medicines')
+    expect(apiClient.get).toHaveBeenNthCalledWith(1, '/api/v1/medicines', { page: 1, page_size: 25 })
     expect(store.medicines).toHaveLength(2)
     expect(store.totalCount).toBe(2)
     expect(store.coldChainCount).toBe(1)
 
-    // Test filter location
+    // Location and search are server-side filters, not in-memory filters over just this page.
     store.selectedLocation = 'frigo'
-    expect(store.filteredMedicines).toHaveLength(1)
-    expect(store.filteredMedicines[0].id).toBe('med_2')
+    vi.mocked(apiClient.get).mockResolvedValueOnce(page([mockDrops], 1))
+    await store.fetchMedicines({ page: 1 })
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/medicines', {
+      page: 1, page_size: 25, location: 'frigo'
+    })
 
-    // Test search filter
     store.selectedLocation = 'all'
     store.searchQuery = 'paracetamolo'
+    vi.mocked(apiClient.get).mockResolvedValueOnce(page([mockMed], 1))
+    await store.fetchMedicines({ page: 1 })
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/medicines', {
+      page: 1, page_size: 25, q: 'paracetamolo'
+    })
     expect(store.filteredMedicines).toHaveLength(1)
     expect(store.filteredMedicines[0].id).toBe('med_1')
   })
 
   it('creates medicine and prepends to state', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce(mockMed)
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ items: [mockMed], total: 1, page: 1, page_size: 25, total_pages: 1 })
+      .mockResolvedValueOnce({ total: 1, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 })
     const store = useMedicineStore()
 
     const created = await store.createMedicine({ name: 'Tachipirina 1000 mg' })
@@ -103,6 +119,7 @@ describe('Medicine Store', () => {
       effective_expiration_date: '2026-11-15'
     }
     vi.mocked(apiClient.post).mockResolvedValueOnce(openedResult)
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ total: 1, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 })
     const store = useMedicineStore()
     store.medicines = [mockDrops]
 
@@ -118,6 +135,7 @@ describe('Medicine Store', () => {
       quantity: 14
     }
     vi.mocked(apiClient.post).mockResolvedValueOnce(consumedResult)
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ total: 1, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 })
     const store = useMedicineStore()
     store.medicines = [mockMed]
 
