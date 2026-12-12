@@ -6,6 +6,7 @@ import {
   validateRecipeImportJson
 } from '../../utils/recipeImport'
 import type { RecipeImportIssueCode, RecipeImportPayload } from '../../utils/recipeImport'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 interface Props {
   isOpen: boolean
@@ -13,6 +14,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+useModalScrollLock(() => props.isOpen)
 const emit = defineEmits<{
   (event: 'close'): void
   (event: 'import', recipes: RecipeImportPayload[]): void
@@ -108,7 +110,7 @@ function handleImport() {
           >×</button>
         </header>
 
-        <div class="recipe-import-body">
+        <div class="recipe-import-body" data-modal-scrollable>
           <div class="recipe-import-tools">
             <label class="recipe-import-file">
               <span>{{ t('pantry.view.recipeImport.chooseFile') }}</span>
@@ -192,13 +194,13 @@ function handleImport() {
 
 <style scoped>
 .recipe-import-backdrop {
-  position: fixed; inset: 0; z-index: 2200;
+  position: fixed; inset: 0; z-index: 1090;
   display: flex; align-items: center; justify-content: center;
-  padding: 14px; background: rgba(5, 10, 20, .76);
+  padding: 14px; background: rgba(5, 10, 20, .76); overscroll-behavior: contain;
 }
 .recipe-import-dialog {
   display: flex; flex-direction: column; width: min(760px, 100%);
-  max-height: min(92dvh, 900px); overflow: hidden;
+  max-height: min(92dvh, 900px); overflow: hidden; min-height: 0;
   border: 1px solid var(--border-card, rgba(255,255,255,.14));
   border-radius: 18px; background: var(--bg-surface, #111827);
   color: var(--text-main, #f8fafc); box-shadow: 0 24px 80px rgba(0,0,0,.4);
@@ -214,7 +216,7 @@ function handleImport() {
   width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border-card, rgba(255,255,255,.15));
   border-radius: 10px; background: transparent; color: inherit; font-size: 24px; cursor: pointer;
 }
-.recipe-import-body { padding: 18px 22px; overflow-y: auto; }
+.recipe-import-body { padding: 18px 22px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .recipe-import-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .recipe-import-file {
   display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 14px;
@@ -257,8 +259,8 @@ function handleImport() {
 .recipe-import-confirm { border: 1px solid var(--primary, #3b82f6); background: var(--primary, #3b82f6); color: #fff; }
 .recipe-import-confirm:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 560px) {
-  .recipe-import-backdrop { padding: 0; align-items: flex-end; }
-  .recipe-import-dialog { width: 100%; max-height: 95dvh; border-radius: 18px 18px 0 0; }
+  .recipe-import-backdrop { inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1090; padding: max(8px, env(safe-area-inset-top, 0px)) 0 0; align-items: flex-end; overflow: hidden; }
+  .recipe-import-dialog { width: 100%; max-height: calc(100dvh - 66px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
   .recipe-import-header, .recipe-import-body, .recipe-import-footer { padding-left: 16px; padding-right: 16px; }
   .recipe-import-footer button { flex: 1; }
 }
