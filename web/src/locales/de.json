@@ -3807,7 +3807,12 @@
         "create": "Rezept erstellen",
         "titleRequired": "Ein Rezepttitel ist erforderlich.",
         "portionsRequired": "Die Grundportionen müssen mindestens 1 betragen.",
-        "ingredientRequired": "Füge dem Rezept mindestens eine Zutat hinzu."
+        "ingredientRequired": "Füge dem Rezept mindestens eine Zutat hinzu.",
+        "appliancesLabel": "Elektrogeräte",
+        "appliancesPlaceholder": "Z. B. Backofen, Heißluftfritteuse, Küchenmaschine…",
+        "equipmentLabel": "Werkzeuge und Utensilien",
+        "equipmentPlaceholder": "Z. B. Backblech, Schneebesen, Messer, Waage…",
+        "equipmentHint": "Einen Eintrag pro Zeile eingeben oder durch Kommas bzw. Semikolons trennen."
       },
       "kpis": {
         "totalItems": "Vorratsartikel",
@@ -3879,7 +3884,30 @@
       "confirmDeleteSelectedRecipes": "Die {count} ausgewählten Rezepte endgültig löschen?",
       "deletedSelectedRecipes": "{count} Rezepte gelöscht.",
       "partialDeleteSelectedRecipes": "Gelöscht: {deleted}; fehlgeschlagen: {failed}.",
-      "duplicateRecipeTitle": "Ein Rezept mit diesem Namen ist bereits vorhanden. Bitte den Titel ändern."
+      "duplicateRecipeTitle": "Ein Rezept mit diesem Namen ist bereits vorhanden. Bitte den Titel ändern.",
+      "favoritesOnly": "Nur Favoriten",
+      "addFavorite": "Zu Favoriten hinzufügen",
+      "removeFavorite": "Aus Favoriten entfernen",
+      "recipeCooking": {
+        "mode": "Kochmodus",
+        "open": "Öffnen und kochen",
+        "close": "Rezept schließen",
+        "prepTime": "Vorbereitung {minutes} Min.",
+        "cookTime": "Garzeit {minutes} Min.",
+        "portions": "Portionen",
+        "adjustPortions": "Zuzubereitende Portionen",
+        "progress": "Fortschritt",
+        "appliances": "Benötigte Elektrogeräte",
+        "equipment": "Benötigte Werkzeuge",
+        "ingredients": "Zutaten und Mengen",
+        "optional": "optional",
+        "steps": "Schritt-für-Schritt-Anleitung",
+        "stepTime": "{minutes} Min.",
+        "stepTimeTotal": "Geschätzte Schrittzeit: {minutes} Min.",
+        "noSteps": "Dieses Rezept enthält noch keine detaillierten Schritte.",
+        "reset": "Checkliste zurücksetzen",
+        "allDone": "Alle Schritte abgeschlossen. Guten Appetit!"
+      }
     },
     "weeklyPlanStartDate": "Wochenbeginn",
     "weeklyPlanSelectedCount": "{count} Mahlzeiten ausgewählt",
