@@ -527,7 +527,8 @@ function handleConfirm() {
 .modal-dialog {
   width: 95vw;
   max-width: 780px;
-  max-height: 90vh;
+  max-height: min(90dvh, 900px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--surface-card, #1e293b);
@@ -614,8 +615,12 @@ function handleConfirm() {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .empty-state {
