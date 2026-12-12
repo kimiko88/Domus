@@ -10,7 +10,7 @@ import BaseToast from './components/ui/BaseToast.vue'
 import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt.vue'
 import AppTourModal from './components/modals/AppTourModal.vue'
 import { useTourStore } from './stores/tour'
-import { WifiOff, Home, Pill, CheckSquare, Cpu, Menu } from '@lucide/vue'
+import { WifiOff, Home, Pill, CheckSquare, ShoppingCart, Menu } from '@lucide/vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -134,8 +134,8 @@ onMounted(() => {
         <RouterLink to="/chores" class="mobile-nav-item" :class="{ active: route.path.startsWith('/chores') }" :aria-current="route.path.startsWith('/chores') ? 'page' : undefined">
           <CheckSquare :size="20" /><span>{{ $t('nav.chores') }}</span>
         </RouterLink>
-        <RouterLink to="/devices" class="mobile-nav-item" :class="{ active: route.path.startsWith('/devices') }" :aria-current="route.path.startsWith('/devices') ? 'page' : undefined">
-          <Cpu :size="20" /><span>{{ $t('nav.devices') }}</span>
+        <RouterLink to="/shopping" class="mobile-nav-item" :class="{ active: route.path.startsWith('/shopping') }" :aria-current="route.path.startsWith('/shopping') ? 'page' : undefined">
+          <ShoppingCart :size="20" /><span>{{ $t('nav.shopping') }}</span>
         </RouterLink>
         <button type="button" class="mobile-nav-item" :aria-expanded="isSidebarOpen" aria-controls="app-navigation" @click="isSidebarOpen = !isSidebarOpen">
           <Menu :size="20" /><span>{{ $t('common.menu') }}</span>

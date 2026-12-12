@@ -22,7 +22,13 @@ describe('App.vue', () => {
 
     const testRouter = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/', component: { template: '<div />' } }]
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/shopping', component: { template: '<div />' } },
+        { path: '/medicines', component: { template: '<div />' } },
+        { path: '/chores', component: { template: '<div />' } },
+        { path: '/devices', component: { template: '<div />' } }
+      ]
     })
     await testRouter.push('/')
     await testRouter.isReady()
@@ -42,5 +48,7 @@ describe('App.vue', () => {
     })
 
     expect(wrapper.find('.routed-view').text()).toBe('Home Content')
+    expect(wrapper.find('.mobile-bottom-nav a[href="/shopping"]').exists()).toBe(true)
+    expect(wrapper.find('.mobile-bottom-nav a[href="/devices"]').exists()).toBe(false)
   })
 })

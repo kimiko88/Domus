@@ -3691,6 +3691,7 @@
     "sections": "Sections du garde-manger",
     "inventoryTab": "Garde-manger et stocks",
     "recipesTab": "Livre de recettes",
+    "mealSuggestionsPersons": "Personnes",
     "mealSuggestionsButton": "Planifier les repas",
     "suggestionsLoading": "Calcul des suggestions…",
     "mealSuggestionsTitle": "Planification intelligente des repas",
