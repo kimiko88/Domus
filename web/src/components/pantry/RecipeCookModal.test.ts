@@ -71,12 +71,20 @@ describe('RecipeCookModal', () => {
 
   it('automatically suggests an available substitute and uses it for the ingredient calculation', async () => {
     const pantryStore = usePantryStore()
-    pantryStore.items.push({
-      id: 'oat-drink', name: 'Bevanda di avena', category: 'dairy',
-      quantity: 1000, unit: 'ml', min_threshold: 100, location: 'fridge',
-      cost: 2, unit_cost: 0.002,
-      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
-    })
+    pantryStore.items.push(
+      {
+        id: 'oat-drink-batch-1', name: 'Bevanda di avena', category: 'dairy',
+        quantity: 100, unit: 'ml', min_threshold: 0, location: 'fridge',
+        cost: 0.2, unit_cost: 0.002,
+        created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+      },
+      {
+        id: 'oat-drink-batch-2', name: 'Bevanda di avena', category: 'dairy',
+        quantity: 100, unit: 'ml', min_threshold: 0, location: 'fridge',
+        cost: 0.3, unit_cost: 0.003,
+        created_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z'
+      }
+    )
     const recipeWithMissingMilk = {
       ...recipe,
       ingredients: [{
@@ -113,6 +121,7 @@ describe('RecipeCookModal', () => {
       quantity: 1.5,
       location: 'fridge',
       unit: 'pz',
+      source_recipe_id: recipe.id,
       expiration_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
     }))
     expect(wrapper.get('.recipe-leftover-success').text()).toContain('Avanzi aggiunti alla dispensa')
