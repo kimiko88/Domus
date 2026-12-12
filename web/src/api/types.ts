@@ -624,6 +624,9 @@ export interface HomeCareDocument {
   filename: string
   content_type: string
   size_bytes: number
+  stored_size_bytes: number
+  content_encoding?: 'identity' | 'gzip'
+  source_url?: string
   sha256: string
   created_at: string
 }
