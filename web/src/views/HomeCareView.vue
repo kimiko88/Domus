@@ -1126,4 +1126,14 @@ onMounted(loadData)
   .tabs button { min-height:44px; padding:.65rem .72rem; font-size:.8rem; }
   .alert-row { flex-wrap:wrap; }
 }
+
+@media (max-width: 640px) {
+  .action-btn, .icon-action { min-height: 44px; }
+  .icon-action { min-width: 44px; }
+  .document-card { grid-template-columns: 38px minmax(0,1fr) auto; gap: .65rem; }
+  .document-info { min-width: 0; overflow-wrap: anywhere; }
+  .document-actions { gap: .3rem; }
+  .section-heading { align-items: stretch; flex-direction: column; }
+  .section-heading .action-btn { width: 100%; }
+}
 </style>
