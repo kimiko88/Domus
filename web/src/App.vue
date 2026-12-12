@@ -124,7 +124,7 @@ onMounted(() => {
           <RouterView />
         </main>
       </div>
-      <nav v-if="authStore.isAuthenticated" class="mobile-bottom-nav" :aria-label="$t('common.navigation')">
+      <nav v-if="authStore.isAuthenticated && !isAuthPage && !isSidebarOpen" class="mobile-bottom-nav" :aria-label="$t('common.navigation')">
         <RouterLink to="/" class="mobile-nav-item" :class="{ active: route.path === '/' }" :aria-current="route.path === '/' ? 'page' : undefined">
           <Home :size="20" /><span>{{ $t('nav.dashboard') }}</span>
         </RouterLink>
@@ -238,9 +238,9 @@ onMounted(() => {
   .mobile-nav-item {
     min-width:0; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:3px; border:0; border-radius:10px; background:transparent; color:var(--text-muted);
-    text-decoration:none; font:inherit; font-size:10px; line-height:1.15; cursor:pointer;
+    text-decoration:none; font:inherit; font-size:11px; line-height:1.15; cursor:pointer;
   }
   .mobile-nav-item span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .mobile-nav-item.active { color:var(--accent,#38bdf8); background:var(--bg-surface-hover,rgba(148,163,184,.12)); font-weight:750; }
+   .mobile-nav-item.active, .mobile-nav-item[aria-expanded="true"] { color:var(--accent,#38bdf8); background:var(--bg-surface-hover,rgba(148,163,184,.12)); font-weight:750; }
 }
 </style>
