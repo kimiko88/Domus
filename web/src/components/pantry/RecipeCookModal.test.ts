@@ -23,6 +23,7 @@ describe('RecipeCookModal', () => {
     })
     await wrapper.get('#recipe-cook-portions').setValue('4')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
+    wrapper.unmount()
   })
 
   it('tracks completed preparation steps and updates progress', async () => {
@@ -37,5 +38,6 @@ describe('RecipeCookModal', () => {
     await wrapper.findAll('.recipe-cook-step input[type="checkbox"]')[1].setValue(true)
     expect(wrapper.get('.recipe-cook-progress').text()).toContain('2/2 · 100%')
     expect(wrapper.text()).toContain('Hai completato tutti i passaggi.')
+    wrapper.unmount()
   })
 })
