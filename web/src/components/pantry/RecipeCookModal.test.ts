@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import RecipeCookModal from './RecipeCookModal.vue'
 import { i18n } from '../../locales'
+import { usePantryStore } from '../../stores/pantry'
 
 const recipe = {
   id: 'recipe-cook-test', title: 'Pasta al forno', category: 'first_course' as const,
@@ -20,16 +22,21 @@ const recipe = {
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
 }
 
-function mountCookingModal() {
+function mountCookingModal(recipeToMount = recipe) {
   return mount(RecipeCookModal, {
-    props: { isOpen: true, recipe },
+    props: { isOpen: true, recipe: recipeToMount },
     global: { plugins: [i18n], stubs: { teleport: true } }
   })
 }
 
 describe('RecipeCookModal', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('scales ingredient amounts for selected portions', async () => {
@@ -59,6 +66,56 @@ describe('RecipeCookModal', () => {
     expect(wrapper.text()).toContain('Contenitore ermetico.')
     expect(wrapper.text()).toContain('Aggiungere basilico.')
     expect(wrapper.text()).toContain('4.5/5')
+    wrapper.unmount()
+  })
+
+  it('automatically suggests an available substitute and uses it for the ingredient calculation', async () => {
+    const pantryStore = usePantryStore()
+    pantryStore.items.push({
+      id: 'oat-drink', name: 'Bevanda di avena', category: 'dairy',
+      quantity: 1000, unit: 'ml', min_threshold: 100, location: 'fridge',
+      cost: 2, unit_cost: 0.002,
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    })
+    const recipeWithMissingMilk = {
+      ...recipe,
+      ingredients: [{
+        id: 'milk-ingredient', name: 'Latte', quantity: 200, unit: 'ml' as const,
+        is_optional: false,
+        substitutions: [{ name: 'Bevanda di avena', quantity: 200, unit: 'ml' as const, note: 'Alternativa disponibile.' }]
+      }]
+    }
+    const wrapper = mountCookingModal(recipeWithMissingMilk)
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Bevanda di avena')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Disponibile in dispensa')
+    const originalButton = wrapper.findAll('.substitution-choice').find(button => button.text().includes('Usa ingrediente originale'))
+    expect(originalButton).toBeDefined()
+    await originalButton!.trigger('click')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Latte')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Quantità mancante')
+    wrapper.unmount()
+  })
+
+  it('saves leftover portions to the selected storage location with the recipe expiry guidance', async () => {
+    const pantryStore = usePantryStore()
+    const createdItem = {
+      id: 'leftover-item', name: 'Pasta al forno — avanzi', category: 'other' as const,
+      quantity: 1.5, unit: 'pz' as const, min_threshold: 0, location: 'fridge' as const,
+      cost: 0, unit_cost: 0, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const createSpy = vi.spyOn(pantryStore, 'createPantryItem').mockResolvedValue(createdItem)
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-leftovers-controls input').setValue('1.5')
+    await wrapper.get('.recipe-leftover-save').trigger('click')
+    await flushPromises()
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+      name: expect.stringContaining('Pasta al forno'),
+      quantity: 1.5,
+      location: 'fridge',
+      unit: 'pz',
+      expiration_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)
+    }))
+    expect(wrapper.get('.recipe-leftover-success').text()).toContain('Avanzi aggiunti alla dispensa')
     wrapper.unmount()
   })
 
