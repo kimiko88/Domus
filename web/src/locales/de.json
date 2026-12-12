@@ -3817,7 +3817,7 @@
         "ingredientAllergensLabel": "Allergene der Zutat",
         "ingredientAllergensPlaceholder": "Z. B. Milch, Eier, Schalenfrüchte",
         "substitutionsLabel": "Zutatenersatz und entsprechende Mengen",
-        "substitutionsPlaceholder": "Eine Zeile pro Ersatz: Name | Menge | Einheit | Hinweis",
+        "substitutionsPlaceholder": "Eine Zeile pro Ersatz: Name | Menge | Einheit | Hinweis | Allergene (optional, kommagetrennt)",
         "substitutionsHint": "Eine pro Zeile: Name | Menge | Einheit | Hinweis | Allergene (kommagetrennt). Z. B. Haferdrink | 200 | ml | Ungesüßt | Soja",
         "allergensLabel": "Allergene im Rezept",
         "allergensPlaceholder": "Z. B. Gluten, Milch, Eier, Soja",
