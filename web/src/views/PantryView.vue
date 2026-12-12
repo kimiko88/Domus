@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { apiClient } from '../api/client'
+import { apiClient, ApiError } from '../api/client'
 import {
   Package,
   ChefHat,
@@ -112,13 +112,17 @@ const selectedShoppingList = computed(() => {
   }
 
   return [...required.entries()].map(([key, ingredient]) => {
-    const available = pantryStore.items
-      .filter(item => item.unit === ingredient.unit && (
-        ingredient.pantryItemIds.size > 0
-          ? ingredient.pantryItemIds.has(item.id)
-          : item.name.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase() === key.slice(0, key.lastIndexOf('|'))
-      ))
-      .reduce((sum, item) => sum + item.quantity, 0)
+    const normalizedName = key.slice(0, key.lastIndexOf('|'))
+    const linkedStock = pantryStore.items.filter(item =>
+      item.unit === ingredient.unit && ingredient.pantryItemIds.has(item.id)
+    )
+    const matchingStock = linkedStock.length > 0
+      ? linkedStock
+      : pantryStore.items.filter(item =>
+        item.unit === ingredient.unit &&
+        item.name.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase() === normalizedName
+      )
+    const available = matchingStock.reduce((sum, item) => sum + item.quantity, 0)
     const quantity = Math.max(0, ingredient.quantity - available)
     return {
       name: ingredient.name,
@@ -349,8 +353,12 @@ async function handleSaveRecipe(payload: Partial<Recipe>) {
       await pantryStore.createRecipe(payload)
       showToast(t('pantry.view.recipeCreated'))
     }
-  } catch {
-    showToast(t('pantry.view.duplicateRecipeTitle'))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      showToast(t('pantry.view.duplicateRecipeTitle'))
+    } else {
+      showToast(t('common.errors.createFailed'))
+    }
   }
 }
 
