@@ -12,6 +12,7 @@ import {
   Check
 } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, PantryUnit } from '../../api/types'
+import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
 export interface ShoppingItemForTransfer {
   id: string
@@ -28,6 +29,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -317,7 +319,7 @@ function handleConfirm() {
         </div>
 
         <!-- Items Table / List -->
-        <div class="modal-body scrollable">
+        <div class="modal-body scrollable" data-modal-scrollable>
           <div v-if="drafts.length === 0" class="empty-state">
             Nessun articolo selezionato dalla lista della spesa.
           </div>
@@ -925,8 +927,8 @@ select.form-control option,
 
 /* Mobile transfer sheet: safe-area aware scrolling and non-clipped footer actions. */
 @media (max-width: 640px) {
-  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .modal-backdrop { inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 1090; align-items: flex-end; padding: max(8px, env(safe-area-inset-top, 0px)) 0 0; overflow: hidden; overscroll-behavior: contain; }
+  .modal-dialog { width: 100%; max-width: none; max-height: calc(100dvh - 66px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
   .modal-header { padding: 12px 14px; gap: 10px; }
   .header-title-box { min-width: 0; }
   .modal-title { font-size: 1rem; overflow-wrap: anywhere; }
