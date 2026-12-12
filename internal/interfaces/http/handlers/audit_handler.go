@@ -36,19 +36,32 @@ func (h *AuditHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if paged {
+		var entries []*audit.Entry
+		var total int
+		var err error
 		if repo, ok := h.repo.(audit.PagedRepository); ok {
-			entries, total, err := repo.ListPage(r.Context(), page.PageSize, page.Offset())
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "internal_error", "failed to retrieve audit log")
-				return
-			}
-			if entries == nil { entries = []*audit.Entry{} }
-			response := page.Response(entries, total)
-			delete(response, "items")
-			response["entries"] = entries
-			writeJSON(w, http.StatusOK, response)
+			entries, total, err = repo.ListPage(r.Context(), page.PageSize, page.Offset())
+		} else {
+			// Compatibility fallback for repositories without the optional page API.
+			all, listErr := h.repo.List(r.Context(), page.Offset()+page.PageSize)
+			err = listErr
+			total = len(all)
+			start := page.Offset()
+			if start > total { start = total }
+			end := start + page.PageSize
+			if end > total { end = total }
+			entries = all[start:end]
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "failed to retrieve audit log")
 			return
 		}
+		if entries == nil { entries = []*audit.Entry{} }
+		response := page.Response(entries, total)
+		delete(response, "items")
+		response["entries"] = entries
+		writeJSON(w, http.StatusOK, response)
+		return
 	}
 
 	// Preserve the legacy limit-only response for existing clients.
