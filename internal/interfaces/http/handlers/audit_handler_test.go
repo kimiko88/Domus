@@ -35,6 +35,17 @@ func (m *mockAuditRepo) List(_ context.Context, limit int) ([]*audit.Entry, erro
 	return m.entries[:limit], nil
 }
 
+func (m *mockAuditRepo) ListPage(_ context.Context, limit, offset int) ([]*audit.Entry, int, error) {
+	total := len(m.entries)
+	if offset < 0 { offset = 0 }
+	if offset > total { offset = total }
+	if limit != 10 && limit != 25 && limit != 100 { limit = 25 }
+	end := offset + limit
+	if end > total { end = total }
+	page := append([]*audit.Entry(nil), m.entries[offset:end]...)
+	return page, total, nil
+}
+
 func (m *mockAuditRepo) PurgeOlderThan(_ context.Context, _ time.Time) (int64, error) {
 	return 0, nil
 }
