@@ -46,7 +46,7 @@ export interface RecipeImportPayload {
     unit: PantryUnit
     is_optional: boolean
     allergens?: string[]
-    substitutions?: Array<{ name: string; quantity: number; unit: PantryUnit; note?: string }>
+    substitutions?: Array<{ name: string; quantity: number; unit: PantryUnit; note?: string; allergens?: string[] }>
   }>
 }
 
@@ -365,14 +365,15 @@ export function validateRecipeImportJson(
             rawIngredient.substitutions.slice(0, 10).forEach((rawSub, subIndex) => {
               const subPath = ingredientPath + '.substitutions[' + subIndex + ']'
               if (!isRecord(rawSub)) { addIssue(issues, subPath, 'expectedObject'); return }
-              checkUnknownProperties(rawSub, ['name', 'quantity', 'unit', 'note'], subPath, issues)
+              checkUnknownProperties(rawSub, ['name', 'quantity', 'unit', 'note', 'allergens'], subPath, issues)
+              const substitutionAllergens = readStringArray(rawSub.allergens, subPath + '.allergens', issues)
               const subName = readString(rawSub.name, subPath + '.name', issues, true, 100)
               const subQuantity = rawSub.quantity
               if (typeof subQuantity !== 'number' || !Number.isFinite(subQuantity) || subQuantity <= 0 || subQuantity > 1000000) addIssue(issues, subPath + '.quantity', 'outOfRange')
               const subUnit = typeof rawSub.unit === 'string' && units.includes(rawSub.unit as PantryUnit) ? rawSub.unit as PantryUnit : undefined
               if (!subUnit) addIssue(issues, subPath + '.unit', 'invalidValue')
               const subNote = readString(rawSub.note, subPath + '.note', issues, false, 240)
-              if (subName !== undefined && typeof subQuantity === 'number' && subQuantity > 0 && subUnit) substitutions.push({ name: subName, quantity: subQuantity, unit: subUnit, ...(subNote ? { note: subNote } : {}) })
+              if (subName !== undefined && typeof subQuantity === 'number' && subQuantity > 0 && subUnit) substitutions.push({ name: subName, quantity: subQuantity, unit: subUnit, ...(subNote ? { note: subNote } : {}), ...(substitutionAllergens !== undefined ? { allergens: substitutionAllergens } : {}) })
             })
           }
         }
