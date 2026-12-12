@@ -17,6 +17,9 @@ const responsiveComponents = [
   './pantry/RecipeModal.vue',
   './pantry/TransferShoppingModal.vue',
   './pantry/PantryItemModal.vue',
+  '../App.vue',
+  '../views/HomeCareView.vue',
+  '../views/MedicinesView.vue',
 ]
 
 describe('mobile modal layout regressions', () => {
