@@ -153,13 +153,13 @@ watch(
           unit: ing.unit,
           is_optional: !!ing.is_optional,
           allergensText: (ing.allergens || []).join(', '),
-          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || ''].join(' | ')).join('\\n')
+          substitutionsText: (ing.substitutions || []).map(item => [item.name, item.quantity, item.unit, item.note || ''].join(' | ')).join('\n')
         }))
-        appliancesText.value = (props.recipeToEdit.appliances || []).join('\\n')
-        equipmentText.value = (props.recipeToEdit.equipment || []).join('\\n')
+        appliancesText.value = (props.recipeToEdit.appliances || []).join('\n')
+        equipmentText.value = (props.recipeToEdit.equipment || []).join('\n')
         allergensText.value = (props.recipeToEdit.allergens || []).join(', ')
         tagsText.value = (props.recipeToEdit.tags || []).join(', ')
-        prepAheadText.value = (props.recipeToEdit.prep_ahead || []).map(task => [task.title, task.duration_minutes || 0, task.notes || ''].join(' | ')).join('\\n')
+        prepAheadText.value = (props.recipeToEdit.prep_ahead || []).map(task => [task.title, task.duration_minutes || 0, task.notes || ''].join(' | ')).join('\n')
         personalNotes.value = props.recipeToEdit.personal_notes || ''
         familyRating.value = props.recipeToEdit.family_rating || 0
         caloriesKcal.value = props.recipeToEdit.nutrition?.calories_kcal ?? null
