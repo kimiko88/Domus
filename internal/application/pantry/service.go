@@ -95,6 +95,7 @@ type CreatePantryItemRequest struct {
 	Location       domain.Location `json:"location"`
 	Barcode        *string         `json:"barcode,omitempty"`
 	Cost           float64         `json:"cost"`
+	UnitCost       float64         `json:"unit_cost,omitempty"`
 }
 
 func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequest) (*domain.PantryItem, error) {
@@ -110,8 +111,13 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 		Location:       req.Location,
 		Barcode:        req.Barcode,
 		Cost:           req.Cost,
+		UnitCost:       req.UnitCost,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+
+	if item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+		item.UnitCost = item.Cost / item.Quantity
 	}
 
 	if err := item.Validate(); err != nil {
@@ -148,6 +154,11 @@ func (s *Service) UpdatePantryItem(ctx context.Context, id string, req CreatePan
 	existing.Location = req.Location
 	existing.Barcode = req.Barcode
 	existing.Cost = req.Cost
+	if req.UnitCost > 0 {
+		existing.UnitCost = req.UnitCost
+	} else if existing.UnitCost <= 0 && existing.Cost > 0 && existing.Quantity > 0 {
+		existing.UnitCost = existing.Cost / existing.Quantity
+	}
 	existing.UpdatedAt = time.Now().UTC()
 
 	if err := existing.Validate(); err != nil {
