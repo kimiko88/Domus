@@ -4,8 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import RecipeCookModal from './RecipeCookModal.vue'
 import { i18n } from '../../locales'
 import { usePantryStore } from '../../stores/pantry'
+import type { Recipe } from '../../api/types'
 
-const recipe = {
+const recipe: Recipe = {
   id: 'recipe-cook-test', title: 'Pasta al forno', category: 'first_course' as const,
   portions_base: 2, prep_time_minutes: 10, cook_time_minutes: 20,
   instructions: JSON.stringify([
@@ -22,7 +23,7 @@ const recipe = {
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
 }
 
-function mountCookingModal(recipeToMount = recipe) {
+function mountCookingModal(recipeToMount: Recipe = recipe) {
   return mount(RecipeCookModal, {
     props: { isOpen: true, recipe: recipeToMount },
     global: { plugins: [i18n], stubs: { teleport: true } }
@@ -85,7 +86,7 @@ describe('RecipeCookModal', () => {
         created_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z'
       }
     )
-    const recipeWithMissingMilk = {
+    const recipeWithMissingMilk: Recipe = {
       ...recipe,
       allergens: [],
       ingredients: [{
