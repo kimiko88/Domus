@@ -14,6 +14,7 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
         plugins: [i18n],
         stubs: { teleport: true }
       }
+    wrapper.unmount()
     })
 
     expect(wrapper.get('[data-testid="recipe-import-open"]').text()).toContain('Importa ricette (JSON)')
@@ -31,6 +32,7 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
         plugins: [i18n],
         stubs: { teleport: true }
       }
+    wrapper.unmount()
     })
 
     await wrapper.get('[data-testid="recipe-import-empty-open"]').trigger('click')
@@ -55,6 +57,7 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     const wrapper = mount(PantryRecipeTab, {
       props: { recipes: [recipe], cookableResults: [] },
       global: { plugins: [i18n], stubs: { teleport: true } }
+    wrapper.unmount()
     })
 
     expect(wrapper.get('[data-testid="recipe-total-count"]').text()).toContain('1')
@@ -64,6 +67,7 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     await wrapper.get('[data-testid="recipe-bulk-delete"]').trigger('click')
 
     expect(wrapper.emitted('delete-recipes')?.[0]).toEqual([['recipe-1']])
+    wrapper.unmount()
   })
 
   it('filters recipes by personal favorites and persists favorite changes', async () => {
@@ -77,12 +81,14 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     const wrapper = mount(PantryRecipeTab, {
       props: { recipes: [recipe], cookableResults: [] },
       global: { plugins: [i18n], stubs: { teleport: true } }
+    wrapper.unmount()
     })
     await wrapper.get('[data-testid="recipe-favorites-filter"]').trigger('click')
     expect(wrapper.find('.recipe-card').exists()).toBe(true)
     await wrapper.get('[aria-label="Rimuovi dai preferiti"]').trigger('click')
     expect(localStorage.getItem('domus.pantry.recipe-favorites.v1')).toBe('[]')
     expect(wrapper.find('.recipe-card').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('opens the large cooking view from a recipe title', async () => {
@@ -96,11 +102,14 @@ describe('PantryRecipeTab bulk recipe import entry points', () => {
     const wrapper = mount(PantryRecipeTab, {
       props: { recipes: [recipe], cookableResults: [] },
       global: { plugins: [i18n], stubs: { teleport: true } }
+    wrapper.unmount()
     })
     await wrapper.get('.recipe-title-open').trigger('click')
     expect(wrapper.get('[aria-labelledby="recipe-cook-title"]').text()).toContain('Pasta al forno')
     expect(wrapper.text()).toContain('forno')
     expect(wrapper.text()).toContain('teglia')
+    wrapper.unmount()
   })
 
+    wrapper.unmount()
 })
