@@ -4,6 +4,7 @@ package handlers
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,7 +12,10 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -55,6 +59,7 @@ func (h *HomeCareHandler) RegisterRoutes(r chi.Router) {
 
 	r.Get("/documents", h.ListDocuments)
 	r.With(domusmw.RequireSettingsPermission()).Post("/documents", h.UploadDocument)
+	r.With(domusmw.RequireSettingsPermission()).Post("/documents/import-url", h.ImportDocumentFromURL)
 	r.Get("/documents/{id}", h.GetDocument)
 	r.Get("/documents/{id}/download", h.DownloadDocument)
 	r.With(domusmw.RequireSettingsPermission()).Delete("/documents/{id}", h.DeleteDocument)
@@ -427,6 +432,191 @@ func (h *HomeCareHandler) UploadDocument(w http.ResponseWriter, r *http.Request)
 	}
 	item.Content = nil
 	writeJSON(w, http.StatusCreated, item)
+}
+
+type importDocumentURLRequest struct {
+	URL           string `json:"url"`
+	Title         string `json:"title"`
+	Category      string `json:"category"`
+	AssetID       string `json:"asset_id"`
+	MaintenanceID string `json:"maintenance_id"`
+}
+
+// ImportDocumentFromURL stores a verified remote PDF in the local document
+// archive. The source URL is retained for provenance; the file itself remains
+// available even when the vendor later removes or changes its link.
+func (h *HomeCareHandler) ImportDocumentFromURL(w http.ResponseWriter, r *http.Request) {
+	if !h.available(w) {
+		return
+	}
+	var req importDocumentURLRequest
+	if err := decodeHomeCareJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "invalid PDF import request")
+		return
+	}
+	rawURL := strings.TrimSpace(req.URL)
+	if rawURL == "" {
+		writeError(w, http.StatusBadRequest, "PDF_URL_REQUIRED", "a public HTTPS PDF URL is required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	content, finalURL, err := downloadPublicPDF(ctx, rawURL)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "PDF_DOWNLOAD_FAILED", "the remote PDF could not be downloaded or verified")
+		return
+	}
+	filename := safeHomeFilename(path.Base(finalURL.Path))
+	if !strings.EqualFold(filepath.Ext(filename), ".pdf") {
+		filename = "manuale.pdf"
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = strings.TrimSuffix(filename, filepath.Ext(filename))
+	}
+	category := strings.TrimSpace(req.Category)
+	if category == "" {
+		category = "manual"
+	}
+	sum := sha256.Sum256(content)
+	item := &domainhome.Document{
+		AssetID: strings.TrimSpace(req.AssetID),
+		MaintenanceID: strings.TrimSpace(req.MaintenanceID),
+		Title: title, Category: category, Filename: filename, ContentType: "application/pdf",
+		SizeBytes: int64(len(content)), SHA256: hex.EncodeToString(sum[:]), Content: content,
+		SourceURL: rawURL, CreatedAt: time.Now().UTC(),
+	}
+	if err := h.service.CreateDocument(r.Context(), item); err != nil {
+		writeHomeCareValidationError(w, err)
+		return
+	}
+	item.Content = nil
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func downloadPublicPDF(ctx context.Context, rawURL string) ([]byte, *url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := lookupPublicDocumentIPs(ctx, parsed); err != nil {
+		return nil, nil, err
+	}
+	transport := &http.Transport{
+		Proxy: nil,
+		DisableCompression: true,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil || port != "443" {
+				return nil, errors.New("home document import: only HTTPS port 443 is permitted")
+			}
+			target := &url.URL{Scheme: "https", Host: net.JoinHostPort(host, port)}
+			ips, err := lookupPublicDocumentIPs(ctx, target)
+			if err != nil {
+				return nil, err
+			}
+			dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}
+			var lastErr error
+			for _, ip := range ips {
+				conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				if dialErr == nil {
+					return conn, nil
+				}
+				lastErr = dialErr
+			}
+			return nil, lastErr
+		},
+		TLSHandshakeTimeout: 5 * time.Second,
+		ResponseHeaderTimeout: 10 * time.Second,
+		DisableKeepAlives: true,
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 20 * time.Second}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 3 {
+			return errors.New("home document import: too many redirects")
+		}
+		_, err := lookupPublicDocumentIPs(req.Context(), req.URL)
+		return err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	request.Header.Set("Accept", "application/pdf, application/octet-stream;q=0.8")
+	request.Header.Set("User-Agent", "Domus-Manual-Importer/1.0")
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK || response.Request == nil || response.Request.URL == nil {
+		return nil, nil, fmt.Errorf("home document import: unexpected HTTP status %d", response.StatusCode)
+	}
+	if response.ContentLength > domainhome.MaxDocumentSize {
+		return nil, nil, errors.New("home document import: PDF exceeds 12 MiB")
+	}
+	content, err := io.ReadAll(io.LimitReader(response.Body, domainhome.MaxDocumentSize+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(content) == 0 || int64(len(content)) > domainhome.MaxDocumentSize || !bytes.HasPrefix(content, []byte("%PDF-")) {
+		return nil, nil, errors.New("home document import: response is not a supported PDF within the size limit")
+	}
+	return content, response.Request.URL, nil
+}
+
+func lookupPublicDocumentIPs(ctx context.Context, target *url.URL) ([]net.IP, error) {
+	if target == nil || !strings.EqualFold(target.Scheme, "https") || target.User != nil || target.Hostname() == "" {
+		return nil, errors.New("home document import: URL must use HTTPS and must not contain credentials")
+	}
+	if port := target.Port(); port != "" && port != "443" {
+		return nil, errors.New("home document import: non-standard HTTPS ports are not allowed")
+	}
+	host := strings.TrimSuffix(strings.ToLower(target.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return nil, errors.New("home document import: local hostnames are not allowed")
+	}
+	var ips []net.IP
+	if literal := net.ParseIP(host); literal != nil {
+		ips = []net.IP{literal}
+	} else {
+		resolved, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil || len(resolved) == 0 {
+			return nil, errors.New("home document import: host could not be resolved")
+		}
+		for _, item := range resolved {
+			ips = append(ips, item.IP)
+		}
+	}
+	for _, ip := range ips {
+		if !isPublicDocumentIP(ip) {
+			return nil, errors.New("home document import: host resolves to a non-public IP address")
+		}
+	}
+	return ips, nil
+}
+
+func isPublicDocumentIP(ip net.IP) bool {
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	v4 := ip.To4()
+	if v4 == nil {
+		return true
+	}
+	if v4[0] == 0 || v4[0] == 10 || v4[0] == 127 || v4[0] >= 224 ||
+		(v4[0] == 169 && v4[1] == 254) ||
+		(v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31) ||
+		(v4[0] == 192 && v4[1] == 168) ||
+		(v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127) ||
+		(v4[0] == 192 && v4[1] == 0 && v4[2] == 0) ||
+		(v4[0] == 192 && v4[1] == 0 && v4[2] == 2) ||
+		(v4[0] == 198 && (v4[1] == 18 || v4[1] == 19 || v4[1] == 51)) ||
+		(v4[0] == 203 && v4[1] == 0 && v4[2] == 113) {
+		return false
+	}
+	return true
 }
 
 func (h *HomeCareHandler) DownloadDocument(w http.ResponseWriter, r *http.Request) {
