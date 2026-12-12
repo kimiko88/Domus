@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"math/rand"
 	"testing"
 	"time"
 
@@ -216,7 +217,11 @@ func TestHomeCareRepository_LeavesAlreadyCompressedPDFUncompressed(t *testing.T)
 	db := openHomeCareTestDB(t)
 	ctx := context.Background()
 	repo := sqlite.NewHomeCareRepository(db)
-	payload := append([]byte("%PDF-1.7\\n"), bytes.Repeat([]byte{0x9a, 0x31, 0x7f, 0x80}, 2048)...)
+	payload := make([]byte, len("%PDF-1.7\\n")+8192)
+	copy(payload, []byte("%PDF-1.7\\n"))
+	random := rand.New(rand.NewSource(42))
+	_, err := random.Read(payload[len("%PDF-1.7\\n"):])
+	require.NoError(t, err)
 	sum := sha256.Sum256(payload)
 	doc := &domainhome.Document{
 		ID: "pdf-identity", Title: "Manuale PDF", Category: "manual",
