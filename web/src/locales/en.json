@@ -3895,7 +3895,10 @@
     "shoppingListBasedOnCurrentStock": "Quantities account for current pantry stock and the number of people.",
     "shoppingListAdded": "Added {added} items; {skipped} already on the list.",
     "shoppingListPartial": "Added {added}; already listed {skipped}; failed {failed}.",
-    "shoppingListFailed": "Could not read or update the shopping list."
+    "shoppingListFailed": "Could not read or update the shopping list.",
+    "selectAllSuggestedMeals": "Select all",
+    "clearMealSelection": "Clear selection",
+    "weeklyPlanSelection": "Weekly meal selection"
   },
   "predictiveClimate": {
     "view": {
