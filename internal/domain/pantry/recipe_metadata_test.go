@@ -54,6 +54,10 @@ func TestRecipeValidateRejectsInvalidNutritionStorageAndRating(t *testing.T) {
 		{name: "too many make-ahead tasks", mutate: func(r *Recipe) { r.PrepAhead = make([]RecipePrepTask, 21) }},
 		{name: "empty make-ahead title", mutate: func(r *Recipe) { r.PrepAhead = []RecipePrepTask{{Title: " "}} }},
 		{name: "invalid substitution quantity", mutate: func(r *Recipe) { r.Ingredients = []RecipeIngredient{{Name: "Latte", Substitutions: []RecipeIngredientSubstitution{{Name: "Avena", Quantity: 0}}}} }},
+		{name: "ingredient quantity zero", mutate: func(r *Recipe) { r.Ingredients = []RecipeIngredient{{Name: "Latte", Quantity: 0, Unit: UnitMillilit}} }},
+		{name: "ingredient unit unsupported", mutate: func(r *Recipe) { r.Ingredients = []RecipeIngredient{{Name: "Latte", Quantity: 100, Unit: Unit("cup")}} }},
+		{name: "substitution unit unsupported", mutate: func(r *Recipe) { r.Ingredients = []RecipeIngredient{{Name: "Latte", Quantity: 100, Unit: UnitMillilit, Substitutions: []RecipeIngredientSubstitution{{Name: "Avena", Quantity: 100, Unit: Unit("cup")}}}} }},
+
 		{name: "too many substitutions", mutate: func(r *Recipe) { subs := make([]RecipeIngredientSubstitution, 11); for i := range subs { subs[i] = RecipeIngredientSubstitution{Name: "Alt", Quantity: 1, Unit: UnitPiece} }; r.Ingredients = []RecipeIngredient{{Name: "Latte", Substitutions: subs}} }},
 	}
 	for _, tt := range tests {
