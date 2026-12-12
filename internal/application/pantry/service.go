@@ -470,6 +470,25 @@ func (s *Service) ListRecipesPage(ctx context.Context, filter domain.RecipeListF
 		}
 		if !excluded { filtered = append(filtered, recipe) }
 	}
+	if filter.OnlyCookable {
+		cookable, cookErr := s.findCookableRecipes(ctx, filtered)
+		if cookErr != nil {
+			return nil, 0, cookErr
+		}
+		cookableIDs := make(map[string]struct{}, len(cookable))
+		for _, result := range cookable {
+			if result.IsCookable {
+				cookableIDs[result.Recipe.ID] = struct{}{}
+			}
+		}
+		cookableRecipes := filtered[:0]
+		for _, recipe := range filtered {
+			if _, ok := cookableIDs[recipe.ID]; ok {
+				cookableRecipes = append(cookableRecipes, recipe)
+			}
+		}
+		filtered = cookableRecipes
+	}
 	total := len(filtered)
 	start := filter.Offset
 	if start < 0 { start = 0 }
