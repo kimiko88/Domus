@@ -979,6 +979,7 @@ export interface PantryItem {
   barcode?: string
   cost?: number
   unit_cost?: number
+  source_recipe_id?: string
   created_at: string
   updated_at: string
 }
