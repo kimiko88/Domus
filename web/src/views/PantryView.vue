@@ -19,6 +19,7 @@ import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
 import type { PantryItem, Recipe, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
+import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
 
 const { t } = useI18n()
 const pantryStore = usePantryStore()
@@ -94,43 +95,9 @@ const selectedMealSuggestions = computed(() =>
   )
 )
 
-const selectedShoppingList = computed(() => {
-  const required = new Map<string, { name: string; unit: string; quantity: number; pantryItemIds: Set<string> }>()
-  for (const meal of selectedMealSuggestions.value) {
-    const portionsBase = Math.max(1, meal.recipe.portions_base || 1)
-    const scale = meal.persons_count / portionsBase
-    for (const ingredient of meal.recipe.ingredients ?? []) {
-      if (ingredient.is_optional) continue
-      const name = ingredient.name.trim()
-      const unit = ingredient.unit
-      const key = `${name.normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase()}|${unit}`
-      const entry = required.get(key) ?? { name, unit, quantity: 0, pantryItemIds: new Set<string>() }
-      entry.quantity += ingredient.quantity * scale
-      if (ingredient.pantry_item_id) entry.pantryItemIds.add(ingredient.pantry_item_id)
-      required.set(key, entry)
-    }
-  }
-
-  return [...required.entries()].map(([key, ingredient]) => {
-    const normalizedName = key.slice(0, key.lastIndexOf('|'))
-    const linkedStock = pantryStore.items.filter(item =>
-      item.unit === ingredient.unit && ingredient.pantryItemIds.has(item.id)
-    )
-    const matchingStock = linkedStock.length > 0
-      ? linkedStock
-      : pantryStore.items.filter(item =>
-        item.unit === ingredient.unit &&
-        item.name.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase() === normalizedName
-      )
-    const available = matchingStock.reduce((sum, item) => sum + item.quantity, 0)
-    const quantity = Math.max(0, ingredient.quantity - available)
-    return {
-      name: ingredient.name,
-      unit: ingredient.unit,
-      quantity: Math.round(quantity * 1000) / 1000
-    }
-  }).filter(item => item.quantity > 0)
-})
+const selectedShoppingList = computed(() =>
+  calculateMissingShoppingItems(selectedMealSuggestions.value, pantryStore.items)
+)
 
 async function loadMealSuggestions() {
   const requestedPersons = Number(suggestionPersonsCount.value)
