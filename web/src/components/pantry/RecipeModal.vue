@@ -225,7 +225,7 @@ function applyStepsTotalToCookTime() {
 
 function parseKitchenList(value: string): string[] {
   const unique = new Map<string, string>()
-  value.split(/[\\n,;]+/).map(item => item.trim()).filter(Boolean).forEach(item => {
+  value.split(/[\n,;]+/).map(item => item.trim()).filter(Boolean).forEach(item => {
     const normalized = item.slice(0, 80)
     const key = normalized.toLocaleLowerCase()
     if (!unique.has(key) && unique.size < 20) unique.set(key, normalized)
