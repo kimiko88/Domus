@@ -34,25 +34,73 @@ func NewChoreHandler(repo domainchore.Repository, service *appchore.Service) *Ch
 
 // List returns chores matching optional filters.
 func (h *ChoreHandler) List(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	assignedUser := r.URL.Query().Get("user_id")
-	areaID := r.URL.Query().Get("area_id")
-
+	q := r.URL.Query()
 	filter := domainchore.Filter{
-		Status:         domainchore.Status(status),
-		AssignedUserID: assignedUser,
-		AreaID:         areaID,
+		Status: domainchore.Status(q.Get("status")),
+		AssignedUserID: q.Get("user_id"),
+		AreaID: q.Get("area_id"),
 	}
-
+	page, paged, pageErr := parsePageRequest(q)
+	if pageErr != nil {
+		writePaginationError(w, pageErr)
+		return
+	}
+	if paged {
+		if repo, ok := h.repo.(domainchore.PagedRepository); ok {
+			chores, total, err := repo.ListPage(r.Context(), filter, page.PageSize, page.Offset())
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "internal_error", "failed to list chores")
+				return
+			}
+			if chores == nil { chores = []*domainchore.Chore{} }
+			writeJSON(w, http.StatusOK, page.Response(chores, total))
+			return
+		}
+	}
 	chores, err := h.repo.List(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list chores")
 		return
 	}
-	if chores == nil {
-		chores = []*domainchore.Chore{}
+	if paged {
+		total := len(chores)
+		start := page.Offset()
+		if start > total { start = total }
+		end := start + page.PageSize
+		if end > total { end = total }
+		chores = chores[start:end]
+		if chores == nil { chores = []*domainchore.Chore{} }
+		writeJSON(w, http.StatusOK, page.Response(chores, total))
+		return
 	}
+	if chores == nil { chores = []*domainchore.Chore{} }
 	writeJSON(w, http.StatusOK, chores)
+}
+
+func (h *ChoreHandler) Summary(w http.ResponseWriter, r *http.Request) {
+	if repo, ok := h.repo.(domainchore.StatsRepository); ok {
+		stats, err := repo.GetStats(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "failed to load chore summary")
+			return
+		}
+		writeJSON(w, http.StatusOK, stats)
+		return
+	}
+	items, err := h.repo.List(r.Context(), domainchore.Filter{})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load chore summary")
+		return
+	}
+	stats := domainchore.Stats{Total: len(items)}
+	for _, item := range items {
+		switch item.Status {
+		case domainchore.StatusPending: stats.Pending++
+		case domainchore.StatusOverdue: stats.Overdue++
+		case domainchore.StatusCompleted: stats.Completed++
+		}
+	}
+	writeJSON(w, http.StatusOK, stats)
 }
 
 func sameDueDate(a, b *time.Time) bool {
