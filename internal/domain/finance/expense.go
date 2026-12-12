@@ -198,8 +198,14 @@ type Filter struct {
 	EndDate     *time.Time
 	IsFixed     *bool
 	PayerUserID *string
+	Search      string
 	Limit       int
 	Offset      int
+}
+
+// PageRepository provides a filtered expense page and its full match count.
+type PageRepository interface {
+	ListPage(ctx context.Context, filter Filter, limit, offset int) ([]*Expense, int, error)
 }
 
 // Repository defines storage contracts for household expenses and budgets.
