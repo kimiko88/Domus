@@ -74,7 +74,8 @@ function localDateKey(date: Date): string {
 
 function getMondayStartDate(): string {
   const date = new Date()
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+  const daysFromMonday = (date.getDay() + 6) % 7
+  date.setDate(date.getDate() - daysFromMonday + (daysFromMonday > 0 ? 7 : 0))
   return localDateKey(date)
 }
 
@@ -87,6 +88,16 @@ function toggleSuggestionSelection(item: MealSuggestion) {
   selectedSuggestionKeys.value = selectedSuggestionKeys.value.includes(key)
     ? selectedSuggestionKeys.value.filter(selected => selected !== key)
     : [...selectedSuggestionKeys.value, key]
+}
+
+function selectAllSuggestedMeals() {
+  selectedSuggestionKeys.value = (mealSuggestions.value?.suggestions ?? [])
+    .filter(item => !scheduledSuggestionKeys.value.includes(suggestionKey(item)))
+    .map(suggestionKey)
+}
+
+function clearMealSelection() {
+  selectedSuggestionKeys.value = []
 }
 
 const selectedMealSuggestions = computed(() =>
@@ -419,7 +430,7 @@ async function handleDeleteMeal(id: string) {
       <div class="meal-suggestions-actions">
         <label class="meal-suggestions-date" for="meal-suggestion-start-date">
           <span>{{ t('pantry.weeklyPlanStartDate') }}</span>
-          <input id="meal-suggestion-start-date" v-model="suggestionStartDate" type="date" />
+          <input id="meal-suggestion-start-date" v-model="suggestionStartDate" type="date" @change="loadMealSuggestions" />
         </label>
         <label class="meal-suggestions-persons" for="meal-suggestion-persons">
           <span>{{ t('pantry.mealSuggestionsPersons') }}</span>
@@ -449,7 +460,11 @@ async function handleDeleteMeal(id: string) {
         <span>{{ mealSuggestions.suggestions.length }}</span>
       </div>
       <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.noMealSuggestions') }}</p>
-      <div v-else class="meal-suggestion-list">
+      <div v-else class="weekly-selection-controls" role="group" :aria-label="t('pantry.weeklyPlanSelection')">
+        <button type="button" class="meal-suggestion-action" @click="selectAllSuggestedMeals">{{ t('pantry.selectAllSuggestedMeals') }}</button>
+        <button type="button" class="meal-suggestion-action" @click="clearMealSelection">{{ t('pantry.clearMealSelection') }}</button>
+      </div>
+      <div v-if="mealSuggestions.suggestions.length > 0" class="meal-suggestion-list">
         <article v-for="item in mealSuggestions.suggestions" :key="`${item.plan_date}:${item.meal_type}:${item.recipe.id}`" class="meal-suggestion-row">
           <label class="meal-suggestion-select">
             <input
@@ -656,6 +671,7 @@ async function handleDeleteMeal(id: string) {
 .meal-suggestion-row { display: flex; justify-content: flex-start; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-card); }
 .meal-suggestion-select { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
 .meal-suggestion-select input { width: 20px; height: 20px; accent-color: var(--primary); }
+.weekly-selection-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .weekly-plan-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--border-card); }
 .weekly-plan-actions > span { color: var(--text-muted); font-size: 12px; }
 .suggested-shopping-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
