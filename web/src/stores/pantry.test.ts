@@ -66,13 +66,15 @@ describe('Pantry Store', () => {
   }
 
   it('fetches pantry items and computes counts', async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce([mockItem])
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: [mockItem], total: 1, page: 1, page_size: 25, total_pages: 1
+    })
     const store = usePantryStore()
 
     await store.fetchPantryItems()
     expect(store.items).toHaveLength(1)
     expect(store.totalItemsCount).toBe(1)
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pantry/items', {})
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pantry/items', { page: 1, page_size: 25 })
   })
 
   it('creates and deletes pantry items', async () => {
