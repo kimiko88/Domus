@@ -253,10 +253,27 @@ func (h *PantryHandler) ListRecipes(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		excludeAllergens := make([]string, 0)
+		for _, raw := range q["exclude_allergen"] {
+			for _, allergen := range strings.Split(raw, ",") {
+				if allergen = strings.TrimSpace(allergen); allergen != "" {
+					excludeAllergens = append(excludeAllergens, allergen)
+				}
+			}
+		}
+		onlyCookable := false
+		if raw := strings.TrimSpace(q.Get("cookable")); raw != "" {
+			parsed, err := strconv.ParseBool(raw)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "INVALID_FILTER", "cookable must be true or false")
+				return
+			}
+			onlyCookable = parsed
+		}
 		filter := domainPantry.RecipeListFilter{
 			Category: category, Search: q.Get("q"),
-			ExcludeAllergens: q["exclude_allergen"],
-			IDs: ids, FilterIDs: filterIDs,
+			ExcludeAllergens: excludeAllergens,
+			IDs: ids, FilterIDs: filterIDs, OnlyCookable: onlyCookable,
 			Limit: page.PageSize, Offset: page.Offset(),
 		}
 		recipes, total, err := h.svc.ListRecipesPage(r.Context(), filter)
