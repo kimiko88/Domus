@@ -290,6 +290,9 @@ func (r *PantryRepository) CreateRecipe(ctx context.Context, recipe *domain.Reci
 		recipe.UpdatedAt.Format(time.RFC3339),
 	)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate_recipe_title") {
+			return domain.ErrDuplicateRecipeTitle
+		}
 		return err
 	}
 
@@ -374,6 +377,9 @@ func (r *PantryRepository) UpdateRecipe(ctx context.Context, recipe *domain.Reci
 		recipe.ID,
 	)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate_recipe_title") {
+			return domain.ErrDuplicateRecipeTitle
+		}
 		return err
 	}
 	n, _ := res.RowsAffected()
