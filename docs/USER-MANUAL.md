@@ -1,6 +1,6 @@
 # Domus 🏠 — Manuale Utente
 
-> **Versione**: 1.0.0 · **Aggiornato**: 4 dicembre 2026  
+> **Revisione manuale**: 1.1 · **Aggiornato**: 12 dicembre 2026  
 > **Piattaforme**: Raspberry Pi 4 ARM64 (Domus OS), Linux/Docker, macOS/Windows (sviluppo)
 
 ---
@@ -46,6 +46,14 @@
 33. [Armadietto Farmaci e Dispensa](#33-armadietto-farmaci-e-dispensa)
 34. [Tour interattivo e guida multilingue](#34-tour-interattivo-e-guida-multilingue)
 35. [Bilancio Casa e gestione delle spese](#35-bilancio-casa-e-gestione-delle-spese)
+36. [Impianti, manutenzioni e archivio manuali](#36-impianti-manutenzioni-e-archivio-manuali)
+37. [Terapie e registrazione delle assunzioni](#37-terapie-e-registrazione-delle-assunzioni)
+38. [Assegnazione e rotazione delle faccende](#38-assegnazione-e-rotazione-delle-faccende)
+39. [Suggerimenti per la pianificazione dei pasti](#39-suggerimenti-per-la-pianificazione-dei-pasti)
+40. [Importazione tariffe energetiche e previsioni solari](#40-importazione-tariffe-energetiche-e-previsioni-solari)
+41. [Simulazione degli scenari di automazione](#41-simulazione-degli-scenari-di-automazione)
+42. [Domus Intelligence](#42-domus-intelligence)
+43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)
 
 ---
 
@@ -235,17 +243,19 @@ L'interfaccia è una **Progressive Web App** (PWA) con design glassmorphico in d
 
 ### Barra di navigazione
 
-| Voce | Descrizione |
+La navigazione laterale è organizzata per attività:
+
+| Gruppo | Voci principali |
 |---|---|
-| **Dashboard** | Panoramica entità, stanze e stato dispositivi |
-| **Aree** | Mappa gerarchica stanze/zone della casa |
-| **Dispositivi** | Elenco hardware integrato |
-| **Automazioni** | Gestione regole e DSL automazioni |
-| **Scene** | Preset multi-dispositivo attivabili manualmente |
-| **Cronologia** | Grafici storici delle entità |
-| **Audit** | Log di sicurezza (solo Admin) |
-| **Famiglia** | Gestione membri e inviti (solo Admin) |
-| **Impostazioni** | Configurazione, lingua, diagnostica OS |
+| **Panoramica** | Dashboard, dashboard personalizzate, mappa dei piani, telecamere |
+| **Casa e famiglia** | Dispensa, lista spesa, farmaci, faccende, impianti e manutenzioni, manuali, finanze, famiglia |
+| **Dispositivi e spazi** | Aree, dispositivi, integrazioni, helper virtuali, entità template, mesh |
+| **Automazioni e media** | Automazioni, scene, programmazioni, energia, clima predittivo e storico, audio multi-room, zone |
+| **Sistema e sicurezza** | Storico, registro eventi, Domus Intelligence, audit, Store, guida, impostazioni |
+
+Su smartphone la barra inferiore espone scorciatoie per **Dashboard, Farmaci, Faccende, Lista Spesa e Menu**. La voce Dispositivi e tutte le altre sezioni rimangono disponibili nella navigazione laterale. Aprendo il menu laterale, la barra inferiore viene nascosta per evitare sovrapposizioni.
+
+La disponibilità di una voce dipende dal ruolo e dai permessi dell'utente.
 
 ### Installare la PWA
 
@@ -894,6 +904,16 @@ Non dedurre il PAO dalla sola data di scadenza: inserisci il periodo solo quando
 
 La Dispensa permette di registrare prodotti alimentari, quantità, unità, soglie di scorta e date di scadenza. Le viste di riepilogo e il ricettario usano le informazioni inserite: aggiorna le quantità quando consumi o acquisti prodotti per mantenere attendibili i suggerimenti.
 
+### Terapie familiari e assunzioni programmate
+
+La pianificazione delle terapie è distinta dall'inventario delle confezioni. Un amministratore o un operatore autorizzato può creare una terapia associando un medicinale a un membro della famiglia. La scheda richiede destinatario, dose descrittiva, almeno un orario, data iniziale e data finale; consente di aggiungere istruzioni e di scegliere se notificare la famiglia. Gli orari sono configurabili fino al limite previsto dall'interfaccia.
+
+Il destinatario assegnato può visualizzare le proprie assunzioni programmate e registrare **Assunto** oppure **Non assunto**. La risposta viene collegata all'utente autenticato e alla singola assunzione; un'assunzione già risolta non può essere confermata una seconda volta.
+
+**Importante:** registrare l'esito della terapia non decrementa automaticamente le scorte del farmaco. Il consumo della confezione è un'azione separata nell'armadietto. La dose della terapia è attualmente un testo descrittivo, non una quantità strutturata che possa essere convertita in sicurezza nell'unità dell'inventario. Non fare affidamento sul registro delle assunzioni come saldo automatico delle confezioni.
+
+Queste funzioni sono promemoria organizzativi. Verifica sempre principio attivo, dosaggio, confezione, prescrizione e indicazioni del professionista sanitario. Domus non stabilisce dosi, non prescrive terapie e non sostituisce il foglietto illustrativo.
+
 ---
 
 ## 34. Tour interattivo e guida multilingue
@@ -932,6 +952,131 @@ Puoi cercare le transazioni per testo e filtrare per categoria. Le registrazioni
 ### Qualità e riservatezza dei dati
 
 Inserisci gli importi nella valuta prevista dall'istanza e controlla periodicamente le registrazioni. L'eventuale scadenza di un contratto è un promemoria: non equivale a una disdetta o a una rinegoziazione automatica. Le analisi dipendono dalla completezza dei dati e non costituiscono consulenza finanziaria, fiscale o contrattuale.
+
+## 36. Impianti, manutenzioni e archivio manuali
+
+La sezione **Impianti e manutenzioni** permette di conservare una scheda dei prodotti e degli impianti domestici, pianificare interventi e collegare promemoria ad altre funzioni. La voce separata **Manuali elettrodomestici** apre direttamente l'archivio documenti.
+
+### Registrare un impianto o un prodotto
+
+Apri **Impianti e manutenzioni → Nuovo impianto** e inserisci almeno il nome. Quando disponibili, aggiungi categoria, marca, modello, matricola, posizione, installatore, data di installazione, data di acquisto, fine garanzia, durata utile stimata e note. I riferimenti a un'area o a un dispositivo Domus sono facoltativi. Registra la data di acquisto per rendere immediatamente riconoscibile il riferimento temporale del prodotto.
+
+### Pianificare un intervento
+
+Apri **Pianifica intervento** e seleziona l'impianto, se noto. Inserisci titolo, tipo di intervento, scadenza, appuntamento, ricorrenza, fornitore e costo previsto. Le opzioni di collegamento possono creare:
+- una **Faccenda** per l'attività da svolgere;
+- un **appuntamento** nel calendario;
+- una voce nella **Lista Spesa** per il materiale da acquistare.
+
+I collegamenti sono operazioni esplicite: la registrazione dell'intervento non significa che un tecnico sia stato prenotato o che un prodotto sia stato acquistato. Controlla l'esito di ciascun collegamento dopo il salvataggio. Gli interventi possono essere completati dalla relativa scheda; non cancellare la registrazione se vuoi conservare lo storico.
+
+Il sistema pianifica promemoria ai traguardi di 30, 7 e 1 giorno prima della scadenza. La consegna push dipende dalle preferenze del membro, dalle autorizzazioni sul dispositivo e dalla configurazione Web Push del server. I promemoria non sostituiscono le scadenze o gli obblighi indicati dal produttore o dal tecnico.
+
+### Archiviare manuali e documenti
+
+Da **Manuali elettrodomestici** o dalla scheda di un impianto, premi **Aggiungi documento**:
+1. scegli il titolo e la categoria;
+2. seleziona il prodotto a cui associare il file e, facoltativamente, l'intervento;
+3. carica un PDF dal dispositivo oppure passa alla modalità di importazione tramite URL;
+4. verifica che il documento compaia nell'archivio e che possa essere scaricato.
+
+L'importazione da URL recupera una copia PDF locale da una fonte raggiungibile e la salva nell'archivio. Domus valida il contenuto e applica i controlli di sicurezza previsti; non inserire URL che contengano credenziali o token. Il link originale può essere conservato come provenienza, ma la disponibilità futura del server remoto non è garantita.
+
+I documenti sono conservati nel database e, quando la cifratura documentale è configurata, i contenuti vengono cifrati a riposo. La compressione viene conservata solo se riduce davvero la dimensione; i file già compressi non vengono gonfiati artificialmente. L'elenco documenti espone metadati senza caricare ogni volta l'intero contenuto. Usa ricerca e filtri per ritrovare rapidamente marca, modello, titolo o categoria. Le azioni di modifica e gestione richiedono i permessi appropriati; l'importazione e la cancellazione sono operazioni amministrative.
+
+## 37. Terapie e registrazione delle assunzioni
+
+Le terapie sono gestite dall'area **Armadietto Farmaci** e non sono la stessa cosa dell'inventario. Un amministratore o operatore autorizzato può aprire il pianificatore, scegliere un farmaco e assegnarlo a un membro della famiglia.
+
+### Creare una terapia
+
+1. Apri l'armadietto e scegli **Pianifica terapia**.
+2. Seleziona il medicinale e il familiare destinatario.
+3. Inserisci la dose descrittiva e le istruzioni necessarie.
+4. Imposta uno o più orari (fino al limite previsto dal modulo), la data iniziale e la data finale.
+5. Scegli se notificare la famiglia e salva.
+
+La data finale è obbligatoria. La terapia è separata dalle singole confezioni: una terapia può riferirsi al medicinale anche quando l'inventario è costituito da più confezioni.
+
+### Confermare una dose
+
+Il membro assegnato vede le azioni **Assunto** e **Non assunto** per le proprie assunzioni. La registrazione memorizza l'esito, l'utente che ha risposto e l'istante di gestione. Le azioni non sono mostrate ai membri non assegnati. Una dose già risolta non deve essere confermata nuovamente.
+
+**Limite attuale:** la conferma di assunzione non scala automaticamente il quantitativo nell'inventario. Il registro terapia e la quantità del farmaco sono due informazioni distinte: usa separatamente l'azione di consumo della confezione per aggiornare il saldo. Non dedurre un decremento dalla dose descrittiva libera. Una futura integrazione richiede una dose numerica, un'unità verificata e una transazione idempotente lato server.
+
+Le notifiche dipendono da Web Push, dai permessi concessi dal dispositivo e dalle impostazioni di notifica della terapia. I dati registrati aiutano a ricordare e tracciare le attività; non costituiscono indicazioni mediche.
+
+## 38. Assegnazione e rotazione delle faccende
+
+In **Faccende** puoi alternare vista elenco e calendario, navigare tra giorno, settimana e mese e tornare rapidamente a oggi. Crea una faccenda indicando titolo, descrizione, area, assegnatario, priorità, scadenza e ricorrenza. Puoi completarla, modificarla o eliminarla.
+
+La rotazione dell'assegnazione è un'azione manuale disponibile sulla faccenda. Domus sceglie tra i membri familiari attivi e idonei considerando il carico delle faccende aperte, il peso della priorità e lo stato di ritardo; in caso di parità usa i criteri di assegnazione più datata e un identificativo stabile. Gli account disabilitati, gli ospiti e gli ospiti scaduti sono esclusi. La funzione non gira automaticamente ogni volta che una faccenda viene creata: l'utente decide quando ruotare l'assegnatario.
+
+Il collegamento a Google Calendar richiede l'autorizzazione e la configurazione del provider. Non confondere una faccenda con un evento già confermato da un servizio di calendario esterno.
+
+## 39. Suggerimenti per la pianificazione dei pasti
+
+In **Dispensa & Ricettario** il pulsante **Pianifica i pasti** propone un calendario per i sette giorni successivi. Il numero di persone può essere impostato prima della richiesta (da 1 a 20). Il motore considera ricette, ingredienti disponibili, piani già presenti e prodotti prossimi alla scadenza.
+
+Ogni proposta mostra:
+- giorno e tipo di pasto;
+- disponibilità percentuale degli ingredienti;
+- ingredienti mancanti e relative quantità;
+- ingredienti che conviene utilizzare a breve.
+
+La lista della spesa suggerita consolida le quantità mancanti. Serve come promemoria: verifica gli articoli e le quantità prima di aggiungerli alla spesa.
+
+Il calcolo dei suggerimenti è **non distruttivo**: non crea piani e non modifica la dispensa. Premi **Aggiungi al calendario** per confermare uno slot. La quantità delle scorte viene aggiornata solo quando registri il consumo del pasto. Se la dispensa non è aggiornata, anche la disponibilità proposta può essere imprecisa.
+
+## 40. Importazione tariffe energetiche e previsioni solari
+
+La vista **Energia & Solare** raccoglie andamento dei consumi, tariffe, carichi flessibili, componenti fotovoltaiche e wallbox quando sono configurati i relativi dispositivi e dati.
+
+### Importare una curva tariffaria
+
+Se disponibile il riquadro di importazione amministrativa:
+1. inserisci un'etichetta che identifichi la fonte;
+2. incolla la curva JSON prevista dal modulo, composta da 24 valori orari completi per la data;
+3. controlla unità, data, intervalli e valori;
+4. invia e verifica il risultato.
+
+Il campo fonte conserva il testo dichiarato dall'utente: Domus non certifica che i dati provengano davvero dal fornitore indicato. Non importare una curva incompleta o costruita a partire da valori stimati spacciandoli per prezzi reali. Le curve sintetiche sono visualizzazioni di stima e non sono fonti verificate per l'attuazione automatica.
+
+Per usare le funzioni solari configura le coordinate della casa e i dati dell'impianto fotovoltaico dove richiesto. Per stimare il costo di un carico flessibile occorre anche la potenza media del carico. Controlla sempre la fonte dei prezzi, l'intervallo e l'entità associata prima di abilitare un programma automatico.
+
+## 41. Simulazione degli scenari di automazione
+
+Le automazioni combinano trigger, condizioni e azioni. Il designer visuale aiuta a leggere e comporre i flussi; il pannello Dry-Run permette di cambiare alcuni ingressi simulati e osservare il percorso delle condizioni.
+
+Sono presenti due livelli di verifica da non confondere:
+
+- **Collaudo del canvas:** simula i preset e i valori mostrati nel designer, per comprendere la sequenza logica.
+- **Simulazione scenario lato server:** l'endpoint di scenario accetta eventi sintetici, orario di valutazione e fuso orario IANA. Valuta i trigger configurati e restituisce tracce, condizioni e azioni che sarebbero candidate.
+
+La simulazione server-side non invia comandi ai dispositivi, non modifica lo stato delle entità e non salva un'esecuzione reale. Un risultato positivo indica che lo scenario fornito soddisfa la logica configurata, non che il dispositivo reale risponderà. Prima di abilitare una regola controlla entità bersaglio, permessi, orari, fuso, condizioni e conseguenze delle azioni.
+
+## 42. Domus Intelligence
+
+**Domus Intelligence** è una vista di correlazione e consultazione, non un motore autonomo di controllo. Mostra gli insight rilevati, la categoria, la gravità, la confidenza, il contesto, gli eventi correlati, i tempi e una spiegazione testuale. È possibile aggiornare l'elenco manualmente.
+
+Il correlatore considera finestre temporali limitate (15 minuti per associare evidenze) e gli insight esposti scadono dopo 24 ore. L'evidenza è mantenuta in memoria: gli insight non sono uno storico durevole e possono scomparire al riavvio del server. La schermata è di sola lettura e non esegue azioni automatiche; la confidenza è un indicatore del correlatore, non una probabilità clinica o una certezza causale.
+
+Per indagare un elemento, usa gli identificativi e i tipi di evento correlati per aprire il Registro Eventi o la sezione del dominio interessato. Verifica sempre gli eventi originali prima di intervenire.
+
+## 43. Uso da smartphone e scorciatoie
+
+Domus è una PWA responsive e può essere aggiunta alla schermata Home del telefono. In modalità mobile la barra inferiore offre cinque destinazioni rapide: Dashboard, Armadietto Farmaci, Faccende, Lista Spesa e Menu. Le altre funzioni — inclusi Dispositivi, Manuali, Energia e Impostazioni — sono nel menu laterale.
+
+Suggerimenti per l'uso rapido:
+- usa la Lista Spesa direttamente dalla barra inferiore mentre fai acquisti;
+- registra una confezione in modalità rapida e apri i campi avanzati solo quando servono;
+- assegna una faccenda e imposta la scadenza nel momento in cui la crei;
+- registra data d'acquisto e manuale quando aggiungi un nuovo elettrodomestico, così saranno disponibili durante la manutenzione;
+- usa i filtri di ricerca prima di scorrere elenchi lunghi.
+
+I pulsanti sono dimensionati per il tocco e la barra inferiore tiene conto delle safe-area del dispositivo. Per schermi piccoli, ruota il telefono se un grafico o una tabella richiede più larghezza; non è necessario usare la modalità desktop per le operazioni quotidiane.
+
+---
 
 ## Appendice A: API REST — Panoramica rapida
 
@@ -989,4 +1134,4 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 
 ---
 
-*Domus v1.2.0 — Novembre 2026 · Licenza MIT*
+*Domus v1.2.0 — Dicembre 2026 · Licenza MIT*
