@@ -1363,7 +1363,7 @@ Object.assign(ru.pantry.view.recipeEditor, {
   ingredientAllergensLabel: 'Аллергены ингредиента',
   ingredientAllergensPlaceholder: 'Например: молоко, яйца, орехи',
   substitutionsLabel: 'Замены ингредиентов и эквивалентное количество',
-  substitutionsPlaceholder: 'Одна замена на строку: название | количество | единица | примечание',
+  substitutionsPlaceholder: 'Одна замена на строку: название | количество | единица | примечание | аллергены (необязательно)',
   substitutionsHint: 'Одна замена на строку: название | количество | единица | примечание | аллергены через запятую. Например: Овсяный напиток | 200 | мл | Без сахара | соя',
   allergensLabel: 'Аллергены в рецепте',
   allergensPlaceholder: 'Например: глютен, молоко, яйца, соя',
