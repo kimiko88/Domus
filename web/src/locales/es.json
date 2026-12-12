@@ -3807,7 +3807,12 @@
         "create": "Crear receta",
         "titleRequired": "El título de la receta es obligatorio.",
         "portionsRequired": "Las raciones base deben ser al menos 1.",
-        "ingredientRequired": "Añade al menos un ingrediente a la receta."
+        "ingredientRequired": "Añade al menos un ingrediente a la receta.",
+        "appliancesLabel": "Electrodomésticos",
+        "appliancesPlaceholder": "Ej. horno, freidora de aire, amasadora…",
+        "equipmentLabel": "Herramientas y utensilios",
+        "equipmentPlaceholder": "Ej. bandeja, batidor, cuchillo, báscula…",
+        "equipmentHint": "Introduce un elemento por línea o sepáralos con comas o punto y coma."
       },
       "kpis": {
         "totalItems": "Artículos de despensa",
@@ -3879,7 +3884,30 @@
       "confirmDeleteSelectedRecipes": "¿Eliminar definitivamente las {count} recetas seleccionadas?",
       "deletedSelectedRecipes": "Se eliminaron {count} recetas.",
       "partialDeleteSelectedRecipes": "Eliminadas: {deleted}; no eliminadas: {failed}.",
-      "duplicateRecipeTitle": "Ya existe una receta con este nombre. Cambia el título para evitar duplicados."
+      "duplicateRecipeTitle": "Ya existe una receta con este nombre. Cambia el título para evitar duplicados.",
+      "favoritesOnly": "Solo favoritos",
+      "addFavorite": "Añadir a favoritos",
+      "removeFavorite": "Quitar de favoritos",
+      "recipeCooking": {
+        "mode": "Modo de cocina",
+        "open": "Abrir y cocinar",
+        "close": "Cerrar receta",
+        "prepTime": "Preparación {minutes} min",
+        "cookTime": "Cocción {minutes} min",
+        "portions": "porciones",
+        "adjustPortions": "Porciones que preparar",
+        "progress": "Progreso",
+        "appliances": "Electrodomésticos necesarios",
+        "equipment": "Herramientas necesarias",
+        "ingredients": "Ingredientes y cantidades",
+        "optional": "opcional",
+        "steps": "Preparación paso a paso",
+        "stepTime": "{minutes} min",
+        "stepTimeTotal": "Tiempo estimado de los pasos: {minutes} min",
+        "noSteps": "Esta receta todavía no tiene pasos detallados.",
+        "reset": "Reiniciar lista",
+        "allDone": "Has completado todos los pasos. ¡Buen provecho!"
+      }
     },
     "weeklyPlanStartDate": "Inicio de semana",
     "weeklyPlanSelectedCount": "{count} comidas seleccionadas",
