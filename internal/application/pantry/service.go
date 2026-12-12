@@ -215,6 +215,24 @@ type CreateRecipeRequest struct {
 	Ingredients     []RecipeIngredientRequest `json:"ingredients"`
 }
 
+func normalizeRecipeTitle(title string) string {
+	return strings.ToLower(strings.Join(strings.Fields(title), " "))
+}
+
+func (s *Service) ensureUniqueRecipeTitle(ctx context.Context, title, excludingID string) error {
+	recipes, err := s.repo.ListRecipes(ctx, "")
+	if err != nil {
+		return fmt.Errorf("pantry: check recipe title uniqueness: %w", err)
+	}
+	normalized := normalizeRecipeTitle(title)
+	for _, recipe := range recipes {
+		if recipe.ID != excludingID && normalizeRecipeTitle(recipe.Title) == normalized {
+			return domain.ErrDuplicateRecipeTitle
+		}
+	}
+	return nil
+}
+
 func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*domain.Recipe, error) {
 	now := time.Now().UTC()
 	recipeID := uuid.NewString()
@@ -248,6 +266,9 @@ func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*d
 	}
 
 	if err := recipe.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.ensureUniqueRecipeTitle(ctx, recipe.Title, ""); err != nil {
 		return nil, err
 	}
 
@@ -293,6 +314,9 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	existing.UpdatedAt = time.Now().UTC()
 
 	if err := existing.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.ensureUniqueRecipeTitle(ctx, existing.Title, existing.ID); err != nil {
 		return nil, err
 	}
 
