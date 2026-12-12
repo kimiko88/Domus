@@ -47,6 +47,30 @@ type Recipe struct {
 	UpdatedAt       time.Time          `json:"updated_at"`
 }
 
+func normalizeRecipeEquipment(values []string) ([]string, error) {
+	if len(values) > 20 {
+		return nil, ErrInvalidRecipeEquipment
+	}
+	unique := make(map[string]struct{}, len(values))
+	normalized := make([]string, 0, len(values))
+	for _, value := range values {
+		item := strings.TrimSpace(value)
+		if item == "" {
+			return nil, ErrInvalidRecipeEquipment
+		}
+		if len([]rune(item)) > 80 {
+			return nil, ErrInvalidRecipeEquipment
+		}
+		key := strings.ToLower(item)
+		if _, exists := unique[key]; exists {
+			continue
+		}
+		unique[key] = struct{}{}
+		normalized = append(normalized, item)
+	}
+	return normalized, nil
+}
+
 // Validate checks recipe integrity.
 func (r *Recipe) Validate() error {
 	normalized := strings.Join(strings.Fields(r.Title), " ")
@@ -59,6 +83,15 @@ func (r *Recipe) Validate() error {
 	}
 	if r.Category == "" {
 		r.Category = RecipeMainCourse
+	}
+	var err error
+	r.Appliances, err = normalizeRecipeEquipment(r.Appliances)
+	if err != nil {
+		return err
+	}
+	r.Equipment, err = normalizeRecipeEquipment(r.Equipment)
+	if err != nil {
+		return err
 	}
 	return nil
 }
