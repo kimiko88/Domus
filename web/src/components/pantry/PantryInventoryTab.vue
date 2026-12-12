@@ -76,17 +76,6 @@ function getSourceRecipeTitle(recipeId: string): string {
   return props.recipes?.find(recipe => recipe.id === recipeId)?.title || t('pantry.view.sourceRecipeUnavailable')
 }
 
-watch(
-  () => props.filters,
-  (filters) => {
-    if (!filters) return
-    searchQuery.value = filters.search
-    selectedCategory.value = filters.category
-    selectedLocation.value = filters.location
-  },
-  { deep: true, immediate: true }
-)
-
 const filteredItems = computed(() => props.items)
 
 let filterTimer: ReturnType<typeof setTimeout> | undefined
