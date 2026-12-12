@@ -26,6 +26,7 @@ interface Props {
   itemsTotal?: number
   itemsPage?: number
   itemsPageSize?: number
+  filters?: { category: PantryCategory | 'all'; location: PantryLocation | 'all'; search: string }
   loading?: boolean
 }
 
@@ -43,9 +44,9 @@ const emit = defineEmits<{
   (e: 'page-size-change', pageSize: number): void
 }>()
 
-const searchQuery = ref('')
-const selectedCategory = ref<PantryCategory | 'all'>('all')
-const selectedLocation = ref<PantryLocation | 'all'>('all')
+const searchQuery = ref(props.filters?.search ?? '')
+const selectedCategory = ref<PantryCategory | 'all'>(props.filters?.category ?? 'all')
+const selectedLocation = ref<PantryLocation | 'all'>(props.filters?.location ?? 'all')
 const editingQuantityId = ref<string | null>(null)
 const quantityDraft = ref('')
 
@@ -74,6 +75,17 @@ const locations: { key: PantryLocation | 'all'; label: string }[] = [
 function getSourceRecipeTitle(recipeId: string): string {
   return props.recipes?.find(recipe => recipe.id === recipeId)?.title || t('pantry.view.sourceRecipeUnavailable')
 }
+
+watch(
+  () => props.filters,
+  (filters) => {
+    if (!filters) return
+    searchQuery.value = filters.search
+    selectedCategory.value = filters.category
+    selectedLocation.value = filters.location
+  },
+  { deep: true, immediate: true }
+)
 
 const filteredItems = computed(() => props.items)
 
