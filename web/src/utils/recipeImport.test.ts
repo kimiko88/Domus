@@ -71,7 +71,7 @@ describe('recipe JSON import validation', () => {
       ingredients: [{
         ...validRecipe.ingredients[0],
         allergens: ['glutine'],
-        substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.' }]
+        substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.', allergens: ['soia'] }]
       }],
       steps: [{ text: 'Cuocere la pasta.', time_minutes: 10, image_url: 'https://example.test/step.jpg', prep_ahead: true }]
     }
@@ -85,7 +85,7 @@ describe('recipe JSON import validation', () => {
       prep_ahead: [{ title: 'Preparare la salsa', duration_minutes: 10, notes: 'Il giorno prima.' }],
       personal_notes: 'Aggiungere basilico alla fine.',
       family_rating: 4.5,
-      ingredients: [{ allergens: ['glutine'], substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.' }] }]
+      ingredients: [{ allergens: ['glutine'], substitutions: [{ name: 'Pasta senza glutine', quantity: 180, unit: 'g', note: 'Controllare la cottura.', allergens: ['soia'] }] }]
     })
     expect(JSON.parse(result.recipes[0].instructions)[0]).toMatchObject({
       image_url: 'https://example.test/step.jpg',
