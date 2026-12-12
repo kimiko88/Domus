@@ -99,6 +99,32 @@ func TestPantryItemRepositoryCRUD(t *testing.T) {
 	}
 }
 
+func TestPantryRepositoryKeepsExplicitZeroUnitCost(t *testing.T) {
+	repo := setupPantryTestDB(t)
+	ctx := context.Background()
+
+	item := &domain.PantryItem{
+		Name: "Prodotto senza prezzo unitario",
+		Category: domain.CategoryPantry,
+		Quantity: 500,
+		Unit: domain.UnitGram,
+		Location: domain.LocationPantry,
+		Cost: 2.50,
+		UnitCost: 0,
+		UnitCostProvided: true,
+	}
+	if err := repo.CreatePantryItem(ctx, item); err != nil {
+		t.Fatalf("failed to create pantry item: %v", err)
+	}
+	fetched, err := repo.GetPantryItem(ctx, item.ID)
+	if err != nil {
+		t.Fatalf("failed to reload pantry item: %v", err)
+	}
+	if fetched.UnitCost != 0 {
+		t.Fatalf("expected explicit zero unit cost to be preserved, got %.6f", fetched.UnitCost)
+	}
+}
+
 func TestRecipeAndMealPlanRepository(t *testing.T) {
 	repo := setupPantryTestDB(t)
 	ctx := context.Background()
