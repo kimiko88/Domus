@@ -28,6 +28,8 @@ const quantity = ref<number>(1)
 const unit = ref<PantryUnit>('pz')
 const minThreshold = ref<number>(1)
 const expirationDate = ref<string>('')
+type ExpiryMode = 'auto' | 'manual' | 'none'
+const expiryMode = ref<ExpiryMode>('auto')
 const location = ref<PantryLocation>('pantry')
 const cost = ref<number>(0)
 const unitCost = ref<number>(0)
@@ -216,6 +218,7 @@ watch(
         unit.value = props.itemToEdit.unit
         minThreshold.value = props.itemToEdit.min_threshold
         expirationDate.value = props.itemToEdit.expiration_date || ''
+        expiryMode.value = props.itemToEdit.expiration_date ? 'manual' : 'none'
         location.value = props.itemToEdit.location
         cost.value = props.itemToEdit.cost || 0
         unitCost.value = props.itemToEdit.unit_cost ?? (props.itemToEdit.quantity > 0 ? (props.itemToEdit.cost || 0) / props.itemToEdit.quantity : 0)
@@ -227,6 +230,7 @@ watch(
         unit.value = 'pz'
         minThreshold.value = 1
         expirationDate.value = ''
+        expiryMode.value = 'auto'
         location.value = 'pantry'
         cost.value = 0
         unitCost.value = 0
@@ -254,27 +258,58 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
 })
 
+const categoryExpiryDays: Partial<Record<PantryCategory, number>> = {
+  produce: 5,
+  dairy: 7,
+  meat_fish: 3,
+  bakery: 4
+}
+
+function expiryDateFromNow(days: number): string {
+  // Use local calendar dates; toISOString() can shift the date around local midnight.
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() + days)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function applyAutomaticExpiry(cat: PantryCategory) {
+  const days = categoryExpiryDays[cat]
+  expirationDate.value = days === undefined ? '' : expiryDateFromNow(days)
+}
+
 function setExpiryDays(days: number) {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  expirationDate.value = d.toISOString().split('T')[0]
+  expiryMode.value = 'manual'
+  expirationDate.value = expiryDateFromNow(days)
+}
+
+function markExpiryAsManual() {
+  expiryMode.value = 'manual'
+}
+
+function clearExpiryDate() {
+  expirationDate.value = ''
+  expiryMode.value = 'none'
 }
 
 function isDaysFromNow(days: number): boolean {
-  if (!expirationDate.value) return false
-  const target = new Date()
-  target.setDate(target.getDate() + days)
-  return expirationDate.value === target.toISOString().split('T')[0]
+  return Boolean(expirationDate.value) && expirationDate.value === expiryDateFromNow(days)
 }
 
-watch(category, (cat) => {
-  if (!props.itemToEdit && !expirationDate.value) {
-    if (cat === 'produce') setExpiryDays(5)
-    else if (cat === 'dairy') setExpiryDays(7)
-    else if (cat === 'meat_fish') setExpiryDays(3)
-    else if (cat === 'bakery') setExpiryDays(4)
-  }
-})
+watch(
+  category,
+  (cat) => {
+    if (!props.itemToEdit && expiryMode.value === 'auto') {
+      // Keep the date in sync with the selected category before the next render.
+      // This also covers categories without a default, which clear the old suggestion.
+      applyAutomaticExpiry(cat)
+    }
+  },
+  { flush: 'sync' }
+)
 
 function handleSubmit() {
   const trimmed = name.value.trim()
@@ -538,14 +573,14 @@ function executeSave(payload: Partial<PantryItem>) {
           <div class="form-row form-row-expiry-cost">
             <div class="form-group">
               <div class="expiry-label-row">
-                <label for="pantry-expiry" class="form-label" title="Data di Scadenza (Opzionale)">Data di Scadenza (Opzionale)</label>
+                <label for="pantry-expiry" class="form-label" :title="t('pantry.view.expiry.label')">{{ t('pantry.view.expiry.label') }}</label>
                 <button
                   v-if="expirationDate"
                   type="button"
                   class="text-btn-clear"
-                  @click="expirationDate = ''"
+                  @click="clearExpiryDate"
                 >
-                  Rimuovi scadenza
+                  {{ t('pantry.view.expiry.clear') }}
                 </button>
               </div>
               <input
@@ -554,16 +589,24 @@ function executeSave(payload: Partial<PantryItem>) {
                 v-model="expirationDate"
                 type="date"
                 class="form-control"
+                @input="markExpiryAsManual"
               />
               <div class="expiry-chips-row">
-                <span class="expiry-chips-label">Scadenza rapida dall'acquisto:</span>
+                <span class="expiry-chips-label">{{ t('pantry.view.expiry.quickFromPurchase') }}</span>
                 <div class="chips-group">
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(3) }" @click="setExpiryDays(3)">+3gg (Carne/Pesce)</button>
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(5) }" @click="setExpiryDays(5)">+5gg (Ortofrutta)</button>
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(7) }" @click="setExpiryDays(7)">+7gg (Freschi)</button>
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(14) }" @click="setExpiryDays(14)">+14gg</button>
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(30) }" @click="setExpiryDays(30)">+1 mese</button>
-                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(180) }" @click="setExpiryDays(180)">+6 mesi</button>
+                  <button
+                    type="button"
+                    class="chip-btn expiry-none-btn"
+                    :class="{ active: expiryMode === 'none' }"
+                    :aria-pressed="expiryMode === 'none'"
+                    @click="clearExpiryDate"
+                  >{{ t('pantry.view.expiry.none') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(3) }" :aria-pressed="isDaysFromNow(3)" data-expiry-days="3" @click="setExpiryDays(3)">{{ t('pantry.view.expiry.presets.days3') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(5) }" :aria-pressed="isDaysFromNow(5)" data-expiry-days="5" @click="setExpiryDays(5)">{{ t('pantry.view.expiry.presets.days5') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(7) }" :aria-pressed="isDaysFromNow(7)" data-expiry-days="7" @click="setExpiryDays(7)">{{ t('pantry.view.expiry.presets.days7') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(14) }" :aria-pressed="isDaysFromNow(14)" data-expiry-days="14" @click="setExpiryDays(14)">{{ t('pantry.view.expiry.presets.days14') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(30) }" :aria-pressed="isDaysFromNow(30)" data-expiry-days="30" @click="setExpiryDays(30)">{{ t('pantry.view.expiry.presets.days30') }}</button>
+                  <button type="button" class="chip-btn" :class="{ active: isDaysFromNow(180) }" :aria-pressed="isDaysFromNow(180)" data-expiry-days="180" @click="setExpiryDays(180)">{{ t('pantry.view.expiry.presets.days180') }}</button>
                 </div>
               </div>
             </div>

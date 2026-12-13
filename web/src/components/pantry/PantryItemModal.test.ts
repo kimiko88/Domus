@@ -264,4 +264,92 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
     expect(updateSpy).toHaveBeenCalledWith('item-1', { min_threshold: 6 })
     expect(updateSpy).toHaveBeenCalledWith('item-2', { min_threshold: 6 })
   })
+
+  function expiryInDays(days: number): string {
+    const date = new Date()
+    date.setHours(12, 0, 0, 0)
+    date.setDate(date.getDate() + days)
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
+  it('updates the automatic expiry suggestion whenever the food category changes', async () => {
+    const wrapper = mount(PantryItemModal, {
+      props: { isOpen: true },
+      global: { plugins: [i18n], stubs: { Teleport: true } }
+    })
+
+    const category = wrapper.find('#pantry-category')
+    const expiry = wrapper.find('#pantry-expiry')
+
+    await category.setValue('produce')
+    await wrapper.vm.$nextTick()
+    expect((category.element as HTMLSelectElement).value).toBe('produce')
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(5))
+
+    await category.setValue('dairy')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(7))
+
+    await category.setValue('meat_fish')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(3))
+
+    await category.setValue('frozen')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('keeps expiry empty after the user explicitly selects no expiry, including category changes', async () => {
+    const wrapper = mount(PantryItemModal, {
+      props: { isOpen: true },
+      global: { plugins: [i18n], stubs: { Teleport: true } }
+    })
+
+    const category = wrapper.find('#pantry-category')
+    await category.setValue('produce')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).not.toBe('')
+
+    await wrapper.find('.expiry-none-btn').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
+    // Re-query after Vue's render: the previous wrapper may refer to a detached node.
+    expect(wrapper.find('.expiry-none-btn').attributes('aria-pressed')).toBe('true')
+
+    await category.setValue('dairy')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('.expiry-none-btn').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('preserves a manually selected quick expiry when the category changes', async () => {
+    const wrapper = mount(PantryItemModal, {
+      props: { isOpen: true },
+      global: { plugins: [i18n], stubs: { Teleport: true } }
+    })
+
+    const category = wrapper.find('#pantry-category')
+    await category.setValue('produce')
+    const quickExpiry = wrapper.find('.chip-btn[data-expiry-days="14"]')
+    await quickExpiry.trigger('click')
+    const manuallySelectedDate = (wrapper.find('#pantry-expiry').element as HTMLInputElement).value
+    expect(manuallySelectedDate).toBe(expiryInDays(14))
+
+    await category.setValue('meat_fish')
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(manuallySelectedDate)
+  })
+
+  it('does not replace an existing item expiry when its category is edited', async () => {
+    const item = { ...sampleItems[0], expiration_date: '2026-12-30' }
+    const wrapper = mount(PantryItemModal, {
+      props: { isOpen: true, itemToEdit: item },
+      global: { plugins: [i18n], stubs: { Teleport: true } }
+    })
+
+    await wrapper.find('#pantry-category').setValue('dairy')
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('2026-12-30')
+  })
 })

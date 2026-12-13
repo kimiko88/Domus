@@ -3995,7 +3995,21 @@
       "unitCostLabel": "Coût unitaire (€ / {unit})",
       "unitCostHint": "Prix par unité de mesure, utilisé pour estimer le coût des recettes même après consommation d'une partie du stock.",
       "leftoverFromRecipe": "Reste de : {title}",
-      "sourceRecipeUnavailable": "recette absente du livre de recettes"
+      "sourceRecipeUnavailable": "recette absente du livre de recettes",
+      "expiry": {
+        "label": "Date d’expiration (facultative)",
+        "clear": "Supprimer la date",
+        "quickFromPurchase": "Échéance rapide à partir de la date d’achat :",
+        "none": "Aucune date d’expiration",
+        "presets": {
+          "days3": "+3 jours (Viande/poisson)",
+          "days5": "+5 jours (Fruits et légumes)",
+          "days7": "+7 jours (Produits frais)",
+          "days14": "+14 jours",
+          "days30": "+1 mois",
+          "days180": "+6 mois"
+        }
+      }
     },
     "weeklyPlanStartDate": "Début de semaine",
     "weeklyPlanSelectedCount": "{count} repas sélectionnés",
