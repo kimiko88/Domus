@@ -131,6 +131,7 @@ interface MealPlanningSuggestions {
   shopping_list: Array<{ name: string; quantity: number; unit: string }>
 }
 const mealSuggestions = ref<MealPlanningSuggestions | null>(null)
+const suggestionsCollapsed = ref(false)
 const suggestionPersonsCount = ref(2)
 const suggestionsLoading = ref(false)
 const planningSelectedMeals = ref(false)
@@ -174,6 +175,13 @@ function clearMealSelection() {
   selectedSuggestionKeys.value = []
 }
 
+function dismissMealSuggestions() {
+  mealSuggestions.value = null
+  selectedSuggestionKeys.value = []
+  scheduledSuggestionKeys.value = []
+  suggestionsCollapsed.value = false
+}
+
 const selectedMealSuggestions = computed(() =>
   (mealSuggestions.value?.suggestions ?? []).filter(item =>
     selectedSuggestionKeys.value.includes(suggestionKey(item))
@@ -198,6 +206,7 @@ async function loadMealSuggestions() {
     )
     selectedSuggestionKeys.value = mealSuggestions.value.suggestions.map(suggestionKey)
     scheduledSuggestionKeys.value = []
+    suggestionsCollapsed.value = false
   } catch {
     showToast(t('pantry.suggestionsFailed'))
   } finally {
@@ -524,14 +533,22 @@ async function handleDeleteMeal(id: string) {
       </div>
     </header>
 
-    <section v-if="mealSuggestions" class="meal-suggestions-panel glass-panel" aria-live="polite">
+    <section v-if="mealSuggestions" class="meal-suggestions-panel glass-panel" data-testid="meal-suggestions-panel" aria-live="polite">
       <div class="meal-suggestions-heading">
         <div>
           <h2>{{ t('pantry.mealSuggestionsTitle') }}</h2>
           <p>{{ t('pantry.mealSuggestionsSubtitle', { days: mealSuggestions.days, persons: mealSuggestions.persons_count }) }}</p>
         </div>
-        <span>{{ mealSuggestions.suggestions.length }}</span>
+        <div class="meal-suggestions-heading-actions">
+          <span class="meal-suggestions-count">{{ mealSuggestions.suggestions.length }}</span>
+          <button type="button" class="meal-suggestion-action" data-testid="meal-suggestions-collapse"
+            :aria-expanded="!suggestionsCollapsed" aria-controls="meal-suggestions-content"
+            @click="suggestionsCollapsed = !suggestionsCollapsed">{{ suggestionsCollapsed ? 'Mostra pasti' : 'Riduci' }}</button>
+          <button type="button" class="meal-suggestions-dismiss" data-testid="meal-suggestions-dismiss"
+            aria-label="Chiudi suggerimenti pasti" title="Chiudi suggerimenti pasti" @click="dismissMealSuggestions">×</button>
+        </div>
       </div>
+      <div id="meal-suggestions-content" data-testid="meal-suggestions-content" v-show="!suggestionsCollapsed" class="meal-suggestions-content">
       <p v-if="mealSuggestions.suggestions.length === 0" class="suggestion-empty">{{ t('pantry.noMealSuggestions') }}</p>
       <div v-else class="weekly-selection-controls" role="group" :aria-label="t('pantry.weeklyPlanSelection')">
         <button type="button" class="meal-suggestion-action" @click="selectAllSuggestedMeals">{{ t('pantry.selectAllSuggestedMeals') }}</button>
@@ -589,6 +606,7 @@ async function handleDeleteMeal(id: string) {
           </li>
         </ul>
         <small>{{ t('pantry.shoppingListBasedOnCurrentStock') }}</small>
+      </div>
       </div>
     </section>
 
@@ -754,6 +772,11 @@ async function handleDeleteMeal(id: string) {
 .meal-suggestions-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .meal-suggestions-heading h2 { margin: 0; font-size: 16px; }
 .meal-suggestions-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.meal-suggestions-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; }
+.meal-suggestions-count { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; padding: 0 7px; border-radius: 999px; background: var(--bg-surface-hover); color: var(--text-main); font-size: 12px; font-weight: 700; }
+.meal-suggestions-dismiss { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: transparent; color: var(--text-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.meal-suggestions-dismiss:hover { color: var(--text-main); border-color: var(--primary); }
+.meal-suggestions-content { margin-top: 12px; }
 .meal-suggestion-list { display: grid; gap: 9px; margin-top: 12px; }
 .meal-suggestion-row { display: flex; justify-content: flex-start; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-card); }
 .meal-suggestion-select { display: flex; align-items: center; min-height: 40px; cursor: pointer; }
@@ -775,9 +798,13 @@ async function handleDeleteMeal(id: string) {
 .suggestion-empty { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 620px) {
   .meal-suggestion-row { align-items: flex-start; flex-direction: column; }
-  .meal-suggestions-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
-  .meal-suggestions-date { grid-column: 1 / -1; }
-  .meal-suggestions-trigger { width: 100%; min-height: 44px; }
+  .meal-suggestions-actions { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .meal-suggestions-date { grid-column: 1 / -1; min-width: 0; }
+  .meal-suggestions-persons { min-width: 0; }
+  .meal-suggestions-trigger { width: 100%; min-width: 0; min-height: 44px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+  .meal-suggestions-heading { align-items: flex-start; }
+  .meal-suggestions-heading-actions { flex-wrap: wrap; }
+  .meal-suggestions-heading-actions .meal-suggestion-action { min-height: 36px; }
   .meal-suggestions-date input, .meal-suggestions-persons input { min-height: 44px; }
   .suggested-shopping-heading { align-items: stretch; }
   .suggested-shopping-heading .meal-suggestion-action { width: 100%; }
@@ -905,6 +932,14 @@ async function handleDeleteMeal(id: string) {
   .pantry-view-container {
     padding: var(--space-4, 16px);
   }
+  .pantry-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .pantry-header > div:first-child,
+  .meal-suggestions-actions { width: 100%; min-width: 0; }
+  .meal-suggestions-actions { justify-content: stretch; }
   .page-title {
     font-size: 1.4rem;
     overflow-wrap: anywhere;

@@ -1004,7 +1004,23 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
 .recipe-actions {
   margin-top: auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+.recipe-actions > button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 9px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.2;
 }
 
 .btn-schedule {
@@ -1027,6 +1043,12 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 .btn-schedule:hover {
   background: var(--primary, #3b82f6);
   color: #fff;
+}
+
+@media (max-width: 620px) {
+  .recipes-grid { grid-template-columns: minmax(0, 1fr); }
+  .recipe-actions { grid-template-columns: minmax(0, 1fr); }
+  .recipe-card { padding: 16px; }
 }
 
 .empty-state {
