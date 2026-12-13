@@ -13,7 +13,7 @@ The web application, in-app guide and interactive tour support Italian, English,
 | German | [README.de.md](../README.de.md) | [QUICK-START.de.md](QUICK-START.de.md) |
 | Russian | [README.ru.md](../README.ru.md) | [QUICK-START.ru.md](QUICK-START.ru.md) |
 
-The comprehensive 43-section user manual is currently maintained in Italian: [USER-MANUAL.md](USER-MANUAL.md). The in-app guide and tour provide localized explanations for all six supported UI languages. This index makes the language coverage explicit; it does not imply that every specialist document has been translated.
+The comprehensive 44-section user manual is currently maintained in Italian: [USER-MANUAL.md](USER-MANUAL.md). The in-app guide and tour provide localized explanations for all six supported UI languages. This index makes the language coverage explicit; it does not imply that every specialist document has been translated.
 
 ## User and product references
 

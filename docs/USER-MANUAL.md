@@ -1135,6 +1135,28 @@ I pulsanti sono dimensionati per il tocco e la barra inferiore tiene conto delle
 
 ---
 
+## 44. Paginazione e raccolte numerose
+
+Per evitare di caricare migliaia di record quando si apre una sezione, Domus usa pagine limitate nelle viste **Ricettario, Dispensa, Farmaci, Spese, Faccende e Audit**. Il controllo in fondo all'elenco permette di scegliere **10, 25 o 100** elementi per pagina, spostarsi tra le pagine e consultare il totale dei risultati.
+
+La paginazione si applica dopo i filtri: il conteggio rappresenta tutti i record corrispondenti a ricerca e filtri, non solo quelli visibili. Quando cambi filtro, la vista riparte dalla prima pagina; quando cambi pagina o dimensione, i filtri correnti vengono mantenuti.
+
+### Dettagli per sezione
+
+- **Ricettario e Dispensa:** ricerca testuale, categoria e filtri disponibili vengono inviati al server; anche la verifica delle ricette cucinabili viene richiesta per gli ID della pagina visibile. La modale di pianificazione pasti cerca le ricette in modo separato, con almeno due caratteri e massimo dieci risultati.
+- **Farmaci:** il numero di righe visibili è indipendente dai riepiloghi e dagli avvisi. Sono disponibili filtri per posizione, testo e stati come scaduto, in scadenza, catena del freddo e scorta bassa.
+- **Spese:** ricerca testuale e filtri temporali/categoria restano applicati durante la navigazione.
+- **Faccende:** la paginazione riguarda la vista elenco; calendario e navigazione giorno/settimana/mese sono separati.
+- **Audit:** la vista è riservata agli amministratori e mostra pagine di eventi con totale complessivo.
+
+### Contratto API
+
+Le richieste REST usano page (predefinito 1) e page_size (predefinito 25, valori ammessi 10, 25, 100). Se nessuno dei due parametri è presente, Domus mantiene il formato legacy per la compatibilità con i client esistenti. Se viene richiesta la modalità paginata, le risorse standard restituiscono items, total, page, page_size e total_pages; l'audit usa entries al posto di items. Un parametro non valido restituisce HTTP 400 con codice INVALID_PAGINATION.
+
+La Lista della Spesa condivisa non fa parte di questo gruppo di elenchi paginati. Per percorsi, filtri ed esempi di risposta consulta [PAGINATION.md](PAGINATION.md).
+
+---
+
 ## Appendice A: API REST — Panoramica rapida
 
 Documentazione completa e interattiva: `http://domus.local/docs`
@@ -1158,6 +1180,9 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 | **Assistente Vocale** | `POST /api/v1/assistant/chat` · `GET /api/v1/assistant/satellites` · `POST /api/v1/assistant/satellites` |
 | **Centrale Allarme** | `GET /api/v1/alarm` · `POST /api/v1/alarm/arm` · `POST /api/v1/alarm/disarm` · `PUT /api/v1/alarm/config` |
 | **Lista della Spesa** | `GET /api/v1/shopping` · `POST /api/v1/shopping` · `POST /api/v1/shopping/{id}/toggle` · `POST /api/v1/shopping/clear-completed` |
+| **Dispensa & Ricettario** | `GET /api/v1/pantry/items` · `GET /api/v1/recipes` |
+| **Farmaci** | `GET /api/v1/medicines` |
+| **Spese Casa** | `GET /api/v1/finance/expenses` |
 | **Mappa Piani** | `GET /api/v1/floors` · `POST /api/v1/floors` · `GET/PUT /api/v1/floors/{id}/markers` |
 | **Faccende Domestiche** | `GET /api/v1/chores` · `POST /api/v1/chores` · `POST /api/v1/chores/{id}/complete` |
 | **Notifiche & Push** | `GET /api/v1/notifications` · `POST /api/v1/notifications/push/tokens` · `POST /api/v1/notifications/push/send` |
@@ -1170,6 +1195,8 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 | **OS Diagnostica** | `GET /api/v1/system/diagnostics` · `GET /api/v1/system/diagnostics/export` |
 | **OS Manutenzione** | `POST /api/v1/system/maintenance/enable` · `POST /api/v1/system/maintenance/disable` |
 | **Audit** | `GET /api/v1/audit` |
+
+Gli endpoint di Dispensa, Ricettario, Farmaci, Spese, Faccende e Audit supportano la paginazione con `page` e `page_size` quando è richiesta la nuova risposta paginata. I valori ammessi per `page_size` sono 10, 25 e 100. Quando entrambi i parametri sono omessi, le risposte legacy restano disponibili. La Lista della Spesa non usa questo contratto.
 
 ---
 
@@ -1192,24 +1219,3 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 ---
 
 *Domus v1.2.0 — Dicembre 2026 · Licenza MIT*
-
-
-## 44. Paginazione e raccolte numerose
-
-Per evitare di caricare migliaia di record quando si apre una sezione, Domus usa pagine limitate nelle viste **Ricettario, Dispensa, Farmaci, Spese, Faccende e Audit**. Il controllo in fondo all'elenco permette di scegliere **10, 25 o 100** elementi per pagina, spostarsi tra le pagine e consultare il totale dei risultati.
-
-La paginazione si applica dopo i filtri: il conteggio rappresenta tutti i record corrispondenti a ricerca e filtri, non solo quelli visibili. Quando cambi filtro, la vista riparte dalla prima pagina; quando cambi pagina o dimensione, i filtri correnti vengono mantenuti.
-
-### Dettagli per sezione
-
-- **Ricettario e Dispensa:** ricerca testuale, categoria e filtri disponibili vengono inviati al server; anche la verifica delle ricette cucinabili viene richiesta per gli ID della pagina visibile. La modale di pianificazione pasti cerca le ricette in modo separato, con almeno due caratteri e massimo dieci risultati.
-- **Farmaci:** il numero di righe visibili è indipendente dai riepiloghi e dagli avvisi. Sono disponibili filtri per posizione, testo e stati come scaduto, in scadenza, catena del freddo e scorta bassa.
-- **Spese:** ricerca testuale e filtri temporali/categoria restano applicati durante la navigazione.
-- **Faccende:** la paginazione riguarda la vista elenco; calendario e navigazione giorno/settimana/mese sono separati.
-- **Audit:** la vista è riservata agli amministratori e mostra pagine di eventi con totale complessivo.
-
-### Contratto API
-
-Le richieste REST usano page (predefinito 1) e page_size (predefinito 25, valori ammessi 10, 25, 100). Se nessuno dei due parametri è presente, Domus mantiene il formato legacy per la compatibilità con i client esistenti. Se viene richiesta la modalità paginata, le risorse standard restituiscono items, total, page, page_size e total_pages; l'audit usa entries al posto di items. Un parametro non valido restituisce HTTP 400 con codice INVALID_PAGINATION.
-
-La Lista della Spesa condivisa non fa parte di questo gruppo di elenchi paginati. Per percorsi, filtri ed esempi di risposta consulta [PAGINATION.md](PAGINATION.md).
