@@ -1746,7 +1746,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
-  # ── ENERGY & DYNAMIC TARIFFS ───────────────────────────────────
   # ── LARGE COLLECTIONS AND PAGINATION ────────────────────────────
   /pantry/items:
     get:
@@ -1959,6 +1958,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  # ── ENERGY & DYNAMIC TARIFFS ───────────────────────────────────
   /energy/tariffs:
     get:
       summary: Get active dynamic electricity tariffs
