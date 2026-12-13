@@ -1,0 +1,45 @@
+# Domus — Guía rápida de uso diario
+
+> Para miembros del hogar y administradores. Consulte el [manual completo (italiano)](USER-MANUAL.md) para instalación, procedimientos avanzados y limitaciones.
+
+## 1. Navegación
+
+Después de iniciar sesión se muestra el Panel. El menú agrupa las funciones en Resumen, Casa y familia, Dispositivos y espacios, Automatizaciones y medios, y Sistema y seguridad. En el móvil, la barra inferior ofrece accesos al Panel, Medicamentos, Tareas, Lista de la compra y Menú.
+
+## 2. Listas grandes
+
+Las vistas de **Recetas, Despensa, Medicamentos, Gastos, Tareas y Auditoría** están paginadas. Elija **10, 25 o 100** elementos por página y utilice la búsqueda y los filtros. El total representa todos los resultados que cumplen los filtros, no solo la página actual. Los filtros se mantienen al cambiar de página.
+
+La paginación limita los registros transferidos y mostrados. No elimina el historial. La Lista de la compra compartida no forma parte de las colecciones paginadas indicadas aquí.
+
+## 3. Despensa, recetas y comidas
+
+1. En **Despensa y Recetas**, registre alimentos, cantidades, unidades, fechas de caducidad y umbrales mínimos.
+2. En la pestaña Recetas, cree una receta o elija **Importar JSON**. El formato es domus.recipe-import, versión 1, con 1–50 recetas por archivo. Consulte la [plantilla](../web/public/templates/recipe-import.template.json), el [ejemplo](examples/recipe-import.example.json) y el [esquema](schemas/recipe-import-v1.schema.json). Se rechazan títulos duplicados y campos desconocidos.
+3. Los títulos también deben ser únicos respecto a las recetas ya guardadas.
+4. Abra **Planificar comidas** e indique el número de personas.
+5. El planificador no carga todo el catálogo al abrirse: escriba al menos dos caracteres y elija entre un máximo de diez resultados.
+6. Revise los ingredientes que faltan y la lista sugerida; confirme solo las comidas deseadas con **Añadir al calendario**.
+
+La búsqueda espera aproximadamente 250 ms después de dejar de escribir. Las sugerencias no crean planes ni consumen existencias automáticamente. El stock solo disminuye al registrar el consumo de la comida. En pantallas estrechas, las recetas se muestran en una columna y los botones se apilan.
+
+## 4. Medicamentos y terapias
+
+Registre nombre, caducidad, lote y conservación; compruebe los datos del envase. Una terapia puede asignarse a un familiar, que registra **Tomado** o **No tomado**. La acción guarda el resultado, la hora y el usuario, pero **no reduce automáticamente el inventario**. El consumo del envase es una acción independiente. Domus es un recordatorio organizativo, no sustituye una receta ni las indicaciones sanitarias.
+
+## 5. Tareas, finanzas y auditoría
+
+- **Tareas:** use la vista de lista para filtrar y paginar. El calendario es una vista distinta. La rotación de asignación es manual y tiene en cuenta a los miembros elegibles.
+- **Gastos:** busque por texto y aplique los filtros disponibles. La tabla está paginada y conserva la búsqueda al cambiar de página.
+- **Auditoría:** disponible para administradores. La paginación muestra entradas recientes, página y total.
+- **Lista de la compra:** compartida con miembros autorizados y sincronizada en tiempo real; no forma parte de las colecciones paginadas anteriores.
+
+## 6. Notificaciones, dispositivos y automatizaciones
+
+Active las notificaciones del navegador y las preferencias pertinentes. La entrega requiere una configuración VAPID válida en el servidor. Si un dispositivo no responde, compruebe alimentación, red, integración y última actualización. Antes de activar una automatización, revise disparadores, condiciones, acciones y dispositivos de destino. Las simulaciones no envían comandos reales.
+
+## 7. Idioma, copias de seguridad y ayuda
+
+La interfaz está disponible en italiano, inglés, francés, español, alemán y ruso. Cambie el idioma desde la barra superior o Ajustes; la selección se guarda en el navegador.
+
+Para copias de seguridad, restauración, diagnóstico y configuración, consulte el [manual completo (italiano)](USER-MANUAL.md). API interactiva: /docs. Consulte [PAGINATION.md](PAGINATION.md) para el contrato de paginación.

@@ -1,130 +1,45 @@
 # Domus — Guida rapida all’uso quotidiano
 
-> **Destinatari:** membri della famiglia e amministratori.  
-> **Obiettivo:** trovare rapidamente le procedure più comuni senza dover leggere il manuale completo.  
-> **Manuale completo:** [docs/USER-MANUAL.md](USER-MANUAL.md).
+> Per membri della famiglia e amministratori. Per installazione, dettagli e limiti consulta il [manuale completo](USER-MANUAL.md).
 
-Domus riunisce in un unico hub la gestione della casa, dei dispositivi, delle attività familiari e delle informazioni domestiche. La maggior parte delle funzioni principali è locale; notifiche push, provider cloud, dispositivi e servizi esterni richiedono invece la relativa configurazione.
+## 1. Orientarsi
 
-## 1. Orientarsi nell’app
+Dopo l'accesso trovi la Dashboard. Il menu raggruppa le funzioni in Panoramica, Casa e famiglia, Dispositivi e spazi, Automazioni e media, Sistema e sicurezza. Su smartphone la barra inferiore offre Dashboard, Farmaci, Faccende, Lista Spesa e Menu; le altre sezioni restano nel menu.
 
-Dopo l’accesso trovi la **Dashboard**, che riassume dispositivi ed entità. Il menu laterale raggruppa le funzioni per area:
+## 2. Liste e raccolte numerose
 
-| Area | Cosa trovi |
-|---|---|
-| Panoramica | Dashboard, dashboard personalizzate, mappa dei piani, telecamere |
-| Casa e famiglia | Dispensa, lista spesa, farmaci, faccende, manutenzioni, manuali, finanze, famiglia |
-| Dispositivi e spazi | Aree, dispositivi, integrazioni, helper, template, rete mesh |
-| Automazioni e media | Automazioni, scene, programmazioni, energia, clima, audio multi-room, zone |
-| Sistema e sicurezza | Storico, registro eventi, Intelligence, audit, Store, guida, impostazioni |
+Le viste **Ricettario, Dispensa, Farmaci, Spese, Faccende e Audit** usano paginazione: scegli **10, 25 o 100** elementi per pagina e usa ricerca e filtri per restringere i risultati. Il conteggio indica il totale corrispondente ai filtri, non solo gli elementi caricati. Cambiando pagina i filtri restano applicati.
 
-Su telefono la barra inferiore porta direttamente alle sezioni usate più spesso: **Dashboard, Farmaci, Faccende, Lista Spesa e Menu**. Dispositivi, Impostazioni e tutte le altre sezioni restano nel menu. Quando il menu laterale è aperto, la barra inferiore si nasconde per non sovrapporsi.
+La paginazione riduce il numero di record trasferiti e mostrati alla volta. Non significa che i dati storici vengano cancellati o che la lista della spesa sia paginata.
 
-## 2. Le operazioni più frequenti
+## 3. Dispensa, ricette e pasti
 
-### Aggiungere qualcosa alla lista della spesa
+1. In **Dispensa & Ricettario** registra alimenti, quantità, unità, scadenze e soglie minime.
+2. Nella scheda Ricettario crea una ricetta oppure usa **Importa JSON**. Il formato è domus.recipe-import, versione 1; ogni file contiene da 1 a 50 ricette. Usa il [template](../web/public/templates/recipe-import.template.json), l'[esempio](examples/recipe-import.example.json) e lo [schema](schemas/recipe-import-v1.schema.json). I titoli duplicati e i campi non previsti vengono rifiutati.
+3. I titoli devono essere univoci anche rispetto alle ricette già presenti.
+4. Per pianificare, apri **Pianifica i pasti** e imposta il numero di persone.
+5. Il pianificatore non carica tutto il ricettario all'apertura: digita almeno due caratteri, attendi la ricerca e seleziona uno dei massimo dieci risultati.
+6. Controlla ingredienti mancanti e lista della spesa suggerita; conferma solo i pasti desiderati con **Aggiungi al calendario**.
 
-1. Apri **Casa e famiglia → Lista Spesa** (oppure usa il collegamento in basso sul telefono).
-2. Scrivi il prodotto, la quantità e, se utile, il supermercato.
-3. Conferma l’aggiunta. Gli altri membri autorizzati vedono gli aggiornamenti quando sono connessi.
-4. Quando acquisti un prodotto, contrassegnalo come acquistato.
-5. Puoi trasferire gli articoli acquistati nella Dispensa; controlla la quantità prima di confermare.
+La ricerca ricette usa un debounce di circa 250 ms. Le proposte non creano automaticamente piani e non consumano la dispensa. Le scorte vengono ridotte solo quando registri il consumo del pasto. Su schermi stretti le schede ricetta sono disposte su una colonna e i relativi pulsanti sono impilati.
 
-La scansione dello scontrino può aiutare a confrontare le righe lette con la lista. Verifica gli abbinamenti prima di importare: descrizioni e quantità sugli scontrini non sono sempre univoche.
+## 4. Farmaci e terapie
 
-### Creare e completare una faccenda
+Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie possono essere assegnate a un familiare: la persona destinataria registra **Assunto** o **Non assunto**. La registrazione memorizza esito, ora e utente, ma **non riduce automaticamente** le quantità dell'inventario. Il consumo della confezione è un'azione separata. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
 
-1. Apri **Faccende** e scegli la vista elenco o calendario.
-2. Premi **Nuova faccenda**.
-3. Inserisci un titolo; aggiungi una scadenza, una priorità, un assegnatario e una ricorrenza quando servono.
-4. Salva. Dalla scheda puoi segnare la faccenda come completata.
-5. Se l’assegnazione deve passare a un altro familiare, usa l’azione di rotazione: Domus sceglie un membro idoneo considerando il carico delle attività aperte. Gli account disabilitati e i profili ospite non vengono selezionati.
+## 5. Faccende, finanze e audit
 
-La rotazione è un’azione esplicita, non un’assegnazione automatica eseguita a ogni creazione. Le notifiche e la sincronizzazione con calendari esterni dipendono dalle rispettive configurazioni.
+- **Faccende**: usa la vista elenco per filtrare e paginare; calendario e vista elenco sono modalità distinte. La rotazione dell'assegnatario è manuale e considera i membri familiari idonei.
+- **Spese**: cerca per testo e applica i filtri disponibili; la tabella è paginata e mantiene la ricerca quando cambi pagina.
+- **Audit**: visibile agli amministratori; la paginazione mostra voci recenti con conteggio e pagina. I log non sono modificabili dalla vista.
+- **Lista della spesa**: condivisa tra i membri autorizzati e sincronizzata in tempo reale; non fa parte delle raccolte paginabili descritte sopra.
 
-### Registrare un farmaco
+## 6. Notifiche, dispositivi e automazioni
 
-1. Apri **Armadietto Farmaci** e scegli **Inserimento rapido**.
-2. Inserisci il nome e la scadenza riportata sulla confezione. Quando disponibile, puoi usare il codice AIC o un GS1 DataMatrix per tentare la precompilazione.
-3. Controlla sempre i dati sulla confezione prima di salvare.
-4. Usa **Campi avanzati** per lotto, principio attivo, PAO, data di apertura, confezioni multiple, conservazione, soglia e note.
-5. Quando apri davvero una confezione, registra la data di apertura. Non inserirla in anticipo.
+Abilita le notifiche nel browser e le preferenze pertinenti. La consegna richiede una configurazione VAPID valida sul server. Per dispositivi non raggiungibili verifica alimentazione, rete, integrazione e ultimo aggiornamento. Prima di attivare un'automazione, controlla trigger, condizioni, azioni e dispositivi bersaglio. Le simulazioni non inviano comandi reali.
 
-Puoi registrare una terapia per un familiare con ruolo autorizzato alla gestione: seleziona il farmaco, il destinatario, la dose descrittiva, gli orari, l’intervallo di date e le istruzioni. Il destinatario vede le azioni **Assunto** e **Non assunto** per le proprie assunzioni programmate.
+## 7. Lingua, backup e assistenza
 
-**Attenzione:** la conferma di una terapia registra l’esito, l’ora e l’utente che ha risposto. Non riduce automaticamente la quantità dell’armadietto. Per aggiornare le scorte usa l’azione separata di consumo sulla confezione. Domus è un registro organizzativo e non sostituisce confezione, foglietto illustrativo o indicazioni del professionista sanitario.
+L'interfaccia è disponibile in italiano, inglese, francese, spagnolo, tedesco e russo. La scelta si trova nella barra superiore o nelle Impostazioni ed è salvata nel browser.
 
-### Usare Dispensa, ricette e suggerimenti pasti
-
-1. In **Dispensa & Ricettario**, registra gli alimenti con quantità, unità e, quando utile, scadenza e soglia minima.
-2. Aggiungi le ricette e collega gli ingredienti alle scorte quando possibile.
-   - Per inserire più ricette in una volta, apri la scheda Ricettario, premi **Importa JSON**, scarica il template, compilalo e ricarica il file. Controlla l’anteprima e correggi eventuali errori prima di confermare.
-3. Apri **Pianifica i pasti** e imposta il numero di persone.
-4. Domus propone slot per i sette giorni successivi, tenendo conto dei piani già presenti, degli ingredienti disponibili e dei prodotti in scadenza.
-5. Esamina gli ingredienti mancanti e la lista della spesa suggerita.
-6. Premi **Aggiungi al calendario** solo per i pasti che vuoi confermare.
-
-Il suggerimento non crea automaticamente i piani e non consuma le scorte. La quantità in dispensa viene ridotta quando registri il consumo del pasto dal calendario.
-
-### Archiviare un manuale o un documento di un prodotto
-
-1. Apri **Manuali elettrodomestici** per il solo archivio, oppure **Impianti e manutenzioni → Documenti**.
-2. Premi **Aggiungi documento**.
-3. Carica un PDF dal dispositivo oppure scegli l’importazione da URL per un PDF raggiungibile online.
-4. Associa il documento a un impianto e, se pertinente, a un intervento di manutenzione.
-5. Ricerca e filtra l’archivio; usa il comando di download per riaprire il file.
-
-Per sfruttare l’archivio, registra prima l’impianto con marca, modello, matricola e data di acquisto. L’importazione da URL richiede un PDF pubblico raggiungibile via HTTPS (non accetta host locali o IP privati) e salva una copia locale. Il link originale viene conservato come riferimento, ma la fonte può cambiare o sparire. Le azioni di gestione dei documenti richiedono i permessi previsti dall’app.
-
-### Pianificare una manutenzione
-
-1. In **Impianti e manutenzioni**, registra l’elettrodomestico o l’impianto.
-2. Crea un intervento con scadenza, appuntamento, ricorrenza, tecnico e costo previsto.
-3. Quando disponibili, usa le opzioni per creare una faccenda, un appuntamento in calendario o una voce nella lista della spesa.
-4. Controlla lo stato dell’intervento e contrassegnalo come completato quando il lavoro è terminato.
-
-I promemoria di manutenzione prevedono scadenze a 30, 7 e 1 giorno. La consegna via push richiede che il server e il dispositivo siano configurati e che il destinatario abbia attivato le preferenze pertinenti.
-
-### Controllare i dispositivi e le scene
-
-- Dalla **Dashboard** usa i controlli rapidi delle entità disponibili.
-- Da **Dispositivi** apri il dettaglio per controllare capacità e stato.
-- Usa **Scene** per applicare un insieme di impostazioni già preparato.
-- Se un dispositivo non risponde, verifica alimentazione, rete, integrazione e ultimo aggiornamento prima di modificare automazioni.
-
-### Consultare le automazioni senza azionare dispositivi
-
-Apri **Automazioni** e usa il designer visuale per leggere o comporre il flusso. Il collaudo Dry-Run del canvas serve a esplorare valori e condizioni del flusso; il test scenario lato server accetta eventi sintetici, orario e fuso IANA. La simulazione di scenario è non distruttiva: non invia comandi ai dispositivi, non modifica entità e non salva un’esecuzione reale.
-
-Prima di abilitare una regola, controlla trigger, condizioni, azioni, entità bersaglio e modalità di esecuzione. Un collaudo non equivale a un’esecuzione sul dispositivo reale.
-
-## 3. Energia, notifiche e Intelligence
-
-**Energia & Solare** raccoglie flussi, tariffe, carichi flessibili, wallbox e previsioni solari quando le relative fonti sono configurate. L’importazione tariffaria richiede una curva completa di 24 valori orari e un’etichetta della fonte. La fonte viene memorizzata come dichiarata dall’utente, non verificata da Domus. Le curve sintetiche sono stime e non devono essere trattate come prezzi di mercato verificati né come base per attuazioni automatiche.
-
-**Domus Intelligence** mostra correlazioni tra eventi con gravità, confidenza, contesto e spiegazione. È una vista di sola lettura: non prende decisioni e non esegue azioni automatiche. Le evidenze sono mantenute in memoria e le informazioni scadono; non sono un archivio permanente.
-
-**Notifiche push:** abilita i permessi del browser/dispositivo e le preferenze per il tipo di avviso. Il server deve avere una configurazione VAPID valida e raggiungibile. Un browser che ha negato le notifiche non può riceverle finché il permesso non viene ripristinato dalle impostazioni del sistema.
-
-## 4. Invitare un familiare e assegnare i permessi
-
-1. Un amministratore apre **Famiglia** e crea un invito.
-2. Sceglie il ruolo e la scadenza del link.
-3. Invia il link alla persona invitata, che completa la registrazione dal proprio dispositivo.
-4. Verifica che il ruolo assegnato corrisponda alle responsabilità della persona.
-
-Usa il principio del privilegio minimo: Viewer per consultazione, Operator per le operazioni consentite, Admin solo per chi deve gestire configurazione e account. Le autorizzazioni specifiche possono limitare ulteriormente aree, entità, viste e dispositivi.
-
-## 5. Tre abitudini utili
-
-- **Aggiorna le scorte quando accade l’evento:** dopo un acquisto, trasferisci i prodotti dalla lista alla Dispensa; dopo il consumo, aggiorna il quantitativo.
-- **Registra i riferimenti una volta:** marca, modello, seriale, data d’acquisto e manuale rendono più veloci le manutenzioni future.
-- **Verifica prima di automatizzare:** prova il flusso, controlla il destinatario e limita le azioni alle entità indispensabili.
-
-## 6. Dove trovare altro aiuto
-
-- [Manuale utente completo](USER-MANUAL.md): tutte le sezioni, limiti e procedure.
-- [Roadmap UX](UX-ROADMAP.md): miglioramenti già applicati e proposte ordinate per impatto.
-- **Guida & Manuale** nell’app: ricerca per argomento, filtri e tour interattivo.
-- `/docs` sul server: riferimento REST/OpenAPI per sviluppatori e integrazioni.
-
+Per backup, ripristino, diagnostica e configurazione consulta il [manuale completo](USER-MANUAL.md). API interattive: /docs. Per lo schema di paginazione consulta [PAGINATION.md](PAGINATION.md).

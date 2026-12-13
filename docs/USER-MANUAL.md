@@ -1,6 +1,6 @@
 # Domus 🏠 — Manuale Utente
 
-> **Revisione manuale**: 1.1 · **Aggiornato**: 12 dicembre 2026  
+> **Revisione manuale**: 1.2 · **Aggiornato**: 13 dicembre 2026  
 > **Piattaforme**: Raspberry Pi 4 ARM64 (Domus OS), Linux/Docker, macOS/Windows (sviluppo)
 
 ---
@@ -53,7 +53,7 @@
 40. [Importazione tariffe energetiche e previsioni solari](#40-importazione-tariffe-energetiche-e-previsioni-solari)
 41. [Simulazione degli scenari di automazione](#41-simulazione-degli-scenari-di-automazione)
 42. [Domus Intelligence](#42-domus-intelligence)
-43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)
+43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)\n44. [Paginazione e raccolte numerose](#44-paginazione-e-raccolte-numerose)
 
 ---
 
@@ -72,7 +72,7 @@
 | **Multi-famiglia RBAC** | Admin, Operator, Viewer con invito tramite link |
 | **Domus OS** | Immagine Linux embedded per RPi 4, aggiornamenti A/B atomici |
 | **PWA installabile** | Funziona come app nativa su iOS, Android, desktop |
-| **5 lingue** | IT EN FR ES DE |
+| **6 lingue** | IT EN FR ES DE RU |
 
 > [!NOTE]
 > Domus **non richiede** account su server remoti, abbonamenti o connessione Internet per il funzionamento quotidiano. Internet serve solo per aggiornare Domus stesso.
@@ -231,7 +231,7 @@ Compila i campi nella pagina `/setup`:
 ### Configurazione lingua
 
 Vai in **Impostazioni** → seleziona la lingua preferita:  
-Italiano · English · Français · Español · Deutsch
+Italiano · English · Français · Español · Deutsch · Русский
 
 La scelta viene salvata nel browser e applicata immediatamente.
 
@@ -548,7 +548,7 @@ La sezione **Audit** (solo Admin) registra ogni azione significativa:
 | **Target** | Oggetto dell'azione (ID entità, ID utente) |
 | **Payload** | Dettagli JSON dell'operazione |
 
-I log sono **immutabili**: non cancellabili dall'interfaccia. Retention default: 90 giorni.
+I log sono **immutabili**: non cancellabili dall'interfaccia. Retention default: 90 giorni. La vista Audit usa paginazione: scegli 10, 25 o 100 voci per pagina e consulta il totale dei risultati e il numero di pagina. L'accesso resta riservato agli amministratori. Le richieste API che omettono page e page_size mantengono il formato legacy.
 
 ---
 
@@ -614,7 +614,7 @@ La sezione **Faccende** (`/chores`) organizza i compiti domestici e le scadenze:
 - **Ricorrenze**: compiti una tantum o ricorrenti (giornalieri, settimanali, mensili).
 - **Assegnazione & Priorità**: assegna i compiti ai membri della famiglia con priorità *Bassa*, *Media*, *Alta*, o *Urgente*.
 - **Promemoria Notifiche Automatiche**: il background scheduler controlla periodicamente i compiti in scadenza e invia notifiche in-app e push.
-- **Completamento con Auto-Riprogrammazione**: contrassegnando un compito ricorrente come completato, Domus genera automaticamente la scadenza successiva.
+- **Completamento con Auto-Riprogrammazione**: contrassegnando un compito ricorrente come completato, Domus genera automaticamente la scadenza successiva.\n- **Paginazione elenco**: scegli 10, 25 o 100 faccende per pagina; i filtri restano applicati quando cambi pagina. La vista calendario ha una navigazione temporale separata.
 
 ---
 
@@ -902,7 +902,7 @@ Non dedurre il PAO dalla sola data di scadenza: inserisci il periodo solo quando
 
 ### Dispensa e ricette
 
-La Dispensa permette di registrare prodotti alimentari, quantità, unità, soglie di scorta e date di scadenza. Le viste di riepilogo e il ricettario usano le informazioni inserite: aggiorna le quantità quando consumi o acquisti prodotti per mantenere attendibili i suggerimenti.
+La Dispensa permette di registrare prodotti alimentari, quantità, unità, soglie di scorta e date di scadenza. Le viste di riepilogo e il ricettario usano le informazioni inserite: aggiorna le quantità quando consumi o acquisti prodotti per mantenere attendibili i suggerimenti. L'inventario e il ricettario sono paginati: puoi scegliere 10, 25 o 100 elementi per pagina; ricerca e filtri supportati vengono applicati lato server e il totale riflette tutti i risultati corrispondenti. La griglia ricette si adatta agli schermi stretti con una sola colonna.
 
 #### Importazione rapida di ricette in formato JSON
 
@@ -957,7 +957,7 @@ La sezione **Bilancio Casa & Spese** (`/finance`) raccoglie le spese domestiche 
 4. Aggiungi note e dati facoltativi pertinenti, come energia fatturata in kWh, gas in Smc o scadenza del contratto.
 5. Salva la registrazione e verifica che compaia nell'elenco delle transazioni.
 
-Puoi cercare le transazioni per testo e filtrare per categoria. Le registrazioni possono essere modificate o eliminate dalla tabella.
+Puoi cercare le transazioni per testo e filtrare per categoria. Le registrazioni possono essere modificate o eliminate dalla tabella. L'elenco delle spese è paginato: scegli 10, 25 o 100 righe per pagina. La ricerca e i filtri rimangono applicati mentre navighi tra le pagine; il totale indica tutte le spese corrispondenti.
 
 ### Budget e riepiloghi
 
@@ -1033,7 +1033,7 @@ Il collegamento a Google Calendar richiede l'autorizzazione e la configurazione 
 
 ## 39. Suggerimenti per la pianificazione dei pasti
 
-In **Dispensa & Ricettario** il pulsante **Pianifica i pasti** propone un calendario per i sette giorni successivi. Il numero di persone può essere impostato prima della richiesta (da 1 a 20). Il motore considera ricette, ingredienti disponibili, piani già presenti e prodotti prossimi alla scadenza.
+In **Dispensa & Ricettario** il pulsante **Pianifica i pasti** propone un calendario per i sette giorni successivi. Il numero di persone può essere impostato prima della richiesta (da 1 a 20). Il motore considera ricette, ingredienti disponibili, piani già presenti e prodotti prossimi alla scadenza. Nella modale di pianificazione la ricerca ricette è lazy: l'apertura non carica il catalogo. Digita almeno due caratteri; dopo circa 250 ms senza ulteriori input il server restituisce al massimo dieci risultati. Una ricetta preselezionata viene recuperata per ID se non è già disponibile nella pagina corrente.
 
 Ogni proposta mostra:
 - giorno e tipo di pasto;
@@ -1131,7 +1131,7 @@ Suggerimenti per l'uso rapido:
 - registra data d'acquisto e manuale quando aggiungi un nuovo elettrodomestico, così saranno disponibili durante la manutenzione;
 - usa i filtri di ricerca prima di scorrere elenchi lunghi.
 
-I pulsanti sono dimensionati per il tocco e la barra inferiore tiene conto delle safe-area del dispositivo. Per schermi piccoli, ruota il telefono se un grafico o una tabella richiede più larghezza; non è necessario usare la modalità desktop per le operazioni quotidiane.
+I pulsanti sono dimensionati per il tocco e la barra inferiore tiene conto delle safe-area del dispositivo. Per schermi piccoli, la griglia ricette usa una colonna e le azioni delle schede vengono impilate; anche il pannello dei pasti suggeriti può essere compresso, espanso o chiuso. Ruota il telefono se un grafico o una tabella richiede più larghezza; non è necessario usare la modalità desktop per le operazioni quotidiane.
 
 ---
 
@@ -1192,3 +1192,24 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 ---
 
 *Domus v1.2.0 — Dicembre 2026 · Licenza MIT*
+
+
+## 44. Paginazione e raccolte numerose
+
+Per evitare di caricare migliaia di record quando si apre una sezione, Domus usa pagine limitate nelle viste **Ricettario, Dispensa, Farmaci, Spese, Faccende e Audit**. Il controllo in fondo all'elenco permette di scegliere **10, 25 o 100** elementi per pagina, spostarsi tra le pagine e consultare il totale dei risultati.
+
+La paginazione si applica dopo i filtri: il conteggio rappresenta tutti i record corrispondenti a ricerca e filtri, non solo quelli visibili. Quando cambi filtro, la vista riparte dalla prima pagina; quando cambi pagina o dimensione, i filtri correnti vengono mantenuti.
+
+### Dettagli per sezione
+
+- **Ricettario e Dispensa:** ricerca testuale, categoria e filtri disponibili vengono inviati al server; anche la verifica delle ricette cucinabili viene richiesta per gli ID della pagina visibile. La modale di pianificazione pasti cerca le ricette in modo separato, con almeno due caratteri e massimo dieci risultati.
+- **Farmaci:** il numero di righe visibili è indipendente dai riepiloghi e dagli avvisi. Sono disponibili filtri per posizione, testo e stati come scaduto, in scadenza, catena del freddo e scorta bassa.
+- **Spese:** ricerca testuale e filtri temporali/categoria restano applicati durante la navigazione.
+- **Faccende:** la paginazione riguarda la vista elenco; calendario e navigazione giorno/settimana/mese sono separati.
+- **Audit:** la vista è riservata agli amministratori e mostra pagine di eventi con totale complessivo.
+
+### Contratto API
+
+Le richieste REST usano page (predefinito 1) e page_size (predefinito 25, valori ammessi 10, 25, 100). Se nessuno dei due parametri è presente, Domus mantiene il formato legacy per la compatibilità con i client esistenti. Se viene richiesta la modalità paginata, le risorse standard restituiscono items, total, page, page_size e total_pages; l'audit usa entries al posto di items. Un parametro non valido restituisce HTTP 400 con codice INVALID_PAGINATION.
+
+La Lista della Spesa condivisa non fa parte di questo gruppo di elenchi paginati. Per percorsi, filtri ed esempi di risposta consulta [PAGINATION.md](PAGINATION.md).
