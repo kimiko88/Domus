@@ -3995,7 +3995,21 @@
       "unitCostLabel": "Costo unitario (€ / {unit})",
       "unitCostHint": "Prezzo per la singola unità di misura: usato per stimare il costo delle ricette anche dopo aver consumato parte della scorta.",
       "leftoverFromRecipe": "Avanzo da: {title}",
-      "sourceRecipeUnavailable": "ricetta non presente nel ricettario"
+      "sourceRecipeUnavailable": "ricetta non presente nel ricettario",
+      "expiry": {
+        "label": "Data di scadenza (opzionale)",
+        "clear": "Rimuovi scadenza",
+        "quickFromPurchase": "Scadenza rapida dall'acquisto:",
+        "none": "Nessuna scadenza",
+        "presets": {
+          "days3": "+3 gg (Carne/Pesce)",
+          "days5": "+5 gg (Ortofrutta)",
+          "days7": "+7 gg (Freschi)",
+          "days14": "+14 gg",
+          "days30": "+1 mese",
+          "days180": "+6 mesi"
+        }
+      }
     },
     "weeklyPlanStartDate": "Inizio settimana",
     "weeklyPlanSelectedCount": "{count} pasti selezionati",

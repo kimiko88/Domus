@@ -3995,7 +3995,21 @@
       "unitCostLabel": "Unit cost (€ / {unit})",
       "unitCostHint": "Price per measurement unit. Used to estimate recipe costs even after part of the stock has been consumed.",
       "leftoverFromRecipe": "Leftover from: {title}",
-      "sourceRecipeUnavailable": "recipe no longer in the cookbook"
+      "sourceRecipeUnavailable": "recipe no longer in the cookbook",
+      "expiry": {
+        "label": "Expiry date (optional)",
+        "clear": "Remove expiry",
+        "quickFromPurchase": "Quick expiry from purchase date:",
+        "none": "No expiry date",
+        "presets": {
+          "days3": "+3 days (Meat/Fish)",
+          "days5": "+5 days (Produce)",
+          "days7": "+7 days (Fresh food)",
+          "days14": "+14 days",
+          "days30": "+1 month",
+          "days180": "+6 months"
+        }
+      }
     },
     "weeklyPlanStartDate": "Week starts",
     "weeklyPlanSelectedCount": "{count} meals selected",

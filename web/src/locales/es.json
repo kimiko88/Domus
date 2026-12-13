@@ -3995,7 +3995,21 @@
       "unitCostLabel": "Coste unitario (€ / {unit})",
       "unitCostHint": "Precio por unidad de medida, utilizado para estimar el coste de las recetas aunque se haya consumido parte de las existencias.",
       "leftoverFromRecipe": "Sobrante de: {title}",
-      "sourceRecipeUnavailable": "receta ya no está en el recetario"
+      "sourceRecipeUnavailable": "receta ya no está en el recetario",
+      "expiry": {
+        "label": "Fecha de caducidad (opcional)",
+        "clear": "Quitar caducidad",
+        "quickFromPurchase": "Caducidad rápida desde la compra:",
+        "none": "Sin fecha de caducidad",
+        "presets": {
+          "days3": "+3 días (Carne/pescado)",
+          "days5": "+5 días (Fruta y verdura)",
+          "days7": "+7 días (Productos frescos)",
+          "days14": "+14 días",
+          "days30": "+1 mes",
+          "days180": "+6 meses"
+        }
+      }
     },
     "weeklyPlanStartDate": "Inicio de semana",
     "weeklyPlanSelectedCount": "{count} comidas seleccionadas",

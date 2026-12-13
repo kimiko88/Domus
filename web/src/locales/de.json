@@ -3995,7 +3995,21 @@
       "unitCostLabel": "Stückpreis (€ / {unit})",
       "unitCostHint": "Preis pro Maßeinheit. Damit werden Rezeptkosten auch nach Verbrauch eines Teils des Vorrats geschätzt.",
       "leftoverFromRecipe": "Rest von: {title}",
-      "sourceRecipeUnavailable": "Rezept nicht mehr im Kochbuch"
+      "sourceRecipeUnavailable": "Rezept nicht mehr im Kochbuch",
+      "expiry": {
+        "label": "Mindesthaltbarkeitsdatum (optional)",
+        "clear": "Ablaufdatum entfernen",
+        "quickFromPurchase": "Schnellablauf ab Kaufdatum:",
+        "none": "Kein Ablaufdatum",
+        "presets": {
+          "days3": "+3 Tage (Fleisch/Fisch)",
+          "days5": "+5 Tage (Obst/Gemüse)",
+          "days7": "+7 Tage (Frische Produkte)",
+          "days14": "+14 Tage",
+          "days30": "+1 Monat",
+          "days180": "+6 Monate"
+        }
+      }
     },
     "weeklyPlanStartDate": "Wochenbeginn",
     "weeklyPlanSelectedCount": "{count} Mahlzeiten ausgewählt",
