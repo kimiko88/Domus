@@ -2,6 +2,8 @@
 
 > Centro domótico autoalojado, local-first y centrado en la privacidad, diseñado para Raspberry Pi 4.
 
+**Leer este README en:** [English](README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · **Español** · [Deutsch](README.de.md) · [Русский](README.ru.md)
+
 Domus reúne automatizaciones, dispositivos, energía y tareas del hogar. El núcleo funciona en la red local; los servicios en la nube son opcionales y requieren configuración explícita.
 
 ## Funciones principales

@@ -2,6 +2,8 @@
 
 > Hub domotique auto-hébergé, local-first et respectueux de la vie privée, conçu pour Raspberry Pi 4.
 
+**Lire ce README en :** [English](README.md) · [Italiano](README.it.md) · **Français** · [Español](README.es.md) · [Deutsch](README.de.md) · [Русский](README.ru.md)
+
 Domus rassemble automatisations, appareils, énergie et tâches du foyer. Le cœur fonctionne sur le réseau local ; les services cloud sont facultatifs et nécessitent une configuration explicite.
 
 ## Fonctionnalités

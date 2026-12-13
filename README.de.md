@@ -2,6 +2,8 @@
 
 > Ein selbst gehosteter, lokaler und datenschutzorientierter Smart-Home-Hub für Raspberry Pi 4.
 
+**Dieses README auf:** [English](README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Español](README.es.md) · **Deutsch** · [Русский](README.ru.md)
+
 Domus vereint Automatisierungen, Geräte, Energie und Aufgaben im Haushalt. Der Kern läuft im lokalen Netzwerk; Cloud-Dienste sind optional und müssen ausdrücklich konfiguriert werden.
 
 ## Funktionen

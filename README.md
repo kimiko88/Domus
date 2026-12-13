@@ -2,6 +2,8 @@
 
 > A lightweight, local-first, self-hosted smart home automation hub designed for Raspberry Pi 4.
 
+**Read this README in:** **English** · [Italiano](README.it.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Русский](README.ru.md)
+
 Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high-performance, resource-efficient alternative to heavier home automation platforms. Core features run on your local network; optional cloud integrations require explicit configuration and are documented with their provider dependencies.
 
 ---
