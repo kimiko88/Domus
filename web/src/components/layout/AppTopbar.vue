@@ -199,7 +199,7 @@ async function handleLogout() {
           <ChevronDown :size="13" class="lang-chevron" :class="{ 'rotate-180': isLangMenuOpen }" />
         </button>
 
-        <!-- Dropdown Menu with all 5 languages -->
+        <!-- Dropdown Menu with all 6 web UI languages -->
         <Transition name="fade-slide">
           <div
             v-if="isLangMenuOpen"
