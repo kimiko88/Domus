@@ -40,13 +40,13 @@ Las vistas de Recetas, Despensa, Medicamentos, Gastos, Tareas y Auditoría carga
 La interfaz web admite seis idiomas: italiano, inglés, francés, español, alemán y ruso. La selección se guarda en el navegador.
 
 - [README en inglés](README.md) · [italiano](README.it.md) · [francés](README.fr.md) · [alemán](README.de.md) · [ruso](README.ru.md)
-- Guías rápidas: [español](QUICK-START.es.md) · [italiano](QUICK-START.md) · [inglés](QUICK-START.en.md) · [francés](QUICK-START.fr.md) · [alemán](QUICK-START.de.md) · [ruso](QUICK-START.ru.md)
-- [Índice de documentación](README.md)
-- [Manual completo de usuario (italiano)](USER-MANUAL.md)
-- [Contrato de la API de paginación](PAGINATION.md)
-- [Esquema JSON de importación de recetas](schemas/recipe-import-v1.schema.json)
+- Guías rápidas: [español](docs/QUICK-START.es.md) · [italiano](docs/QUICK-START.md) · [inglés](docs/QUICK-START.en.md) · [francés](docs/QUICK-START.fr.md) · [alemán](docs/QUICK-START.de.md) · [ruso](docs/QUICK-START.ru.md)
+- [Índice de documentación](docs/README.md)
+- [Manual completo de usuario (italiano)](docs/USER-MANUAL.md)
+- [Contrato de la API de paginación](docs/PAGINATION.md)
+- [Esquema JSON de importación de recetas](docs/schemas/recipe-import-v1.schema.json)
 - [Documentación interactiva de la API](http://localhost:8080/docs)
 
 Las guías rápidas están traducidas a los seis idiomas. El manual detallado y los documentos técnicos conservan el idioma indicado en cada archivo; la guía integrada y el recorrido inicial están disponibles en los seis idiomas.
 
-Licencia MIT. Consulte [CHANGELOG.md](../CHANGELOG.md) y el [estado de fiabilidad](operations/phase-0-reliability.md).
+Licencia MIT. Consulte [CHANGELOG.md](CHANGELOG.md) y el [estado de fiabilidad](docs/operations/phase-0-reliability.md).

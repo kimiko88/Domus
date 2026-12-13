@@ -40,13 +40,13 @@ Les vues Recettes, Garde-manger, Médicaments, Dépenses, Tâches et Audit charg
 L’interface web prend en charge six langues : italien, anglais, français, espagnol, allemand et russe. Le choix est enregistré dans le navigateur.
 
 - [README anglais](README.md) · [italien](README.it.md) · [espagnol](README.es.md) · [allemand](README.de.md) · [russe](README.ru.md)
-- Guides rapides : [français](QUICK-START.fr.md) · [italien](QUICK-START.md) · [anglais](QUICK-START.en.md) · [espagnol](QUICK-START.es.md) · [allemand](QUICK-START.de.md) · [russe](QUICK-START.ru.md)
-- [Index de la documentation](README.md)
-- [Manuel utilisateur complet (italien)](USER-MANUAL.md)
-- [Contrat API de pagination](PAGINATION.md)
-- [Schéma JSON d’import des recettes](schemas/recipe-import-v1.schema.json)
+- Guides rapides : [français](docs/QUICK-START.fr.md) · [italien](docs/QUICK-START.md) · [anglais](docs/QUICK-START.en.md) · [espagnol](docs/QUICK-START.es.md) · [allemand](docs/QUICK-START.de.md) · [russe](docs/QUICK-START.ru.md)
+- [Index de la documentation](docs/README.md)
+- [Manuel utilisateur complet (italien)](docs/USER-MANUAL.md)
+- [Contrat API de pagination](docs/PAGINATION.md)
+- [Schéma JSON d’import des recettes](docs/schemas/recipe-import-v1.schema.json)
 - [Documentation API interactive](http://localhost:8080/docs)
 
 Les guides rapides sont traduits dans les six langues. Le manuel détaillé et les documents techniques conservent la langue indiquée dans chaque fichier ; le guide intégré et le parcours de découverte sont disponibles dans les six langues.
 
-Licence MIT. Voir [CHANGELOG.md](../CHANGELOG.md) et [l’état de fiabilité](operations/phase-0-reliability.md).
+Licence MIT. Voir [CHANGELOG.md](CHANGELOG.md) et [l’état de fiabilité](docs/operations/phase-0-reliability.md).

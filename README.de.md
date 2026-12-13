@@ -40,13 +40,13 @@ Die Ansichten für Rezepte, Vorrat, Medikamente, Ausgaben, Aufgaben und Audit la
 Die Weboberfläche unterstützt sechs Sprachen: Italienisch, Englisch, Französisch, Spanisch, Deutsch und Russisch. Die Auswahl wird im Browser gespeichert.
 
 - [README Englisch](README.md) · [Italienisch](README.it.md) · [Französisch](README.fr.md) · [Spanisch](README.es.md) · [Russisch](README.ru.md)
-- Schnellstart: [Deutsch](QUICK-START.de.md) · [Italienisch](QUICK-START.md) · [Englisch](QUICK-START.en.md) · [Französisch](QUICK-START.fr.md) · [Spanisch](QUICK-START.es.md) · [Russisch](QUICK-START.ru.md)
-- [Dokumentationsindex](README.md)
-- [Vollständiges Benutzerhandbuch (Italienisch)](USER-MANUAL.md)
-- [API-Vertrag für Paginierung](PAGINATION.md)
-- [JSON-Schema für Rezeptimport](schemas/recipe-import-v1.schema.json)
+- Schnellstart: [Deutsch](docs/QUICK-START.de.md) · [Italienisch](docs/QUICK-START.md) · [Englisch](docs/QUICK-START.en.md) · [Französisch](docs/QUICK-START.fr.md) · [Spanisch](docs/QUICK-START.es.md) · [Russisch](docs/QUICK-START.ru.md)
+- [Dokumentationsindex](docs/README.md)
+- [Vollständiges Benutzerhandbuch (Italienisch)](docs/USER-MANUAL.md)
+- [API-Vertrag für Paginierung](docs/PAGINATION.md)
+- [JSON-Schema für Rezeptimport](docs/schemas/recipe-import-v1.schema.json)
 - [Interaktive API-Dokumentation](http://localhost:8080/docs)
 
 Die Schnellstart-Anleitungen sind in allen sechs Sprachen verfügbar. Das ausführliche Handbuch und die technischen Dokumente bleiben in der jeweils angegebenen Sprache; die integrierte Hilfe und der Rundgang sind in allen sechs Sprachen verfügbar.
 
-MIT-Lizenz. Siehe [CHANGELOG.md](../CHANGELOG.md) und [Zuverlässigkeitsstatus](operations/phase-0-reliability.md).
+MIT-Lizenz. Siehe [CHANGELOG.md](CHANGELOG.md) und [Zuverlässigkeitsstatus](docs/operations/phase-0-reliability.md).

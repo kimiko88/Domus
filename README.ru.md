@@ -40,13 +40,13 @@ Docker Compose:
 Веб-интерфейс поддерживает шесть языков: итальянский, английский, французский, испанский, немецкий и русский. Выбор сохраняется в браузере.
 
 - [README на английском](README.md) · [итальянском](README.it.md) · [французском](README.fr.md) · [испанском](README.es.md) · [немецком](README.de.md)
-- Краткое руководство: [русский](QUICK-START.ru.md) · [итальянский](QUICK-START.md) · [английский](QUICK-START.en.md) · [французский](QUICK-START.fr.md) · [испанский](QUICK-START.es.md) · [немецкий](QUICK-START.de.md)
-- [Указатель документации](README.md)
-- [Полное руководство пользователя (итальянский)](USER-MANUAL.md)
-- [Контракт API пагинации](PAGINATION.md)
-- [JSON Schema импорта рецептов](schemas/recipe-import-v1.schema.json)
+- Краткое руководство: [русский](docs/QUICK-START.ru.md) · [итальянский](docs/QUICK-START.md) · [английский](docs/QUICK-START.en.md) · [французский](docs/QUICK-START.fr.md) · [испанский](docs/QUICK-START.es.md) · [немецкий](docs/QUICK-START.de.md)
+- [Указатель документации](docs/README.md)
+- [Полное руководство пользователя (итальянский)](docs/USER-MANUAL.md)
+- [Контракт API пагинации](docs/PAGINATION.md)
+- [JSON Schema импорта рецептов](docs/schemas/recipe-import-v1.schema.json)
 - [Интерактивная документация API](http://localhost:8080/docs)
 
 Краткие руководства доступны на всех шести языках. Подробное руководство и технические документы остаются на языке, указанном в соответствующем файле; встроенная справка и интерактивный тур доступны на всех шести языках.
 
-Лицензия MIT. См. [CHANGELOG.md](../CHANGELOG.md) и [статус надёжности](operations/phase-0-reliability.md).
+Лицензия MIT. См. [CHANGELOG.md](CHANGELOG.md) и [статус надёжности](docs/operations/phase-0-reliability.md).
