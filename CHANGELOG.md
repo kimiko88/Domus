@@ -5,6 +5,21 @@ All notable changes to the Domus project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Server-side paginated list views for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 and 100 and total-count metadata.
+- Recipe search in the meal-planning modal using a 250 ms debounce, a two-character minimum and at most ten server results; preselected recipes can be loaded by ID without preloading the cookbook.
+- Controls to collapse, expand or close the suggested-meals panel.
+- Responsive pantry and recipe layouts for narrow screens; recipe cards use one column and their action buttons stack vertically.
+- Localized project README files and quick-start guides for all six supported UI languages, plus a pagination API contract.
+
+### Changed
+- Documentation now reflects the six supported web languages, paginated collection behavior, current recipe-import constraints and mobile meal-planning workflow.
+
+### Notes
+- The latest UI pull request added regression tests; its pull request description stated that the tests were not run in the author's environment. Check CI results before treating the changes as locally verified.
+
 ## [1.2.0] - 2026-10-10
 
 ### Added

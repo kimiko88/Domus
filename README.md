@@ -2,7 +2,7 @@
 
 > A lightweight, local-first, self-hosted smart home automation hub designed for Raspberry Pi 4.
 
-Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high-performance, resource-efficient alternative to heavier home automation platforms. It runs entirely on your local network without external cloud dependencies.
+Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high-performance, resource-efficient alternative to heavier home automation platforms. Core features run on your local network; optional cloud integrations require explicit configuration and are documented with their provider dependencies.
 
 ---
 
@@ -30,10 +30,13 @@ Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high
 - **Comprehensive API & Network Hardening**: Request body size limitation (`MaxBodySize` 4 MB limit) against DoS payload inflation, token bucket rate limiting on authentication and sensitive endpoints, strict CORS/CSP policies, and automatic CSRF header injection.
 - **Security Alarm Control Panel & Zigbee Direct Binding**: Built-in multi-state security alarm system (Away, Home, Night, Disarmed) with entry/exit delays and Zigbee direct binding bypass that operates even if the hub is rebooting.
 - **Shared Family Shopping List**: Collaborative real-time shopping list with department categorization and instant WebSocket synchronization across family members.
+- **Pantry & Recipe Management**: JSON recipe import, ingredient inventory, meal planning, missing-ingredient analysis and shopping-list suggestions.
+- **Large Collection Pagination**: Server-side paging for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 or 100 and matching-result counts.
+- **Mobile Meal Planner UX**: Debounced recipe search (two-character minimum, 250 ms delay, up to ten results) and responsive one-column recipe cards on narrow screens.
 - **Security Hardening**: Argon2id password hashing, session cookies with SameSite/HttpOnly, CSRF protection, rate limiting, and immutable audit logging.
 - **Encrypted Backup & Restore**: AES-256-GCM encrypted backup archives with PBKDF2 key derivation and path-traversal-safe restore CLI.
 - **Progressive Web App (PWA)**: Vue 3 + TypeScript + Vite + Pinia single-page application with glassmorphic dark UI, real-time WebSocket live sync, and mobile installability.
-- **Multi-Language Frontend**: Full internationalization (i18n) with 100% key and subkey parity across **Italiano 🇮🇹, English 🇬🇧, Français 🇫🇷, Español 🇪🇸, and Deutsch 🇩🇪**.
+- **Multi-Language Frontend**: Full internationalization (i18n) across **Italiano 🇮🇹, English 🇬🇧, Français 🇫🇷, Español 🇪🇸, Deutsch 🇩🇪 and Русский 🇷🇺**, with localization parity covered by automated tests.
 - **Interactive OpenAPI Documentation**: Embedded OpenAPI 3.1 specification and Swagger UI accessible directly at `/docs`.
 - **TDD (Test-Driven Development)**: Comprehensive unit tests, repository integration tests, and full-stack end-to-end (E2E) suites across backend, web, iOS, and Android.
 
@@ -121,7 +124,7 @@ domus/
 │   ├── src/
 │   │   ├── api/            # Typed REST client and models (with CSRF auto-injection)
 │   │   ├── components/     # Modals (Flowchart, Flasher, Satellites), cards, charts
-│   │   ├── locales/        # 100% parity: it.json, en.json, fr.json, es.json, de.json
+│   │   ├── locales/        # it.json, en.json, fr.json, es.json, de.json, ru.ts + i18n tests
 │   │   ├── router/         # Vue router with navigation auth guards
 │   │   ├── stores/         # Pinia stores (auth, family, entities, devices, automations, etc.)
 │   │   └── views/          # Dashboard, Energy, Cameras, Shopping, Integrations, Automations, etc.
@@ -143,7 +146,10 @@ domus/
 │   ├── openapi/            # OpenAPI 3.1 YAML REST specification
 │   ├── os/                 # Domus OS BSP and Appliance guides (MS-OS-01)
 │   ├── QUICK-START.md      # Common daily workflows and first steps (IT)
+│   ├── QUICK-START.*.md    # Localized quick starts (EN, FR, ES, DE, RU)
 │   ├── USER-MANUAL.md      # Comprehensive user and administrator manual (IT)
+│   ├── PAGINATION.md       # Paged collection REST contract
+│   ├── README.md           # Documentation index and language coverage
 │   └── UX-ROADMAP.md       # Mobile-first UX audit and prioritized improvements
 │
 ├── deployments/
@@ -275,13 +281,13 @@ domus-cli restore -archive /backups/domus-backup-20261004-120000.tar.gz.enc -out
 
 ## 🌍 Frontend Localization (i18n)
 
-The user interface supports 5 languages out-of-the-box with 100% key parity:
+The user interface supports six languages:
 - 🇮🇹 **Italiano** (Predefinito)
 - 🇬🇧 **English**
 - 🇫🇷 **Français**
 - 🇪🇸 **Español**
 - 🇩🇪 **Deutsch**
-
+- 🇷🇺 **Русский**
 Language selection is persisted to local storage and dynamically reactive across all views, controls, navigation bars, modals, and audit logs.
 
 ---
@@ -320,17 +326,28 @@ cd web && npm run build
 
 ---
 
-## 📖 Documentazione
+## 📖 Documentation
 
-- **[Guida rapida](docs/QUICK-START.md)** — Le procedure quotidiane più comuni, con un percorso mobile-first (IT).
-- **[Manuale utente completo](docs/USER-MANUAL.md)** — Installazione, configurazione, funzioni, flussi operativi e limiti noti (IT).
-- **[Audit e piano UX](docs/UX-ROADMAP.md)** — Modifiche applicate e miglioramenti UX proposti, ordinati per priorità.
-- **[Guida in-app](web/src/views/GuideView.vue)** — Ricerca per argomento, filtri e tour interattivo.
-- **[Swagger UI](http://localhost:8080/docs)** — Documentazione API REST interattiva (quando il server è attivo).
-- **[OpenAPI YAML](docs/openapi/domus.yaml)** — Specifica OpenAPI 3.1 completa.
-- **[Xiaomi Home & Imou Life](docs/integrations/xiaomi-home-imou-life.md)** — Guida a Xiaomi MiIO locale, token LAN, Xiaomi Open Platform OAuth e Imou Life.
-- **[VeSync Cloud](docs/integrations/vesync.md)** — Registrazione account, connessione Levoit, sessione cifrata, modelli supportati e troubleshooting.
+Domus provides a localized project overview and quick-start path in all six UI languages:
 
+| Language | README | Quick start |
+|---|---|---|
+| English | [README.md](README.md) | [Quick start](docs/QUICK-START.en.md) |
+| Italian | [README.it.md](README.it.md) | [Guida rapida](docs/QUICK-START.md) |
+| French | [README.fr.md](README.fr.md) | [Démarrage rapide](docs/QUICK-START.fr.md) |
+| Spanish | [README.es.md](README.es.md) | [Inicio rápido](docs/QUICK-START.es.md) |
+| German | [README.de.md](README.de.md) | [Schnellstart](docs/QUICK-START.de.md) |
+| Russian | [README.ru.md](README.ru.md) | [Краткое руководство](docs/QUICK-START.ru.md) |
+
+- **[Full user manual](docs/USER-MANUAL.md)** — Installation, configuration, workflows and known limitations (Italian; 44 sections).
+- **[Pagination API contract](docs/PAGINATION.md)** — Request parameters, endpoints, filters, response envelopes and legacy compatibility.
+- **[Documentation index](docs/README.md)** — Language coverage, user guides, integrations and architecture references.
+- **[UX audit and roadmap](docs/UX-ROADMAP.md)** — Applied changes and prioritized UX proposals.
+- **[In-app guide](web/src/views/GuideView.vue)** — Search, category filters and interactive tour (localized in all six UI languages).
+- **[Swagger UI](http://localhost:8080/docs)** — Interactive REST API documentation (when the server is running).
+- **[OpenAPI YAML](docs/openapi/domus.yaml)** — Complete OpenAPI 3.1 specification, including paged list endpoints.
+- **[Xiaomi Home & Imou Life](docs/integrations/xiaomi-home-imou-life.md)** — Local Xiaomi MiIO, LAN token, Xiaomi Open Platform OAuth and Imou Life.
+- **[VeSync Cloud](docs/integrations/vesync.md)** — Account setup, Levoit connectivity, encrypted session, supported models and troubleshooting.
 ---
 
 ## 📜 Architecture Decision Records (ADRs)
