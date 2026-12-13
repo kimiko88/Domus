@@ -320,7 +320,7 @@ cd web && npm run build
 - [x] **MS-07: Frontend Automations & Scenes** — Visual DSL automation builder, execution runs drawer, scene manager.
 - [x] **MS-08: Telemetry History & Metrics** — Batched state history recorder, scheduled retention worker, Chart.js time-series, system metrics.
 - [x] **MS-09: Hardening & Backup/Restore** — Security headers (HSTS, CSP, XSS), CORS, audit log viewer, AES-256-GCM encrypted backup/restore CLI.
-- [x] **MS-10: Final ARM64 Packaging & Release** — Multi-stage ARM64 Dockerfile, non-interactive installation scripts, embedded OpenAPI/Swagger UI, complete ADRs, six-language localization.
+- [x] **MS-10: Final ARM64 Packaging & Release** — Multi-stage ARM64 Dockerfile, non-interactive installation scripts, embedded OpenAPI/Swagger UI, complete ADRs, 5-language localization.
 - [x] **MS-11: Multi-Client Family & Granular RBAC** — Concurrent multi-client sessions, creator-defined roles (admin, operator, viewer), secure invite links (`/register?token=...`), and family member governance.
 - [~] **MS-12: Advanced Native Ecosystem & Strategic Innovations** — Foundations are present, but selected subsystems remain experimental or gated: real Matter commissioning, HomeKit HAP transport, production AI inference and source-backed dynamic tariff actuation. See [Phase 0 reliability status](docs/operations/phase-0-reliability.md).
 
