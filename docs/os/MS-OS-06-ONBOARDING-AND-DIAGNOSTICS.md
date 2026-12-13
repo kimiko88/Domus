@@ -8,11 +8,11 @@ Questo documento descrive il sistema di **onboarding zero-configuration via mDNS
 
 Per eliminare la necessità di conoscere preventivamente l'indirizzo IP locale assegnato dal router DHCP, Domus OS integra il demone **Avahi mDNS/DNS-SD** nel sistema operativo base:
 
-- **Configurazione demone**: [`os/configs/avahi-daemon.conf`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/os/configs/avahi-daemon.conf)
+- **Configurazione demone**: [`os/configs/avahi-daemon.conf`](../../os/configs/avahi-daemon.conf)
   - Annuncio dell'hostname: `domus` nel dominio `.local`
   - Supporto dual-stack: IPv4 e IPv6 attivi
   - Risoluzione locale trasparente tramite modulo NSS `mdns4_minimal` configurato in `/etc/nsswitch.conf`
-- **Definizione servizi pubblicati**: [`os/configs/domus-http.service`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/os/configs/domus-http.service)
+- **Definizione servizi pubblicati**: [`os/configs/domus-http.service`](../../os/configs/domus-http.service)
   - Annuncio HTTP standard: `_http._tcp` su porta 80
   - Annuncio appliance Domus: `_domus._tcp` su porta 80 con metadati TXT (`version=1.0.0`, `model=Raspberry Pi 4 Model B`, `arch=aarch64`)
 
@@ -29,7 +29,7 @@ Per eliminare la necessità di conoscere preventivamente l'indirizzo IP locale a
 
 ## 2. Telemetria Hardware & Diagnostica di Sistema
 
-Il micro-demone **Domus Supervisor** acquisisce le metriche fisiche del Broadcom BCM2711 e dello stato del sistema operativo tramite il modulo [`internal/supervisor/diagnostics.go`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/internal/supervisor/diagnostics.go):
+Il micro-demone **Domus Supervisor** acquisisce le metriche fisiche del Broadcom BCM2711 e dello stato del sistema operativo tramite il modulo [`internal/supervisor/diagnostics.go`](../../internal/supervisor/diagnostics.go):
 
 | Metrica | Sorgente Kernel / Filesystem | Unità & Rappresentazione |
 |---|---|---|
@@ -77,12 +77,15 @@ Le metriche di Domus OS sono integrate nella visualizzazione **Impostazioni** de
 - **Barre di utilizzo dinamiche**: RAM e partizione `/data` con gradienti moderni glassmorphism.
 - **Pulsante Esporta Report Diagnostico**: download one-click del file `domus-diagnostics-YYYY-MM-DD.json`.
 - **Card Modalità Manutenzione**: selettore di durata, inserimento chiave pubblica e timer di countdown in tempo reale.
-- **Supporto multi-lingua completo**: tutte le stringhe, etichette e descrizioni sono localizzate in 5 lingue:
+- **Supporto multi-lingua completo della Web UI**: le stringhe, le etichette e le descrizioni del frontend sono localizzate in sei lingue:
   - 🇮🇹 Italiano (`it.json`)
   - 🇬🇧 Inglese (`en.json`)
   - 🇫🇷 Francese (`fr.json`)
   - 🇪🇸 Spagnolo (`es.json`)
   - 🇩🇪 Tedesco (`de.json`)
+  - 🇷🇺 Russo (`ru.ts`)
+
+  La copertura delle app native iOS e Android è distinta e segue i cataloghi e i test specifici di ciascuna app.
 
 ---
 
