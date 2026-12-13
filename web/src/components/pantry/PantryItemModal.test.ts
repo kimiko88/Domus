@@ -285,16 +285,21 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
     const expiry = wrapper.find('#pantry-expiry')
 
     await category.setValue('produce')
-    expect((expiry.element as HTMLInputElement).value).toBe(expiryInDays(5))
+    await wrapper.vm.$nextTick()
+    expect((category.element as HTMLSelectElement).value).toBe('produce')
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(5))
 
     await category.setValue('dairy')
-    expect((expiry.element as HTMLInputElement).value).toBe(expiryInDays(7))
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(7))
 
     await category.setValue('meat_fish')
-    expect((expiry.element as HTMLInputElement).value).toBe(expiryInDays(3))
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe(expiryInDays(3))
 
     await category.setValue('frozen')
-    expect((expiry.element as HTMLInputElement).value).toBe('')
+    await wrapper.vm.$nextTick()
+    expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
   })
 
   it('keeps expiry empty after the user explicitly selects no expiry, including category changes', async () => {
@@ -305,14 +310,17 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
 
     const category = wrapper.find('#pantry-category')
     await category.setValue('produce')
+    await wrapper.vm.$nextTick()
     expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).not.toBe('')
 
-    const noExpiry = wrapper.find('.expiry-none-btn')
-    await noExpiry.trigger('click')
+    await wrapper.find('.expiry-none-btn').trigger('click')
+    await wrapper.vm.$nextTick()
     expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
-    expect(noExpiry.attributes('aria-pressed')).toBe('true')
+    // Re-query after Vue's render: the previous wrapper may refer to a detached node.
+    expect(wrapper.find('.expiry-none-btn').attributes('aria-pressed')).toBe('true')
 
     await category.setValue('dairy')
+    await wrapper.vm.$nextTick()
     expect((wrapper.find('#pantry-expiry').element as HTMLInputElement).value).toBe('')
     expect(wrapper.find('.expiry-none-btn').attributes('aria-pressed')).toBe('true')
   })

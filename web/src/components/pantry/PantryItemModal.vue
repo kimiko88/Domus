@@ -299,13 +299,17 @@ function isDaysFromNow(days: number): boolean {
   return Boolean(expirationDate.value) && expirationDate.value === expiryDateFromNow(days)
 }
 
-watch(category, (cat) => {
-  if (!props.itemToEdit && expiryMode.value === 'auto') {
-    // Category changes replace the previous automatic suggestion, including clearing
-    // dates when the selected category does not have a sensible default.
-    applyAutomaticExpiry(cat)
-  }
-})
+watch(
+  category,
+  (cat) => {
+    if (!props.itemToEdit && expiryMode.value === 'auto') {
+      // Keep the date in sync with the selected category before the next render.
+      // This also covers categories without a default, which clear the old suggestion.
+      applyAutomaticExpiry(cat)
+    }
+  },
+  { flush: 'sync' }
+)
 
 function handleSubmit() {
   const trimmed = name.value.trim()
