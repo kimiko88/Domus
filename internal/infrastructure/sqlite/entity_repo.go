@@ -239,7 +239,27 @@ func (r *EntityRepository) Update(ctx context.Context, e *entity.Entity) error {
 }
 
 // UpdateState updates state, attributes, availability, and change timestamp for an entity.
+// Out-of-order updates (at older than the stored last_updated_at) are dropped
+// so delayed telemetry cannot regress newer state, and last_changed_at only
+// moves when the state value actually changes.
 func (r *EntityRepository) UpdateState(ctx context.Context, id string, stateJSON, attributesJSON string, available bool, at time.Time) error {
+	var prevState, prevChanged, prevUpdated string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT state, last_changed_at, last_updated_at FROM entities WHERE id = ?;`, id,
+	).Scan(&prevState, &prevChanged, &prevUpdated)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return entity.ErrEntityNotFound
+		}
+		return fmt.Errorf("sqlite: failed to read entity state: %w", err)
+	}
+	if parsed, perr := time.Parse(time.RFC3339Nano, prevUpdated); perr == nil && at.Before(parsed) {
+		return nil
+	}
+	changedAt := prevChanged
+	if prevState != stateJSON {
+		changedAt = at.Format(time.RFC3339Nano)
+	}
 	query := `
 		UPDATE entities
 		SET state = ?, attributes = ?, available = ?, last_changed_at = ?, last_updated_at = ?
@@ -249,9 +269,7 @@ func (r *EntityRepository) UpdateState(ctx context.Context, id string, stateJSON
 	if available {
 		availVal = 1
 	}
-	ts := at.Format(time.RFC3339)
-
-	res, err := r.db.ExecContext(ctx, query, stateJSON, attributesJSON, availVal, ts, ts, id)
+	res, err := r.db.ExecContext(ctx, query, stateJSON, attributesJSON, availVal, changedAt, at.Format(time.RFC3339Nano), id)
 	if err != nil {
 		return fmt.Errorf("sqlite: failed to update entity state: %w", err)
 	}

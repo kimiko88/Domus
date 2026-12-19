@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -42,16 +43,20 @@ type Config struct {
 
 // Adapter bridges industrial Modbus TCP devices (inverters, heat pumps, power meters) into Domus.
 type Adapter struct {
-	cfg          Config
-	client       Client
-	entityRepo   entity.Repository
-	bus          events.Bus
-	logger       *slog.Logger
+	cfg        Config
+	client     Client
+	entityRepo entity.Repository
+	bus        events.Bus
+	logger     *slog.Logger
+	// lifecycleMu serializes Start/Stop; mu guards state only and is never
+	// held during network/DB I/O.
+	lifecycleMu  sync.Mutex
 	mu           sync.Mutex
 	running      bool
 	cancelFn     context.CancelFunc
 	unsubCommand func()
 	lastValues   map[string]any
+	available    map[string]bool
 }
 
 // NewAdapter constructs a new Modbus TCP Adapter.
@@ -82,6 +87,7 @@ func NewAdapter(
 		bus:        bus,
 		logger:     logger.With("plugin", "modbus_tcp", "id", cfg.IntegrationID),
 		lastValues: make(map[string]any),
+		available:  make(map[string]bool),
 	}
 }
 
@@ -105,12 +111,15 @@ func (a *Adapter) HealthCheck(ctx context.Context) error {
 
 // Start boots up the background polling routine and event bus command listener.
 func (a *Adapter) Start(ctx context.Context) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.lifecycleMu.Lock()
+	defer a.lifecycleMu.Unlock()
 
+	a.mu.Lock()
 	if a.running {
+		a.mu.Unlock()
 		return nil
 	}
+	a.mu.Unlock()
 
 	// 1. Attempt initial connection (non-fatal if temporarily offline, poller will retry)
 	if err := a.client.Connect(ctx); err != nil {
@@ -147,14 +156,18 @@ func (a *Adapter) Start(ctx context.Context) error {
 	}
 
 	// 3. Subscribe to outbound commands
+	var unsub func()
 	if a.bus != nil {
-		a.unsubCommand = a.bus.Subscribe(events.CommandRequested, a.handleOutboundCommand)
+		unsub = a.bus.Subscribe(events.CommandRequested, a.handleOutboundCommand)
 	}
 
 	// 4. Start background poller
 	pollCtx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	a.unsubCommand = unsub
 	a.cancelFn = cancel
 	a.running = true
+	a.mu.Unlock()
 
 	go a.pollLoop(pollCtx)
 
@@ -164,22 +177,25 @@ func (a *Adapter) Start(ctx context.Context) error {
 
 // Stop shuts down the poller and closes the connection.
 func (a *Adapter) Stop(ctx context.Context) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.lifecycleMu.Lock()
+	defer a.lifecycleMu.Unlock()
 
+	a.mu.Lock()
 	if !a.running {
+		a.mu.Unlock()
 		return nil
 	}
-
 	a.running = false
-	if a.cancelFn != nil {
-		a.cancelFn()
-	}
-	if a.unsubCommand != nil {
-		a.unsubCommand()
-		a.unsubCommand = nil
-	}
+	cancelFn, unsub := a.cancelFn, a.unsubCommand
+	a.cancelFn, a.unsubCommand = nil, nil
+	a.mu.Unlock()
 
+	if cancelFn != nil {
+		cancelFn()
+	}
+	if unsub != nil {
+		unsub()
+	}
 	if a.client != nil {
 		_ = a.client.Close()
 	}
@@ -216,7 +232,7 @@ func (a *Adapter) pollOnce(ctx context.Context) {
 	for _, reg := range a.cfg.Registers {
 		val, err := a.readRegister(ctx, reg)
 		if err != nil {
-			a.logger.Debug("read register failed", "entity", reg.EntityKey, "err", err)
+			a.markUnavailable(ctx, reg, err)
 			continue
 		}
 
@@ -258,10 +274,29 @@ func (a *Adapter) readRegister(ctx context.Context, reg RegisterMapping) (any, e
 	return DecodeRegisterValue(dataBytes, reg.DataType, reg.WordOrder, reg.Scale)
 }
 
+// markUnavailable flips the entity to unavailable once per outage instead
+// of leaving the last value looking live forever (C24).
+func (a *Adapter) markUnavailable(ctx context.Context, reg RegisterMapping, cause error) {
+	a.mu.Lock()
+	wasAvailable, known := a.available[reg.EntityKey]
+	a.available[reg.EntityKey] = false
+	lastVal := a.lastValues[reg.EntityKey]
+	a.mu.Unlock()
+	if known && !wasAvailable {
+		return // already reported for this outage
+	}
+	a.logger.Warn("read register failed; marking entity unavailable", "entity", reg.EntityKey, "err", cause)
+	if a.entityRepo != nil {
+		stateJSON, _ := json.Marshal(fmt.Sprintf("%v", lastVal))
+		_ = a.entityRepo.UpdateState(ctx, reg.EntityKey, string(stateJSON), "{}", false, time.Now().UTC())
+	}
+}
+
 func (a *Adapter) processValue(ctx context.Context, reg RegisterMapping, val any) {
 	a.mu.Lock()
 	prevVal, exists := a.lastValues[reg.EntityKey]
 	a.lastValues[reg.EntityKey] = val
+	a.available[reg.EntityKey] = true
 	a.mu.Unlock()
 
 	stateStr := fmt.Sprintf("%v", val)
@@ -338,23 +373,79 @@ func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) er
 		return nil
 	}
 
-	if valNum, ok := parsed.Params["value"].(float64); ok {
-		scaled := valNum
-		if targetReg.Scale > 0 {
-			scaled = valNum / targetReg.Scale
-		}
-		if scaled < 0 || scaled > 65535 {
-			return fmt.Errorf("modbus_tcp: value %v out of uint16 range for %s", valNum, targetReg.EntityKey)
-		}
-		rawVal := uint16(scaled)
-		req := BuildWriteSingleRegister(txID, a.cfg.UnitID, targetReg.Address, rawVal)
-		_, err := a.client.RoundTrip(ctx, req)
-		if err != nil {
-			a.logger.Error("write register failed", "entity", targetReg.EntityKey, "err", err)
-			return err
-		}
-		a.processValue(ctx, *targetReg, valNum)
+	switch service {
+	case "set_value", "set_temperature", "set_percentage":
+	default:
+		return fmt.Errorf("modbus_tcp: unsupported service %q for numeric register %s", service, targetReg.EntityKey)
 	}
+	valNum, ok := numericParam(parsed.Params["value"])
+	if !ok {
+		return fmt.Errorf("modbus_tcp: service %q for %s requires a numeric value param", service, targetReg.EntityKey)
+	}
+	rawVal, err := encodeRegisterValue(*targetReg, valNum)
+	if err != nil {
+		return err
+	}
+	req := BuildWriteSingleRegister(txID, a.cfg.UnitID, targetReg.Address, rawVal)
+	if _, err := a.client.RoundTrip(ctx, req); err != nil {
+		a.logger.Error("write register failed", "entity", targetReg.EntityKey, "err", err)
+		return err
+	}
+	a.processValue(ctx, *targetReg, valNum)
 
 	return nil
+}
+
+func numericParam(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
+}
+
+// encodeRegisterValue converts an engineering value to the raw register
+// word, rejecting NaN/Inf, out-of-range and non-integral scaled values
+// instead of truncating them into a different physical setpoint (C24/C34).
+// 32-bit types are rejected: a single-register write would silently drop
+// half the value.
+func encodeRegisterValue(reg RegisterMapping, val float64) (uint16, error) {
+	if math.IsNaN(val) || math.IsInf(val, 0) {
+		return 0, fmt.Errorf("modbus_tcp: value for %s must be finite", reg.EntityKey)
+	}
+	scale := reg.Scale
+	if scale == 0 {
+		scale = 1
+	}
+	if scale < 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
+		return 0, fmt.Errorf("modbus_tcp: invalid scale %v for %s", reg.Scale, reg.EntityKey)
+	}
+	scaled := val / scale
+	rounded := math.Round(scaled)
+	if math.Abs(scaled-rounded) > 1e-6 {
+		return 0, fmt.Errorf("modbus_tcp: value %v for %s is not representable at scale %v", val, reg.EntityKey, scale)
+	}
+	switch reg.DataType {
+	case TypeInt16:
+		if rounded < math.MinInt16 || rounded > math.MaxInt16 {
+			return 0, fmt.Errorf("modbus_tcp: value %v out of int16 range for %s", val, reg.EntityKey)
+		}
+		return uint16(int16(rounded)), nil
+	case TypeUint16, "":
+		if rounded < 0 || rounded > math.MaxUint16 {
+			return 0, fmt.Errorf("modbus_tcp: value %v out of uint16 range for %s", val, reg.EntityKey)
+		}
+		return uint16(rounded), nil
+	default:
+		return 0, fmt.Errorf("modbus_tcp: writing %s register %s is not supported (would truncate to one register)", reg.DataType, reg.EntityKey)
+	}
 }

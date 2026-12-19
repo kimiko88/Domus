@@ -3,6 +3,7 @@ package scene
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -37,6 +38,25 @@ func (s *Scene) Validate() error {
 	}
 	if len(s.Actions) == 0 {
 		return ErrMissingActions
+	}
+	if len(s.Actions) > 256 {
+		return fmt.Errorf("scene: at most 256 actions allowed")
+	}
+	seen := make(map[string]struct{}, len(s.Actions))
+	for _, act := range s.Actions {
+		key := strings.TrimSpace(act.EntityKey)
+		if key == "" || !strings.Contains(key, ".") {
+			return fmt.Errorf("scene: action entity_key %q must follow domain.name format", act.EntityKey)
+		}
+		if strings.TrimSpace(act.Service) == "" {
+			return fmt.Errorf("scene: action for %q requires a service", key)
+		}
+		if _, dup := seen[key]; dup {
+			// Two commands for one entity in a scene: the second silently
+			// wins, which is never what the author meant.
+			return fmt.Errorf("scene: duplicate action for entity %q", key)
+		}
+		seen[key] = struct{}{}
 	}
 	return nil
 }

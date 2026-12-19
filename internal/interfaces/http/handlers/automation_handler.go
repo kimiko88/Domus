@@ -22,7 +22,7 @@ type AutomationHandler struct {
 	repo       automation.Repository
 	engine     *appauto.Engine
 	entityRepo entity.Repository
-	sunEngine *appauto.SunEngine
+	sunEngine  *appauto.SunEngine
 }
 
 // NewAutomationHandler constructs an AutomationHandler.
@@ -118,14 +118,14 @@ func (h *AutomationHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// explicit zero/false/empty value. This endpoint is used for partial updates
 	// by the UI, even though it uses the PUT method for compatibility.
 	var req struct {
-		Name            *string                  `json:"name"`
-		Description     *string                  `json:"description"`
-		Enabled         *bool                    `json:"enabled"`
-		Triggers        *[]automation.Trigger    `json:"triggers"`
-		Conditions      *[]automation.Condition  `json:"conditions"`
-		Actions         *[]automation.Action     `json:"actions"`
-		ExecutionMode   *string                  `json:"execution_mode"`
-		CooldownSeconds *int                     `json:"cooldown_seconds"`
+		Name            *string                 `json:"name"`
+		Description     *string                 `json:"description"`
+		Enabled         *bool                   `json:"enabled"`
+		Triggers        *[]automation.Trigger   `json:"triggers"`
+		Conditions      *[]automation.Condition `json:"conditions"`
+		Actions         *[]automation.Action    `json:"actions"`
+		ExecutionMode   *string                 `json:"execution_mode"`
+		CooldownSeconds *int                    `json:"cooldown_seconds"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
@@ -212,32 +212,32 @@ func (h *AutomationHandler) Trigger(w http.ResponseWriter, r *http.Request) {
 // supplies synthetic domain events and an optional clock override; it never
 // invokes the automation engine or dispatches device actions.
 func (h *AutomationHandler) Simulate(w http.ResponseWriter, r *http.Request) {
-    id := chi.URLParam(r, "id")
-    a, err := h.repo.GetByID(r.Context(), id)
-    if err != nil {
-        if errors.Is(err, automation.ErrAutomationNotFound) {
-            writeError(w, http.StatusNotFound, "NOT_FOUND", "automation not found")
-            return
-        }
-        writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
-        return
-    }
-    var req struct {
-        EvaluatedAt time.Time `json:"evaluated_at,omitempty"`
-        Events []events.Event `json:"events,omitempty"`
-        TimeZone string `json:"time_zone,omitempty"`
-    }
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-        writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed simulation scenario")
-        return
-    }
-    sim := appauto.NewSimulator(h.entityRepo, h.sunEngine)
-    result, err := sim.DryRunScenario(r.Context(), a, req.EvaluatedAt, appauto.SimulationScenario{Events: req.Events, TimeZone: req.TimeZone})
-    if err != nil {
-        writeError(w, http.StatusUnprocessableEntity, "SIMULATION_ERROR", err.Error())
-        return
-    }
-    writeJSON(w, http.StatusOK, result)
+	id := chi.URLParam(r, "id")
+	a, err := h.repo.GetByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, automation.ErrAutomationNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "automation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	var req struct {
+		EvaluatedAt time.Time      `json:"evaluated_at,omitempty"`
+		Events      []events.Event `json:"events,omitempty"`
+		TimeZone    string         `json:"time_zone,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed simulation scenario")
+		return
+	}
+	sim := appauto.NewSimulator(h.entityRepo, h.sunEngine)
+	result, err := sim.DryRunScenario(r.Context(), a, req.EvaluatedAt, appauto.SimulationScenario{Events: req.Events, TimeZone: req.TimeZone})
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "SIMULATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 // ListRuns handles GET /api/v1/automations/{id}/runs.
@@ -338,7 +338,16 @@ func (h *AutomationHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 	if draft.Name != "" || len(draft.Triggers) > 0 || len(draft.Actions) > 0 || draft.Conditions != nil {
 		draft.ID = a.ID
 		if err := draft.Validate(); err != nil {
-			writeError(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+			// Dry-run reports invalid drafts as a failed simulation instead
+			// of an HTTP error, so the UI can show why it would not run.
+			writeJSON(w, http.StatusOK, appauto.DryRunResult{
+				AutomationID: a.ID,
+				Passed:       false,
+				Warnings:     []string{"invalid draft: " + err.Error()},
+				EvaluatedAt:  time.Now().UTC(),
+				Traces:       []appauto.ConditionTrace{},
+				Actions:      []automation.Action{},
+			})
 			return
 		}
 		a = &draft

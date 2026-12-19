@@ -588,7 +588,7 @@ function selectDayView(dateStr: string) {
 
     <!-- Stat Cards Overview -->
     <div class="stats-grid">
-      <div class="stat-card urgent" @click="currentTab = 'overdue'; viewMode = 'list'">
+      <button type="button" class="stat-card urgent" @click="currentTab = 'overdue'; viewMode = 'list'">
         <div class="stat-icon-wrap urgent">
           <AlertTriangle class="stat-icon" />
         </div>
@@ -596,9 +596,9 @@ function selectDayView(dateStr: string) {
           <span class="stat-value">{{ choresStore.choreStats.overdue }}</span>
           <span class="stat-label">{{ t('chores.view.dueOrOverdue') }}</span>
         </div>
-      </div>
+      </button>
 
-      <div class="stat-card pending" @click="currentTab = 'pending'; viewMode = 'list'">
+      <button type="button" class="stat-card pending" @click="currentTab = 'pending'; viewMode = 'list'">
         <div class="stat-icon-wrap pending">
           <Clock class="stat-icon" />
         </div>
@@ -606,9 +606,9 @@ function selectDayView(dateStr: string) {
           <span class="stat-value">{{ choresStore.choreStats.pending }}</span>
           <span class="stat-label">{{ t('chores.view.activeTasks') }}</span>
         </div>
-      </div>
+      </button>
 
-      <div class="stat-card completed" @click="currentTab = 'completed'; viewMode = 'list'">
+      <button type="button" class="stat-card completed" @click="currentTab = 'completed'; viewMode = 'list'">
         <div class="stat-icon-wrap completed">
           <CheckCircle2 class="stat-icon" />
         </div>
@@ -616,7 +616,7 @@ function selectDayView(dateStr: string) {
           <span class="stat-value">{{ choresStore.choreStats.completed }}</span>
           <span class="stat-label">{{ t('chores.completed') }}</span>
         </div>
-      </div>
+      </button>
     </div>
 
     <!-- LIST VIEW -->
@@ -919,7 +919,7 @@ function selectDayView(dateStr: string) {
           class="week-day-col"
           :class="{ 'is-today': day.isToday }"
         >
-          <div class="week-col-header" @click="selectDayView(day.dateString)"  :title="t('chores.view.openDayTitle')">
+          <div class="week-col-header" role="button" tabindex="0" @click="selectDayView(day.dateString)" @keydown.enter="selectDayView(day.dateString)" @keydown.space.prevent="selectDayView(day.dateString)" :title="t('chores.view.openDayTitle')">
             <div class="col-header-text">
               <span class="week-day-name">{{ day.dayName }}</span>
               <span class="week-day-num" :class="{ 'today-num': day.isToday }">{{ day.dayNumber }}</span>
@@ -1417,6 +1417,9 @@ function selectDayView(dateStr: string) {
 }
 
 .stat-card {
+  font: inherit;
+  color: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 1rem;
