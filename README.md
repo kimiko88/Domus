@@ -247,6 +247,20 @@ Navigate to `http://localhost:5173` for the frontend with hot-reload, or `http:/
 
 ---
 
+## Configuration sources and precedence
+
+Domus composes configuration in increasing order of precedence:
+
+1. built-in defaults;
+2. keys defined in the TOML file selected with `-config`;
+3. recognized `DOMUS_*` environment variables.
+
+A non-empty environment variable overrides the corresponding TOML value. An unset or empty variable leaves the TOML value in place, or the built-in default when the TOML key is absent. Domus validates the final merged configuration after applying all sources, so semantic constraints apply equally to defaults, TOML values, and environment overrides. Invalid values fail startup; they are never silently ignored.
+
+Durations use Go duration syntax, such as `168h` (7 days) and `720h` (30 days). `auth.session_ttl` is capped at 720 hours. For example, `DOMUS_AUTH_SESSION_TTL=4320h` is rejected even when the TOML file contains a valid value. Environment variables can be supplied through the systemd environment file (for example, `/etc/domus/domus.env`) or the process environment.
+
+At startup, structured logs include `config_source_precedence` and `config_env_overrides`, which lists the names of recognized environment variables that were applied. For security, only variable names are logged, never their values; tokens and credentials are not exposed.
+
 ## 📖 API Documentation (Embedded Swagger UI)
 
 Domus ships with an embedded OpenAPI 3.1 specification and self-contained Swagger UI.
