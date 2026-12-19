@@ -686,8 +686,9 @@ a:hover {
 }
 
 :root .modal-backdrop {
-  /* The mobile bottom navigation is fixed at z-index 1100. A modal overlay
-     must sit above it so footer actions remain visible and tappable. */
+  /* Keep the modal above the application chrome. The navigation is also
+     removed while a modal exists because it can belong to a separate
+     stacking context on iOS Safari. */
   z-index: 1200;
   box-sizing: border-box;
   width: 100%;
@@ -700,6 +701,16 @@ a:hover {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* A fixed bottom navigation must never compete with modal actions. Hiding it
+   also removes its top border, which otherwise remains visible through the
+   translucent backdrop as a distracting line at the bottom edge. :has() is
+   supported by current iOS Safari and keeps this state declarative. */
+:root:has(.modal-backdrop) .mobile-bottom-nav {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 :root .modal-backdrop > :is(.modal-dialog, .modal-card) {
