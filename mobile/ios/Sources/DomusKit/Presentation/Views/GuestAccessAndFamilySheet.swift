@@ -469,7 +469,7 @@ public struct GuestAccessAndFamilySheet: View {
             for inv in invites {
                 let expDate = inv.expiresAt.flatMap { isoFormatter.date(from: $0) }
                 let role: UserAccessRole = inv.role.lowercased() == "guest" ? .guest : .family
-                let tokenShort = inv.token.count >= 6 ? String(inv.token.prefix(6)) : inv.token
+                let tokenShort = inv.token.map { $0.count >= 6 ? String($0.prefix(6)) : $0 } ?? String(inv.id.prefix(6))
                 parsedAccounts.append(
                     DomusUserAccount(
                         id: inv.id,
@@ -532,8 +532,10 @@ public struct GuestAccessAndFamilySheet: View {
     }
 
     private func renderQRCode(for invite: FamilyInviteDTO) {
+        // Only the just-created invite carries a token; list entries don't.
+        guard let inviteToken = invite.token, !inviteToken.isEmpty else { return }
         let payload = """
-        {"hub":"domus","guest":"\(guestName)","duration_hours":\(guestDurationHours),"rooms":\(Array(selectedGuestRooms)),"token":"\(invite.token)"}
+        {"hub":"domus","guest":"\(guestName)","duration_hours":\(guestDurationHours),"rooms":\(Array(selectedGuestRooms)),"token":"\(inviteToken)"}
         """
 
         let filter = CIFilter(name: "CIQRCodeGenerator")
@@ -554,7 +556,7 @@ public struct GuestAccessAndFamilySheet: View {
             let isoFormatter = ISO8601DateFormatter()
             let expDate = inv.expiresAt.flatMap { isoFormatter.date(from: $0) }
                 ?? Calendar.current.date(byAdding: .hour, value: guestDurationHours, to: Date())
-            let tokenShort = inv.token.count >= 6 ? String(inv.token.prefix(6)) : inv.token
+            let tokenShort = inv.token.map { $0.count >= 6 ? String($0.prefix(6)) : $0 } ?? String(inv.id.prefix(6))
             let newGuest = DomusUserAccount(
                 id: inv.id,
                 name: guestName.isEmpty ? "Ospite (\(tokenShort))" : "\(guestName) (\(tokenShort))",

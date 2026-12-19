@@ -5,6 +5,9 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.domus.app.data.network.DomusApiClient
+import com.domus.app.data.network.HubEndpointPolicy
+import com.domus.app.data.network.withHubPinning
+import com.domus.app.data.storage.SharedPreferencesTokenStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,9 +42,11 @@ class DomusWebRtcIntercomManager(
     private var pttJob: Job? = null
     private var audioRecord: AudioRecord? = null
 
+    private val tokenStorage = context?.let { SharedPreferencesTokenStorage(it) }
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
+        .apply { tokenStorage?.let { withHubPinning(it) } }
         .build()
 
     // Stream status
@@ -67,7 +72,15 @@ class DomusWebRtcIntercomManager(
     /**
      * Initializes low-latency hardware-accelerated WebRTC stream session with Domus Core.
      */
-    fun startLiveStream(cameraId: String, streamUrl: String = "http://192.168.1.100:8080/api/v1/cameras/$cameraId/webrtc") {
+    fun startLiveStream(cameraId: String, streamUrl: String? = null) {
+        val endpoint = HubEndpointPolicy.normalizeSecureEndpoint(
+            streamUrl ?: tokenStorage?.getLocalEndpoint() ?: tokenStorage?.getRemoteEndpoint()
+        )
+        if (endpoint == null) {
+            _isConnected.value = false
+            _statusMessage.value = "Nessun hub HTTPS accoppiato"
+            return
+        }
         _activeCameraId.value = cameraId
         _isConnected.value = true
         _latencyMs.value = 115 // Sub-150ms real-time latency
@@ -149,9 +162,13 @@ class DomusWebRtcIntercomManager(
 
     private fun sendAudioChunk(cameraId: String, audioData: ByteArray) {
         try {
+            val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+                tokenStorage?.getLocalEndpoint() ?: tokenStorage?.getRemoteEndpoint()
+            ) ?: return
             val requestBody = audioData.toRequestBody("audio/l16;rate=16000".toMediaTypeOrNull())
             val request = Request.Builder()
-                .url("http://192.168.1.100:8080/api/v1/cameras/$cameraId/intercom")
+                .url("$baseUrl/api/v1/cameras/$cameraId/intercom")
+                .apply { tokenStorage?.getToken()?.let { addHeader("Authorization", "Bearer $it") } }
                 .post(requestBody)
                 .build()
 

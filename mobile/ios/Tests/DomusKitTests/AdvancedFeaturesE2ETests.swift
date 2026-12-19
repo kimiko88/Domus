@@ -51,7 +51,7 @@ final class AdvancedFeaturesE2ETests: XCTestCase {
         var connection = ServerConnection(mode: .localLan, isConnected: true)
 
         func getCurrentConnection() async -> ServerConnection { connection }
-        func discoverLocalHub(timeoutSeconds: Double) async -> String? { "http://192.168.1.100:8080" }
+        func discoverLocalHub(timeoutSeconds: Double) async -> String? { "https://192.168.1.50:8081" }
         func connect(mode: TransportMode?) async throws {
             connection = ServerConnection(mode: mode ?? .localLan, isConnected: true)
         }

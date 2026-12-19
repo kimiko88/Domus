@@ -88,13 +88,17 @@ class DomusGeofenceReceiver : BroadcastReceiver() {
      */
     private fun dispatchCommuteUpdate(context: Context, lat: Double, lon: Double, isArrived: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val baseUrl = prefs.getString(KEY_BASE_URL, null) ?: return
-        val token = prefs.getString(KEY_TOKEN, null)
+        // Endpoint/token come from encrypted paired storage, never plaintext prefs.
+        val tokenStorage = com.domus.app.data.storage.SharedPreferencesTokenStorage(context)
+        val baseUrl = com.domus.app.data.network.HubEndpointPolicy.normalizeSecureEndpoint(
+            tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
+        ) ?: return
+        val token = tokenStorage.getToken()
         val userId = prefs.getString(KEY_USER_ID, "me") ?: "me"
 
         scope.launch {
             try {
-                val apiClient = DomusApiClient()
+                val apiClient = DomusApiClient(pinStore = tokenStorage)
                 val result = apiClient.postCommuteLocation(
                     baseUrl = baseUrl,
                     token = token,

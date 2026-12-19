@@ -93,7 +93,7 @@ public actor DualTransportWebSocketClient: Sendable {
 
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
-        let urlSession = URLSession(configuration: config)
+        let urlSession = URLSession(configuration: config, delegate: HubTLSDelegate.shared, delegateQueue: nil)
         session = urlSession
 
         var request = URLRequest(url: url)

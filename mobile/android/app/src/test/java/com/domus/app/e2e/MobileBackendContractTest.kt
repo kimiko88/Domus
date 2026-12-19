@@ -233,9 +233,17 @@ class MobileBackendContractTest {
                         })
                     }
                     path.startsWith("/api/v1/auth/login") -> {
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setBody("""{"token":"jwt_mobile_secret_token","user":{"id":"usr_1","username":"admin","role":"admin"}}""")
+                        // Bearer token in JSON only for native clients that
+                        // explicitly opt in; browsers stay cookie-only.
+                        if (request.getHeader("X-Domus-Auth-Mode") == "bearer") {
+                            MockResponse()
+                                .setResponseCode(200)
+                                .setBody("""{"token":"jwt_mobile_secret_token","user":{"id":"usr_1","username":"admin","role":"admin"}}""")
+                        } else {
+                            MockResponse()
+                                .setResponseCode(200)
+                                .setBody("""{"user":{"id":"usr_1","username":"admin","role":"admin"}}""")
+                        }
                     }
                     path.startsWith("/api/v1/entities") -> {
                         MockResponse()

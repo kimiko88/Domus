@@ -38,9 +38,11 @@ class MainActivity : ComponentActivity() {
 
         val nsdManager = getSystemService(Context.NSD_SERVICE) as? NsdManager
         val mdnsEngine = MdnsDiscoveryEngine(nsdManager = nsdManager)
-        val transportManager = DualTransportManager()
-        val apiClient = DomusApiClient()
         val tokenStorage = SharedPreferencesTokenStorage(this)
+        // Pin store = encrypted token storage: hub TLS pins confirmed at
+        // pairing are enforced on REST and WebSocket connections.
+        val transportManager = DualTransportManager(pinStore = tokenStorage)
+        val apiClient = DomusApiClient(pinStore = tokenStorage)
         val entityCache = OfflineEntityCache()
 
         val connectionRepo = DefaultConnectionRepository(mdnsEngine, transportManager, tokenStorage)

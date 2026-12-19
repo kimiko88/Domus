@@ -86,7 +86,7 @@ final class FloorplanAndDualAuthTests: XCTestCase {
         let loginSuccess = await vm.login(
             username: "admin",
             password: "password123",
-            localEndpoint: "http://192.168.1.100:8080",
+            localEndpoint: "https://192.168.1.50:8081",
             remoteEndpoint: "https://myhome.domus.net:8443"
         )
         XCTAssertTrue(loginSuccess)
@@ -121,7 +121,7 @@ private actor MockEntityRepo: EntityRepositoryProtocol {
 private actor MockConnRepo: ConnectionRepositoryProtocol {
     private var conn = ServerConnection()
     func getCurrentConnection() async -> ServerConnection { conn }
-    func discoverLocalHub(timeoutSeconds: Double) async -> String? { "http://192.168.1.100:8080" }
+    func discoverLocalHub(timeoutSeconds: Double) async -> String? { "https://192.168.1.50:8081" }
     func connect(mode: TransportMode?) async throws {
         conn.isConnected = true
         conn.mode = mode ?? .localLan

@@ -12,8 +12,20 @@ class DiscoverAndConnectUseCase(
         discoveryTimeoutMs: Long = 1500L
     ): Result<ServerConnection> {
         if (preferLocal) {
+            // A discovered hub is an unauthenticated mDNS hint: it is only
+            // connected to if it is already the paired (saved, fingerprint-
+            // confirmed) endpoint. First-time pairing happens in the login
+            // UI with explicit user confirmation, never silently here with
+            // a bearer token attached.
+            val paired = connectionRepository.getCurrentConnection().activeUrl
             val localHub = connectionRepository.discoverLocalHub(discoveryTimeoutMs)
-            if (localHub != null) {
+            if (localHub != null && paired != null && localHub == paired) {
+                val connectResult = connectionRepository.connect(TransportMode.LOCAL_LAN)
+                if (connectResult.isSuccess) {
+                    return Result.success(connectionRepository.getCurrentConnection())
+                }
+            } else {
+                // Already-paired endpoint may still be reachable without mDNS.
                 val connectResult = connectionRepository.connect(TransportMode.LOCAL_LAN)
                 if (connectResult.isSuccess) {
                     return Result.success(connectionRepository.getCurrentConnection())

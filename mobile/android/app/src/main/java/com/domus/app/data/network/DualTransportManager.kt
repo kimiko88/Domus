@@ -17,13 +17,16 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 
 class DualTransportManager(
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build(),
+    pinStore: HubPinStore? = null,
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 ) {
+    private val client: OkHttpClient =
+        if (pinStore != null) client.newBuilder().withHubPinning(pinStore).build() else client
     private var webSocket: WebSocket? = null
     private val messageIdCounter = AtomicLong(1)
     private val connectionGeneration = AtomicLong(0)
@@ -44,14 +47,26 @@ class DualTransportManager(
     @Synchronized
     fun connect(mode: TransportMode, endpointUrl: String, token: String? = null) {
         disconnect()
+        val secureEndpoint = HubEndpointPolicy.normalizeSecureEndpoint(endpointUrl)
+        if (secureEndpoint == null) {
+            // Fail closed: never open a cleartext socket carrying a token.
+            _connectionFlow.value = ServerConnection(
+                mode = TransportMode.DISCONNECTED,
+                targetMode = mode,
+                activeUrl = null,
+                isConnected = false,
+                lastError = "Endpoint hub non sicuro: HTTPS/WSS richiesto"
+            )
+            return
+        }
         currentMode = mode
-        currentUrl = endpointUrl
+        currentUrl = secureEndpoint
         authToken = token
         reconnectAttempts = 0
         _connectionFlow.value = ServerConnection(
             mode = TransportMode.CONNECTING,
             targetMode = mode,
-            activeUrl = endpointUrl,
+            activeUrl = secureEndpoint,
             isConnected = false
         )
         openWebSocket(connectionGeneration.get())
@@ -103,9 +118,11 @@ class DualTransportManager(
     private fun openWebSocket(generation: Long) {
         val endpoint = currentUrl ?: return
         val token = authToken
+        // Endpoint was validated secure in connect(): https -> wss
+        // (loopback http -> ws only for on-device dev/tests).
         val wsUrl = endpoint
-            .replace("http://", "ws://")
             .replace("https://", "wss://")
+            .replace("http://", "ws://")
             .let { base -> base.trimEnd('/') + "/ws" }
 
         val request = Request.Builder()
