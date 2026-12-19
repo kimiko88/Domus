@@ -17,12 +17,12 @@ import (
 	"time"
 )
 
-// RTSP ingestion base (audit C05): a real RTSP client session —
+// RTSP ingestion (audit C05): a real RTSP client session —
 // OPTIONS/DESCRIBE/SETUP (TCP-interleaved)/PLAY, Basic and Digest auth,
-// SDP track parsing, interleaved RTP packet counting. This is ingestion
-// only: packets are counted (and optionally handed to a callback), not
-// decoded, recorded, or run through inference, and Domus does not claim
-// otherwise. WebRTC/clips remain fail-closed until a media pipeline exists.
+// SDP track parsing, interleaved RTP delivery to the media pipeline
+// (h264.go depacketization, mp4.go segment recording, webrtc.go fan-out,
+// decode.go optional pixel decoding). Inference remains unimplemented and
+// fails closed; nothing here fabricates detections or clips.
 
 const (
 	maxRTSPHeaderBytes = 64 * 1024
@@ -32,14 +32,42 @@ const (
 
 // RTSPTrack is one SDP media section.
 type RTSPTrack struct {
-	Media   string `json:"media"`   // video, audio, ...
-	Codec   string `json:"codec"`   // from a=rtpmap when present
-	Control string `json:"control"` // resolved SETUP URL
-	Channel int    `json:"channel"` // interleaved RTP channel
+	Media       string `json:"media"`   // video, audio, ...
+	Codec       string `json:"codec"`   // from a=rtpmap when present
+	Control     string `json:"control"` // resolved SETUP URL
+	Channel     int    `json:"channel"` // interleaved RTP channel
+	PayloadType int    `json:"payload_type,omitempty"`
+	ClockRate   int    `json:"clock_rate,omitempty"`
+	// SPropParameterSets is the raw a=fmtp sprop-parameter-sets value
+	// (base64 SPS,PPS for H.264) when the camera signals it.
+	SPropParameterSets string `json:"-"`
 }
 
-// RTSPStats are measured ingestion counters. FPS is deliberately absent:
-// RTP packet counts are not frames.
+// ParameterSets decodes sprop-parameter-sets into SPS/PPS NAL units.
+func (t RTSPTrack) ParameterSets() (sps, pps []byte) {
+	if t.SPropParameterSets == "" {
+		return nil, nil
+	}
+	parts := strings.Split(t.SPropParameterSets, ",")
+	decode := func(s string) []byte {
+		b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+		if err != nil {
+			return nil
+		}
+		return b
+	}
+	if len(parts) > 0 {
+		sps = decode(parts[0])
+	}
+	if len(parts) > 1 {
+		pps = decode(parts[1])
+	}
+	return sps, pps
+}
+
+// RTSPStats are measured ingestion + media pipeline counters. FPS is
+// measured from depacketized frame RTP timestamps, never from packet
+// counts.
 type RTSPStats struct {
 	Tracks          []RTSPTrack `json:"tracks"`
 	PacketsReceived uint64      `json:"packets_received"`
@@ -49,6 +77,10 @@ type RTSPStats struct {
 	Reconnects      uint64      `json:"reconnects,omitempty"`
 	Recording       bool        `json:"recording,omitempty"`
 	RecordedBytes   int64       `json:"recorded_bytes,omitempty"`
+	Media           MediaStats  `json:"media"`
+	WebRTCSessions  int         `json:"webrtc_sessions,omitempty"`
+	MP4Segments     int         `json:"mp4_segments,omitempty"`
+	PixelDecode     string      `json:"pixel_decode,omitempty"` // enabled|available|unavailable
 }
 
 type rtspSession struct {
@@ -398,14 +430,34 @@ func parseSDP(sdp, contentBase string) []RTSPTrack {
 			}
 			tracks = append(tracks, RTSPTrack{Media: media})
 			current = &tracks[len(tracks)-1]
+			if len(fields) > 3 {
+				current.PayloadType, _ = strconv.Atoi(fields[3])
+			}
 		case current != nil && strings.HasPrefix(line, "a=control:"):
 			control := strings.TrimSpace(line[len("a=control:"):])
 			current.Control = resolveControl(contentBase, control)
 		case current != nil && strings.HasPrefix(line, "a=rtpmap:"):
 			// a=rtpmap:96 H264/90000
 			rest := line[len("a=rtpmap:"):]
-			if _, codec, ok := strings.Cut(rest, " "); ok {
-				current.Codec = strings.Split(codec, "/")[0]
+			if pt, codec, ok := strings.Cut(rest, " "); ok {
+				if n, err := strconv.Atoi(pt); err == nil && n == current.PayloadType {
+					parts := strings.Split(codec, "/")
+					current.Codec = parts[0]
+					if len(parts) > 1 {
+						current.ClockRate, _ = strconv.Atoi(parts[1])
+					}
+				}
+			}
+		case current != nil && strings.HasPrefix(line, "a=fmtp:"):
+			// a=fmtp:96 packetization-mode=1;sprop-parameter-sets=Z...,a...
+			rest := line[len("a=fmtp:"):]
+			if _, params, ok := strings.Cut(rest, " "); ok {
+				for _, param := range strings.Split(params, ";") {
+					if k, v, ok := strings.Cut(strings.TrimSpace(param), "="); ok &&
+						strings.EqualFold(k, "sprop-parameter-sets") {
+						current.SPropParameterSets = v
+					}
+				}
 			}
 		}
 	}

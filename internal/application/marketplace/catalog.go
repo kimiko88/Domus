@@ -20,6 +20,8 @@ import (
     "strconv"
     "strings"
     "time"
+
+    pluginwasm "github.com/domus-hub/domus/internal/plugins/wasm"
 )
 
 var (
@@ -340,8 +342,8 @@ func (s *Service) validatePackage(source *Source, repo IndexRepository, entry In
     if entry.Type != "wasm_plugin" && entry.Type != "blueprint" && entry.Type != "widget" && entry.Type != "integration" {
         return nil, fmt.Errorf("marketplace: package %q has unsupported type %q", entry.ID, entry.Type)
     }
-    if entry.Runtime != "wasi" && entry.Runtime != "data" && entry.Runtime != "builtin" {
-        return nil, fmt.Errorf("marketplace: package %q runtime must be wasi, data or builtin", entry.ID)
+    if entry.Runtime != "wasi" && entry.Runtime != "wasm" && entry.Runtime != "data" && entry.Runtime != "builtin" {
+        return nil, fmt.Errorf("marketplace: package %q runtime must be wasm, data or builtin", entry.ID)
     }
     if entry.Runtime == "builtin" {
         return nil, fmt.Errorf("marketplace: package %q is a built-in adapter and cannot be installed from an external repository", entry.ID)
@@ -405,11 +407,18 @@ func (s *Service) fetch(ctx context.Context, rawURL string, limit int64) ([]byte
 }
 
 // InstallArtifact verifies the SHA-256, then stages the file atomically. It never
-// executes or loads third-party code into the Domus process.
+// executes or loads third-party code into the Domus process; execution happens
+// only through the wasm sandbox runtime, which re-verifies the pinned hash.
+// WASM artifacts additionally require a signed (trusted) index — an unsigned
+// index could pin the hash of anything, so AllowUntrustedRepositories does
+// not extend to executable code — and must parse as a module whose imports
+// are within the sandbox allowlist for the declared capabilities.
 func (s *Service) InstallArtifact(ctx context.Context, packageID string) (*Package, error) {
     pkg, err := s.repo.GetPackage(ctx, packageID)
     if err != nil { return nil, err }
     if !pkg.Compatible { return nil, errors.New("marketplace: package is not compatible with this Domus version") }
+    isWasm := pkg.Type == "wasm_plugin" || pkg.Runtime == "wasm" || pkg.Runtime == "wasi"
+    if isWasm && !pkg.Trusted { return nil, fmt.Errorf("%w: WASM artifacts require a signed repository index", ErrUntrusted) }
     if !pkg.Trusted && !s.cfg.AllowUntrustedRepositories { return nil, ErrUntrusted }
     source, err := s.repo.GetSource(ctx, pkg.RepositoryID)
     if err != nil { return nil, err }
@@ -424,9 +433,16 @@ func (s *Service) InstallArtifact(ctx context.Context, packageID string) (*Packa
     digest := sha256.Sum256(raw)
     actual := hex.EncodeToString(digest[:])
     if !strings.EqualFold(actual, pkg.Artifact.SHA256) { return nil, ErrArtifactIntegrity }
+    if isWasm {
+        hdr, err := pluginwasm.ParseWasmBinary(raw)
+        if err != nil { return nil, fmt.Errorf("marketplace: artifact is not a valid WASM module: %w", err) }
+        if err := pluginwasm.ValidateImports(hdr, pkg.Capabilities); err != nil {
+            return nil, fmt.Errorf("marketplace: artifact imports exceed sandbox allowlist: %w", err)
+        }
+    }
 
     ext := ".bin"
-    if pkg.Runtime == "wasi" { ext = ".wasm" }
+    if pkg.Runtime == "wasi" || pkg.Runtime == "wasm" { ext = ".wasm" }
     destinationDir := filepath.Join(s.cfg.InstallRoot, source.ID, pkg.ID, pkg.Version)
     if err := os.MkdirAll(destinationDir, 0o700); err != nil { return nil, fmt.Errorf("marketplace: create install directory: %w", err) }
     temp, err := os.CreateTemp(destinationDir, ".download-*")

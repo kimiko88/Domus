@@ -23,7 +23,14 @@ func FailoverFence(svc *appfailover.Service) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if strings.HasSuffix(r.URL.Path, "/system/failover/heartbeat") || strings.HasSuffix(r.URL.Path, "/system/failover/promote") {
+			// Peer consensus RPCs and explicit promotion must reach a fenced
+			// standby: they are how it learns the term and catches up. They
+			// are token-authenticated in the handlers.
+			if strings.HasSuffix(r.URL.Path, "/system/failover/heartbeat") ||
+				strings.HasSuffix(r.URL.Path, "/system/failover/promote") ||
+				strings.HasSuffix(r.URL.Path, "/system/failover/vote") ||
+				strings.HasSuffix(r.URL.Path, "/system/failover/append") ||
+				strings.HasSuffix(r.URL.Path, "/system/failover/snapshot") {
 				next.ServeHTTP(w, r)
 				return
 			}

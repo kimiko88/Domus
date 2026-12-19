@@ -15,11 +15,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrNotImplemented is returned by recording/WebRTC/inference operations.
-// RTSP ingestion exists (rtsp.go, packet counting only); clip recording,
-// WebRTC media and inference do not, so those operations fail closed
-// (HTTP 501) instead of returning fabricated SDP, clips or thumbnails.
-var ErrNotImplemented = errors.New("camera: not implemented (RTSP ingestion exists, but recording, WebRTC media pipeline and inference runtime are not configured)")
+// ErrNotImplemented is returned by inference/clip operations. RTSP
+// ingestion, H.264 depacketization, MP4 segment recording and WebRTC
+// live view exist (see LocalNVR); AI inference and event clips do not,
+// so those operations fail closed (HTTP 501) instead of returning
+// fabricated detections, clips or thumbnails.
+var ErrNotImplemented = errors.New("camera: not implemented (AI inference runtime and event clips are not configured)")
 
 type Repository interface {
 	SaveCamera(ctx context.Context, cam *camera.Camera) error
@@ -146,16 +147,6 @@ func (s *Service) ListCameras(ctx context.Context) ([]*camera.Camera, error) {
 
 func (s *Service) GetCamera(ctx context.Context, id string) (*camera.Camera, error) {
 	return s.repo.GetCamera(ctx, id)
-}
-
-// NegotiateWebRTC fails closed: there is no WebRTC media pipeline (no ICE,
-// DTLS or RTP source), so returning an SDP answer would fabricate a stream
-// no browser could ever receive.
-func (s *Service) NegotiateWebRTC(ctx context.Context, cameraID, offerSDP string) (*camera.WebRTCSession, error) {
-	if _, err := s.repo.GetCamera(ctx, cameraID); err != nil {
-		return nil, err
-	}
-	return nil, ErrNotImplemented
 }
 
 type FrigatePayload struct {

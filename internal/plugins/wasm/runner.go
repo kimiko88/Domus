@@ -1,29 +1,26 @@
-// Package wasm inspects WebAssembly plugin modules for Domus.
+// Package wasm runs WebAssembly plugin modules for Domus in a wazero
+// sandbox (see runtime.go) and inspects module binaries before install.
 //
-// There is currently NO WASM execution engine in Domus: modules can be
-// parsed and capability-checked, but they are never executed. SandboxRuntime
-// therefore fails closed on Start/DispatchEvent instead of pretending a
-// hook ran (audit M5/SEC-23).
+// The sandbox exposes no WASI, filesystem, network, environment or clock
+// access by default: the only imports a guest may declare are the
+// capability-gated "domus" host functions in runtime.go. A module is only
+// accepted with a pinned SHA-256 or a valid Ed25519 signature.
 package wasm
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
-	"sync"
-
-	"github.com/domus-hub/domus/internal/domain/events"
 )
 
 var (
 	ErrInvalidWasmMagic   = errors.New("wasm: invalid binary magic number")
 	ErrInvalidWasmVer     = errors.New("wasm: unsupported wasm version")
 	ErrExecutionDenied    = errors.New("wasm: capability violation")
-	ErrRuntimeUnavailable = errors.New("wasm: no WASM execution runtime is available in Domus; plugin was not executed")
+	ErrRuntimeUnavailable = errors.New("wasm: sandbox runtime is not started")
 )
 
 // WasmMagic is the 4-byte header of all WebAssembly binaries ("\x00asm").
@@ -73,48 +70,52 @@ type ModuleHeader struct {
 	HasCmdHook   bool
 }
 
+// MaxModuleBytes caps a plugin module accepted for parsing/install.
+// A larger artifact is rejected before any allocation proportional to a
+// length field inside it.
+const MaxModuleBytes = 16 << 20
+
 // ParseWasmBinary inspects and validates a WebAssembly module binary.
+// It is a structural pre-check only; wazero compilation in runtime.go is
+// the authoritative validation before execution.
 func ParseWasmBinary(data []byte) (*ModuleHeader, error) {
+	if len(data) > MaxModuleBytes {
+		return nil, fmt.Errorf("wasm: module exceeds %d bytes", MaxModuleBytes)
+	}
 	if len(data) < 8 {
 		return nil, io.ErrUnexpectedEOF
 	}
-
 	if !bytes.Equal(data[:4], WasmMagic) {
 		return nil, ErrInvalidWasmMagic
 	}
-
 	ver := binary.LittleEndian.Uint32(data[4:8])
 	if ver != 1 {
 		return nil, fmt.Errorf("%w: version %d", ErrInvalidWasmVer, ver)
 	}
-
-	hdr := &ModuleHeader{
-		Version: ver,
-	}
-
+	hdr := &ModuleHeader{Version: ver}
 	r := bytes.NewReader(data[8:])
-	for {
+	for r.Len() > 0 {
 		secID, err := r.ReadByte()
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
 			return nil, err
 		}
-
 		secSize, err := readVarUint32(r)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("wasm: section %d size: %w", secID, err)
 		}
-
+		if uint64(secSize) > uint64(r.Len()) {
+			return nil, fmt.Errorf("wasm: section %d size %d exceeds remaining %d bytes", secID, secSize, r.Len())
+		}
 		secBytes := make([]byte, secSize)
 		if _, err := io.ReadFull(r, secBytes); err != nil {
 			return nil, err
 		}
-
 		switch secID {
 		case SecImport:
-			imports, _ := parseImportSection(secBytes)
+			imports, err := parseImportSection(secBytes)
+			if err != nil {
+				return nil, err
+			}
 			hdr.Imports = imports
 			for _, imp := range imports {
 				if imp.Module == "wasi_snapshot_preview1" || imp.Module == "wasi_unstable" || strings.HasPrefix(imp.Module, "wasi:") {
@@ -123,37 +124,66 @@ func ParseWasmBinary(data []byte) (*ModuleHeader, error) {
 				}
 			}
 		case SecExport:
-			exports, _ := parseExportSection(secBytes)
+			exports, err := parseExportSection(secBytes)
+			if err != nil {
+				return nil, err
+			}
 			hdr.Exports = exports
 			for _, exp := range exports {
-				if exp.Name == "domus_handle_event" {
+				switch exp.Name {
+				case "domus_handle_event":
 					hdr.HasEventHook = true
-				}
-				if exp.Name == "domus_handle_command" {
+				case "domus_handle_command":
 					hdr.HasCmdHook = true
 				}
 			}
+		case SecMemory:
+			pages, err := parseMemorySection(secBytes)
+			if err != nil {
+				return nil, err
+			}
+			hdr.MemoryPages = pages
 		}
 	}
-
 	return hdr, nil
 }
 
 func readVarUint32(r io.ByteReader) (uint32, error) {
-	var result uint32
+	var result uint64
 	var shift uint
-	for {
+	for i := 0; ; i++ {
 		b, err := r.ReadByte()
 		if err != nil {
 			return 0, err
 		}
-		result |= uint32(b&0x7f) << shift
+		if i == 4 && b > 0x0f {
+			return 0, errors.New("wasm: varuint32 overflow")
+		}
+		result |= uint64(b&0x7f) << shift
 		if (b & 0x80) == 0 {
 			break
 		}
 		shift += 7
+		if shift >= 35 {
+			return 0, errors.New("wasm: varuint32 overflow")
+		}
 	}
-	return result, nil
+	return uint32(result), nil
+}
+
+func readName(r *bytes.Reader) (string, error) {
+	n, err := readVarUint32(r)
+	if err != nil {
+		return "", err
+	}
+	if uint64(n) > uint64(r.Len()) || n > 4096 {
+		return "", errors.New("wasm: name length out of bounds")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return "", err
+	}
+	return string(buf), nil
 }
 
 func parseImportSection(data []byte) ([]ImportedSymbol, error) {
@@ -162,58 +192,68 @@ func parseImportSection(data []byte) ([]ImportedSymbol, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	if count > 1024 {
+		return nil, errors.New("wasm: too many imports")
+	}
 	imports := make([]ImportedSymbol, 0, count)
 	for i := uint32(0); i < count; i++ {
-		modLen, err := readVarUint32(r)
+		mod, err := readName(r)
 		if err != nil {
-			break
+			return nil, err
 		}
-		modBytes := make([]byte, modLen)
-		if _, err := io.ReadFull(r, modBytes); err != nil {
-			break
-		}
-
-		fieldLen, err := readVarUint32(r)
+		field, err := readName(r)
 		if err != nil {
-			break
+			return nil, err
 		}
-		fieldBytes := make([]byte, fieldLen)
-		if _, err := io.ReadFull(r, fieldBytes); err != nil {
-			break
-		}
-
 		kind, err := r.ReadByte()
 		if err != nil {
-			break
+			return nil, err
 		}
-
 		switch kind {
 		case 0x00: // func
-			_, _ = readVarUint32(r) // type_idx
+			if _, err := readVarUint32(r); err != nil {
+				return nil, err
+			}
 		case 0x01: // table
-			_, _ = r.ReadByte() // elem_type
-			flags, _ := r.ReadByte()
-			_, _ = readVarUint32(r) // initial
-			if (flags & 0x01) != 0 {
-				_, _ = readVarUint32(r) // max
+			if _, err := r.ReadByte(); err != nil {
+				return nil, err
+			}
+			flags, err := r.ReadByte()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := readVarUint32(r); err != nil {
+				return nil, err
+			}
+			if flags&0x01 != 0 {
+				if _, err := readVarUint32(r); err != nil {
+					return nil, err
+				}
 			}
 		case 0x02: // memory
-			flags, _ := r.ReadByte()
-			_, _ = readVarUint32(r) // initial
-			if (flags & 0x01) != 0 {
-				_, _ = readVarUint32(r) // max
+			flags, err := r.ReadByte()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := readVarUint32(r); err != nil {
+				return nil, err
+			}
+			if flags&0x01 != 0 {
+				if _, err := readVarUint32(r); err != nil {
+					return nil, err
+				}
 			}
 		case 0x03: // global
-			_, _ = r.ReadByte() // val_type
-			_, _ = r.ReadByte() // mutability
+			if _, err := r.ReadByte(); err != nil {
+				return nil, err
+			}
+			if _, err := r.ReadByte(); err != nil {
+				return nil, err
+			}
+		default:
+			return nil, fmt.Errorf("wasm: unknown import kind %d", kind)
 		}
-
-		imports = append(imports, ImportedSymbol{
-			Module: string(modBytes),
-			Field:  string(fieldBytes),
-			Kind:   kind,
-		})
+		imports = append(imports, ImportedSymbol{Module: mod, Field: field, Kind: kind})
 	}
 	return imports, nil
 }
@@ -224,144 +264,51 @@ func parseExportSection(data []byte) ([]ExportedSymbol, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	if count > 1024 {
+		return nil, errors.New("wasm: too many exports")
+	}
 	exports := make([]ExportedSymbol, 0, count)
 	for i := uint32(0); i < count; i++ {
-		strLen, err := readVarUint32(r)
+		name, err := readName(r)
 		if err != nil {
-			break
-		}
-		strBytes := make([]byte, strLen)
-		if _, err := io.ReadFull(r, strBytes); err != nil {
-			break
+			return nil, err
 		}
 		kind, err := r.ReadByte()
 		if err != nil {
-			break
+			return nil, err
 		}
-		_, _ = readVarUint32(r) // index
-
-		exports = append(exports, ExportedSymbol{
-			Name: string(strBytes),
-			Kind: kind,
-		})
+		if _, err := readVarUint32(r); err != nil {
+			return nil, err
+		}
+		exports = append(exports, ExportedSymbol{Name: name, Kind: kind})
 	}
 	return exports, nil
 }
 
-// SandboxRuntime manages execution of an isolated WASM/WASI plugin.
-// It implements the plugins.Adapter interface so it can be managed by the supervisor tree.
-type SandboxRuntime struct {
-	mu           sync.Mutex
-	pluginID     string
-	header       *ModuleHeader
-	capabilities map[string]bool
-	bus          events.Bus
-	active       bool
-	memoryBuffer []byte
-}
-
-// NewSandboxRuntime initializes a secure execution sandbox for a WASM/WASI plugin.
-func NewSandboxRuntime(pluginID string, wasmData []byte, capabilities []string, bus events.Bus) (*SandboxRuntime, error) {
-	hdr, err := ParseWasmBinary(wasmData)
+func parseMemorySection(data []byte) (uint32, error) {
+	r := bytes.NewReader(data)
+	count, err := readVarUint32(r)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-
-	caps := make(map[string]bool)
-	for _, c := range capabilities {
-		caps[c] = true
+	if count > 1 {
+		return 0, errors.New("wasm: multiple memories are not supported")
 	}
-
-	runtime := &SandboxRuntime{
-		pluginID:     pluginID,
-		header:       hdr,
-		capabilities: caps,
-		bus:          bus,
-		active:       false,                 // never executed: see ErrRuntimeUnavailable
-		memoryBuffer: make([]byte, 64*1024), // Initial 64KB isolated linear memory page
+	if count == 0 {
+		return 0, nil
 	}
-
-	if err := runtime.validateWasiCapabilities(); err != nil {
-		return nil, err
+	flags, err := r.ReadByte()
+	if err != nil {
+		return 0, err
 	}
-
-	return runtime, nil
-}
-
-func (s *SandboxRuntime) validateWasiCapabilities() error {
-	for _, imp := range s.header.Imports {
-		if imp.Module == "wasi_snapshot_preview1" || imp.Module == "wasi_unstable" || strings.HasPrefix(imp.Module, "wasi:") {
-			if strings.HasPrefix(imp.Field, "sock_") && !s.capabilities["wasi:sockets"] {
-				return fmt.Errorf("%w: plugin %s requires wasi:sockets for %s", ErrExecutionDenied, s.pluginID, imp.Field)
-			}
-			if (strings.HasPrefix(imp.Field, "path_") || (strings.HasPrefix(imp.Field, "fd_") && imp.Field != "fd_write")) && !s.capabilities["wasi:filesystem"] {
-				return fmt.Errorf("%w: plugin %s requires wasi:filesystem for %s", ErrExecutionDenied, s.pluginID, imp.Field)
-			}
+	initial, err := readVarUint32(r)
+	if err != nil {
+		return 0, err
+	}
+	if flags&0x01 != 0 {
+		if _, err := readVarUint32(r); err != nil {
+			return 0, err
 		}
 	}
-	return nil
-}
-
-// ID returns the unique identifier of the WASM plugin instance (plugins.Adapter).
-func (s *SandboxRuntime) ID() string {
-	return s.pluginID
-}
-
-// Type returns the adapter type descriptor (plugins.Adapter).
-func (s *SandboxRuntime) Type() string {
-	return "wasm_plugin"
-}
-
-// Start fails closed: there is no execution engine to start.
-func (s *SandboxRuntime) Start(ctx context.Context) error {
-	return ErrRuntimeUnavailable
-}
-
-// Stop safely deactivates the sandboxed runtime and frees resources (plugins.Adapter).
-func (s *SandboxRuntime) Stop(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.active = false
-	return nil
-}
-
-// HealthCheck verifies that the sandboxed plugin is currently active and healthy (plugins.Adapter).
-func (s *SandboxRuntime) HealthCheck(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.active {
-		return ErrRuntimeUnavailable
-	}
-	return nil
-}
-
-// Header returns the parsed module metadata.
-func (s *SandboxRuntime) Header() *ModuleHeader {
-	return s.header
-}
-
-// DispatchEvent routes an event to the sandboxed plugin if permitted.
-func (s *SandboxRuntime) DispatchEvent(ctx context.Context, e events.Event) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if !s.capabilities["events:read"] {
-		return fmt.Errorf("%w: plugin %s cannot read events", ErrExecutionDenied, s.pluginID)
-	}
-
-	if !s.header.HasEventHook {
-		return nil
-	}
-	// The hook exists but nothing can execute it: say so, never fake success.
-	return ErrRuntimeUnavailable
-}
-
-// PublishFromHost refuses: a plugin that never runs cannot have produced
-// an event, so the host must not publish one in its name.
-func (s *SandboxRuntime) PublishFromHost(ctx context.Context, e events.Event) error {
-	if !s.capabilities["events:write"] {
-		return fmt.Errorf("%w: plugin %s cannot publish events", ErrExecutionDenied, s.pluginID)
-	}
-	return ErrRuntimeUnavailable
+	return initial, nil
 }

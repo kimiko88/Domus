@@ -1,6 +1,10 @@
 # High availability: fencing, VIP and replication
 
-Domus HA currently provides peer heartbeat, a shared-storage leadership
+> Consensus mode (majority election, leader lease, snapshot+WAL
+> replication, keepalived VIP) is documented in `ha-consensus.md`. This
+> file describes the legacy shared-storage lease mode.
+
+Domus HA in lease mode provides peer heartbeat, a shared-storage leadership
 lease and fencing epochs. When HA is configured, mutating API requests are
 rejected with `503 HA_STANDBY_FENCED` unless the node holds a live lease;
 reads, heartbeat and explicit promotion remain available.
