@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -340,10 +342,29 @@ func cosineSimilarity(a, b []float32) float64 {
 }
 
 type ingestionSession struct {
-	cancel  context.CancelFunc
-	session *rtspSession
-	done    chan struct{}
-	err     error
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	session    *rtspSession
+	recorder   *segmentRecorder
+	reconnects uint64
+	done       chan struct{}
+	err        error
+}
+
+func (i *ingestionSession) current() *rtspSession { i.mu.Lock(); defer i.mu.Unlock(); return i.session }
+func (i *ingestionSession) stats() RTSPStats {
+	st := RTSPStats{}
+	if s := i.current(); s != nil {
+		st = s.stats()
+	}
+	i.mu.Lock()
+	st.Reconnects = i.reconnects
+	i.mu.Unlock()
+	if i.recorder != nil {
+		st.Recording = true
+		st.RecordedBytes = i.recorder.Bytes()
+	}
+	return st
 }
 
 // StartIngestion opens a real RTSP session to the camera's stream URL and
@@ -359,42 +380,85 @@ func (n *LocalNVR) StartIngestion(ctx context.Context, cameraID string) (RTSPSta
 	}
 	n.mu.Lock()
 	if existing, ok := n.sessions[cameraID]; ok {
-		stats := existing.session.stats()
+		stats := existing.stats()
 		n.mu.Unlock()
 		return stats, nil
 	}
 	n.mu.Unlock()
 
+	var recorder *segmentRecorder
+	if dir := os.Getenv("DOMUS_NVR_RECORD_DIR"); dir != "" {
+		days, _ := strconv.Atoi(os.Getenv("DOMUS_NVR_RETENTION_DAYS"))
+		maxMB, _ := strconv.ParseInt(os.Getenv("DOMUS_NVR_MAX_MB"), 10, 64)
+		rec, err := newSegmentRecorder(dir, cameraID, time.Duration(days)*24*time.Hour, maxMB<<20, 10*time.Minute)
+		if err != nil {
+			return RTSPStats{}, err
+		}
+		recorder = rec
+	}
+	var onPacket func(RTSPTrack, []byte)
+	if recorder != nil {
+		onPacket = func(tr RTSPTrack, payload []byte) { _ = recorder.Write(tr, payload) }
+	}
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	session, err := dialRTSP(dialCtx, cam.StreamURL, nil)
+	session, err := dialRTSP(dialCtx, cam.StreamURL, onPacket)
 	cancel()
 	if err != nil {
+		if recorder != nil {
+			_ = recorder.Close()
+		}
 		return RTSPStats{}, err
 	}
 	runCtx, runCancel := context.WithCancel(context.Background())
-	ing := &ingestionSession{cancel: runCancel, session: session, done: make(chan struct{})}
+	ing := &ingestionSession{cancel: runCancel, session: session, recorder: recorder, done: make(chan struct{})}
 	n.mu.Lock()
 	if existing, ok := n.sessions[cameraID]; ok {
 		n.mu.Unlock()
 		runCancel()
 		session.close()
-		return existing.session.stats(), nil
+		if recorder != nil {
+			_ = recorder.Close()
+		}
+		return existing.stats(), nil
 	}
 	n.sessions[cameraID] = ing
 	n.mu.Unlock()
-
 	go func() {
 		defer close(ing.done)
-		ing.err = session.run(runCtx)
-		if ing.err != nil {
+		backoff := time.Second
+		for {
+			err := ing.current().run(runCtx)
+			if runCtx.Err() != nil {
+				return
+			}
+			ing.err = err
 			n.mu.Lock()
 			if st, ok := n.stats[cameraID]; ok {
-				st.StreamStatus = "error"
+				st.StreamStatus = "reconnecting"
 			}
 			n.mu.Unlock()
+			select {
+			case <-runCtx.Done():
+				return
+			case <-time.After(backoff):
+			}
+			if backoff < 30*time.Second {
+				backoff *= 2
+			}
+			dctx, dcancel := context.WithTimeout(runCtx, 15*time.Second)
+			next, derr := dialRTSP(dctx, cam.StreamURL, onPacket)
+			dcancel()
+			if derr != nil {
+				continue
+			}
+			ing.mu.Lock()
+			ing.session = next
+			ing.reconnects++
+			ing.mu.Unlock()
+			backoff = time.Second
 		}
 	}()
-	return session.stats(), nil
+	return ing.stats(), nil
 }
 
 // StopIngestion tears down a camera's RTSP session.
@@ -409,8 +473,13 @@ func (n *LocalNVR) StopIngestion(cameraID string) bool {
 		return false
 	}
 	ing.cancel()
-	ing.session.close()
+	if cur := ing.current(); cur != nil {
+		cur.close()
+	}
 	<-ing.done
+	if ing.recorder != nil {
+		_ = ing.recorder.Close()
+	}
 	return true
 }
 
@@ -422,7 +491,7 @@ func (n *LocalNVR) IngestionStats(cameraID string) (RTSPStats, bool) {
 	if !ok {
 		return RTSPStats{}, false
 	}
-	return ing.session.stats(), true
+	return ing.stats(), true
 }
 
 // GetStatus returns NVR status with measured ingestion stats. Enabled/state
@@ -443,7 +512,7 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 	for _, c := range cams {
 		st := NVRCameraStats{CameraID: c.ID, CameraName: c.Name, StreamStatus: "idle"}
 		if ing, ok := sessions[c.ID]; ok {
-			stats := ing.session.stats()
+			stats := ing.stats()
 			st.StreamStatus = "online"
 			st.PacketsReceived = stats.PacketsReceived
 			st.BytesReceived = stats.BytesReceived
@@ -469,8 +538,8 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 	return NVRSystemStatus{
 		Enabled:          activeCount > 0,
 		State:            state,
-		Reason:           "RTSP ingestion available per camera (POST /cameras/{id}/nvr/start); recording, clips, WebRTC and inference are not implemented",
-		Engine:           "Domus RTSP ingestion (no recording/inference)",
+		Reason:           "RTSP ingestion with reconnect available per camera; segment recording when DOMUS_NVR_RECORD_DIR is set; clips, WebRTC decode and inference are not implemented",
+		Engine:           "Domus RTSP ingestion + optional segment recording (no decode/inference)",
 		TotalCameras:     len(cams),
 		ActiveStreams:    activeCount,
 		DetectionFPS:     0,
