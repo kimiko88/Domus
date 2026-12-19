@@ -101,3 +101,17 @@ func TestStoreService_CommunityWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, store.ReviewStatusRejected, rejected.ReviewStatus)
 }
+
+func TestInstallWasmPackageFailsClosed(t *testing.T) {
+	svc := store.NewService()
+	for _, p := range store.DefaultPackages() {
+		if p.Type == store.TypeWasmPlugin {
+			_, err := svc.InstallPackage(context.Background(), p.ID)
+			if err == nil {
+				t.Fatalf("wasm package %s must not report installed without a runtime", p.ID)
+			}
+			return
+		}
+	}
+	t.Fatal("expected at least one wasm catalog entry")
+}

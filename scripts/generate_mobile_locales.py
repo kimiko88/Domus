@@ -6,6 +6,31 @@ import re
 LANGUAGES = ['it', 'en', 'fr', 'es', 'de']
 
 MOBILE_EXTRA = {
+    'common_close': {'it': 'Chiudi', 'en': 'Close', 'fr': 'Fermer', 'es': 'Cerrar', 'de': 'Schließen'},
+    'medicine_action_open': {'it': 'Apri Confezione', 'en': 'Open Package', 'fr': 'Ouvrir la boîte', 'es': 'Abrir envase', 'de': 'Packung öffnen'},
+    'medicine_action_take_dose': {'it': 'Prendi Dose', 'en': 'Take Dose', 'fr': 'Prendre la dose', 'es': 'Tomar dosis', 'de': 'Dosis einnehmen'},
+    'medicine_add_button': {'it': 'Aggiungi Farmaco', 'en': 'Add Medicine', 'fr': 'Ajouter un médicament', 'es': 'Añadir medicamento', 'de': 'Medikament hinzufügen'},
+    'medicine_add_title': {'it': 'Aggiungi Nuovo Medicinale', 'en': 'Add New Medicine', 'fr': 'Ajouter un nouveau médicament', 'es': 'Añadir nuevo medicamento', 'de': 'Neues Medikament hinzufügen'},
+    'medicine_all_locations': {'it': 'Tutte le Posizioni', 'en': 'All Locations', 'fr': 'Tous les emplacements', 'es': 'Todas las ubicaciones', 'de': 'Alle Standorte'},
+    'medicine_cabinet_title': {'it': 'Armadietto Farmaci', 'en': 'Medicine Cabinet', 'fr': 'Armoire à pharmacie', 'es': 'Botiquín', 'de': 'Medikamentenschrank'},
+    'medicine_empty_state_subtitle': {'it': 'Tutti i medicinali registrati compariranno qui con scadenze e scorte', 'en': 'All registered medicines will appear here with expiry dates and stock', 'fr': 'Tous les médicaments enregistrés apparaîtront ici avec dates de péremption et stock', 'es': 'Todos los medicamentos registrados aparecerán aquí con caducidades y existencias', 'de': 'Alle registrierten Medikamente erscheinen hier mit Ablaufdaten und Bestand'},
+    'medicine_empty_state_title': {'it': 'Nessun farmaco trovato', 'en': 'No medicine found', 'fr': 'Aucun médicament trouvé', 'es': 'No se encontró ningún medicamento', 'de': 'Kein Medikament gefunden'},
+    'medicine_field_active': {'it': 'Principio Attivo', 'en': 'Active Ingredient', 'fr': 'Principe actif', 'es': 'Principio activo', 'de': 'Wirkstoff'},
+    'medicine_field_dosage': {'it': 'Dosaggio', 'en': 'Dosage', 'fr': 'Dosage', 'es': 'Dosificación', 'de': 'Dosierung'},
+    'medicine_field_expiration': {'it': 'Scadenza', 'en': 'Expiry', 'fr': 'Péremption', 'es': 'Caducidad', 'de': 'Ablaufdatum'},
+    'medicine_field_location': {'it': 'Posizione', 'en': 'Location', 'fr': 'Emplacement', 'es': 'Ubicación', 'de': 'Standort'},
+    'medicine_field_name': {'it': 'Nome Commerciale', 'en': 'Brand Name', 'fr': 'Nom commercial', 'es': 'Nombre comercial', 'de': 'Handelsname'},
+    'medicine_filter_cold_chain': {'it': 'Catena Freddo', 'en': 'Cold Chain', 'fr': 'Chaîne du froid', 'es': 'Cadena de frío', 'de': 'Kühlkette'},
+    'medicine_filter_expiring': {'it': 'In Scadenza', 'en': 'Expiring Soon', 'fr': 'Bientôt périmé', 'es': 'Por caducar', 'de': 'Läuft bald ab'},
+    'medicine_filter_low_stock': {'it': 'Scorte Basse', 'en': 'Low Stock', 'fr': 'Stock faible', 'es': 'Existencias bajas', 'de': 'Niedriger Bestand'},
+    'medicine_loc_bathroom': {'it': 'Bagno', 'en': 'Bathroom', 'fr': 'Salle de bain', 'es': 'Baño', 'de': 'Badezimmer'},
+    'medicine_loc_fridge': {'it': 'Frigorifero', 'en': 'Fridge', 'fr': 'Réfrigérateur', 'es': 'Nevera', 'de': 'Kühlschrank'},
+    'medicine_loc_nightstand': {'it': 'Comodino', 'en': 'Nightstand', 'fr': 'Table de nuit', 'es': 'Mesilla de noche', 'de': 'Nachttisch'},
+    'medicine_loc_other': {'it': 'Altro', 'en': 'Other', 'fr': 'Autre', 'es': 'Otro', 'de': 'Sonstige'},
+    'medicine_loc_travel_bag': {'it': 'Borsa Viaggio', 'en': 'Travel Bag', 'fr': 'Trousse de voyage', 'es': 'Bolsa de viaje', 'de': 'Reisetasche'},
+    'medicine_search_placeholder': {'it': 'Cerca farmaco, principio attivo o AIC...', 'en': 'Search medicine, active ingredient or code...', 'fr': 'Rechercher un médicament, un principe actif ou un code...', 'es': 'Buscar medicamento, principio activo o código...', 'de': 'Medikament, Wirkstoff oder Code suchen...'},
+    'medicine_status_low_stock': {'it': 'Scorta Bassa', 'en': 'Low Stock', 'fr': 'Stock faible', 'es': 'Existencias bajas', 'de': 'Niedriger Bestand'},
+    'medicine_status_valid': {'it': 'Valido', 'en': 'Valid', 'fr': 'Valide', 'es': 'Válido', 'de': 'Gültig'},
     'app_name': {
         'it': 'Domus', 'en': 'Domus', 'fr': 'Domus', 'es': 'Domus', 'de': 'Domus'
     },

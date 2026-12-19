@@ -10,6 +10,7 @@ import (
 	"github.com/domus-hub/domus/internal/domain/automation"
 	"github.com/domus-hub/domus/internal/domain/chore"
 	"github.com/domus-hub/domus/internal/domain/climate"
+	domclimate "github.com/domus-hub/domus/internal/domain/climate_history"
 	"github.com/domus-hub/domus/internal/domain/dashboard"
 	"github.com/domus-hub/domus/internal/domain/device"
 	"github.com/domus-hub/domus/internal/domain/energy"
@@ -18,7 +19,6 @@ import (
 	"github.com/domus-hub/domus/internal/domain/helper"
 	"github.com/domus-hub/domus/internal/domain/history"
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
-	domclimate "github.com/domus-hub/domus/internal/domain/climate_history"
 	"github.com/domus-hub/domus/internal/domain/integration"
 	"github.com/domus-hub/domus/internal/domain/logbook"
 	domainmedicine "github.com/domus-hub/domus/internal/domain/medicine"
@@ -65,7 +65,7 @@ type Repositories struct {
 	Store                *StoreRepository
 	Templates            template_entity.Repository
 	Statistics           history.StatisticsRepository
-	ClimateHistory        domclimate.Repository
+	ClimateHistory       domclimate.Repository
 	TwoFactor            *TwoFactorRepository
 	BannedIPs            *BannedIPRepository
 	Zones                zone.Repository
@@ -128,7 +128,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Store:                NewStoreRepository(db),
 		Templates:            NewTemplateEntityRepository(db),
 		Statistics:           NewStatisticsRepository(db),
-		ClimateHistory:        NewClimateHistoryRepository(db),
+		ClimateHistory:       NewClimateHistoryRepository(db),
 		TwoFactor:            NewTwoFactorRepository(db),
 		BannedIPs:            NewBannedIPRepository(db),
 		Zones:                NewZoneRepository(db),
@@ -202,7 +202,7 @@ func NewRepositoriesWithPool(pool *DBPool) *Repositories {
 		Store:                NewStoreRepository(writeDB),
 		Templates:            NewTemplateEntityRepository(writeDB),
 		Statistics:           NewStatisticsRepository(writeDB, readDB),
-		ClimateHistory:        NewClimateHistoryRepository(writeDB, readDB),
+		ClimateHistory:       NewClimateHistoryRepository(writeDB, readDB),
 		TwoFactor:            NewTwoFactorRepository(writeDB),
 		BannedIPs:            NewBannedIPRepository(writeDB),
 		Zones:                NewZoneRepository(writeDB),
@@ -254,6 +254,9 @@ func (r *Repositories) WithCipher(c *crypto.EnvelopeCipher) *Repositories {
 	}
 	if homeRepo, ok := r.HomeCare.(*HomeCareRepository); ok && homeRepo != nil {
 		homeRepo.WithCipher(c)
+	}
+	if r.TwoFactor != nil {
+		r.TwoFactor.WithCipher(c)
 	}
 	return r
 }

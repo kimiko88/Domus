@@ -51,8 +51,19 @@ export const i18n = createI18n({
   }
 })
 
+function applyDocumentLanguage(lang: SupportedLanguage) {
+  // Screen readers pronounce by <html lang>; keep it in sync with the UI
+  // language instead of the static index.html value (W6).
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lang
+  }
+}
+
+applyDocumentLanguage(getSavedLanguage())
+
 export function setLanguage(lang: SupportedLanguage) {
   i18n.global.locale.value = lang
+  applyDocumentLanguage(lang)
   try {
     localStorage.setItem(STORAGE_KEY, lang)
   } catch {

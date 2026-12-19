@@ -10,6 +10,7 @@ import (
 	domauth "github.com/domus-hub/domus/internal/domain/auth"
 	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
+	"github.com/domus-hub/domus/internal/infrastructure/crypto"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +32,8 @@ func TestConsumeBackupCodeIsOneTime(t *testing.T) {
 		ID: "user-1", Username: "two_factor_user", PasswordHash: "test-hash",
 		Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now,
 	}))
-	repo := sqlite.NewTwoFactorRepository(db)
+	cipher, _ := crypto.NewEnvelopeCipher(make([]byte, 32))
+	repo := sqlite.NewTwoFactorRepository(db).WithCipher(cipher)
 	require.NoError(t, repo.Save(ctx, &domauth.TwoFactorConfig{
 		UserID: "user-1", Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true,
 		BackupCodes: []string{"ABCD-EFGH", "JKLM-NPQR"},
@@ -92,7 +94,8 @@ func TestClaimTOTPStepIsOneTime(t *testing.T) {
 	require.NoError(t, sqlite.Migrate(ctx, db))
 	now := time.Now().UTC()
 	require.NoError(t, sqlite.NewRepositories(db).Users.Create(ctx, &user.User{ID: "user-1", Username: "totp_user", PasswordHash: "x", Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now}))
-	repo := sqlite.NewTwoFactorRepository(db)
+	cipher, _ := crypto.NewEnvelopeCipher(make([]byte, 32))
+	repo := sqlite.NewTwoFactorRepository(db).WithCipher(cipher)
 	require.NoError(t, repo.Save(ctx, &domauth.TwoFactorConfig{UserID: "user-1", Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}))
 	claimed, err := repo.ClaimTOTPStep(ctx, "user-1", 100)
 	require.NoError(t, err)
@@ -106,4 +109,29 @@ func TestClaimTOTPStepIsOneTime(t *testing.T) {
 	claimed, err = repo.ClaimTOTPStep(ctx, "user-1", 101)
 	require.NoError(t, err)
 	assert.True(t, claimed)
+}
+
+func TestTOTPSecretsEncryptedAndLegacyMigrated(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "totp-enc.db"), WALMode: true, BusyTimeoutMs: 5000, MaxOpenConns: 1})
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, sqlite.Migrate(ctx, db))
+	now := time.Now().UTC()
+	require.NoError(t, sqlite.NewRepositories(db).Users.Create(ctx, &user.User{ID: "u1", Username: "u1", PasswordHash: "x", Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now}))
+	_, err = db.Exec(`INSERT INTO user_two_factor(user_id,secret,is_enabled,backup_codes,created_at,updated_at) VALUES('u1','LEGACYSECRET',1,'["CODE-1"]',?,?)`, now.Format(time.RFC3339), now.Format(time.RFC3339))
+	require.NoError(t, err)
+	cipher, _ := crypto.NewEnvelopeCipher(make([]byte, 32))
+	repo := sqlite.NewTwoFactorRepository(db).WithCipher(cipher)
+	require.NoError(t, repo.MigrateLegacySecrets(ctx))
+	require.NoError(t, repo.MigrateLegacySecrets(ctx))
+	var rawSecret, rawCodes string
+	require.NoError(t, db.QueryRow(`SELECT secret,backup_codes FROM user_two_factor WHERE user_id='u1'`).Scan(&rawSecret, &rawCodes))
+	require.NotContains(t, rawSecret, "LEGACYSECRET")
+	require.NotContains(t, rawCodes, "CODE-1")
+	cfg, err := repo.Get(ctx, "u1")
+	require.NoError(t, err)
+	require.Equal(t, "LEGACYSECRET", cfg.Secret)
+	require.Equal(t, []string{"CODE-1"}, cfg.BackupCodes)
+	require.Error(t, sqlite.NewTwoFactorRepository(db).Save(ctx, &domauth.TwoFactorConfig{UserID: "u1", Secret: "X"}))
 }

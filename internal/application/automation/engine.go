@@ -579,6 +579,9 @@ func (e *Engine) executeAction(
 			return nil
 		}
 		cfg := act.Repeat
+		if cfg.Count < 0 || cfg.Count > automation.MaxRepeatCount {
+			return fmt.Errorf("repeat count %d out of range", cfg.Count)
+		}
 		if cfg.Count > 0 {
 			for i := 0; i < cfg.Count; i++ {
 				if err := ctx.Err(); err != nil {
@@ -806,6 +809,9 @@ func (e *Engine) executeAction(
 		*actionLogs = append(*actionLogs, fmt.Sprintf("Service %s on %s", act.Service, act.TargetEntityKey))
 
 	case "delay":
+		if act.DelayMs < 0 || act.DelayMs > automation.MaxDelayMs {
+			return fmt.Errorf("delay_ms %d out of range", act.DelayMs)
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, toRef } from 'vue'
+import { getCurrentLanguage } from '../../locales'
 import { useI18n } from 'vue-i18n'
 import { useAssistantStore } from '../../stores/assistant'
 import { useNotificationsStore } from '../../stores/notifications'
@@ -179,7 +180,7 @@ function toggleVoiceListening() {
 
   try {
     recognition = new SpeechRecognition()
-    recognition.lang = 'it-IT'
+    recognition.lang = ({ it: 'it-IT', en: 'en-US', fr: 'fr-FR', es: 'es-ES', de: 'de-DE', ru: 'ru-RU' } as Record<string, string>)[getCurrentLanguage()] ?? 'it-IT'
     recognition.interimResults = false
     recognition.maxAlternatives = 1
 

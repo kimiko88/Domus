@@ -396,3 +396,12 @@ describe('Localization (i18n)', () => {
   })
 
 })
+
+describe('document language sync (W6)', () => {
+  it('updates <html lang> when the UI language changes', () => {
+    setLanguage('de')
+    expect(document.documentElement.lang).toBe('de')
+    setLanguage('it')
+    expect(document.documentElement.lang).toBe('it')
+  })
+})

@@ -13,14 +13,14 @@ import (
 
 // MaintenanceStats reports database footprint and WAL checkpoint metrics.
 type MaintenanceStats struct {
-	Timestamp      time.Time `json:"timestamp"`
-	DBSizeBytes    int64     `json:"db_size_bytes"`
-	WALSizeBytes   int64     `json:"wal_size_bytes"`
-	SHMSizeBytes   int64     `json:"shm_size_bytes"`
-	Checkpointed   bool      `json:"checkpointed"`
-	Busy           int       `json:"busy"`
-	LogPages       int       `json:"log_pages"`
-	CheckpointedPages int   `json:"checkpointed_pages"`
+	Timestamp         time.Time `json:"timestamp"`
+	DBSizeBytes       int64     `json:"db_size_bytes"`
+	WALSizeBytes      int64     `json:"wal_size_bytes"`
+	SHMSizeBytes      int64     `json:"shm_size_bytes"`
+	Checkpointed      bool      `json:"checkpointed"`
+	Busy              int       `json:"busy"`
+	LogPages          int       `json:"log_pages"`
+	CheckpointedPages int       `json:"checkpointed_pages"`
 }
 
 // MaintenanceConfig sets scheduling parameters for WAL checkpoint and storage optimization.
@@ -31,12 +31,16 @@ type MaintenanceConfig struct {
 
 // MaintenanceService manages scheduled checkpoints and flash wear protection.
 type MaintenanceService struct {
-	pool       *DBPool
-	cfg        MaintenanceConfig
-	mu         sync.Mutex
-	lastStats  *MaintenanceStats
-	shutdownCh chan struct{}
-	stopOnce   sync.Once
+	pool *DBPool
+	cfg  MaintenanceConfig
+	// checkpointMu serializes checkpoint runs; statsMu guards lastStats and
+	// lifecycle state separately so LastStats/Stop never block behind the
+	// checkpoint I/O.
+	checkpointMu sync.Mutex
+	statsMu      sync.Mutex
+	lastStats    *MaintenanceStats
+	shutdownCh   chan struct{}
+	running      bool
 }
 
 // NewMaintenanceService creates an instance of the SQLite maintenance service.
@@ -53,8 +57,8 @@ func NewMaintenanceService(pool *DBPool, cfg MaintenanceConfig) *MaintenanceServ
 
 // RunCheckpoint executes PRAGMA wal_checkpoint(TRUNCATE) and incremental optimization.
 func (m *MaintenanceService) RunCheckpoint(ctx context.Context) (MaintenanceStats, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.checkpointMu.Lock()
+	defer m.checkpointMu.Unlock()
 
 	stats := MaintenanceStats{
 		Timestamp: time.Now(),
@@ -82,7 +86,7 @@ func (m *MaintenanceService) RunCheckpoint(ctx context.Context) (MaintenanceStat
 		stats.Busy = busy
 		stats.LogPages = logPages
 		stats.CheckpointedPages = checkpointedPages
-		stats.Checkpointed = true
+		stats.Checkpointed = busy == 0
 	}
 
 	// Execute PRAGMA optimize for query planner efficiency
@@ -97,7 +101,10 @@ func (m *MaintenanceService) RunCheckpoint(ctx context.Context) (MaintenanceStat
 		}
 	}
 
-	m.lastStats = &stats
+	m.statsMu.Lock()
+	stored := stats
+	m.lastStats = &stored
+	m.statsMu.Unlock()
 	slog.Info("sqlite storage maintenance completed",
 		"busy", stats.Busy,
 		"log_pages", stats.LogPages,
@@ -109,15 +116,25 @@ func (m *MaintenanceService) RunCheckpoint(ctx context.Context) (MaintenanceStat
 	return stats, nil
 }
 
-// Start launches the background scheduler.
+// Start launches the background scheduler. It is idempotent and the service
+// can be started again after Stop.
 func (m *MaintenanceService) Start(ctx context.Context) {
+	m.statsMu.Lock()
+	if m.running {
+		m.statsMu.Unlock()
+		return
+	}
+	m.running = true
+	m.shutdownCh = make(chan struct{})
+	shutdownCh := m.shutdownCh
+	m.statsMu.Unlock()
 	go func() {
 		ticker := time.NewTicker(m.cfg.CheckpointInterval)
 		defer ticker.Stop()
 
 		for {
 			select {
-			case <-m.shutdownCh:
+			case <-shutdownCh:
 				return
 			case <-ctx.Done():
 				return
@@ -130,18 +147,27 @@ func (m *MaintenanceService) Start(ctx context.Context) {
 	}()
 }
 
-// Stop cleanly halts the maintenance scheduler.
+// Stop cleanly halts the maintenance scheduler. Safe to call repeatedly.
 func (m *MaintenanceService) Stop() {
-	m.stopOnce.Do(func() {
-		close(m.shutdownCh)
-	})
+	m.statsMu.Lock()
+	defer m.statsMu.Unlock()
+	if !m.running {
+		return
+	}
+	m.running = false
+	close(m.shutdownCh)
 }
 
-// LastStats returns the most recent checkpoint statistics.
+// LastStats returns a copy of the most recent checkpoint statistics, or nil
+// if no checkpoint has run yet.
 func (m *MaintenanceService) LastStats() *MaintenanceStats {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.lastStats
+	m.statsMu.Lock()
+	defer m.statsMu.Unlock()
+	if m.lastStats == nil {
+		return nil
+	}
+	clone := *m.lastStats
+	return &clone
 }
 
 // DirectCheckpoint is a helper to run an immediate checkpoint on an arbitrary *sql.DB.

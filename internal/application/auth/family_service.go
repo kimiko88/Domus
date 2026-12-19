@@ -59,7 +59,7 @@ func (s *Service) CreateFamilyInvite(ctx context.Context, creatorID string, role
 		return nil, fmt.Errorf("auth: failed to store invite: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    creatorID,
 		Action:     "family.invite_created",
@@ -67,7 +67,9 @@ func (s *Service) CreateFamilyInvite(ctx context.Context, creatorID string, role
 		TargetID:   invite.ID,
 		Payload:    fmt.Sprintf(`{"role":%q,"expires_at":%q}`, string(role), invite.ExpiresAt.Format(time.RFC3339)),
 		CreatedAt:  now,
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("auth: audit invite: %w", err)
+	}
 
 	return invite, nil
 }
@@ -110,14 +112,16 @@ func (s *Service) RevokeFamilyInvite(ctx context.Context, id string) error {
 		return fmt.Errorf("auth: failed to delete invite: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorSystem,
 		Action:     "family.invite_revoked",
 		TargetType: "family_invite",
 		TargetID:   id,
 		Payload:    "{}",
 		CreatedAt:  time.Now().UTC(),
-	})
+	}); err != nil {
+		return fmt.Errorf("auth: audit critical operation: %w", err)
+	}
 
 	return nil
 }
@@ -215,7 +219,7 @@ func (s *Service) RegisterWithInvite(
 		return nil, nil, fmt.Errorf("auth: create session: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    newUser.ID,
 		Action:     "family.member_joined",
@@ -223,7 +227,9 @@ func (s *Service) RegisterWithInvite(
 		TargetID:   newUser.ID,
 		Payload:    fmt.Sprintf(`{"username":%q,"role":%q,"invite_id":%q}`, newUser.Username, string(newUser.Role), invite.ID),
 		CreatedAt:  now,
-	})
+	}); err != nil {
+		return nil, nil, fmt.Errorf("auth: audit member joined: %w", err)
+	}
 
 	return newUser, session, nil
 }
@@ -269,7 +275,7 @@ func (s *Service) UpdateFamilyMemberRole(ctx context.Context, adminID, targetUse
 		return fmt.Errorf("auth: update role: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    adminID,
 		Action:     "family.role_updated",
@@ -277,7 +283,9 @@ func (s *Service) UpdateFamilyMemberRole(ctx context.Context, adminID, targetUse
 		TargetID:   targetUserID,
 		Payload:    fmt.Sprintf(`{"old_role":%q,"new_role":%q}`, string(target.Role), string(newRole)),
 		CreatedAt:  time.Now().UTC(),
-	})
+	}); err != nil {
+		return fmt.Errorf("auth: audit critical operation: %w", err)
+	}
 
 	return nil
 }
@@ -306,7 +314,7 @@ func (s *Service) UpdateFamilyMemberPermissions(ctx context.Context, adminID, ta
 	if err := s.userRepo.UpdatePermissions(ctx, targetUserID, permissions); err != nil {
 		return fmt.Errorf("auth: update member permissions: %w", err)
 	}
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    adminID,
 		Action:     "family.permissions_updated",
@@ -316,7 +324,9 @@ func (s *Service) UpdateFamilyMemberPermissions(ctx context.Context, adminID, ta
 			string(target.Role), len(permissions.AllowedAreaIDs), len(permissions.AllowedEntityIDs), len(permissions.AllowedViews),
 			permissions.CanControlDevices, permissions.CanManageAutomations, permissions.CanManageSettings, permissions.CanViewCameras),
 		CreatedAt: time.Now().UTC(),
-	})
+	}); err != nil {
+		return fmt.Errorf("auth: audit critical operation: %w", err)
+	}
 	return nil
 }
 
@@ -355,7 +365,7 @@ func (s *Service) RemoveFamilyMember(ctx context.Context, adminID, targetUserID 
 		return fmt.Errorf("auth: delete user: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    adminID,
 		Action:     "family.member_removed",
@@ -363,7 +373,9 @@ func (s *Service) RemoveFamilyMember(ctx context.Context, adminID, targetUserID 
 		TargetID:   targetUserID,
 		Payload:    fmt.Sprintf(`{"username":%q,"role":%q}`, target.Username, string(target.Role)),
 		CreatedAt:  time.Now().UTC(),
-	})
+	}); err != nil {
+		return fmt.Errorf("auth: audit critical operation: %w", err)
+	}
 
 	return nil
 }

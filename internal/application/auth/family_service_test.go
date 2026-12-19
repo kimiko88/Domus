@@ -102,13 +102,13 @@ func TestFamilyService_Lifecycle(t *testing.T) {
 
 	// 9b. Granular permissions are persisted and active sessions are revoked.
 	memberPermissions := &user.UserPermissions{
-		AllowedAreaIDs: []string{"kitchen"},
-		AllowedEntityIDs: []string{"light-kitchen"},
-		AllowedDashboardIDs: []string{},
-		AllowedViews: []string{"/", "/custom-dashboards"},
-		CanControlDevices: true,
+		AllowedAreaIDs:       []string{"kitchen"},
+		AllowedEntityIDs:     []string{"light-kitchen"},
+		AllowedDashboardIDs:  []string{},
+		AllowedViews:         []string{"/", "/custom-dashboards"},
+		CanControlDevices:    true,
 		CanManageAutomations: false,
-		CanViewCameras: false,
+		CanViewCameras:       false,
 	}
 	require.NoError(t, svc.UpdateFamilyMemberPermissions(ctx, admin.ID, operatorUser.ID, memberPermissions))
 	updatedOperator, err := repos.Users.GetByID(ctx, operatorUser.ID)

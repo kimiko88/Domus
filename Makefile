@@ -1,6 +1,6 @@
 # ─── Domus Makefile ────────────────────────────────────────────────────────────
 # Usage: make <target>
-# Requires: go ≥ 1.23, golangci-lint, docker
+# Requires: go ≥ 1.26.12 (see go.mod), golangci-lint, docker
 
 BINARY        := bin/domus
 CLI_BINARY    := bin/domus-cli

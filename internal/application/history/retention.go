@@ -50,7 +50,6 @@ func NewRetentionService(
 		auditRepo:   auditRepo,
 		autoRepo:    autoRepo,
 		cfg:         cfg,
-		stopCh:      make(chan struct{}),
 	}
 }
 
@@ -92,19 +91,31 @@ func (s *RetentionService) RunCleanup(ctx context.Context) (*PurgeSummary, error
 	return summary, nil
 }
 
+// DefaultRetentionInterval is used when Start is given a non-positive
+// interval instead of panicking in time.NewTicker.
+const DefaultRetentionInterval = 24 * time.Hour
+
 // Start begins a background ticker executing periodic retention purges.
+// Idempotent while running; the service can be started again after Stop.
 func (s *RetentionService) Start(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = DefaultRetentionInterval
+	}
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return
 	}
 	s.running = true
+	s.stopCh = make(chan struct{})
+	stopCh := s.stopCh
 	s.mu.Unlock()
 
 	go func() {
 		// Run initial cleanup pass on startup
-		if summary, err := s.RunCleanup(ctx); err == nil {
+		if summary, err := s.RunCleanup(ctx); err != nil {
+			slog.Error("initial retention cleanup failed", "error", err)
+		} else {
 			slog.Info("initial retention cleanup completed",
 				"state_purged", summary.StateHistoryPurged,
 				"audit_purged", summary.AuditLogPurged,
@@ -127,7 +138,7 @@ func (s *RetentionService) Start(ctx context.Context, interval time.Duration) {
 						"runs_purged", summary.AutomationRunsPurged,
 					)
 				}
-			case <-s.stopCh:
+			case <-stopCh:
 				return
 			case <-ctx.Done():
 				return
@@ -145,4 +156,5 @@ func (s *RetentionService) Stop() {
 	}
 	s.running = false
 	close(s.stopCh)
+	s.stopCh = nil
 }

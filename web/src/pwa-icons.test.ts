@@ -26,6 +26,16 @@ describe('PWA Icons & Manifest Configuration', () => {
     expect(maskable.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('has a single manifest source: static file, no generated duplicate (W5)', () => {
+    const viteConfig = fs.readFileSync(path.resolve(__dirname, '../vite.config.ts'), 'utf-8')
+    expect(viteConfig).toContain('manifest: false')
+    const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8')
+    expect(indexHtml).toContain('rel="manifest" href="/manifest.json"')
+    // Zoom must not be disabled (WCAG 1.4.4).
+    expect(indexHtml).not.toContain('user-scalable=no')
+    expect(indexHtml).not.toContain('maximum-scale')
+  })
+
   it('contains all required icon files in public/icons/', () => {
     const requiredIcons = [
       'icon-72x72.png',

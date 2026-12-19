@@ -29,7 +29,6 @@ func TestRateLimiter_AllowsWithinLimit(t *testing.T) {
 	assert.True(t, limiter.Allow(ip), "Attempt should be allowed after window expires")
 }
 
-
 func TestRateLimiterBoundsTrackedClientMemory(t *testing.T) {
 	limiter := auth.NewRateLimiter(1, time.Hour)
 	for i := 0; i < 10_000; i++ {

@@ -55,9 +55,20 @@ func main() {
 func run() int {
 	configPath := flag.String("config", "domus.toml", "Path to TOML configuration file")
 	flag.Parse()
+	configExplicit := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "config" {
+			configExplicit = true
+		}
+	})
 
-	// 1. Load configuration
-	cfg, err := config.Load(*configPath)
+	// 1. Load configuration. An explicitly named file must exist: a typo'd
+	// --config path must not silently boot with defaults (C16).
+	loadConfig := config.Load
+	if configExplicit {
+		loadConfig = config.LoadExplicit
+	}
+	cfg, err := loadConfig(*configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "domus: failed to load configuration: %v\n", err)
 		return 1
@@ -139,6 +150,10 @@ func run() int {
 		return 1
 	}
 	repos.WithCipher(envelopeCipher)
+	if err := repos.TwoFactor.MigrateLegacySecrets(context.Background()); err != nil {
+		slog.Error("failed to migrate legacy TOTP secrets; refusing to start", "error", err)
+		return 1
+	}
 	slog.Info("envelope encryption at rest initialized", "key_path", masterKeyPath)
 
 	hasher := crypto.NewArgon2Hasher(crypto.Argon2Params{
