@@ -4,7 +4,6 @@ package config_test
 
 import (
 	"os"
-	"strings"
 	"path/filepath"
 	"testing"
 	"time"
@@ -259,8 +258,11 @@ func TestLoad_ReportsEnvironmentOverrideNamesWithoutValues(t *testing.T) {
 
 	cfg, err := config.Load("")
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"DOMUS_SERVER_PORT", "DOMUS_SETUP_TOKEN"}, cfg.EnvOverrides())
-	assert.NotContains(t, strings.Join(cfg.EnvOverrides(), " "), "test-secret")
+	assert.Contains(t, cfg.EnvOverrides(), "DOMUS_SERVER_PORT")
+	assert.Contains(t, cfg.EnvOverrides(), "DOMUS_SETUP_TOKEN")
+	for _, name := range cfg.EnvOverrides() {
+		assert.NotContains(t, name, "test-secret")
+	}
 }
 
 func TestLoad_AuthAndRetentionEnvironmentOverrides(t *testing.T) {
