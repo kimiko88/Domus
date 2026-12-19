@@ -21,6 +21,10 @@ import (
 
 // Config is the root configuration for Domus.
 type Config struct {
+	// envOverrides records names (never values) of recognized environment
+	// overrides applied during Load. It is intentionally excluded from TOML.
+	envOverrides []string
+
 	Server    ServerConfig    `toml:"server"`
 	Database  DatabaseConfig  `toml:"database"`
 	Auth      AuthConfig      `toml:"auth"`
@@ -149,6 +153,13 @@ func (d Duration) MarshalText() ([]byte, error) {
 // not exist, yields built-in defaults; use LoadExplicit when the operator
 // named the file and a typo must not silently boot with defaults (C16).
 // Unknown TOML keys and malformed DOMUS_* values are errors, never ignored.
+// The final merged configuration is validated once, regardless of its source.
+// EnvOverrides returns the names of recognized DOMUS_* variables that
+// overrode file/default values. Values are deliberately never exposed.
+func (c Config) EnvOverrides() []string {
+	return append([]string(nil), c.envOverrides...)
+}
+
 func Load(path string) (Config, error) { return load(path, false) }
 
 // LoadExplicit is Load but a missing file is an error.
@@ -501,6 +512,28 @@ func applyEnvOverrides(cfg *Config) error {
 			return fmt.Errorf("environment DOMUS_AUTH_SESSION_TTL=%q is not a duration", v)
 		}
 		cfg.Auth.SessionTTL = Duration{Duration: duration}
+	}
+
+	// Record recognized overrides by name only. Never retain or log values:
+	// several variables contain credentials or other sensitive material.
+	for _, name := range []string{
+		"DOMUS_SERVER_HOST", "DOMUS_SERVER_PORT", "DOMUS_SERVER_COOKIE_SECURE",
+		"DOMUS_SERVER_WEB_DIR", "DOMUS_DATABASE_PATH", "DOMUS_DATABASE_WAL_MODE",
+		"DOMUS_LOG_LEVEL", "DOMUS_LOG_FORMAT", "DOMUS_LAN_ENABLED", "DOMUS_LAN_HOST",
+		"DOMUS_LAN_PORT", "DOMUS_LAN_MDNS_ENABLED", "DOMUS_LAN_TLS_CERT_FILE",
+		"DOMUS_LAN_TLS_KEY_FILE", "DOMUS_AUTH_SESSION_TTL",
+		"DOMUS_AUTH_RATE_LIMIT_LOGIN_PER_MIN", "DOMUS_RETENTION_STATE_HISTORY_DAYS",
+		"DOMUS_RETENTION_AUDIT_LOG_DAYS", "DOMUS_RETENTION_AUTOMATION_RUN_DAYS",
+		"DOMUS_PRESENCE_HOME_LATITUDE", "DOMUS_PRESENCE_HOME_LONGITUDE",
+		"DOMUS_PRESENCE_GEOFENCE_RADIUS_M", "DOMUS_PRESENCE_GEOFENCE_ENABLED",
+		"DOMUS_TRUSTED_PROXIES", "DOMUS_SETUP_TOKEN",
+		"DOMUS_LOAD_SHEDDING_ENABLED", "DOMUS_LOAD_SHEDDING_METER_ENTITY_KEY",
+		"DOMUS_LOAD_SHEDDING_MAX_POWER_WATTS", "DOMUS_LOAD_SHEDDING_RECOVERY_WATTS",
+		"DOMUS_LOAD_SHEDDING_PRIORITY_LOADS",
+	} {
+		if v, ok := os.LookupEnv(name); ok && v != "" {
+			cfg.envOverrides = append(cfg.envOverrides, name)
+		}
 	}
 	return nil
 }
