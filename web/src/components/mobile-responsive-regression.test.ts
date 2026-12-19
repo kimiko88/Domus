@@ -64,6 +64,14 @@ describe('global PWA viewport and modal overflow guardrails', () => {
     expect(styles).toContain('max-height: calc(100dvh - max(12px, env(safe-area-inset-top))')
   })
 
+  it('places modal overlays above the fixed mobile bottom navigation', () => {
+    const appShell = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
+    expect(appShell).toContain('.mobile-bottom-nav')
+    expect(appShell).toContain('z-index:1100')
+    expect(styles).toContain(':root .modal-backdrop')
+    expect(styles).toContain('z-index: 1200')
+  })
+
   it('keeps modal title and close control visible while modal content scrolls', () => {
     expect(styles).toContain(':root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header')
     expect(styles).toContain('position: sticky')
