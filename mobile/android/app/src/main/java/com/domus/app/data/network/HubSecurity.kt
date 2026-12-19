@@ -1,6 +1,7 @@
 package com.domus.app.data.network
 
 import okhttp3.OkHttpClient
+import java.net.Socket
 import java.net.URI
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -149,7 +150,9 @@ class PinnedHubTrustManager(
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) =
         check(chain, authType, null)
 
-    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: SSLSocket?) =
+    // X509ExtendedTrustManager's abstract socket overload takes java.net.Socket
+    // (not SSLSocket) on both Android and the JDK.
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) =
         check(chain, authType, socket?.inetAddress?.hostAddress)
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) =
@@ -158,7 +161,7 @@ class PinnedHubTrustManager(
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
         system.checkClientTrusted(chain, authType)
 
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: SSLSocket?) =
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) =
         system.checkClientTrusted(chain, authType)
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) =

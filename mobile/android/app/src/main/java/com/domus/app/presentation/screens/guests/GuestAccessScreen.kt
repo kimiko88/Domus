@@ -238,7 +238,7 @@ fun InviteCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text("Invito: Ruolo ${invite.role.replaceFirstChar { it.uppercase() }}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
-                        Text("Scadenza: ${invite.expiresAt ?: \"—\"}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                        Text("Scadenza: ${invite.expiresAt ?: "—"}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
                     }
                 }
 
