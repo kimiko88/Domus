@@ -58,11 +58,14 @@ type NVRCameraStats struct {
 	DetectionMs    int       `json:"detection_ms"`
 	TotalEvents24h int       `json:"total_events_24h"`
 	LastDetection  time.Time `json:"last_detection,omitempty"`
-	// Measured RTSP ingestion counters (zero when not ingesting).
+	// Measured RTSP ingestion + media counters (zero when not ingesting).
 	PacketsReceived uint64      `json:"packets_received"`
 	BytesReceived   uint64      `json:"bytes_received"`
 	Tracks          []RTSPTrack `json:"tracks,omitempty"`
 	LastPacketAt    time.Time   `json:"last_packet_at,omitempty"`
+	Media           MediaStats  `json:"media"`
+	WebRTCSessions  int         `json:"webrtc_sessions,omitempty"`
+	Recording       bool        `json:"recording,omitempty"`
 }
 
 // NVRSystemStatus contains aggregate metrics of the embedded NVR engine.
@@ -124,12 +127,17 @@ type NVRRepository interface {
 	GetEventClip(ctx context.Context, eventID string) (*EventClip, error)
 }
 
-// LocalNVR holds camera-zone/face/plate configuration and RTSP ingestion
-// sessions. Ingestion is real (see rtsp.go); recording, clip generation
-// and inference do not exist, so detection/clip operations fail closed
-// with ErrNotImplemented and status says so.
+// LocalNVR holds camera-zone/face/plate configuration and per-camera
+// media pipelines: RTSP ingestion (rtsp.go), H.264 depacketization
+// (h264.go), raw + fragmented-MP4 segment recording (recorder.go/mp4.go),
+// WebRTC live view (webrtc.go) and optional ffmpeg pixel decoding
+// (decode.go). Inference does not exist: detection/clip operations fail
+// closed with ErrNotImplemented and status says so.
 type LocalNVR struct {
 	sessions         map[string]*ingestionSession
+	webrtcCfg        WebRTCConfig
+	webrtcSessions   *webRTCSessions
+	pixelDecode      bool
 	mu               sync.RWMutex
 	service          *Service
 	bus              events.Bus
@@ -146,6 +154,9 @@ type LocalNVR struct {
 func NewLocalNVR(svc *Service, bus events.Bus) *LocalNVR {
 	return &LocalNVR{
 		sessions:         make(map[string]*ingestionSession),
+		webrtcCfg:        webRTCConfigFromEnv(),
+		webrtcSessions:   newWebRTCSessions(),
+		pixelDecode:      os.Getenv("DOMUS_NVR_PIXEL_DECODE") == "1",
 		service:          svc,
 		bus:              bus,
 		backend:          DetectHardwareBackend(),
@@ -185,6 +196,25 @@ func (n *LocalNVR) WithBackend(b InferenceBackend) *LocalNVR {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.backend = b
+	return n
+}
+
+// WithWebRTCConfig overrides ICE configuration (default: env, LAN host
+// candidates only).
+func (n *LocalNVR) WithWebRTCConfig(cfg WebRTCConfig) *LocalNVR {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.webrtcCfg = cfg
+	return n
+}
+
+// WithPixelDecode enables/disables ffmpeg pixel decoding for pipelines
+// started afterwards. Decoding also requires an ffmpeg binary; without
+// one, status reports pixel_decode=unavailable and no frames are faked.
+func (n *LocalNVR) WithPixelDecode(enabled bool) *LocalNVR {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.pixelDecode = enabled
 	return n
 }
 
@@ -346,6 +376,10 @@ type ingestionSession struct {
 	mu         sync.Mutex
 	session    *rtspSession
 	recorder   *segmentRecorder
+	pipeline   *mediaPipeline
+	cameraID   string
+	webrtc     *webRTCSessions
+	pixelDec   bool
 	reconnects uint64
 	done       chan struct{}
 	err        error
@@ -363,13 +397,24 @@ func (i *ingestionSession) stats() RTSPStats {
 	if i.recorder != nil {
 		st.Recording = true
 		st.RecordedBytes = i.recorder.Bytes()
+		st.MP4Segments = i.recorder.MP4Segments()
 	}
+	if i.pipeline != nil {
+		st.Media = i.pipeline.stats()
+	}
+	if i.webrtc != nil {
+		st.WebRTCSessions = i.webrtc.count(i.cameraID)
+	}
+	st.PixelDecode = pixelDecodeStatus(i.pixelDec)
 	return st
 }
 
 // StartIngestion opens a real RTSP session to the camera's stream URL and
-// counts interleaved RTP packets in the background. It does not record or
-// decode. Starting twice is a no-op returning current stats.
+// runs the media pipeline in the background: H.264 depacketization,
+// optional raw+MP4 segment recording (DOMUS_NVR_RECORD_DIR), optional
+// ffmpeg pixel decoding, WebRTC fan-out. Starting twice is a no-op
+// returning current stats. On stream failure it reconnects with backoff;
+// the pipeline (and its WebRTC subscribers) survives reconnects.
 func (n *LocalNVR) StartIngestion(ctx context.Context, cameraID string) (RTSPStats, error) {
 	cam, err := n.service.GetCamera(ctx, cameraID)
 	if err != nil {
@@ -384,41 +429,53 @@ func (n *LocalNVR) StartIngestion(ctx context.Context, cameraID string) (RTSPSta
 		n.mu.Unlock()
 		return stats, nil
 	}
+	pixelDecode := n.pixelDecode
 	n.mu.Unlock()
 
 	var recorder *segmentRecorder
 	if dir := os.Getenv("DOMUS_NVR_RECORD_DIR"); dir != "" {
 		days, _ := strconv.Atoi(os.Getenv("DOMUS_NVR_RETENTION_DAYS"))
 		maxMB, _ := strconv.ParseInt(os.Getenv("DOMUS_NVR_MAX_MB"), 10, 64)
-		rec, err := newSegmentRecorder(dir, cameraID, time.Duration(days)*24*time.Hour, maxMB<<20, 10*time.Minute)
+		spanMin, _ := strconv.Atoi(os.Getenv("DOMUS_NVR_SEGMENT_MINUTES"))
+		span := time.Duration(spanMin) * time.Minute
+		if span <= 0 {
+			span = 10 * time.Minute
+		}
+		rec, err := newSegmentRecorder(dir, cameraID, time.Duration(days)*24*time.Hour, maxMB<<20, span)
 		if err != nil {
 			return RTSPStats{}, err
 		}
 		recorder = rec
 	}
-	var onPacket func(RTSPTrack, []byte)
-	if recorder != nil {
-		onPacket = func(tr RTSPTrack, payload []byte) { _ = recorder.Write(tr, payload) }
+	var decoder *pixelDecoder
+	if pixelDecode {
+		// Missing ffmpeg is not fatal to ingestion/recording/WebRTC:
+		// status reports pixel_decode=unavailable instead.
+		decoder, _ = newPixelDecoder()
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	session, err := dialRTSP(dialCtx, cam.StreamURL, onPacket)
-	cancel()
-	if err != nil {
+	pipeline := newMediaPipeline(recorder, decoder)
+	cleanup := func() {
+		pipeline.close()
 		if recorder != nil {
 			_ = recorder.Close()
 		}
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	session, err := dialRTSP(dialCtx, cam.StreamURL, pipeline.onPacket)
+	cancel()
+	if err != nil {
+		cleanup()
 		return RTSPStats{}, err
 	}
+	pipeline.onSessionStart(session.tracks)
 	runCtx, runCancel := context.WithCancel(context.Background())
-	ing := &ingestionSession{cancel: runCancel, session: session, recorder: recorder, done: make(chan struct{})}
+	ing := &ingestionSession{cancel: runCancel, session: session, recorder: recorder, pipeline: pipeline, cameraID: cameraID, webrtc: n.webrtcSessions, pixelDec: pixelDecode, done: make(chan struct{})}
 	n.mu.Lock()
 	if existing, ok := n.sessions[cameraID]; ok {
 		n.mu.Unlock()
 		runCancel()
 		session.close()
-		if recorder != nil {
-			_ = recorder.Close()
-		}
+		cleanup()
 		return existing.stats(), nil
 	}
 	n.sessions[cameraID] = ing
@@ -446,11 +503,12 @@ func (n *LocalNVR) StartIngestion(ctx context.Context, cameraID string) (RTSPSta
 				backoff *= 2
 			}
 			dctx, dcancel := context.WithTimeout(runCtx, 15*time.Second)
-			next, derr := dialRTSP(dctx, cam.StreamURL, onPacket)
+			next, derr := dialRTSP(dctx, cam.StreamURL, pipeline.onPacket)
 			dcancel()
 			if derr != nil {
 				continue
 			}
+			pipeline.onSessionStart(next.tracks)
 			ing.mu.Lock()
 			ing.session = next
 			ing.reconnects++
@@ -477,6 +535,9 @@ func (n *LocalNVR) StopIngestion(cameraID string) bool {
 		cur.close()
 	}
 	<-ing.done
+	if ing.pipeline != nil {
+		ing.pipeline.close()
+	}
 	if ing.recorder != nil {
 		_ = ing.recorder.Close()
 	}
@@ -492,6 +553,36 @@ func (n *LocalNVR) IngestionStats(cameraID string) (RTSPStats, bool) {
 		return RTSPStats{}, false
 	}
 	return ing.stats(), true
+}
+
+// NegotiateWebRTC answers a browser SDP offer with a real pion/webrtc
+// session fed by the camera's depacketized H.264 samples. Authentication
+// and authorization are the HTTP layer's job (admin + camera-view); this
+// method additionally fails closed when there is no live H.264 media.
+func (n *LocalNVR) NegotiateWebRTC(ctx context.Context, cameraID, offerSDP string) (*WebRTCSessionResult, error) {
+	if _, err := n.service.GetCamera(ctx, cameraID); err != nil {
+		return nil, fmt.Errorf("nvr: camera not found: %w", err)
+	}
+	n.mu.RLock()
+	ing, ok := n.sessions[cameraID]
+	cfg := n.webrtcCfg
+	n.mu.RUnlock()
+	if !ok {
+		return nil, ErrNoActiveStream
+	}
+	return negotiateWebRTC(ctx, cfg, n.webrtcSessions, cameraID, ing.pipeline, offerSDP)
+}
+
+// LatestFrame returns the most recent ffmpeg-decoded RGB frame for a
+// camera, when pixel decoding is enabled and a frame has been decoded.
+func (n *LocalNVR) LatestFrame(cameraID string) (*DecodedFrame, bool) {
+	n.mu.RLock()
+	ing, ok := n.sessions[cameraID]
+	n.mu.RUnlock()
+	if !ok || ing.pipeline == nil || ing.pipeline.decoder == nil {
+		return nil, false
+	}
+	return ing.pipeline.decoder.LatestFrame()
 }
 
 // GetStatus returns NVR status with measured ingestion stats. Enabled/state
@@ -518,6 +609,10 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 			st.BytesReceived = stats.BytesReceived
 			st.Tracks = stats.Tracks
 			st.LastPacketAt = stats.LastPacketAt
+			st.Media = stats.Media
+			st.CurrentFPS = stats.Media.FPS
+			st.Recording = stats.Recording
+			st.WebRTCSessions = n.webrtcSessions.count(c.ID)
 			if elapsed := time.Since(stats.StartedAt).Seconds(); elapsed > 0 {
 				st.BitrateKbps = int(float64(stats.BytesReceived) * 8 / elapsed / 1000)
 			}
@@ -538,8 +633,8 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 	return NVRSystemStatus{
 		Enabled:          activeCount > 0,
 		State:            state,
-		Reason:           "RTSP ingestion with reconnect available per camera; segment recording when DOMUS_NVR_RECORD_DIR is set; clips, WebRTC decode and inference are not implemented",
-		Engine:           "Domus RTSP ingestion + optional segment recording (no decode/inference)",
+		Reason:           "RTSP ingestion with reconnect, H.264 depacketization, WebRTC live view and raw+MP4 segment recording (DOMUS_NVR_RECORD_DIR) per camera; pixel decode via ffmpeg when enabled/available; AI inference and event clips are not implemented",
+		Engine:           "Domus RTSP/H.264 pipeline + fMP4 recording + pion WebRTC (inference not implemented)",
 		TotalCameras:     len(cams),
 		ActiveStreams:    activeCount,
 		DetectionFPS:     0,

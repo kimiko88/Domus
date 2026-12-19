@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCameraService_RegisterAndWebRTCFailsClosed(t *testing.T) {
+func TestCameraService_RegisterAndWebRTCNoStreamFailsClosed(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 1})
 	repo := camera.NewMemoryRepository()
 	svc := camera.NewService(repo, bus)
@@ -24,9 +24,11 @@ func TestCameraService_RegisterAndWebRTCFailsClosed(t *testing.T) {
 	assert.Equal(t, "rtsp", string(cam.StreamType))
 	assert.False(t, cam.DetectionEnabled, "no inference runtime exists")
 
-	// No WebRTC media pipeline: negotiation fails closed, no fabricated SDP.
-	session, err := svc.NegotiateWebRTC(ctx, cam.ID, "v=0\r\no=- 12345 2 IN IP4 127.0.0.1\r\ns=-\r\n")
-	require.ErrorIs(t, err, camera.ErrNotImplemented)
+	// WebRTC lives on LocalNVR (media pipeline owner). Without an active
+	// ingestion stream, negotiation fails closed: no fabricated SDP.
+	nvr := camera.NewLocalNVR(svc, bus)
+	session, err := nvr.NegotiateWebRTC(ctx, cam.ID, "v=0\r\no=- 12345 2 IN IP4 127.0.0.1\r\ns=-\r\n")
+	require.ErrorIs(t, err, camera.ErrNoActiveStream)
 	assert.Nil(t, session)
 }
 

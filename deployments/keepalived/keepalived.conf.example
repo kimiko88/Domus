@@ -1,0 +1,34 @@
+# Domus HA VIP — adapt addresses/interface/priority per node, then run
+# keepalived OUTSIDE Domus (systemd service; needs CAP_NET_ADMIN).
+# The VIP lands only on the consensus leader: /health/leader returns 200
+# only with a fresh majority lease. Generate programmatically with
+# failover.GenerateKeepalivedConfig.
+
+vrrp_script chk_domus_leader {
+    script "/usr/bin/curl -fs --max-time 2 http://127.0.0.1:8080/health/leader"
+    interval 2
+    timeout 3
+    fall 2
+    rise 2
+    weight 0
+}
+
+vrrp_instance VI_DOMUS {
+    state BACKUP
+    nopreempt
+    interface eth0
+    virtual_router_id 51
+    priority 150          # preferred node highest; lower on the others
+    advert_int 1
+    # unicast_peer { 192.168.1.12 }   # if multicast is unavailable
+    authentication {
+        auth_type PASS
+        auth_pass changeme   # max 8 chars (VRRP limit)
+    }
+    virtual_ipaddress {
+        192.168.1.50/24
+    }
+    track_script {
+        chk_domus_leader
+    }
+}

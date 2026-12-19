@@ -33,7 +33,7 @@ func TestRepositoryRequiresHTTPSAndStableIDs(t *testing.T) {
 func TestSyncVerifiesEd25519IndexAndInstallVerifiesArtifactHash(t *testing.T) {
     publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
     require.NoError(t, err)
-    artifact := []byte("domus-wasm-module-fixture")
+    artifact := []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00} // empty valid WASM module
     artifactHash := sha256.Sum256(artifact)
 
     mux := http.NewServeMux()
@@ -137,4 +137,58 @@ func TestArtifactPathCannotEscapeInstallationRoot(t *testing.T) {
     _, err = svc.UninstallArtifact(context.Background(), "safe.plugin")
     require.Error(t, err)
     require.FileExists(t, outside)
+}
+
+func TestWasmArtifactRequiresSignedIndexAndAllowlistedImports(t *testing.T) {
+    // Module importing wasi sock_recv: valid WASM, hostile imports.
+    hostile := []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type ()->()
+        0x02, 0x1c, 0x01, 0x16} // import section, 1 import, module len 22
+    hostile = append(hostile, []byte("wasi_snapshot_preview1")...)
+    hostile = append(hostile, 0x09)
+    hostile = append(hostile, []byte("sock_recv")...)
+    hostile = append(hostile, 0x00, 0x00)
+    notWasm := []byte("not a wasm module at all")
+    empty := []byte{0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00}
+
+    cases := []struct {
+        name    string
+        artifact []byte
+        trusted bool
+        wantErr bool
+    }{
+        {"unsigned index rejected even when untrusted allowed", empty, false, true},
+        {"signed index but non-wasm artifact", notWasm, true, true},
+        {"signed index but wasi socket import", hostile, true, true},
+        {"signed index valid module", empty, true, false},
+    }
+    for _, tc := range cases {
+        t.Run(tc.name, func(t *testing.T) {
+            mux := http.NewServeMux()
+            server := httptest.NewTLSServer(mux)
+            defer server.Close()
+            mux.HandleFunc("/a.wasm", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(tc.artifact) })
+            sum := sha256.Sum256(tc.artifact)
+            repo := NewMemoryRepository()
+            svc, err := NewService(repo, Config{
+                AllowUntrustedRepositories: true, InstallRoot: t.TempDir(),
+                MaxArtifactBytes: 1 << 20, HTTPClient: server.Client(),
+            })
+            require.NoError(t, err)
+            require.NoError(t, repo.SaveSource(context.Background(), &Source{ID: "src", URL: server.URL, Enabled: true}))
+            require.NoError(t, repo.SavePackage(context.Background(), &Package{
+                ID: "acme.door", RepositoryID: "src", Type: "wasm_plugin", Runtime: "wasm",
+                Version: "1.0.0", Compatible: true, Trusted: tc.trusted,
+                Capabilities: []string{"events:read"},
+                Artifact: Artifact{URL: server.URL + "/a.wasm", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(tc.artifact))},
+            }))
+            installed, err := svc.InstallArtifact(context.Background(), "acme.door")
+            if tc.wantErr {
+                require.Error(t, err)
+            } else {
+                require.NoError(t, err)
+                require.FileExists(t, installed.InstalledPath)
+            }
+        })
+    }
 }

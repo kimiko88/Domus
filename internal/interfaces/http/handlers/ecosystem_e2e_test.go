@@ -264,7 +264,7 @@ func TestEcosystem_RealSQLite_E2E_Flow(t *testing.T) {
 		assert.Len(t, pkgs, 1)
 		assert.False(t, pkgs[0].Installed)
 
-		// WASM install fails closed: no sandbox runtime is bundled, so
+		// WASM install fails closed: catalog entry has no verified artifact, so
 		// it must not report success or mark the package installed.
 		req = httptest.NewRequest(http.MethodPost, "/api/v1/store/packages/pkg_aqara_cube/install", nil)
 		rr = httptest.NewRecorder()

@@ -114,9 +114,10 @@ func TestEcosystemHandler_CamerasAndWebRTC(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/cameras/"+camID+"/webrtc", bytes.NewReader(wraw))
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	// No WebRTC media pipeline exists: negotiation fails closed with 501
-	// instead of returning a fabricated SDP answer.
-	assert.Equal(t, http.StatusNotImplemented, rr.Code)
+	// WebRTC signaling requires authentication: unauthenticated requests
+	// get 401, never an SDP answer. (Authenticated flow with a live
+	// stream is covered by TestWebRTCSignaling_Auth401AndAuthenticatedAnswerWithMedia.)
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
 }
 
 func TestEcosystemHandler_TagsScan(t *testing.T) {

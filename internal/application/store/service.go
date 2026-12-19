@@ -239,10 +239,12 @@ func (s *Service) InstallPackage(ctx context.Context, packageID string) (*Packag
 		return nil, err
 	}
 	if p.Type == TypeWasmPlugin {
-		// No WASM/WASI sandbox runtime is bundled. Marking a package
-		// installed would be a fabricated success: fail closed until a
-		// runtime with CPU/memory/time/capability limits exists.
-		return nil, errors.New("store: WASM runtime unavailable (experimental): package cannot be installed or executed")
+		// A sandbox runtime exists (internal/plugins/wasm), but these
+		// catalog entries are metadata only: no artifact bytes and no
+		// pinned SHA-256/signature to verify. Installing from metadata
+		// alone would be a fabricated success, so fail closed; real
+		// WASM packages install through the signed marketplace catalog.
+		return nil, errors.New("store: WASM catalog entry has no verified artifact (pinned hash/signature required): install via the signed marketplace catalog")
 	}
 	now := time.Now().UTC()
 	p.Installed = true
@@ -266,7 +268,7 @@ func (s *Service) UninstallPackage(ctx context.Context, packageID string) (*Pack
 	return p, nil
 }
 
-// DefaultPackages returns curated Domus Store catalog entries. WASM entries are experimental catalog metadata only: no WASM runtime is bundled and InstallPackage rejects them.
+// DefaultPackages returns curated Domus Store catalog entries. WASM entries are catalog metadata only (no verified artifact/hash), so InstallPackage rejects them; installable WASM comes from the signed marketplace catalog.
 func DefaultPackages() []*Package {
 	return []*Package{
 		// 1. BESS Arbitrage (WASI, Verified)

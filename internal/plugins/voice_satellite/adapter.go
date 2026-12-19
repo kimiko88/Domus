@@ -21,6 +21,7 @@ import (
 	"time"
 
 	appassistant "github.com/domus-hub/domus/internal/application/assistant"
+	"github.com/domus-hub/domus/internal/plugins/wake"
 	"github.com/domus-hub/domus/internal/plugins/wyoming"
 )
 
@@ -30,20 +31,42 @@ const (
 	maxVoiceResponseBytes = 2 << 20
 )
 
-// Config controls ALSA capture, Wyoming wake detection, and the authenticated
+// Wake modes.
+const (
+	WakeModeLocal   = "local"   // on-device template model, no audio egress for wake
+	WakeModeWyoming = "wyoming" // external Wyoming service: audio leaves the device
+)
+
+// Config controls ALSA capture, wake detection, and the authenticated
 // Domus voice gateway. BearerToken is deliberately never logged.
+//
+// Egress is opt-in and explicit: Wyoming wake streaming requires
+// AllowWakeEgress, uploading the captured command requires
+// AllowCommandEgress. Without those flags the corresponding audio is
+// never sent, however the rest is configured.
 type Config struct {
-	SatelliteID     string
-	ServerURL       string
-	BearerToken     string
-	WakeAddress     string
-	WakeWords       []string
-	AudioDevice     string
-	SpeakerDevice   string
-	SampleRate      int
-	FrameDuration   time.Duration
-	SpeechThreshold float64
-	SilenceDuration time.Duration
+	SatelliteID string
+	ServerURL   string
+	BearerToken string
+	// WakeMode is "local" or "wyoming". Empty means local when
+	// LocalWakeModelPath is set, otherwise wyoming.
+	WakeMode string
+	// LocalWakeModelPath is the enrolled template model file
+	// (cmd/domus-wake-enroll). Required in local mode; a missing or
+	// invalid model fails construction (fail-closed).
+	LocalWakeModelPath string
+	// LocalWakeThreshold overrides the model threshold when > 0.
+	LocalWakeThreshold float64
+	AllowWakeEgress    bool
+	AllowCommandEgress bool
+	WakeAddress        string
+	WakeWords          []string
+	AudioDevice        string
+	SpeakerDevice      string
+	SampleRate         int
+	FrameDuration      time.Duration
+	SpeechThreshold    float64
+	SilenceDuration    time.Duration
 	// PrivacyMuteFile, when set and present on disk, hard-mutes the
 	// microphone: frames are discarded locally and never sent to the
 	// wake-word service or the hub. Intended for a hardware mute switch
@@ -57,16 +80,17 @@ type Config struct {
 }
 
 type VoiceSatelliteAdapter struct {
-	cfg       Config
-	endpoint  string
-	client    *http.Client
-	logger    *slog.Logger
-	mu        sync.RWMutex
-	running   bool
-	lastError string
-	cancel    context.CancelFunc
-	done      chan struct{}
-	muted     atomic.Bool
+	cfg          Config
+	wakeDetector *wake.Detector // local mode only
+	endpoint     string
+	client       *http.Client
+	logger       *slog.Logger
+	mu           sync.RWMutex
+	running      bool
+	lastError    string
+	cancel       context.CancelFunc
+	done         chan struct{}
+	muted        atomic.Bool
 }
 
 var _ interface {
@@ -92,8 +116,16 @@ func NewAdapter(cfg Config, logger *slog.Logger) (*VoiceSatelliteAdapter, error)
 	if cfg.BearerToken == "" || strings.ContainsAny(cfg.BearerToken, "\r\n") {
 		return nil, errors.New("voice satellite: a bearer token is required")
 	}
-	if _, _, err := netSplitHostPort(cfg.WakeAddress); err != nil {
-		return nil, fmt.Errorf("voice satellite: invalid Wyoming wake address: %w", err)
+	cfg.WakeMode = strings.ToLower(strings.TrimSpace(cfg.WakeMode))
+	if cfg.WakeMode == "" {
+		if strings.TrimSpace(cfg.LocalWakeModelPath) != "" {
+			cfg.WakeMode = WakeModeLocal
+		} else {
+			cfg.WakeMode = WakeModeWyoming
+		}
+	}
+	if cfg.WakeMode != WakeModeLocal && cfg.WakeMode != WakeModeWyoming {
+		return nil, fmt.Errorf("voice satellite: wake_mode must be %q or %q", WakeModeLocal, WakeModeWyoming)
 	}
 	if cfg.AudioDevice == "" {
 		cfg.AudioDevice = "default"
@@ -134,11 +166,43 @@ func NewAdapter(cfg Config, logger *slog.Logger) (*VoiceSatelliteAdapter, error)
 	if cfg.HTTPTimeout < time.Second || cfg.HTTPTimeout > 2*time.Minute {
 		return nil, errors.New("voice satellite: HTTP timeout must be between 1s and 2m")
 	}
-	if len(cfg.WakeWords) == 0 {
-		// No wake-word model is bundled with Domus (there is no included
-		// "Ehi Domus" model): the operator must name a model that their
-		// external Wyoming/openWakeWord service actually provides.
-		return nil, errors.New("voice satellite: wake_words must explicitly name at least one Wyoming wake-word model; Domus bundles no wake-word model")
+	var wakeDetector *wake.Detector
+	switch cfg.WakeMode {
+	case WakeModeLocal:
+		if cfg.WakeAddress != "" {
+			return nil, errors.New("voice satellite: wake_address must be empty in local wake mode (no wake audio egress)")
+		}
+		model, err := wake.LoadModelFile(cfg.LocalWakeModelPath)
+		if err != nil {
+			return nil, fmt.Errorf("voice satellite: local wake model: %w", err)
+		}
+		if cfg.LocalWakeThreshold != 0 {
+			if cfg.LocalWakeThreshold <= 0 || cfg.LocalWakeThreshold >= 1 {
+				return nil, errors.New("voice satellite: local wake threshold must be in (0, 1)")
+			}
+			model.ThresholdValue = cfg.LocalWakeThreshold
+		}
+		detector, err := wake.NewDetector(model, cfg.SampleRate)
+		if err != nil {
+			return nil, fmt.Errorf("voice satellite: local wake detector: %w", err)
+		}
+		wakeDetector = detector
+	case WakeModeWyoming:
+		if strings.TrimSpace(cfg.LocalWakeModelPath) != "" {
+			return nil, errors.New("voice satellite: local_wake_model_path set but wake_mode is wyoming")
+		}
+		if !cfg.AllowWakeEgress {
+			return nil, errors.New("voice satellite: Wyoming wake streaming sends microphone audio off-device; set allow_wake_egress=true to consent, or use wake_mode=local")
+		}
+		if _, _, err := netSplitHostPort(cfg.WakeAddress); err != nil {
+			return nil, fmt.Errorf("voice satellite: invalid Wyoming wake address: %w", err)
+		}
+		if len(cfg.WakeWords) == 0 {
+			// No wake-word model is bundled with Domus (there is no included
+			// "Ehi Domus" model): the operator must name a model that their
+			// external Wyoming/openWakeWord service actually provides.
+			return nil, errors.New("voice satellite: wake_words must explicitly name at least one Wyoming wake-word model; Domus bundles no wake-word model")
+		}
 	}
 	if cfg.PreRollDuration == 0 {
 		cfg.PreRollDuration = 500 * time.Millisecond
@@ -160,10 +224,11 @@ func NewAdapter(cfg Config, logger *slog.Logger) (*VoiceSatelliteAdapter, error)
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/api/v1/voice/process"
 	return &VoiceSatelliteAdapter{
-		cfg:      cfg,
-		endpoint: u.String(),
-		client:   &http.Client{Timeout: cfg.HTTPTimeout},
-		logger:   logger,
+		cfg:          cfg,
+		wakeDetector: wakeDetector,
+		endpoint:     u.String(),
+		client:       &http.Client{Timeout: cfg.HTTPTimeout},
+		logger:       logger,
 	}, nil
 }
 
@@ -324,8 +389,9 @@ func (a *VoiceSatelliteAdapter) run(ctx context.Context, done chan struct{}) {
 	}
 }
 
+var errWakeStreamFailed = errors.New("voice satellite: wake stream disconnected")
+
 func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) error {
-	wakeClient := wyoming.NewClient(wyoming.Config{WakeAddr: a.cfg.WakeAddress, Timeout: 5 * time.Second})
 	frameBytes := int(float64(a.cfg.SampleRate) * a.cfg.FrameDuration.Seconds() * 2)
 	// Single frame pump: every consumer reads from frames, so audio arriving
 	// while a command is processed/played back can be drained instead of
@@ -349,74 +415,20 @@ func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) err
 	}()
 	preRollFrames := int(a.cfg.PreRollDuration / a.cfg.FrameDuration)
 	var preRoll [][]byte
-	var timestampMS int64
 	for ctx.Err() == nil {
-		session, err := wakeClient.StartWakeSession(ctx, a.cfg.WakeWords, a.cfg.SampleRate)
+		name, err := a.waitWake(ctx, frames, frameErr, &preRoll, preRollFrames)
 		if err != nil {
-			a.setError(err)
-			if !sleepContext(ctx, 2*time.Second) {
-				return ctx.Err()
+			if errors.Is(err, errWakeStreamFailed) {
+				a.setError(err)
+				if !sleepContext(ctx, time.Second) {
+					return ctx.Err()
+				}
+				continue
 			}
-			continue
+			return err
 		}
 		a.setError(nil)
-		detected := false
-		sessionFailed := false
-		for !detected && !sessionFailed && ctx.Err() == nil {
-			frame, ok := <-frames
-			if !ok {
-				_ = session.Close()
-				return fmt.Errorf("read microphone PCM: %w", <-frameErr)
-			}
-			if a.PrivacyMuted() {
-				preRoll = nil // muted audio is discarded, never forwarded
-				continue
-			}
-			if preRollFrames > 0 {
-				preRoll = append(preRoll, frame)
-				if len(preRoll) > preRollFrames {
-					preRoll = preRoll[len(preRoll)-preRollFrames:]
-				}
-			}
-			if err := session.WriteAudioChunk(frame, timestampMS); err != nil {
-				sessionFailed = true
-				continue
-			}
-			timestampMS += a.cfg.FrameDuration.Milliseconds()
-			select {
-			case event, ok := <-session.Events():
-				if !ok {
-					sessionFailed = true
-					continue
-				}
-				if event.Err != nil {
-					if !errors.Is(event.Err, wyoming.ErrWakeNotDetected) {
-						a.logger.Warn("wake-word service stream error", "error", event.Err)
-					}
-					sessionFailed = true
-					continue
-				}
-				if event.Name != "" {
-					detected = true
-					a.logger.Info("wake word detected", "satellite_id", a.cfg.SatelliteID, "model", event.Name)
-				}
-			default:
-			}
-		}
-		_ = session.Close()
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if sessionFailed {
-			a.setError(errors.New("wake-word stream disconnected"))
-			if !sleepContext(ctx, time.Second) {
-				return ctx.Err()
-			}
-			continue
-		}
-		if !detected {
-			continue
-		}
+		a.logger.Info("wake word detected", "satellite_id", a.cfg.SatelliteID, "model", name, "wake_mode", a.cfg.WakeMode)
 		if a.PrivacyMuted() {
 			preRoll = nil
 			continue
@@ -454,6 +466,90 @@ func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) err
 		a.setError(nil)
 	}
 	return ctx.Err()
+}
+
+// waitWake consumes frames until the wake phrase is detected, keeping
+// the pre-roll ring current. Muted frames are discarded and never reach
+// the local detector or the Wyoming service.
+func (a *VoiceSatelliteAdapter) waitWake(ctx context.Context, frames <-chan []byte, frameErr <-chan error, preRoll *[][]byte, preRollFrames int) (string, error) {
+	pushPreRoll := func(frame []byte) {
+		if preRollFrames <= 0 {
+			return
+		}
+		*preRoll = append(*preRoll, frame)
+		if len(*preRoll) > preRollFrames {
+			*preRoll = (*preRoll)[len(*preRoll)-preRollFrames:]
+		}
+	}
+	if a.cfg.WakeMode == WakeModeLocal {
+		a.wakeDetector.Reset()
+		for ctx.Err() == nil {
+			frame, ok := <-frames
+			if !ok {
+				return "", fmt.Errorf("read microphone PCM: %w", <-frameErr)
+			}
+			if a.PrivacyMuted() {
+				*preRoll = nil
+				a.wakeDetector.SetMuted(true) // discards + clears buffers
+				continue
+			}
+			a.wakeDetector.SetMuted(false)
+			pushPreRoll(frame)
+			result, err := a.wakeDetector.PushPCM16(frame)
+			if err != nil {
+				return "", err
+			}
+			if result.Detected {
+				return result.Name, nil
+			}
+		}
+		return "", ctx.Err()
+	}
+
+	// Wyoming mode: construction already required AllowWakeEgress.
+	wakeClient := wyoming.NewClient(wyoming.Config{WakeAddr: a.cfg.WakeAddress, Timeout: 5 * time.Second})
+	session, err := wakeClient.StartWakeSession(ctx, a.cfg.WakeWords, a.cfg.SampleRate)
+	if err != nil {
+		a.logger.Warn("wake-word service unavailable", "error", err)
+		if !sleepContext(ctx, 2*time.Second) {
+			return "", ctx.Err()
+		}
+		return "", errWakeStreamFailed
+	}
+	defer func() { _ = session.Close() }()
+	var timestampMS int64
+	for ctx.Err() == nil {
+		frame, ok := <-frames
+		if !ok {
+			return "", fmt.Errorf("read microphone PCM: %w", <-frameErr)
+		}
+		if a.PrivacyMuted() {
+			*preRoll = nil // muted audio is discarded, never forwarded
+			continue
+		}
+		pushPreRoll(frame)
+		if err := session.WriteAudioChunk(frame, timestampMS); err != nil {
+			return "", errWakeStreamFailed
+		}
+		timestampMS += a.cfg.FrameDuration.Milliseconds()
+		select {
+		case event, ok := <-session.Events():
+			if !ok {
+				return "", errWakeStreamFailed
+			}
+			if event.Err != nil {
+				if !errors.Is(event.Err, wyoming.ErrWakeNotDetected) {
+					a.logger.Warn("wake-word service stream error", "error", event.Err)
+				}
+				return "", errWakeStreamFailed
+			}
+			if event.Name != "" {
+				return event.Name, nil
+			}
+		default:
+		}
+	}
+	return "", ctx.Err()
 }
 
 func (a *VoiceSatelliteAdapter) captureCommand(ctx context.Context, audio io.Reader, frameBytes int) ([]byte, bool, error) {
@@ -525,6 +621,9 @@ func (a *VoiceSatelliteAdapter) captureCommandFrames(ctx context.Context, frames
 }
 
 func (a *VoiceSatelliteAdapter) processCommand(ctx context.Context, pcm []byte) error {
+	if !a.cfg.AllowCommandEgress {
+		return errors.New("voice satellite: command audio egress not consented (allow_command_egress=false); command discarded")
+	}
 	if len(pcm) == 0 || len(pcm)%2 != 0 || len(pcm) > maxCommandAudioBytes {
 		return errors.New("voice satellite: captured PCM is empty, malformed or too large")
 	}
