@@ -52,7 +52,9 @@ func TestTariffOptimizer_SetScheduleAndEnforceMaximumPrice(t *testing.T) {
 		prices := make([]HourlyTariff, 24)
 		for hour := range prices {
 			price := 0.10
-			if hour == now.Hour() { price = currentPrice }
+			if hour == now.Hour() {
+				price = currentPrice
+			}
 			prices[hour] = HourlyTariff{Hour: hour, PricePerKWh: price}
 		}
 		return &DailyTariffSchedule{

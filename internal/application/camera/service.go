@@ -15,12 +15,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// ErrNotImplemented is returned by every streaming/recording/inference
-// operation. Domus has no RTSP ingestion, clip recording, WebRTC media
-// pipeline or inference runtime wired in production, so these operations
-// fail closed (HTTP 501) instead of returning fabricated SDP, clips or
-// thumbnails.
-var ErrNotImplemented = errors.New("camera: streaming/NVR not implemented (no RTSP ingestion, recording, WebRTC media pipeline or inference runtime is configured)")
+// ErrNotImplemented is returned by recording/WebRTC/inference operations.
+// RTSP ingestion exists (rtsp.go, packet counting only); clip recording,
+// WebRTC media and inference do not, so those operations fail closed
+// (HTTP 501) instead of returning fabricated SDP, clips or thumbnails.
+var ErrNotImplemented = errors.New("camera: not implemented (RTSP ingestion exists, but recording, WebRTC media pipeline and inference runtime are not configured)")
 
 type Repository interface {
 	SaveCamera(ctx context.Context, cam *camera.Camera) error
@@ -118,7 +117,8 @@ func NewService(repo Repository, bus events.Bus) *Service {
 func (s *Service) RegisterCamera(ctx context.Context, name, streamURL, snapshotURL string, areaID *string) (*camera.Camera, error) {
 	// Record only what was configured: the stream type is derived from the
 	// URL scheme and detection stays disabled until an inference runtime
-	// exists. Registering a camera does not start any stream.
+	// exists. Registering a camera does not start ingestion; that is an
+	// explicit operator action (POST /cameras/{id}/nvr/start).
 	streamType := camera.StreamType("")
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(streamURL)), "rtsp://") {
 		streamType = camera.StreamTypeRTSP

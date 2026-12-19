@@ -51,14 +51,14 @@ type DailyTariffSchedule struct {
 
 // FlexibleLoadRule defines an appliance that can be automatically scheduled in cheap hours.
 type FlexibleLoadRule struct {
-	EntityKey        string  `json:"entity_key"`      // e.g. "switch.ev_charger", "switch.water_heater"
-	Name             string  `json:"name"`            // Friendly name
-	RequiredHours    int     `json:"required_hours"`  // Number of hours needed per day (e.g. 3)
-	MaxPriceKWh      float64 `json:"max_price_kwh"`   // Maximum price; use -1 to disable, zero means free-only
+	EntityKey        string  `json:"entity_key"`         // e.g. "switch.ev_charger", "switch.water_heater"
+	Name             string  `json:"name"`               // Friendly name
+	RequiredHours    int     `json:"required_hours"`     // Number of hours needed per day (e.g. 3)
+	MaxPriceKWh      float64 `json:"max_price_kwh"`      // Maximum price; use -1 to disable, zero means free-only
 	PowerKW          float64 `json:"power_kw,omitempty"` // Configured average load power for cost estimation
-	ActiveNow        bool    `json:"active_now"`      // Whether load is currently turned on by optimizer
-	AutoSchedule     bool    `json:"auto_schedule"`   // True if Domus should toggle automatically
-	ScheduledHours   []int   `json:"scheduled_hours"` // Best hours chosen for today
+	ActiveNow        bool    `json:"active_now"`         // Whether load is currently turned on by optimizer
+	AutoSchedule     bool    `json:"auto_schedule"`      // True if Domus should toggle automatically
+	ScheduledHours   []int   `json:"scheduled_hours"`    // Best hours chosen for today
 	EstimatedCostEUR float64 `json:"estimated_cost_eur"`
 	SavingsPercent   float64 `json:"savings_percent"`
 }
@@ -194,9 +194,9 @@ func (o *TariffOptimizer) GenerateDailySchedule(t time.Time) *DailyTariffSchedul
 		MinPrice:      minP,
 		MaxPrice:      maxP,
 		CheapestHours: cheapestHours,
-		Source: "synthetic_estimate",
-		IsEstimate: true,
-		UpdatedAt: time.Now().UTC(),
+		Source:        "synthetic_estimate",
+		IsEstimate:    true,
+		UpdatedAt:     time.Now().UTC(),
 	}
 }
 
@@ -226,26 +226,41 @@ func (o *TariffOptimizer) SetTariffSchedule(schedule *DailyTariffSchedule) error
 		return copySchedule.HourlyPrices[i].Hour < copySchedule.HourlyPrices[j].Hour
 	})
 	copySchedule.CheapestHours = nil
-	type pricePoint struct { hour int; price float64 }
+	type pricePoint struct {
+		hour  int
+		price float64
+	}
 	points := make([]pricePoint, 0, 24)
 	var sum float64
 	copySchedule.MinPrice, copySchedule.MaxPrice = math.Inf(1), math.Inf(-1)
 	for i := range copySchedule.HourlyPrices {
 		hour := &copySchedule.HourlyPrices[i]
 		sum += hour.PricePerKWh
-		if hour.PricePerKWh < copySchedule.MinPrice { copySchedule.MinPrice = hour.PricePerKWh }
-		if hour.PricePerKWh > copySchedule.MaxPrice { copySchedule.MaxPrice = hour.PricePerKWh }
+		if hour.PricePerKWh < copySchedule.MinPrice {
+			copySchedule.MinPrice = hour.PricePerKWh
+		}
+		if hour.PricePerKWh > copySchedule.MaxPrice {
+			copySchedule.MaxPrice = hour.PricePerKWh
+		}
 		hour.IsNegative = hour.PricePerKWh <= 0
 		hour.IsCheapest, hour.IsExpensive = false, false
 		points = append(points, pricePoint{hour: hour.Hour, price: hour.PricePerKWh})
 	}
 	copySchedule.AveragePrice = sum / 24
 	sort.Slice(points, func(i, j int) bool { return points[i].price < points[j].price })
-	for i := 0; i < 4; i++ { copySchedule.CheapestHours = append(copySchedule.CheapestHours, points[i].hour) }
+	for i := 0; i < 4; i++ {
+		copySchedule.CheapestHours = append(copySchedule.CheapestHours, points[i].hour)
+	}
 	sort.Ints(copySchedule.CheapestHours)
-	for i := 0; i < 6; i++ { copySchedule.HourlyPrices[points[i].hour].IsCheapest = true }
-	for i := 18; i < 24; i++ { copySchedule.HourlyPrices[points[i].hour].IsExpensive = true }
-	if copySchedule.UpdatedAt.IsZero() { copySchedule.UpdatedAt = time.Now().UTC() }
+	for i := 0; i < 6; i++ {
+		copySchedule.HourlyPrices[points[i].hour].IsCheapest = true
+	}
+	for i := 18; i < 24; i++ {
+		copySchedule.HourlyPrices[points[i].hour].IsExpensive = true
+	}
+	if copySchedule.UpdatedAt.IsZero() {
+		copySchedule.UpdatedAt = time.Now().UTC()
+	}
 	o.mu.Lock()
 	o.schedule = &copySchedule
 	o.recalculateLoadPlansLocked()
@@ -291,7 +306,9 @@ func (o *TariffOptimizer) recalculateLoadPlansLocked() {
 		chosen := make([]int, 0, reqH)
 		var costSum float64
 		for i := 0; i < len(sorted) && len(chosen) < reqH; i++ {
-			if rule.MaxPriceKWh >= 0 && sorted[i].price > rule.MaxPriceKWh { continue }
+			if rule.MaxPriceKWh >= 0 && sorted[i].price > rule.MaxPriceKWh {
+				continue
+			}
 			chosen = append(chosen, sorted[i].hour)
 			costSum += sorted[i].price
 		}
@@ -375,14 +392,21 @@ func (o *TariffOptimizer) EvaluateCurrentHour(ctx context.Context) map[string]bo
 		o.schedule.Date == now.Format("2006-01-02") && len(o.schedule.HourlyPrices) == 24
 
 	for _, rule := range o.loads {
-		if !rule.AutoSchedule { continue }
+		if !rule.AutoSchedule {
+			continue
+		}
 		shouldBeActive := false
 		if scheduleTrusted {
 			for _, h := range rule.ScheduledHours {
-				if h == nowH { shouldBeActive = true; break }
+				if h == nowH {
+					shouldBeActive = true
+					break
+				}
 			}
 			currentPrice := o.schedule.HourlyPrices[nowH].PricePerKWh
-			if rule.MaxPriceKWh >= 0 && currentPrice > rule.MaxPriceKWh { shouldBeActive = false }
+			if rule.MaxPriceKWh >= 0 && currentPrice > rule.MaxPriceKWh {
+				shouldBeActive = false
+			}
 		}
 		previouslyActive := rule.ActiveNow
 		if previouslyActive != shouldBeActive {
@@ -395,16 +419,18 @@ func (o *TariffOptimizer) EvaluateCurrentHour(ctx context.Context) map[string]bo
 				continue
 			}
 			service := "turn_off"
-			if shouldBeActive { service = "turn_on" }
+			if shouldBeActive {
+				service = "turn_on"
+			}
 			err := o.bus.Publish(ctx, events.Event{
-				ID: uuid.NewString(),
-				Type: events.CommandRequested,
+				ID:         uuid.NewString(),
+				Type:       events.CommandRequested,
 				OccurredAt: time.Now().UTC(),
-				Source: "energy.tariff_optimizer",
+				Source:     "energy.tariff_optimizer",
 				Payload: map[string]any{
 					"entity_key": rule.EntityKey,
-					"service": service,
-					"params": map[string]any{"reason": fmt.Sprintf("dynamic_tariff_hour_%d", nowH)},
+					"service":    service,
+					"params":     map[string]any{"reason": fmt.Sprintf("dynamic_tariff_hour_%d", nowH)},
 				},
 			})
 			if err != nil {

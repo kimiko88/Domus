@@ -152,6 +152,31 @@ func (s *Service) requireScopedEntity(ctx context.Context, entityID string, doma
 	return ent, nil
 }
 
+// publishCommand emits the canonical CommandRequested contract (audit C07):
+// entity_key is the routing key integrations consume; the opaque entity_id
+// the cloud platforms address is carried alongside, never instead of it.
+func (s *Service) publishCommand(ctx context.Context, source, entityID, domain, service string, params map[string]any) error {
+	if s.bus == nil {
+		return nil
+	}
+	ent, err := s.entities.GetByID(ctx, entityID)
+	if err != nil {
+		return fmt.Errorf("entity %q not found", entityID)
+	}
+	return s.bus.Publish(ctx, events.Event{
+		ID:         uuid.NewString(),
+		Type:       events.CommandRequested,
+		OccurredAt: time.Now().UTC(),
+		Source:     source,
+		Payload: events.CommandPayload{
+			EntityKey: ent.EntityKey,
+			EntityID:  entityID,
+			Service:   service,
+			Params:    params,
+		}.Map(map[string]any{"domain": domain}),
+	})
+}
+
 // IsEnabled returns whether cloud voice integration is active.
 func (s *Service) IsEnabled() bool {
 	return s.enabled
@@ -488,19 +513,7 @@ func (s *Service) handleAlexaPower(ctx context.Context, dir cloud_assistant.Alex
 	}
 	domain := ent.Domain
 
-	if s.bus != nil {
-		_ = s.bus.Publish(ctx, events.Event{
-			ID:         uuid.NewString(),
-			Type:       events.CommandRequested,
-			OccurredAt: time.Now().UTC(),
-			Source:     "alexa",
-			Payload: map[string]any{
-				"entity_id": entID,
-				"domain":    domain,
-				"service":   serviceName,
-			},
-		})
-	}
+	_ = s.publishCommand(ctx, "alexa", entID, domain, serviceName, nil)
 
 	nowISO := time.Now().UTC().Format(time.RFC3339)
 	return &cloud_assistant.AlexaResponseEnvelope{
@@ -542,20 +555,7 @@ func (s *Service) handleAlexaBrightness(ctx context.Context, dir cloud_assistant
 	}
 	scaledBrightness := int(float64(payload.Brightness) * 2.55)
 
-	if s.bus != nil {
-		_ = s.bus.Publish(ctx, events.Event{
-			ID:         uuid.NewString(),
-			Type:       events.CommandRequested,
-			OccurredAt: time.Now().UTC(),
-			Source:     "alexa",
-			Payload: map[string]any{
-				"entity_id":  entID,
-				"domain":     "light",
-				"service":    "turn_on",
-				"brightness": scaledBrightness,
-			},
-		})
-	}
+	_ = s.publishCommand(ctx, "alexa", entID, "light", "turn_on", map[string]any{"brightness": scaledBrightness})
 
 	nowISO := time.Now().UTC().Format(time.RFC3339)
 	return &cloud_assistant.AlexaResponseEnvelope{
@@ -600,21 +600,8 @@ func (s *Service) handleAlexaThermostat(ctx context.Context, dir cloud_assistant
 		return nil, err
 	}
 
-	if s.bus != nil {
-		if err := s.bus.Publish(ctx, events.Event{
-			ID:         uuid.NewString(),
-			Type:       events.CommandRequested,
-			OccurredAt: time.Now().UTC(),
-			Source:     "alexa",
-			Payload: map[string]any{
-				"entity_id":   entID,
-				"domain":      "climate",
-				"service":     "set_temperature",
-				"temperature": targetCelsius,
-			},
-		}); err != nil {
-			return nil, err
-		}
+	if err := s.publishCommand(ctx, "alexa", entID, "climate", "set_temperature", map[string]any{"temperature": targetCelsius}); err != nil {
+		return nil, err
 	}
 
 	nowISO := time.Now().UTC().Format(time.RFC3339)
@@ -659,16 +646,8 @@ func (s *Service) handleAlexaThermostatMode(ctx context.Context, dir cloud_assis
 	if err := s.requireClimateMode(ctx, dir.Endpoint.EndpointID, mode); err != nil {
 		return nil, err
 	}
-	if s.bus != nil {
-		if err := s.bus.Publish(ctx, events.Event{
-			ID: uuid.NewString(), Type: events.CommandRequested, OccurredAt: time.Now().UTC(),
-			Source: "alexa", Payload: map[string]any{
-				"entity_id": dir.Endpoint.EndpointID, "domain": "climate",
-				"service": "set_hvac_mode", "hvac_mode": mode,
-			},
-		}); err != nil {
-			return nil, err
-		}
+	if err := s.publishCommand(ctx, "alexa", dir.Endpoint.EndpointID, "climate", "set_hvac_mode", map[string]any{"hvac_mode": mode}); err != nil {
+		return nil, err
 	}
 	return &cloud_assistant.AlexaResponseEnvelope{
 		Event: cloud_assistant.AlexaEvent{
@@ -957,19 +936,7 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 						return nil, err
 					}
 					domain := ent.Domain
-					if s.bus != nil {
-						_ = s.bus.Publish(ctx, events.Event{
-							ID:         uuid.NewString(),
-							Type:       events.CommandRequested,
-							OccurredAt: time.Now().UTC(),
-							Source:     "google_assistant",
-							Payload: map[string]any{
-								"entity_id": id,
-								"domain":    domain,
-								"service":   service,
-							},
-						})
-					}
+					_ = s.publishCommand(ctx, "google_assistant", id, domain, service, nil)
 				}
 
 			case "action.devices.commands.BrightnessAbsolute":
@@ -986,20 +953,7 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 				scaled := int(br * 2.55)
 
 				for _, id := range targetIDs {
-					if s.bus != nil {
-						_ = s.bus.Publish(ctx, events.Event{
-							ID:         uuid.NewString(),
-							Type:       events.CommandRequested,
-							OccurredAt: time.Now().UTC(),
-							Source:     "google_assistant",
-							Payload: map[string]any{
-								"entity_id":  id,
-								"domain":     "light",
-								"service":    "turn_on",
-								"brightness": scaled,
-							},
-						})
-					}
+					_ = s.publishCommand(ctx, "google_assistant", id, "light", "turn_on", map[string]any{"brightness": scaled})
 				}
 
 			case "action.devices.commands.ThermostatSetMode":
@@ -1015,16 +969,8 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 				}
 				states["thermostatMode"] = mode
 				for _, id := range targetIDs {
-					if s.bus != nil {
-						if err := s.bus.Publish(ctx, events.Event{
-							ID: uuid.NewString(), Type: events.CommandRequested, OccurredAt: time.Now().UTC(),
-							Source: "google_assistant", Payload: map[string]any{
-								"entity_id": id, "domain": "climate",
-								"service": "set_hvac_mode", "hvac_mode": mode,
-							},
-						}); err != nil {
-							return nil, err
-						}
+					if err := s.publishCommand(ctx, "google_assistant", id, "climate", "set_hvac_mode", map[string]any{"hvac_mode": mode}); err != nil {
+						return nil, err
 					}
 				}
 
@@ -1041,16 +987,8 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 				states["thermostatTemperatureSetpoint"] = temp
 
 				for _, id := range targetIDs {
-					if s.bus != nil {
-						if err := s.bus.Publish(ctx, events.Event{
-							ID: uuid.NewString(), Type: events.CommandRequested, OccurredAt: time.Now().UTC(),
-							Source: "google_assistant", Payload: map[string]any{
-								"entity_id": id, "domain": "climate",
-								"service": "set_temperature", "temperature": temp,
-							},
-						}); err != nil {
-							return nil, err
-						}
+					if err := s.publishCommand(ctx, "google_assistant", id, "climate", "set_temperature", map[string]any{"temperature": temp}); err != nil {
+						return nil, err
 					}
 				}
 			}

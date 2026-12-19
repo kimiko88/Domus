@@ -951,6 +951,31 @@ func (h *EcosystemHandler) GetNVRStatus(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, h.localNVR.GetStatus(r.Context()))
 }
 
+// StartNVRIngestion starts real RTSP ingestion (packet counting; no
+// recording/inference) for a camera.
+func (h *EcosystemHandler) StartNVRIngestion(w http.ResponseWriter, r *http.Request) {
+	if h.localNVR == nil {
+		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "nvr not initialized")
+		return
+	}
+	stats, err := h.localNVR.StartIngestion(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "RTSP_INGESTION_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+// StopNVRIngestion stops a camera's RTSP ingestion session.
+func (h *EcosystemHandler) StopNVRIngestion(w http.ResponseWriter, r *http.Request) {
+	if h.localNVR == nil {
+		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "nvr not initialized")
+		return
+	}
+	stopped := h.localNVR.StopIngestion(chi.URLParam(r, "id"))
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": stopped})
+}
+
 func (h *EcosystemHandler) GetCameraZones(w http.ResponseWriter, r *http.Request) {
 	cameraID := chi.URLParam(r, "id")
 	if h.localNVR == nil {
@@ -1174,6 +1199,10 @@ func (h *EcosystemHandler) PromoteNode(w http.ResponseWriter, r *http.Request) {
 		h.failoverSvc = appFailover.NewService("", appFailover.RoleSingleNode, "", nil)
 	}
 	if err := h.failoverSvc.PromoteToLeader("manual_http_request"); err != nil {
+		if errors.Is(err, appFailover.ErrLeaseHeld) {
+			writeError(w, http.StatusConflict, "FAILOVER_LEASE_HELD", err.Error())
+			return
+		}
 		writeError(w, http.StatusNotImplemented, "FAILOVER_NOT_IMPLEMENTED", err.Error())
 		return
 	}

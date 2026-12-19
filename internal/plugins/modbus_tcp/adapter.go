@@ -288,26 +288,26 @@ func (a *Adapter) processValue(ctx context.Context, reg RegisterMapping, val any
 				Type:       events.EntityStateChanged,
 				OccurredAt: time.Now().UTC(),
 				Source:     "modbus_tcp",
-				Payload: map[string]any{
-					"entity_id": reg.EntityKey,
+				Payload: events.StatePayload{
+					EntityKey: reg.EntityKey,
+					State:     stateStr,
+				}.Map(map[string]any{
 					"old_state": prevVal,
 					"new_state": val,
 					"unit":      reg.Unit,
 					"last_seen": time.Now().UTC().Format(time.RFC3339),
-				},
+				}),
 			})
 		}
 	}
 }
 
 func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) error {
-	payloadMap, ok := ev.Payload.(map[string]any)
+	parsed, ok := events.ParseCommand(ev.Payload)
 	if !ok {
 		return nil
 	}
-
-	entityID, _ := payloadMap["entity_id"].(string)
-	service, _ := payloadMap["service"].(string)
+	entityID, service := parsed.EntityKey, parsed.Service
 
 	var targetReg *RegisterMapping
 	for _, reg := range a.cfg.Registers {
@@ -324,6 +324,9 @@ func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) er
 	txID := a.client.NextTxID()
 
 	if targetReg.FunctionCode == FuncReadCoils || targetReg.DataType == TypeBool {
+		if service != "turn_on" && service != "turn_off" {
+			return fmt.Errorf("modbus_tcp: unsupported service %q for bool register %s", service, targetReg.EntityKey)
+		}
 		on := (service == "turn_on")
 		req := BuildWriteSingleCoil(txID, a.cfg.UnitID, targetReg.Address, on)
 		_, err := a.client.RoundTrip(ctx, req)
@@ -335,11 +338,15 @@ func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) er
 		return nil
 	}
 
-	if valNum, ok := payloadMap["value"].(float64); ok {
-		rawVal := uint16(valNum)
+	if valNum, ok := parsed.Params["value"].(float64); ok {
+		scaled := valNum
 		if targetReg.Scale > 0 {
-			rawVal = uint16(valNum / targetReg.Scale)
+			scaled = valNum / targetReg.Scale
 		}
+		if scaled < 0 || scaled > 65535 {
+			return fmt.Errorf("modbus_tcp: value %v out of uint16 range for %s", valNum, targetReg.EntityKey)
+		}
+		rawVal := uint16(scaled)
 		req := BuildWriteSingleRegister(txID, a.cfg.UnitID, targetReg.Address, rawVal)
 		_, err := a.client.RoundTrip(ctx, req)
 		if err != nil {

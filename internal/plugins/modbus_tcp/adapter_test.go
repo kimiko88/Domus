@@ -214,7 +214,8 @@ func TestModbusTCP_AdapterLifecycleAndPolling(t *testing.T) {
 		assert.Equal(t, "modbus_tcp", ev.Source)
 		pMap, ok := ev.Payload.(map[string]any)
 		require.True(t, ok)
-		assert.NotEmpty(t, pMap["entity_id"])
+		assert.NotEmpty(t, pMap["entity_key"])
+		assert.NotEmpty(t, pMap["state"])
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("timed out waiting for modbus polling state event")
 	}
@@ -224,10 +225,7 @@ func TestModbusTCP_AdapterLifecycleAndPolling(t *testing.T) {
 		ID:         "cmd-1",
 		Type:       events.CommandRequested,
 		OccurredAt: time.Now().UTC(),
-		Payload: map[string]any{
-			"entity_id": "switch.heat_pump_boost",
-			"service":   "turn_off",
-		},
+		Payload:    events.CommandPayload{EntityKey: "switch.heat_pump_boost", Service: "turn_off"}.Map(nil),
 	})
 	require.NoError(t, err)
 

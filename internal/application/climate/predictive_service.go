@@ -475,7 +475,6 @@ func (s *PredictiveService) TrainFromCycle(ctx context.Context, obs domclimate.T
 	return profile, nil
 }
 
-
 // validateThermalCycleObservation rejects implausible or incomplete manual samples
 // before they can contaminate the learned thermal model.
 func validateThermalCycleObservation(obs domclimate.ThermalCycleObservation) error {
@@ -507,10 +506,12 @@ func validateThermalCycleObservation(obs domclimate.ThermalCycleObservation) err
 	}
 	delta := obs.EndTemp - obs.StartTemp
 	if (obs.CycleType == "heating" && delta <= 0) || (obs.CycleType == "cooling" && delta >= 0) {
-		return fmt.Errorf("%s cycle must show a temperature %s", obs.CycleType, map[string]string{"heating":"increase", "cooling":"decrease"}[obs.CycleType])
+		return fmt.Errorf("%s cycle must show a temperature %s", obs.CycleType, map[string]string{"heating": "increase", "cooling": "decrease"}[obs.CycleType])
 	}
 	maxRate := 8.0
-	if obs.CycleType == "cooling" { maxRate = 3.0 }
+	if obs.CycleType == "cooling" {
+		maxRate = 3.0
+	}
 	if math.Abs(delta)/(float64(obs.DurationMinutes)/60) > maxRate {
 		return fmt.Errorf("observed temperature change exceeds the plausible %s rate", obs.CycleType)
 	}
@@ -519,7 +520,6 @@ func validateThermalCycleObservation(obs domclimate.ThermalCycleObservation) err
 	}
 	return nil
 }
-
 
 func (s *PredictiveService) readZoneTemperature(ctx context.Context, cfg *domclimate.PredictiveZoneConfig) (float64, error) {
 	if s.entityRepo == nil || cfg.TempSensorKey == "" {
@@ -745,12 +745,11 @@ func (s *PredictiveService) dispatchTRVSetpoint(ctx context.Context, trvKey stri
 }
 
 func (s *PredictiveService) handleEntityStateChanged(ctx context.Context, evt events.Event) error {
-	payload, ok := evt.Payload.(map[string]any)
+	st, ok := events.ParseState(evt.Payload)
 	if !ok {
 		return nil
 	}
-	entityKey, _ := payload["entity_id"].(string)
-	newState, _ := payload["new_state"].(string)
+	entityKey, newState := st.EntityKey, st.State
 	if entityKey == "" || newState == "" {
 		return nil
 	}

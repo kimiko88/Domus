@@ -36,7 +36,7 @@
 23. [Flashing Firmware USB da Browser (WebSerial)](#23-flashing-firmware-usb-da-browser-webserial)
 24. [Designer Visuale Automazioni a Flowchart (Node-RED Nativo)](#24-designer-visuale-automazioni-a-flowchart-node-red-nativo)
 25. [Ridondanza Hardware & High Availability Failover Dual-Hub](#25-ridondanza-hardware--high-availability-failover-dual-hub)
-26. [Satelliti Vocali Always-On Multi-Stanza ("Ehi Domus")](#26-satelliti-vocali-always-on-multi-stanza-ehi-domus)
+26. [Satelliti Vocali Multi-Stanza (wake-word esterna)](#26-satelliti-vocali-always-on-multi-stanza-ehi-domus)
 27. [Centrale Allarme Integrata (Alarm Control Panel)](#27-centrale-allarme-integrata-alarm-control-panel)
 28. [Accoppiamento LAN 1-Click & Catalogo Marchi Zero-Cloud](#28-accoppiamento-lan-1-click--catalogo-marchi-zero-cloud)
 29. [Lista della Spesa Familiare Condivisa](#29-lista-della-spesa-familiare-condivisa)
@@ -618,17 +618,17 @@ La sezione **Faccende** (`/chores`) organizza i compiti domestici e le scadenze:
 
 ---
 
-## 20. App Companion Native iOS e Android (Swift 6 & Jetpack Compose)
+## 20. App Companion Native iOS e Android (Swift & Jetpack Compose)
 
 Domus include companion app **100% native** per iOS e Android, progettate con architettura moderna per offrire massime prestazioni e zero dipendenze da framework ibridi o WebView:
 
-- **iOS Companion App (`mobile/ios`)**: Scritta in **Swift 6** e **SwiftUI**, supporta **WidgetKit** (widget per schermata home e blocco), **ActivityKit** (Live Activities per allarme e compiti in corso), **CarPlay** per il controllo rapido dell'apertura cancelli/garage dall'auto e integrazione **Face ID / Touch ID**.
+- **iOS Companion App (`mobile/ios`)**: Scritta in **Swift** e **SwiftUI**, supporta **WidgetKit** (widget per schermata home e blocco), **ActivityKit** (Live Activities per allarme e compiti in corso), **CarPlay** per il controllo rapido dell'apertura cancelli/garage dall'auto e integrazione **Face ID / Touch ID**.
 - **Android Companion App (`mobile/android`)**: Scritta in **Kotlin 2.x** e **Jetpack Compose**, include **Glance AppWidgets** per la home screen, **Quick Settings Tiles** (interruttori rapidi nella tendina di sistema), supporto **BiometricPrompt** e architettura MVI reattiva con StateFlow.
 
 ### Funzionalità di Rete e Sicurezza delle App Companion
 - **Discovery LAN Automatica via mDNS (`_domus._tcp.local`)**: All'apertura sulla stessa rete Wi-Fi domestica, l'app individua istantaneamente il server Domus Hub in pochi millisecondi.
 - **Doppio Trasporto & Fallback Remoto**: Connessione primaria a bassissima latenza via LAN con fallback automatico e trasparente su tunnel sicuro (HTTPS / WireGuard / Tailscale) quando ci si trova fuori casa.
-- **Zero Mock / Dati Real-Time**: Tutti i flussi dati (entità, telemetria, cronologia, consumi, faccende e lista della spesa) provengono direttamente dal Core via REST e WebSocket bidirezionale in tempo reale.
+- **Dati reali o vuoto**: le schermate mostrano solo dati del Core via REST/WebSocket; su errore o risultato vuoto restano vuote, senza dati campione mostrati come reali.
 - **Notifiche Push Native (APNs & FCM)**: Ricezione notifiche azionabili anche con app chiusa o in background, con canali prioritari e suoni critici per allarme e intrusioni.
 
 ---
@@ -643,7 +643,7 @@ La scadenza di una tariffa verificata provoca il tentativo di spegnimento dei ca
 
 ## 22. Videosorveglianza & Visione AI (Local NVR)
 
-Il repository contiene la gestione delle telecamere e la configurazione delle zone di movimento, ma **non una pipeline NVR attiva**: non c'è ingestione RTSP, registrazione di clip né streaming WebRTC; gli endpoint relativi rispondono `501` (fail-closed) invece di restituire clip o SDP fabbricati. **Anche l'inferenza ML non è attualmente disponibile in produzione.** I precedenti backend Coral, Hailo e CPU non eseguono ancora modelli reali; le risposte sintetiche e gli embedding derivati da hash sono stati rimossi.
+Domus offre **ingestione RTSP reale per telecamera** (`POST /api/v1/cameras/{id}/nvr/start`, autenticazione Basic/Digest, RTP interleaved su TCP) con contatori misurati di pacchetti/byte nello stato NVR. **Non** decodifica, non registra clip e non serve streaming WebRTC: quegli endpoint rispondono `501` (fail-closed) invece di restituire clip o SDP fabbricati. **Anche l'inferenza ML non è attualmente disponibile in produzione.** I precedenti backend Coral, Hailo e CPU non eseguono ancora modelli reali; le risposte sintetiche e gli embedding derivati da hash sono stati rimossi.
 
 Fino all'integrazione di un vero runtime e di modelli versionati:
 - il backend AI segnala esplicitamente `unavailable`;
@@ -686,16 +686,16 @@ Oltre al costruttore di regole dichiarativo a blocchi, Domus integra un designer
 
 ## 25. Ridondanza Hardware & High Availability Failover Dual-Hub
 
-**La High Availability a doppio hub è attualmente disabilitata.** Non sono collegati in produzione Keepalived/VIP, replica WAL, invio heartbeat al peer né fencing: lo stato failover riporta `disabled` e promozione/heartbeat falliscono in modo esplicito (fail-closed) finché un'implementazione HA reale e verificata non sarà configurata. Non fare affidamento su Domus per continuità automatica del servizio.
+**Base HA opt-in (heartbeat/lease/fencing), non alta disponibilità completa.** Impostando `DOMUS_FAILOVER_PEER_URL`, `DOMUS_FAILOVER_HEARTBEAT_TOKEN` e `DOMUS_FAILOVER_LEASE_PATH`, gli hub si scambiano heartbeat e la leadership è un lease con epoch di fencing monotoni: la promozione avviene solo acquisendo il lease e un nodo "fenced" si dimette. **Non** ci sono Keepalived/VIP né replica WAL, e il lease coordina solo nodi che condividono il file di lease (stesso host o storage condiviso): non è un protocollo di consenso. Senza configurazione lo stato riporta `disabled` e le operazioni falliscono in modo esplicito. Non fare affidamento su Domus per continuità automatica del servizio.
 
 ---
 
 
-## 26. Satelliti Vocali Always-On Multi-Stanza ("Ehi Domus")
+## 26. Satelliti Vocali Multi-Stanza (wake-word esterna)
 
 Domus espone API e componenti per integrare client/satelliti audio distribuiti nelle stanze (ad esempio Raspberry Pi Zero 2 W o ESP32-S3-BOX-3). L'hub non rende automaticamente always-on un microfono collegato: il client, il firmware di acquisizione e il rilevamento wake-word vanno predisposti e verificati separatamente:
 
-- **Wake-Word Locale "Ehi Domus"**: Il riconoscimento della parola chiave avviene interamente a bordo del satellite tramite modello locale ultra-leggero, senza inviare audio continuo sulla rete.
+- **Wake-word esterna richiesta**: Domus non include nessun modello wake-word (nessun modello "Ehi Domus" incluso). Il satellite invia i frame audio a un servizio Wyoming/openWakeWord fornito dall'operatore, e `wake_words` deve nominare esplicitamente un modello che quel servizio fornisce. È disponibile un privacy mute software/file che scarta l'audio localmente.
 - **Invio audio autenticato via HTTP**: Dopo la wake-word, il client satellite invia il campione PCM mono a 16 kHz al gateway `POST /api/v1/voice/process`; l'hub lo trascrive con Whisper e passa il testo all'assistente Domus.
 - **Risoluzione Spaziale del Contesto**: Se dici *"Accendi la luce"* al satellite situato in Cucina, Domus sa automaticamente da quale stanza proviene la richiesta e accende la luce della Cucina, senza dover specificare il nome della stanza.
 - **Pulsante Privacy Hardware**: I satelliti supportano un interruttore di disattivazione fisica del microfono con indicatore LED di stato rosso per garantire riservatezza assoluta.
@@ -750,12 +750,11 @@ La centrale allarme integra sensori e attuatori compatibili per fornire funzioni
 
 Per i dispositivi con protocollo locale supportato, l'aggiunta può avvenire senza account cloud del produttore. La compatibilità dipende da modello, generazione, firmware, protocollo e driver disponibili:
 
-- **Scansione Automatica LAN**: Domus ascolta i pacchetti mDNS, SSDP e broadcast di rete per individuare i dispositivi appena collegati al Wi-Fi.
+- **Scansione Automatica LAN**: Domus interroga mDNS (DNS-SD) e SSDP sulla rete locale e identifica i candidati con probe HTTP; la discovery non attraversa VLAN o isolamento client Wi-Fi. TP-Link Kasa/Tapo, Nanoleaf e Yeelight **non** sono implementati né rilevati automaticamente.
 - **Supporto Marchi Nativo**:
   - **Shelly (Gen1, Gen2, Gen3)**: Controllo via protocollo CoAP o RPC locale su porta 80.
   - **Philips Hue Bridge**: Rilevamento bridge locale via SSDP e associazione con pressione del pulsante fisico.
-  - **TP-Link Kasa & Tapo**: Comunicazione crittografata locale su porta 9999 senza cloud TP-Link.
-  - **Nanoleaf & Yeelight**: Protocolli API Open locali per barre e pannelli luminosi.
+  - **WLED, Tasmota, Sonoff LAN**: controllo locale via HTTP.
   - **Tuya Local**: Accoppiamento diretto basato sulle chiavi locali per prese, termostati e interruttori Smart Life.
 - **Associazione guidata**: quando la discovery identifica un dispositivo supportato, la procedura può proporre l'associazione e la creazione delle entità disponibili. Verifica sempre le capacità rilevate e assegna il dispositivo alla stanza corretta.
 
@@ -1169,7 +1168,7 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 | **VeSync Cloud** | `GET /api/v1/integrations/vesync/status` · `PUT /api/v1/integrations/vesync/config` · `GET /api/v1/integrations/vesync/devices` · `POST /api/v1/integrations/vesync/devices/{id}/commands` · `POST /api/v1/integrations/vesync/disconnect` |
 | **Midea SmartHome locale** | `GET /api/v1/integrations/midea/status` · `POST /api/v1/integrations/midea/discovery/scan` · `GET /api/v1/integrations/midea/devices` · `POST /api/v1/integrations/midea/devices` · `POST /api/v1/integrations/midea/devices/{id}/refresh` · `POST /api/v1/integrations/midea/devices/{id}/commands` · `DELETE /api/v1/integrations/midea/devices/{id}` |
 | **Energia & Tariffe** | `GET /api/v1/energy/tariffs` · `GET /api/v1/energy/dynamic-tariffs` · `PUT /api/v1/energy/flexible-loads` · `POST /api/v1/energy/evaluate-tariffs` |
-| **Telecamere & NVR** | `GET /api/v1/cameras` · `GET /api/v1/cameras/nvr/status` · `POST /api/v1/cameras/{id}/webrtc` · `GET /api/v1/cameras/events` |
+| **Telecamere & NVR** | `GET /api/v1/cameras` · `GET /api/v1/cameras/nvr/status` · `POST /api/v1/cameras/{id}/nvr/start` · `POST /api/v1/cameras/{id}/nvr/stop` · `POST /api/v1/cameras/{id}/webrtc` (501) · `GET /api/v1/cameras/events` |
 | **Firmware & Flasher** | `GET /api/v1/ota/devices` · `GET /api/v1/ota/flasher/catalog` · `POST /api/v1/ota/flasher/provision` |
 | **Alta Disponibilità** | `GET /api/v1/system/failover/status` · `POST /api/v1/system/failover/promote` |
 | **Assistente Vocale** | `POST /api/v1/assistant/chat` · `GET /api/v1/assistant/satellites` · `POST /api/v1/assistant/satellites` |

@@ -123,13 +123,11 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 
 // handleEntityStateChanged processes sensor temperature updates and window contact changes.
 func (s *Service) handleEntityStateChanged(ctx context.Context, evt events.Event) error {
-	payload, ok := evt.Payload.(map[string]any)
+	st, ok := events.ParseState(evt.Payload)
 	if !ok {
 		return nil
 	}
-
-	entityID, _ := payload["entity_id"].(string)
-	newState, _ := payload["new_state"].(string)
+	entityID, newState := st.EntityKey, st.State
 	if entityID == "" || newState == "" {
 		return nil
 	}

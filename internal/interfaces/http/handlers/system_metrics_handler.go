@@ -7,8 +7,15 @@ import (
 
 	"github.com/domus-hub/domus/internal/domain/device"
 	"github.com/domus-hub/domus/internal/domain/entity"
+	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 )
+
+// BusMetricsProvider exposes event-bus counters (drops must be visible to
+// operators, audit C06). Implemented by eventbus.MemoryBus.
+type BusMetricsProvider interface {
+	Metrics() eventbus.Metrics
+}
 
 // WSClientCounter exposes client connection count from the WebSocket hub.
 type WSClientCounter interface {
@@ -21,6 +28,13 @@ type SystemMetricsHandler struct {
 	repos         *sqlite.Repositories
 	wsCounter     WSClientCounter
 	mqttConnected bool
+	busMetrics    BusMetricsProvider
+}
+
+// WithBusMetrics attaches event-bus counters to the metrics response.
+func (h *SystemMetricsHandler) WithBusMetrics(p BusMetricsProvider) *SystemMetricsHandler {
+	h.busMetrics = p
+	return h
 }
 
 // NewSystemMetricsHandler constructs a SystemMetricsHandler.
@@ -79,6 +93,9 @@ func (h *SystemMetricsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		"mqtt_connected": h.mqttConnected,
 		"ws_clients":     wsClients,
 		"db_size_bytes":  dbSizeBytes,
+	}
+	if h.busMetrics != nil {
+		resp["event_bus"] = h.busMetrics.Metrics()
 	}
 
 	writeJSON(w, http.StatusOK, resp)
