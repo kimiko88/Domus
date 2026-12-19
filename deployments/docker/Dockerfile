@@ -39,7 +39,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-arm64} \
     -o /bin/domus-cli ./cmd/domus-cli
 
 # ─── Stage 3: Minimal Distroless / Hardened Runtime ───────────────────────────
-FROM alpine:3.23 AS runtime
+FROM alpine:3.25 AS runtime
 
 RUN apk add --no-cache ca-certificates tzdata poppler-utils tesseract-ocr tesseract-ocr-data-ita tesseract-ocr-data-eng \
     && addgroup -g 1000 domus \
