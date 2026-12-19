@@ -57,6 +57,13 @@ describe('global PWA viewport and modal overflow guardrails', () => {
     expect(styles).toContain('overflow-x: auto')
   })
 
+  it('keeps tall mobile modals below the safe-area top instead of centering them off-screen', () => {
+    expect(styles).toContain(':root .modal-backdrop {')
+    expect(styles).toContain('align-items: flex-start')
+    expect(styles).toContain('margin-block: auto')
+    expect(styles).toContain('max-height: calc(100dvh - max(12px, env(safe-area-inset-top))')
+  })
+
   it('keeps modal title and close control visible while modal content scrolls', () => {
     expect(styles).toContain(':root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header')
     expect(styles).toContain('position: sticky')

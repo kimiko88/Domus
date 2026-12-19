@@ -750,11 +750,23 @@ a:hover {
   }
 }
 
-/* Keep modal titles and close controls visible while the modal body scrolls.
-   Mobile bottom sheets can be taller than the visual viewport (or auto-scroll
-   when a field receives focus); a sticky header prevents the title/X from
-   disappearing above the scrollport. */
+/* Mobile modal positioning and header visibility.
+   A centered flex item taller than the viewport can overflow in both
+   directions, leaving the top (including the title/close button) unreachable.
+   Start the flex layout at the safe-area edge and use auto block margins:
+   short dialogs remain vertically centered, while tall dialogs start at the
+   top safe area and scroll within their own bounded surface. */
 @media (max-width: 768px) {
+  :root .modal-backdrop {
+    align-items: flex-start;
+  }
+
+  :root .modal-backdrop > :is(.modal-dialog, .modal-card) {
+    margin-block: auto;
+    max-height: calc(100vh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  }
+
   :root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header {
     position: sticky;
     top: 0;
