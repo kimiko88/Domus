@@ -4,6 +4,7 @@ package config_test
 
 import (
 	"os"
+	"strings"
 	"path/filepath"
 	"testing"
 	"time"
@@ -241,6 +242,25 @@ func TestLoad_RejectsInvalidConfiguredGeofence(t *testing.T) {
 	_, err := config.Load("")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid presence home coordinates")
+}
+
+
+func TestLoad_RejectsSessionTTLAboveMaximumFromEnvironment(t *testing.T) {
+	t.Setenv("DOMUS_AUTH_SESSION_TTL", "4320h")
+
+	_, err := config.Load("")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "auth.session_ttl must not exceed")
+}
+
+func TestLoad_ReportsEnvironmentOverrideNamesWithoutValues(t *testing.T) {
+	t.Setenv("DOMUS_SERVER_PORT", "7777")
+	t.Setenv("DOMUS_SETUP_TOKEN", "test-secret-that-must-not-be-logged")
+
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"DOMUS_SERVER_PORT", "DOMUS_SETUP_TOKEN"}, cfg.EnvOverrides())
+	assert.NotContains(t, strings.Join(cfg.EnvOverrides(), " "), "test-secret")
 }
 
 func TestLoad_AuthAndRetentionEnvironmentOverrides(t *testing.T) {
