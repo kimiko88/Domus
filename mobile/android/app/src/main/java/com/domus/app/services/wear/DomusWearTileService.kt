@@ -4,6 +4,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.IBinder
 import com.domus.app.data.network.DomusApiClient
+import com.domus.app.data.network.HubEndpointPolicy
+import com.domus.app.data.storage.SharedPreferencesTokenStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +52,8 @@ class DomusWearTileService : Service() {
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val apiClient = DomusApiClient()
+    private val tokenStorage by lazy { SharedPreferencesTokenStorage(applicationContext) }
+    private val apiClient by lazy { DomusApiClient(pinStore = tokenStorage) }
 
     private val _complicationState = MutableStateFlow(WearComplicationData())
     val complicationState: StateFlow<WearComplicationData> = _complicationState.asStateFlow()
@@ -68,9 +71,12 @@ class DomusWearTileService : Service() {
     fun triggerWearScene(scene: WearQuickScene, onComplete: ((Boolean) -> Unit)? = null) {
         scope.launch {
             try {
+                val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+                    tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
+                ) ?: throw IllegalStateException("Nessun hub HTTPS accoppiato")
                 apiClient.callService(
-                    baseUrl = "http://192.168.1.100:8080",
-                    token = null,
+                    baseUrl = baseUrl,
+                    token = tokenStorage.getToken(),
                     domain = "scene",
                     service = scene.actionService,
                     entityId = scene.entityId

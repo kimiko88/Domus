@@ -19,7 +19,7 @@ class DiscoverAndConnectUseCaseTest {
 
         val fakeConnectionRepo = object : ConnectionRepository {
             override val connectionFlow: Flow<ServerConnection> = flowOf(ServerConnection())
-            override suspend fun discoverLocalHub(timeoutMs: Long): String = "http://192.168.1.100:8080"
+            override suspend fun discoverLocalHub(timeoutMs: Long): String = "https://192.168.1.50:8081"
             override suspend fun connect(targetMode: TransportMode?): Result<Unit> {
                 connectedMode = targetMode
                 return Result.success(Unit)
@@ -27,7 +27,12 @@ class DiscoverAndConnectUseCaseTest {
             override suspend fun disconnect() {}
             override suspend fun setEndpoints(localAddress: String?, remoteAddress: String?) {}
             override fun getCurrentConnection(): ServerConnection {
-                return ServerConnection(mode = connectedMode ?: TransportMode.DISCONNECTED, isConnected = true)
+                // Already paired with the discovered hub (fingerprint confirmed).
+                return ServerConnection(
+                    mode = connectedMode ?: TransportMode.DISCONNECTED,
+                    activeUrl = "https://192.168.1.50:8081",
+                    isConnected = true
+                )
             }
         }
 
@@ -47,7 +52,11 @@ class DiscoverAndConnectUseCaseTest {
             override suspend fun discoverLocalHub(timeoutMs: Long): String? = null
             override suspend fun connect(targetMode: TransportMode?): Result<Unit> {
                 connectedMode = targetMode
-                return Result.success(Unit)
+                return if (targetMode == TransportMode.LOCAL_LAN) {
+                    Result.failure(IllegalStateException("Nessun hub accoppiato"))
+                } else {
+                    Result.success(Unit)
+                }
             }
             override suspend fun disconnect() {}
             override suspend fun setEndpoints(localAddress: String?, remoteAddress: String?) {}

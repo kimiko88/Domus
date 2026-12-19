@@ -4,10 +4,56 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var (
+	containerNameRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-_]{0,63}$`)
+	pinnedImageRegex   = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$`)
+	containerUserRegex = regexp.MustCompile(`^[0-9]{1,10}(:[0-9]{1,10})?$`)
+)
+
+// validateContainerConfig enforces SEC-05 runtime invariants before any ctr
+// invocation: digest-pinned image, no host network unless explicitly allowed
+// by a trusted caller, mount sources/targets that cannot inject ctr mount
+// options (no commas), and a numeric non-root-by-default user.
+func validateContainerConfig(name string, cfg ContainerConfig) error {
+	if !containerNameRegex.MatchString(name) {
+		return fmt.Errorf("invalid container name %q", name)
+	}
+	if !pinnedImageRegex.MatchString(cfg.Image) {
+		return fmt.Errorf("image %q is not digest-pinned (repo@sha256:<digest> required)", cfg.Image)
+	}
+	if cfg.NetworkMode == "host" && !cfg.AllowHostNetwork {
+		return fmt.Errorf("host networking requires explicit operator approval")
+	}
+	switch cfg.NetworkMode {
+	case "", "bridge", "none", "host":
+	default:
+		return fmt.Errorf("invalid network mode %q", cfg.NetworkMode)
+	}
+	if cfg.User != "" && !containerUserRegex.MatchString(cfg.User) {
+		return fmt.Errorf("invalid container user %q (numeric uid[:gid] required)", cfg.User)
+	}
+	for _, m := range cfg.Mounts {
+		if !filepath.IsAbs(m.Source) || strings.ContainsAny(m.Source, ",\x00\n\r") {
+			return fmt.Errorf("invalid mount source %q", m.Source)
+		}
+		if err := validateMountTarget(m.Target); err != nil {
+			return err
+		}
+	}
+	for k := range cfg.Environment {
+		if !envKeyRegex.MatchString(k) {
+			return fmt.Errorf("invalid environment variable name %q", k)
+		}
+	}
+	return nil
+}
 
 // ContainerdRuntime manages containers via containerd's control interface.
 type ContainerdRuntime struct {
@@ -35,15 +81,21 @@ func (c *ContainerdRuntime) args(subcmd string, extra ...string) []string {
 
 // EnsureContainer pulls the image and creates the container if not present.
 func (c *ContainerdRuntime) EnsureContainer(ctx context.Context, name string, cfg ContainerConfig) error {
+	if err := validateContainerConfig(name, cfg); err != nil {
+		return err
+	}
 	// Check if container already exists
 	checkCmd := exec.CommandContext(ctx, c.ctrBin, c.args("container", "info", name)...)
 	if err := checkCmd.Run(); err == nil {
 		return fmt.Errorf("container %s already exists; uninstall it before reinstalling so runtime settings cannot remain stale", name)
 	}
 
-	// Pull image if necessary
+	// Pull the digest-pinned image; failures are propagated (SEC-05) so a
+	// stale/local image is never silently substituted.
 	pullCmd := exec.CommandContext(ctx, c.ctrBin, c.args("image", "pull", cfg.Image)...)
-	_ = pullCmd.Run()
+	if out, err := pullCmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("image pull failed (%w): %s", err, strings.TrimSpace(string(out)))
+	}
 
 	// Prepare create arguments
 	createArgs := c.args("container", "create")
@@ -77,8 +129,18 @@ func (c *ContainerdRuntime) EnsureContainer(ctx context.Context, name string, cf
 			"--cpu-quota", strconv.FormatInt(cpuQuota, 10),
 		)
 	}
-	// Use the runtime's default seccomp profile for app containers.
-	createArgs = append(createArgs, "--seccomp")
+	// SEC-05 hardening: seccomp, all capabilities dropped, no new
+	// privileges, and a non-root user unless explicitly configured.
+	user := cfg.User
+	if user == "" {
+		user = "65534:65534"
+	}
+	createArgs = append(createArgs,
+		"--seccomp",
+		"--cap-drop", "ALL",
+		"--no-new-privs",
+		"--user", user,
+	)
 	if cfg.NetworkMode == "host" {
 		createArgs = append(createArgs, "--net-host")
 	}

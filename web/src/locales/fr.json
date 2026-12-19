@@ -2730,7 +2730,10 @@
     "createAdminError": "Impossible de créer le compte administrateur",
     "usernamePlaceholder": "Nom d’utilisateur",
     "passwordPlaceholder": "Au moins 8 caractères",
-    "confirmPasswordPlaceholder": "Répétez le mot de passe"
+    "confirmPasswordPlaceholder": "Répétez le mot de passe",
+    "setupToken": "Jeton d'installation à usage unique",
+    "setupTokenPlaceholder": "Jeton affiché par l'installateur",
+    "setupTokenHint": "Requis lors de la création du premier administrateur depuis un autre appareil du réseau ; laissez vide uniquement sur le hub lui-même."
   },
   "alarm": {
     "title": "Centrale d'Alarme Intégrée",

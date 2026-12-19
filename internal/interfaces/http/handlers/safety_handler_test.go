@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/domus-hub/domus/internal/application/safety"
+	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,14 +59,14 @@ func (m *mockSafetyRepo) ClearIncident(ctx context.Context, alertID, clearedBy, 
 func TestSafetyHandler(t *testing.T) {
 	repo := &mockSafetyRepo{
 		valves: []safety.ValveRegistration{
-			{ID: "valve-main", Type: safety.ValveWater, Name: "Main Water Valve", Location: "Basement"},
+			{ID: "valve-main", Type: safety.ValveWater, Name: "Main Water Valve", Location: "Basement", EntityKey: "switch.water_valve"},
 		},
 		incidents: []map[string]any{
 			{"alert_id": "inc-1", "hazard": "water_leak"},
 		},
 	}
 
-	svc := safety.NewService(nil).WithRepository(repo)
+	svc := safety.NewService(eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})).WithRepository(repo)
 	h := NewSafetyHandler(svc)
 
 	r := chi.NewRouter()
@@ -96,7 +97,7 @@ func TestSafetyHandler(t *testing.T) {
 	})
 
 	t.Run("RegisterValve", func(t *testing.T) {
-		body := bytes.NewReader([]byte(`{"id":"valve-gas-1","type":"gas","name":"Kitchen Gas","location":"Kitchen"}`))
+		body := bytes.NewReader([]byte(`{"id":"valve-gas-1","type":"gas","name":"Kitchen Gas","location":"Kitchen","entity_key":"switch.gas_valve"}`))
 		req := httptest.NewRequest(http.MethodPost, "/valves", body)
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
@@ -122,6 +123,11 @@ func TestSafetyHandler(t *testing.T) {
 		var res safety.EmergencyResult
 		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &res))
 		assert.True(t, res.Success)
+		assert.False(t, res.Simulated)
+		// Bus dispatch is not a physical closure confirmation.
+		assert.Equal(t, "unconfirmed_command_dispatch", res.Confirmation)
+		assert.Equal(t, []string{"valve-main"}, res.ValvesCommanded)
+		assert.Empty(t, res.ValvesClosed)
 	})
 
 	t.Run("ResetEmergency", func(t *testing.T) {

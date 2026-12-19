@@ -8,8 +8,10 @@ package config
 import (
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -31,11 +33,14 @@ type Config struct {
 
 // ServerConfig holds HTTP server settings.
 type ServerConfig struct {
-	Host         string `toml:"host"`
-	Port         int    `toml:"port"`
-	CookieSecure bool   `toml:"cookie_secure"`
+	Host         string          `toml:"host"`
+	Port         int             `toml:"port"`
+	CookieSecure bool            `toml:"cookie_secure"`
 	WebDir       string          `toml:"web_dir"`
 	LAN          LANServerConfig `toml:"lan"`
+	// TrustedProxies lists peer IPs/CIDRs allowed to assert
+	// X-Forwarded-Proto (SEC-02). Empty means the header is never trusted.
+	TrustedProxies []string `toml:"trusted_proxies"`
 }
 
 // LANServerConfig enables a separate HTTPS listener for trusted home networks.
@@ -65,11 +70,14 @@ type DatabaseConfig struct {
 
 // AuthConfig holds authentication and session settings.
 type AuthConfig struct {
-	SessionTTL           Duration `toml:"session_ttl"`
-	RateLimitLoginPerMin int      `toml:"rate_limit_login_per_min"`
-	Argon2Time           uint32   `toml:"argon2_time"`
-	Argon2Memory         uint32   `toml:"argon2_memory"`
-	Argon2Threads        uint8    `toml:"argon2_threads"`
+	SessionTTL Duration `toml:"session_ttl"`
+	// SetupToken is the one-time first-boot setup token (SEC-01), normally
+	// supplied via DOMUS_SETUP_TOKEN. Never log it.
+	SetupToken           string `toml:"-"`
+	RateLimitLoginPerMin int    `toml:"rate_limit_login_per_min"`
+	Argon2Time           uint32 `toml:"argon2_time"`
+	Argon2Memory         uint32 `toml:"argon2_memory"`
+	Argon2Threads        uint8  `toml:"argon2_threads"`
 }
 
 // PresenceConfig configures the physical home location used for geofencing and solar calculations.
@@ -133,6 +141,9 @@ func Load(path string) (Config, error) {
 	}
 
 	applyEnvOverrides(&cfg)
+	if err := validateAuthConfig(&cfg); err != nil {
+		return Config{}, err
+	}
 	if err := validatePresenceConfig(cfg.Presence); err != nil {
 		return Config{}, err
 	}
@@ -149,7 +160,7 @@ func defaults() Config {
 			Host:         "0.0.0.0",
 			Port:         8080,
 			CookieSecure: false,
-			LAN: LANServerConfig{Host: "0.0.0.0", Port: 8081},
+			LAN:          LANServerConfig{Host: "0.0.0.0", Port: 8081},
 		},
 		Database: DatabaseConfig{
 			Path:          "./data/domus.db",
@@ -158,7 +169,7 @@ func defaults() Config {
 			MaxOpenConns:  1,
 		},
 		Auth: AuthConfig{
-			SessionTTL:           Duration{90 * 24 * time.Hour},
+			SessionTTL:           Duration{7 * 24 * time.Hour}, // SEC-02: bounded by default, 30d hard max
 			RateLimitLoginPerMin: 10,
 			Argon2Time:           1,
 			Argon2Memory:         64 * 1024, // 64 MiB
@@ -180,6 +191,42 @@ func defaults() Config {
 	}
 }
 
+// MaxSessionTTL is the hard ceiling for session lifetime (SEC-02).
+const MaxSessionTTL = 30 * 24 * time.Hour
+
+func validateAuthConfig(cfg *Config) error {
+	if cfg.Auth.SessionTTL.Duration <= 0 {
+		return fmt.Errorf("auth.session_ttl must be positive")
+	}
+	if cfg.Auth.SessionTTL.Duration > MaxSessionTTL {
+		// Fail closed on absurd lifetimes instead of silently honouring them.
+		return fmt.Errorf("auth.session_ttl must not exceed %s", MaxSessionTTL)
+	}
+	for _, proxy := range cfg.Server.TrustedProxies {
+		proxy = strings.TrimSpace(proxy)
+		if net.ParseIP(proxy) == nil {
+			if _, _, err := net.ParseCIDR(proxy); err != nil {
+				return fmt.Errorf("server.trusted_proxies entry %q is not an IP or CIDR", proxy)
+			}
+		}
+	}
+	return nil
+}
+
+// SecurityWarnings returns loud operator warnings for insecure-but-supported
+// configurations (SEC-02). Callers must log every entry at startup.
+func (c Config) SecurityWarnings() []string {
+	var warnings []string
+	host := strings.TrimSpace(c.Server.Host)
+	loopbackOnly := host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
+	if !loopbackOnly && !c.Server.CookieSecure {
+		warnings = append(warnings, "SECURITY: server listens on "+host+" over plain HTTP with cookie_secure=false; session cookies can be sniffed on the network. Enable HTTPS (LAN listener or trusted reverse proxy), set cookie_secure=true, and never expose this port beyond a trusted LAN/Tailscale.")
+	}
+	if !loopbackOnly && strings.TrimSpace(c.Auth.SetupToken) == "" {
+		warnings = append(warnings, "SECURITY: DOMUS_SETUP_TOKEN is not set; first-boot setup is loopback-only until an admin exists. Set a >=32 character one-time setup token to provision from the LAN.")
+	}
+	return warnings
+}
 
 // validateLANServerConfig ensures the optional LAN endpoint uses HTTPS and secure cookies.
 func validateLANServerConfig(server ServerConfig) error {
@@ -274,6 +321,17 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.Logging.Format = v
 	}
 
+	if v := os.Getenv("DOMUS_SETUP_TOKEN"); v != "" {
+		cfg.Auth.SetupToken = v
+	}
+	if v := os.Getenv("DOMUS_TRUSTED_PROXIES"); v != "" {
+		cfg.Server.TrustedProxies = nil
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				cfg.Server.TrustedProxies = append(cfg.Server.TrustedProxies, part)
+			}
+		}
+	}
 	if v := os.Getenv("DOMUS_AUTH_SESSION_TTL"); v != "" {
 		if duration, err := time.ParseDuration(v); err == nil && duration > 0 {
 			cfg.Auth.SessionTTL = Duration{Duration: duration}

@@ -21,9 +21,13 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
         self.webSocketClient = webSocketClient
         self.tokenStorage = tokenStorage
 
-        let savedLocal = UserDefaults.standard.string(forKey: "domus_local_endpoint")
-            ?? UserDefaults.standard.string(forKey: "domus_server_url")
-        let savedRemote = UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+        let savedLocal = HubEndpointPolicy.normalizeSecureEndpoint(
+            UserDefaults.standard.string(forKey: "domus_local_endpoint")
+                ?? UserDefaults.standard.string(forKey: "domus_server_url")
+        )
+        let savedRemote = HubEndpointPolicy.normalizeSecureEndpoint(
+            UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+        )
         self.localAddress = savedLocal
         self.remoteAddress = savedRemote
     }
@@ -35,13 +39,11 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
     }
 
     public func discoverLocalHub(timeoutSeconds: Double) async -> String? {
+        // mDNS is unauthenticated: return the candidate for the pairing UI
+        // only. It is saved (trusted) after the user confirms the hub
+        // certificate fingerprint and logs in; never auto-saved here.
         let found = await mdnsEngine.discoverLocalHub(timeoutSeconds: timeoutSeconds)
-        if let found {
-            self.localAddress = found.httpBaseUrl
-            UserDefaults.standard.set(found.httpBaseUrl, forKey: "domus_local_endpoint")
-            UserDefaults.standard.set(found.httpBaseUrl, forKey: "domus_server_url")
-        }
-        return found?.httpBaseUrl
+        return found?.httpsBaseUrl
     }
 
     public func connect(mode: TransportMode?) async throws {
@@ -52,7 +54,9 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
 
         // 1. Se richiesto esplicitamente TLS/remoto
         if mode == .remoteTls {
-            guard let remote = remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint"), !remote.isEmpty else {
+            guard let remote = HubEndpointPolicy.normalizeSecureEndpoint(
+                remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+            ) else {
                 connection.mode = .disconnected
                 connection.isConnected = false
                 throw DomusNetworkError.notConnected
@@ -74,17 +78,14 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
         }
 
         // 2. Se richiesto locale o automatico (preferLocal / fuori casa)
-        var localCandidate = localAddress ?? UserDefaults.standard.string(forKey: "domus_local_endpoint")
-        if localCandidate == nil {
-            if let discovered = await discoverLocalHub(timeoutSeconds: 1.5) {
-                localCandidate = discovered
-                self.localAddress = discovered
-                UserDefaults.standard.set(discovered, forKey: "domus_local_endpoint")
-                UserDefaults.standard.set(discovered, forKey: "domus_server_url")
-            }
-        }
+        // Only the paired (saved, fingerprint-confirmed) local endpoint is
+        // ever connected to with a token. A fresh mDNS hint requires
+        // pairing in the login UI first.
+        let localCandidate = HubEndpointPolicy.normalizeSecureEndpoint(
+            localAddress ?? UserDefaults.standard.string(forKey: "domus_local_endpoint")
+        )
 
-        if let local = localCandidate, !local.isEmpty {
+        if let local = localCandidate {
             do {
                 let wsUrl = try toWebSocketUrl(httpUrl: local)
                 try await openWebSocket(url: wsUrl, token: token)
@@ -104,7 +105,9 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
         }
 
         // 3. Fallback automatico su endpoint remoto se fuori casa
-        if let remote = remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint"), !remote.isEmpty {
+        if let remote = HubEndpointPolicy.normalizeSecureEndpoint(
+            remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+        ) {
             do {
                 let wsUrl = try toWebSocketUrl(httpUrl: remote, requireTLS: true)
                 try await openWebSocket(url: wsUrl, token: token)
@@ -134,12 +137,13 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
     }
 
     public func setEndpoints(local: String?, remote: String?) async {
-        if let local {
+        // Only secure endpoints are ever persisted; cleartext LAN URLs dropped.
+        if let local = HubEndpointPolicy.normalizeSecureEndpoint(local) {
             self.localAddress = local
             UserDefaults.standard.set(local, forKey: "domus_local_endpoint")
             UserDefaults.standard.set(local, forKey: "domus_server_url")
         }
-        if let remote {
+        if let remote = HubEndpointPolicy.normalizeSecureEndpoint(remote) {
             self.remoteAddress = remote
             UserDefaults.standard.set(remote, forKey: "domus_remote_endpoint")
         }
@@ -163,8 +167,8 @@ public actor DefaultConnectionRepository: ConnectionRepositoryProtocol {
         case "https":
             components.scheme = "wss"
         case "http":
-            guard !requireTLS else {
-                throw DomusNetworkError.invalidURL("L'endpoint remoto deve usare HTTPS")
+            guard !requireTLS, HubEndpointPolicy.isLoopbackHost(components.host ?? "") else {
+                throw DomusNetworkError.invalidURL("Endpoint non sicuro: HTTPS/WSS richiesto (HTTP solo su loopback)")
             }
             components.scheme = "ws"
         default:

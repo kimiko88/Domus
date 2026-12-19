@@ -65,11 +65,12 @@ func TestAuthHandler_Setup(t *testing.T) {
 	// 1. Initial setup succeeds
 	body := map[string]string{
 		"username": "admin",
-		"password": "Password123!",
+		"password": "Str0ng!Passphrase42",
 	}
 	jsonBody, _ := json.Marshal(body)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", bytes.NewReader(jsonBody))
+	req.RemoteAddr = "127.0.0.1:1234" // SEC-01: loopback-only without setup token
 	rr := httptest.NewRecorder()
 
 	handler.Setup(rr, req)
@@ -85,6 +86,7 @@ func TestAuthHandler_Setup(t *testing.T) {
 	// 2. Second setup returns 409 Conflict
 	rr2 := httptest.NewRecorder()
 	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", bytes.NewReader(jsonBody))
+	req2.RemoteAddr = "127.0.0.1:1234"
 	handler.Setup(rr2, req2)
 
 	assert.Equal(t, http.StatusConflict, rr2.Code)
@@ -95,7 +97,7 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 	ctx := context.Background()
 
 	// Provision admin
-	_, err := svc.SetupInitialAdmin(ctx, "admin", "Password123!")
+	_, err := svc.SetupInitialAdmin(ctx, "admin", "Str0ng!Passphrase42")
 	require.NoError(t, err)
 
 	// 1. Login with invalid password -> 401
@@ -112,7 +114,7 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 	// 2. Login with correct password -> 200 + Set-Cookie
 	goodLoginBody, _ := json.Marshal(map[string]string{
 		"username": "admin",
-		"password": "Password123!",
+		"password": "Str0ng!Passphrase42",
 	})
 	reqGood := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(goodLoginBody))
 	rrGood := httptest.NewRecorder()
@@ -154,19 +156,18 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 	assert.Equal(t, -1, clearedCookie.MaxAge)
 }
 
-
 func TestVerifyAndEnable2FARequiresPasscodeJSON(t *testing.T) {
 	handler, svc, repos := setupAuthHandler(t)
 	ctx := context.Background()
-	admin, err := svc.SetupInitialAdmin(ctx, "verify_2fa_admin", "Password123!")
+	admin, err := svc.SetupInitialAdmin(ctx, "verify_2fa_admin", "Str0ng!Passphrase42")
 	require.NoError(t, err)
 
 	secret, err := auth.GenerateTOTPSecret()
 	require.NoError(t, err)
 	require.NoError(t, repos.TwoFactor.Save(ctx, &domauth.TwoFactorConfig{
-		UserID: admin.ID,
-		Secret: secret,
-		IsEnabled: false,
+		UserID:      admin.ID,
+		Secret:      secret,
+		IsEnabled:   false,
 		BackupCodes: []string{"ABCD-EFGH"},
 	}))
 	handler.WithSecurity(repos.TwoFactor, nil)
@@ -202,7 +203,7 @@ func TestVerifyAndEnable2FARequiresPasscodeJSON(t *testing.T) {
 func TestDisable2FARequiresPasswordAndCurrentSecondFactor(t *testing.T) {
 	handler, svc, repos := setupAuthHandler(t)
 	ctx := context.Background()
-	admin, err := svc.SetupInitialAdmin(ctx, "secure_admin", "Password123!")
+	admin, err := svc.SetupInitialAdmin(ctx, "secure_admin", "Str0ng!Passphrase42")
 	require.NoError(t, err)
 
 	secret, err := auth.GenerateTOTPSecret()
@@ -224,22 +225,21 @@ func TestDisable2FARequiresPasswordAndCurrentSecondFactor(t *testing.T) {
 	}
 
 	require.Equal(t, http.StatusUnauthorized, call("WrongPassword!", auth.GenerateTOTPPasscode(secret, time.Now().UTC())).Code)
-	require.Equal(t, http.StatusUnauthorized, call("Password123!", "").Code)
+	require.Equal(t, http.StatusUnauthorized, call("Str0ng!Passphrase42", "").Code)
 	cfg, err := repos.TwoFactor.Get(ctx, admin.ID)
 	require.NoError(t, err)
 	require.True(t, cfg.IsEnabled, "failed re-authentication must not disable 2FA")
 
 	code := auth.GenerateTOTPPasscode(secret, time.Now().UTC())
-	require.Equal(t, http.StatusOK, call("Password123!", code).Code)
+	require.Equal(t, http.StatusOK, call("Str0ng!Passphrase42", code).Code)
 	_, err = repos.TwoFactor.Get(ctx, admin.ID)
 	require.ErrorIs(t, err, domauth.ErrTwoFactorNotFound)
 }
 
-
 func TestSetup2FADoesNotReplaceEnabledConfiguration(t *testing.T) {
 	handler, svc, repos := setupAuthHandler(t)
 	ctx := context.Background()
-	admin, err := svc.SetupInitialAdmin(ctx, "two_factor_admin", "Password123!")
+	admin, err := svc.SetupInitialAdmin(ctx, "two_factor_admin", "Str0ng!Passphrase42")
 	require.NoError(t, err)
 	original := &domauth.TwoFactorConfig{
 		UserID: admin.ID, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true,
@@ -259,4 +259,77 @@ func TestSetup2FADoesNotReplaceEnabledConfiguration(t *testing.T) {
 	require.True(t, persisted.IsEnabled)
 	require.Equal(t, original.Secret, persisted.Secret)
 	require.Equal(t, original.BackupCodes, persisted.BackupCodes)
+}
+
+// SEC-08 integration: browsers (no X-Domus-Auth-Mode) get the session only
+// via the HttpOnly cookie; native clients explicitly opting in with
+// "X-Domus-Auth-Mode: bearer" also receive the token in JSON.
+func TestAuthHandler_LoginAndKioskBearerOnlyOnExplicitNativeRequest(t *testing.T) {
+	handler, svc, _ := setupAuthHandler(t)
+	ctx := context.Background()
+	_, err := svc.SetupInitialAdmin(ctx, "admin", "Str0ng!Passphrase42")
+	require.NoError(t, err)
+	_, err = svc.CreateGuest(ctx, "kioskguest", "739184", 24, true)
+	require.NoError(t, err)
+
+	login := func(authMode string) (map[string]any, *http.Cookie) {
+		body, _ := json.Marshal(map[string]string{"username": "admin", "password": "Str0ng!Passphrase42"})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(body))
+		if authMode != "" {
+			req.Header.Set(handlers.AuthModeHeader, authMode)
+		}
+		rr := httptest.NewRecorder()
+		handler.Login(rr, req)
+		require.Equal(t, http.StatusOK, rr.Code)
+		var resp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+		var cookie *http.Cookie
+		for _, c := range rr.Result().Cookies() {
+			if c.Name == domusmw.SessionCookieName {
+				cookie = c
+			}
+		}
+		require.NotNil(t, cookie)
+		require.True(t, cookie.HttpOnly)
+		return resp, cookie
+	}
+
+	// Browser: no token in JSON, cookie only.
+	resp, _ := login("")
+	_, hasToken := resp["token"]
+	assert.False(t, hasToken, "browser login must not echo the session token in JSON")
+
+	// Unknown mode: still cookie-only.
+	resp, _ = login("cookie")
+	_, hasToken = resp["token"]
+	assert.False(t, hasToken)
+
+	// Native client: token in JSON, identical to the cookie session.
+	resp, cookie := login("bearer")
+	assert.Equal(t, cookie.Value, resp["token"])
+
+	// Case-insensitive opt-in.
+	resp, cookie = login("Bearer")
+	assert.Equal(t, cookie.Value, resp["token"])
+
+	kiosk := func(authMode string) map[string]any {
+		body, _ := json.Marshal(map[string]string{"pin": "739184"})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/kiosk-login", bytes.NewReader(body))
+		req.RemoteAddr = "192.168.1.50:1234"
+		if authMode != "" {
+			req.Header.Set(handlers.AuthModeHeader, authMode)
+		}
+		rr := httptest.NewRecorder()
+		handler.KioskLogin(rr, req)
+		require.Equal(t, http.StatusOK, rr.Code)
+		var resp map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+		return resp
+	}
+
+	resp = kiosk("")
+	_, hasToken = resp["token"]
+	assert.False(t, hasToken, "browser kiosk login must not echo the session token in JSON")
+	resp = kiosk("bearer")
+	assert.NotEmpty(t, resp["token"])
 }

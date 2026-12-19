@@ -155,9 +155,14 @@ data class NotificationDto(
 )
 
 class DomusApiClient(
-    private val client: OkHttpClient = OkHttpClient(),
-    private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true }
+    client: OkHttpClient = OkHttpClient(),
+    private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
+    pinStore: HubPinStore? = null
 ) {
+    // When a pin store is wired (production), hub connections enforce the
+    // TOFU certificate pin confirmed at pairing time.
+    private val client: OkHttpClient =
+        if (pinStore != null) client.newBuilder().withHubPinning(pinStore).build() else client
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**
@@ -167,7 +172,11 @@ class DomusApiClient(
     private fun apiUrl(baseUrl: String, vararg segments: String): HttpUrl {
         val base = baseUrl.toHttpUrlOrNull()
             ?: throw IOException("URL base non valida")
-        require(base.scheme == "http" || base.isHttps) { "Schema URL base non supportato" }
+        // Credentials/tokens never travel in cleartext to a LAN address:
+        // HTTPS required, plain HTTP only for loopback (dev/tests).
+        require(base.isHttps || HubEndpointPolicy.isLoopbackHost(base.host)) {
+            "Endpoint hub non sicuro: HTTPS richiesto (HTTP consentito solo su loopback)"
+        }
         require(base.username.isEmpty() && base.password.isEmpty()) { "Credenziali nella URL base non consentite" }
         require(base.query == null && base.fragment == null) { "Query o fragment nella URL base non consentiti" }
         return base.newBuilder().apply {
@@ -184,6 +193,9 @@ class DomusApiClient(
             val reqBody = json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password, twoFactorCode))
             val request = Request.Builder()
                 .url(apiUrl(baseUrl, "api", "v1", "auth", "login"))
+                // Native client: explicitly opt in to the bearer-token JSON
+                // contract. Browsers omit this header and stay cookie-only.
+                .header("X-Domus-Auth-Mode", "bearer")
                 .post(reqBody.toRequestBody(jsonMediaType))
                 .build()
 

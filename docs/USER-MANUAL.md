@@ -643,7 +643,7 @@ La scadenza di una tariffa verificata provoca il tentativo di spegnimento dei ca
 
 ## 22. Videosorveglianza & Visione AI (Local NVR)
 
-Il repository contiene la pipeline NVR, la gestione delle telecamere, le zone di movimento, gli eventi e le clip. **L'inferenza ML non è attualmente disponibile in produzione.** I precedenti backend Coral, Hailo e CPU non eseguono ancora modelli reali; le risposte sintetiche e gli embedding derivati da hash sono stati rimossi.
+Il repository contiene la gestione delle telecamere e la configurazione delle zone di movimento, ma **non una pipeline NVR attiva**: non c'è ingestione RTSP, registrazione di clip né streaming WebRTC; gli endpoint relativi rispondono `501` (fail-closed) invece di restituire clip o SDP fabbricati. **Anche l'inferenza ML non è attualmente disponibile in produzione.** I precedenti backend Coral, Hailo e CPU non eseguono ancora modelli reali; le risposte sintetiche e gli embedding derivati da hash sono stati rimossi.
 
 Fino all'integrazione di un vero runtime e di modelli versionati:
 - il backend AI segnala esplicitamente `unavailable`;
@@ -686,12 +686,7 @@ Oltre al costruttore di regole dichiarativo a blocchi, Domus integra un designer
 
 ## 25. Ridondanza Hardware & High Availability Failover Dual-Hub
 
-Per installazioni che richiedono ridondanza, Domus include componenti per una configurazione a doppio nodo. L'effettiva disponibilità dipende dalla corretta configurazione e verifica di entrambi gli hub, della rete, della replica e del meccanismo di failover:
-
-- **Indirizzo IP virtuale (VIP)**: può essere configurato un indirizzo condiviso tramite Keepalived. Il tempo di commutazione dipende dalla rete, dai controlli di salute e dalla configurazione effettiva: non è garantita una soglia fissa.
-- **Replica SQLite WAL**: la configurazione prevede la replica delle modifiche verso il nodo secondario. Verifica che il follower sia raggiungibile e che il ritardo di replica sia accettabile prima di un cambio di ruolo.
-- **Controllo dello stato**: usa gli strumenti di stato e diagnostica per verificare il ruolo dei nodi e la sincronizzazione.
-- **Promozione manuale**: eseguila solo dopo aver verificato quale nodo è aggiornato e aver pianificato il passaggio. La presenza di due hub, da sola, non attiva una configurazione HA né garantisce assenza di perdita dati.
+**La High Availability a doppio hub è attualmente disabilitata.** Non sono collegati in produzione Keepalived/VIP, replica WAL, invio heartbeat al peer né fencing: lo stato failover riporta `disabled` e promozione/heartbeat falliscono in modo esplicito (fail-closed) finché un'implementazione HA reale e verificata non sarà configurata. Non fare affidamento su Domus per continuità automatica del servizio.
 
 ---
 

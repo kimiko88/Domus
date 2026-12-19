@@ -43,11 +43,11 @@ func websocketOriginAllowed(r *http.Request, allowedOrigins []string) bool {
 
 // Handler handles WebSocket upgrade and client loops.
 type Handler struct {
-	hub         *websocket.Hub
-	authService   *auth.Service
+	hub            *websocket.Hub
+	authService    *auth.Service
 	allowedOrigins []string
-	bus           events.Bus
-	repo        entity.Repository
+	bus            events.Bus
+	repo           entity.Repository
 }
 
 // NewHandler constructs a WebSocket Handler.
@@ -68,14 +68,25 @@ func (h *Handler) WithBusAndRepo(bus events.Bus, repo entity.Repository) *Handle
 
 // ServeHTTP upgrades HTTP to WebSocket and runs reader/writer loops.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Authenticate from cookie or ?session= query parameter
+	// SEC-08: authenticate from the HttpOnly cookie, an Authorization Bearer
+	// header (native clients), or a Sec-WebSocket-Protocol entry of the form
+	// "domus.session.<token>". Tokens in the query string are never accepted
+	// (they leak into logs/proxies).
 	var sessionID string
+	var negotiatedProtocol string
 	if cookie, err := r.Cookie(domusmw.SessionCookieName); err == nil && cookie.Value != "" {
 		sessionID = cookie.Value
-	} else if q := r.URL.Query().Get("session"); q != "" {
-		sessionID = q
 	} else if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(authHeader, "Bearer ") {
 		sessionID = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	} else {
+		for _, proto := range strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",") {
+			proto = strings.TrimSpace(proto)
+			if strings.HasPrefix(proto, "domus.session.") {
+				sessionID = strings.TrimPrefix(proto, "domus.session.")
+				negotiatedProtocol = proto
+				break
+			}
+		}
 	}
 
 	var authenticatedUser *user.User
@@ -133,7 +144,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return websocketOriginAllowed(req, h.allowedOrigins)
 		},
 	}
-	conn, err := upgrader.Upgrade(w, r, nil)
+	var upgradeHeader http.Header
+	if negotiatedProtocol != "" {
+		upgradeHeader = http.Header{"Sec-WebSocket-Protocol": []string{negotiatedProtocol}}
+	}
+	conn, err := upgrader.Upgrade(w, r, upgradeHeader)
 	if err != nil {
 		slog.Warn("websocket upgrade failed", "error", err)
 		return

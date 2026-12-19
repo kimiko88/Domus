@@ -82,6 +82,7 @@ func TestWebhookHandler_Routes(t *testing.T) {
 
 	// 2. Trigger public webhook via POST /webhooks/{webhook_id}
 	trigReq := httptest.NewRequest(http.MethodPost, "/webhooks/"+created.WebhookID, bytes.NewReader([]byte(`{"temp": 24.5}`)))
+	trigReq.Header.Set("X-Domus-Token", created.SecretToken) // SEC-07: generated secret required
 	trigRr := httptest.NewRecorder()
 	r.ServeHTTP(trigRr, trigReq)
 	assert.Equal(t, http.StatusOK, trigRr.Code)

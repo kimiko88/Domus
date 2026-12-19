@@ -9,13 +9,17 @@ public struct DiscoverAndConnectUseCase: Sendable {
 
     public func execute(preferLocal: Bool = true, timeoutSeconds: Double = 1.5) async throws -> ServerConnection {
         if preferLocal {
-            if let _ = await connectionRepository.discoverLocalHub(timeoutSeconds: timeoutSeconds) {
-                do {
-                    try await connectionRepository.connect(mode: .localLan)
-                    return await connectionRepository.getCurrentConnection()
-                } catch {
-                    // Fall through to remote
-                }
+            // Discovery is an unauthenticated hint and never grants trust:
+            // connect(mode: .localLan) only uses the paired (saved,
+            // fingerprint-confirmed) endpoint, so it is safe to attempt
+            // whether or not mDNS answered. First-time pairing is a login-UI
+            // flow with explicit user confirmation.
+            _ = await connectionRepository.discoverLocalHub(timeoutSeconds: timeoutSeconds)
+            do {
+                try await connectionRepository.connect(mode: .localLan)
+                return await connectionRepository.getCurrentConnection()
+            } catch {
+                // Fall through to remote
             }
         }
 

@@ -35,14 +35,18 @@ public actor DefaultAuthRepository: AuthRepositoryProtocol {
             await connectionRepository.setEndpoints(local: localEndpoint, remote: remoteEndpoint)
         }
         let conn = await connectionRepository.getCurrentConnection()
-        let localCandidate = localEndpoint ?? conn.localAddress ?? UserDefaults.standard.string(forKey: "domus_local_endpoint")
-        let remoteCandidate = remoteEndpoint ?? conn.remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+        let localCandidate = HubEndpointPolicy.normalizeSecureEndpoint(
+            localEndpoint ?? conn.localAddress ?? UserDefaults.standard.string(forKey: "domus_local_endpoint")
+        )
+        let remoteCandidate = HubEndpointPolicy.normalizeSecureEndpoint(
+            remoteEndpoint ?? conn.remoteAddress ?? UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+        )
 
         var sessionResult: AuthSession?
         var lastError: Error?
 
         // 1. Prova prima l'endpoint locale se configurato (LAN)
-        if let local = localCandidate, !local.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let local = localCandidate {
             do {
                 sessionResult = try await httpClient.login(baseUrl: local, username: username, password: password, twoFactorCode: twoFactorCode)
             } catch {
@@ -51,7 +55,7 @@ public actor DefaultAuthRepository: AuthRepositoryProtocol {
         }
 
         // 2. Se l'endpoint locale fallisce o non c'è, prova l'endpoint remoto TLS (accesso fuori casa / 4G / 5G)
-        if sessionResult == nil, let remote = remoteCandidate, !remote.trimmingCharacters(in: .whitespaces).isEmpty {
+        if sessionResult == nil, let remote = remoteCandidate {
             do {
                 sessionResult = try await httpClient.login(baseUrl: remote, username: username, password: password, twoFactorCode: twoFactorCode)
             } catch {
@@ -61,13 +65,16 @@ public actor DefaultAuthRepository: AuthRepositoryProtocol {
 
         // 3. Fallback su activeUrl o default
         if sessionResult == nil {
-            if let active = conn.activeUrl, active != localCandidate && active != remoteCandidate {
+            if let active = HubEndpointPolicy.normalizeSecureEndpoint(conn.activeUrl),
+               active != localCandidate && active != remoteCandidate {
                 sessionResult = try await httpClient.login(baseUrl: active, username: username, password: password, twoFactorCode: twoFactorCode)
             } else if let err = lastError {
                 throw err
             } else {
-                let defaultUrl = "http://192.168.1.100:8080"
-                sessionResult = try await httpClient.login(baseUrl: defaultUrl, username: username, password: password, twoFactorCode: twoFactorCode)
+                // No guessed fallback address: pairing/entry required.
+                throw DomusNetworkError.invalidURL(
+                    "Nessun endpoint HTTPS configurato: accoppia prima l'hub (es. https://192.168.1.50:8081)"
+                )
             }
         }
 
@@ -102,7 +109,7 @@ public actor DefaultAuthRepository: AuthRepositoryProtocol {
                 UserDefaults.standard.string(forKey: "domus_local_endpoint"),
                 UserDefaults.standard.string(forKey: "domus_remote_endpoint"),
                 UserDefaults.standard.string(forKey: "domus_server_url")
-            ].compactMap { $0 }.filter { !$0.isEmpty }
+            ].compactMap { HubEndpointPolicy.normalizeSecureEndpoint($0) }
             var seenEndpoints = Set<String>()
             let endpoints = candidates.filter { seenEndpoints.insert($0).inserted }
             for endpoint in endpoints {

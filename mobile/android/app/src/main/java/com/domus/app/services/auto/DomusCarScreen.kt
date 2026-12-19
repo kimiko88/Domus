@@ -8,6 +8,8 @@ import androidx.car.app.Session
 import androidx.car.app.model.*
 import androidx.car.app.validation.HostValidator
 import com.domus.app.data.network.DomusApiClient
+import com.domus.app.data.network.HubEndpointPolicy
+import com.domus.app.data.storage.SharedPreferencesTokenStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,10 +64,12 @@ class DomusCarSession : Session() {
 /**
  * Android Auto Screen presenting driver-safe GridTemplate actions.
  */
-class DomusCarScreen(carContext: CarContext) : Screen(carContext) {
+class DomusCarScreen(private val carContext: CarContext) : Screen(carContext) {
 
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val apiClient = DomusApiClient()
+    // Paired endpoint/token/pins from encrypted storage; no guessed address.
+    private val tokenStorage = SharedPreferencesTokenStorage(carContext)
+    private val apiClient = DomusApiClient(pinStore = tokenStorage)
     private var lastStatusMessage: String = if (DomusCarActions.isNearHomeGeofence) {
         "Sei vicino a Casa • Cancello & Garage pronti"
     } else {
@@ -112,10 +116,12 @@ class DomusCarScreen(carContext: CarContext) : Screen(carContext) {
 
         scope.launch {
             try {
-                // Dispatch command to real Domus backend endpoint
+                val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+                    tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
+                ) ?: throw IllegalStateException("Nessun hub HTTPS accoppiato")
                 apiClient.callService(
-                    baseUrl = "http://192.168.1.100:8080",
-                    token = null,
+                    baseUrl = baseUrl,
+                    token = tokenStorage.getToken(),
                     domain = action.domain,
                     service = action.service,
                     entityId = action.entityId

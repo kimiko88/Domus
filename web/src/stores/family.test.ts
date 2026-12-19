@@ -47,7 +47,6 @@ describe('useFamilyStore', () => {
     const mockInvites: FamilyInvite[] = [
       {
         id: 'inv-1',
-        token: 'token-abc',
         role: 'operator',
         expires_at: '2026-10-06T00:00:00Z',
         created_at: '2026-10-04T00:00:00Z'
@@ -77,7 +76,7 @@ describe('useFamilyStore', () => {
 
     vi.spyOn(apiClient, 'post').mockResolvedValue(mockResponse)
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
-      invites: [mockResponse as any],
+      invites: [{ id: mockResponse.id, role: mockResponse.role, expires_at: mockResponse.expires_at }],
       total: 1
     })
 
@@ -95,7 +94,6 @@ describe('useFamilyStore', () => {
     store.invites = [
       {
         id: 'inv-to-remove',
-        token: 'tok-1',
         role: 'viewer',
         expires_at: '2026-10-06T00:00:00Z'
       }

@@ -114,7 +114,9 @@ func TestEcosystemHandler_CamerasAndWebRTC(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/cameras/"+camID+"/webrtc", bytes.NewReader(wraw))
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	// No WebRTC media pipeline exists: negotiation fails closed with 501
+	// instead of returning a fabricated SDP answer.
+	assert.Equal(t, http.StatusNotImplemented, rr.Code)
 }
 
 func TestEcosystemHandler_TagsScan(t *testing.T) {
@@ -312,14 +314,13 @@ func TestEcosystemHandler_ThreadAndRemoteAccessAndVoice(t *testing.T) {
 	assert.Equal(t, "VOICE_PIPELINE_UNAVAILABLE", voiceResp["code"])
 }
 
-
 func TestEcosystemHandler_MediaCommandsFailClosedWithoutTransport(t *testing.T) {
 	r, h := setupEcosystemRouter()
 	r.Post("/media/players", h.CreateMediaPlayer)
 	r.Post("/media/players/{id}/state", h.SetPlayerState)
 
 	createBody, err := json.Marshal(map[string]string{
-		"name": "Speaker Test",
+		"name":     "Speaker Test",
 		"platform": "dlna",
 	})
 	require.NoError(t, err)
@@ -364,26 +365,27 @@ func TestEcosystemHandler_FailoverHeartbeatRequiresSharedSecret(t *testing.T) {
 	req.Header.Set("X-Domus-Failover-Token", "cluster-secret")
 	rr = httptest.NewRecorder()
 	h.ReceiveHeartbeat(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	// HA is disabled (no peer/VIP/replication/fencing): even an authenticated
+	// heartbeat fails closed instead of simulating a cluster relationship.
+	assert.Equal(t, http.StatusNotImplemented, rr.Code)
 }
 
-
 func TestEcosystemHandler_SolarForecastRequiresInstalledPVConfiguration(t *testing.T) {
-    _, h := setupEcosystemRouter()
-    h.WithSolarSystemConfig(44.5, 11.3, 0)
-    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
-    rr := httptest.NewRecorder()
-    h.GetSolarForecast(rr,req)
-    assert.Equal(t,http.StatusBadRequest,rr.Code)
-    assert.Contains(t,rr.Body.String(),"PV_CAPACITY_REQUIRED")
+	_, h := setupEcosystemRouter()
+	h.WithSolarSystemConfig(44.5, 11.3, 0)
+	req := httptest.NewRequest(http.MethodGet, "/weather/solar-forecast", nil)
+	rr := httptest.NewRecorder()
+	h.GetSolarForecast(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+	assert.Contains(t, rr.Body.String(), "PV_CAPACITY_REQUIRED")
 }
 
 func TestEcosystemHandler_SolarForecastDoesNotDefaultToMilan(t *testing.T) {
-    _, h := setupEcosystemRouter()
-    h.WithSolarSystemConfig(0,0,6)
-    req := httptest.NewRequest(http.MethodGet,"/weather/solar-forecast",nil)
-    rr := httptest.NewRecorder()
-    h.GetSolarForecast(rr,req)
-    assert.Equal(t,http.StatusBadRequest,rr.Code)
-    assert.Contains(t,rr.Body.String(),"SOLAR_LOCATION_REQUIRED")
+	_, h := setupEcosystemRouter()
+	h.WithSolarSystemConfig(0, 0, 6)
+	req := httptest.NewRequest(http.MethodGet, "/weather/solar-forecast", nil)
+	rr := httptest.NewRecorder()
+	h.GetSolarForecast(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
+	assert.Contains(t, rr.Body.String(), "SOLAR_LOCATION_REQUIRED")
 }

@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/domus-hub/domus/internal/application/alarm"
 	domainAlarm "github.com/domus-hub/domus/internal/domain/alarm"
-	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
+	"github.com/domus-hub/domus/internal/domain/events"
 	"github.com/domus-hub/domus/internal/infrastructure/crypto"
+	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -44,7 +46,9 @@ func setupTestDB(t *testing.T) *sql.DB {
 			last_changed_by TEXT,
 			last_triggered_reason TEXT,
 			triggered_at TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			pending_ends_at TIMESTAMP,
+			pending_target_state TEXT NOT NULL DEFAULT ''
 		);
 	`)
 	require.NoError(t, err)
@@ -107,4 +111,68 @@ func TestAlarmService_RequiresConfiguredPIN(t *testing.T) {
 	require.ErrorIs(t, err, domainAlarm.ErrPinNotConfigured)
 	_, err = svc.Disarm(context.Background(), "", "user")
 	require.ErrorIs(t, err, domainAlarm.ErrPinNotConfigured)
+}
+
+func TestAlarmService_ExitDelayPendingThenArmed(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	sirenCtrl := &mockSirenController{}
+	svc := alarm.NewService(db, nil, sirenCtrl).WithPINHasher(crypto.NewArgon2Hasher(crypto.DefaultArgon2Params()))
+	ctx := context.Background()
+
+	_, err := svc.UpdateConfig(ctx, 0, 1, []string{"binary_sensor.front_door"}, nil, []string{"switch.siren"}, "432198")
+	require.NoError(t, err)
+
+	panel, err := svc.Arm(ctx, domainAlarm.StateArmedAway, "432198", "user1")
+	require.NoError(t, err)
+	assert.Equal(t, domainAlarm.StatePending, panel.State, "exit delay must hold the panel pending")
+	assert.Equal(t, domainAlarm.StateArmedAway, panel.PendingTargetState)
+	require.NotNil(t, panel.PendingEndsAt)
+
+	// Sensors must not trigger while leaving during the exit delay.
+	svc.HandleSensorEvent(ctx, "binary_sensor.front_door", true)
+	panel, err = svc.GetPanel(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, domainAlarm.StatePending, panel.State)
+
+	require.Eventually(t, func() bool {
+		p, err := svc.GetPanel(ctx)
+		return err == nil && p.State == domainAlarm.StateArmedAway && p.PendingEndsAt == nil
+	}, 3*time.Second, 50*time.Millisecond, "panel must arm when the exit delay expires")
+}
+
+func TestAlarmService_TriggerWithoutSirenFailsClosed(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	svc := alarm.NewService(db, nil, nil).WithPINHasher(crypto.NewArgon2Hasher(crypto.DefaultArgon2Params()))
+	ctx := context.Background()
+
+	_, err := svc.UpdateConfig(ctx, 0, 0, []string{"binary_sensor.front_door"}, nil, nil, "432198")
+	require.NoError(t, err)
+	panel, err := svc.Trigger(ctx, "test")
+	require.ErrorIs(t, err, alarm.ErrSirenUnavailable)
+	require.NotNil(t, panel)
+	assert.Equal(t, domainAlarm.StateTriggered, panel.State, "panel state is honest even though nothing sounded")
+}
+
+func TestBusSirenControllerDispatchesCommandRequested(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
+	defer bus.Close()
+	got := make(chan map[string]any, 1)
+	bus.Subscribe("command.requested", func(ctx context.Context, e events.Event) error {
+		if payload, ok := e.Payload.(map[string]any); ok {
+			got <- payload
+		}
+		return nil
+	})
+	ctrl := &alarm.BusSirenController{Bus: bus}
+	require.NoError(t, ctrl.ControlEntity(context.Background(), "switch.siren", "turn_on"))
+	select {
+	case payload := <-got:
+		assert.Equal(t, "switch.siren", payload["entity_key"])
+		assert.Equal(t, "turn_on", payload["service"])
+	case <-time.After(2 * time.Second):
+		t.Fatal("no CommandRequested dispatched for siren")
+	}
+	require.ErrorIs(t, (&alarm.BusSirenController{}).ControlEntity(context.Background(), "switch.siren", "turn_on"), alarm.ErrSirenUnavailable)
 }

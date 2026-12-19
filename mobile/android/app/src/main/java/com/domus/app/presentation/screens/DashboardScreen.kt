@@ -617,6 +617,8 @@ fun DashboardScreen(
                     }
                 },
                 onDiscoverLan = { viewModel.reconnect() },
+                pinnedFingerprintFor = { url -> viewModel.pinnedFingerprintFor(url) },
+                onConfirmHubPin = { url, fingerprint -> viewModel.confirmHubPin(url, fingerprint) },
                 discoveredHubUrl = connection.activeUrl,
                 isLoading = isRefreshing,
                 errorMessage = loginError,

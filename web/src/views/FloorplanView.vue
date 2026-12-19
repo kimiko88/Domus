@@ -28,12 +28,17 @@ import { useFloorplanStore } from '../stores/floorplan'
 import { useEntitiesStore } from '../stores/entities'
 import { useNotificationsStore } from '../stores/notifications'
 import { audioSynthesizer } from '../utils/audioSynthesizer'
+import { svgToImageSrc } from '../utils/svgImage'
 import type { Floor, FloorMarker } from '../api/types'
 
 const { t } = useI18n()
 const floorStore = useFloorplanStore()
 const entitiesStore = useEntitiesStore()
 const notifStore = useNotificationsStore()
+
+// User-supplied plan SVG is rendered as an <img> data URI (secure static
+// mode: no script/handlers run), never via v-html. See utils/svgImage.ts.
+const planSvgImageSrc = computed(() => svgToImageSrc(floorStore.activeFloor?.plan_svg))
 
 // Modes: 'view' | 'edit_markers' | 'edit_rooms'
 const activeMode = ref<'view' | 'edit_markers' | 'edit_rooms'>('view')
@@ -633,8 +638,15 @@ const unplacedEntities = computed(() => {
           </div>
         </div>
 
-        <!-- Optional Custom SVG Layer -->
-        <div v-if="floorStore.activeFloor?.plan_svg" class="svg-layer" v-html="floorStore.activeFloor.plan_svg" />
+        <!-- Optional Custom SVG Layer (rendered as image, never v-html: stored-XSS) -->
+        <img
+          v-if="planSvgImageSrc"
+          class="svg-layer"
+          :src="planSvgImageSrc"
+          alt=""
+          aria-hidden="true"
+          draggable="false"
+        />
 
         <!-- 2.5D Spatial Heatmap Canvas Layer -->
         <canvas
@@ -1204,6 +1216,17 @@ const unplacedEntities = computed(() => {
     linear-gradient(rgba(59, 130, 246, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(59, 130, 246, 0.05) 1px, transparent 1px);
   background-size: 32px 32px;
+  pointer-events: none;
+}
+
+
+/* Custom SVG plan layer: inert image, fills the canvas like the old inline SVG */
+.svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   pointer-events: none;
 }
 

@@ -127,8 +127,8 @@ func TestAuthService_GuestAndPinLogin(t *testing.T) {
 	_, err := svc.SetupInitialAdmin(ctx, "admin", "SecureAdminPass1!")
 	require.NoError(t, err)
 
-	// 1. Create a guest user with PIN "7890", valid for 24h
-	guest, err := svc.CreateGuest(ctx, "Babysitter", "7890", 24, true)
+	// 1. Create a guest user with PIN "739184", valid for 24h
+	guest, err := svc.CreateGuest(ctx, "Babysitter", "739184", 24, true)
 	require.NoError(t, err)
 	assert.Equal(t, "Babysitter", guest.Username)
 	assert.Equal(t, user.RoleGuest, guest.Role)
@@ -137,7 +137,7 @@ func TestAuthService_GuestAndPinLogin(t *testing.T) {
 	assert.NotNil(t, guest.GuestExpiresAt)
 
 	// 2. Kiosk login with valid PIN
-	sess, loggedInUser, err := svc.LoginWithPin(ctx, "7890", "192.168.1.50", "TabletKiosk/1.0")
+	sess, loggedInUser, err := svc.LoginWithPin(ctx, "739184", "192.168.1.50", "TabletKiosk/1.0")
 	require.NoError(t, err)
 	assert.Equal(t, guest.ID, loggedInUser.ID)
 	assert.NotEmpty(t, sess.ID)
@@ -157,7 +157,6 @@ func TestAuthService_GuestAndPinLogin(t *testing.T) {
 	assert.True(t, guest.IsGuestExpired())
 }
 
-
 func TestAuthServiceExtendsActiveSessionAfterRecentActivity(t *testing.T) {
 	svc, repos := setupAuthService(t)
 	ctx := context.Background()
@@ -166,8 +165,8 @@ func TestAuthServiceExtendsActiveSessionAfterRecentActivity(t *testing.T) {
 
 	now := time.Now().UTC()
 	session := &user.Session{
-		ID: "session-near-idle-expiry",
-		UserID: admin.ID,
+		ID:        "session-near-idle-expiry",
+		UserID:    admin.ID,
 		CreatedAt: now.Add(-23 * time.Hour),
 		ExpiresAt: now.Add(time.Hour),
 		IPAddress: "127.0.0.1",
@@ -185,18 +184,26 @@ func TestAuthServiceExtendsActiveSessionAfterRecentActivity(t *testing.T) {
 	require.Equal(t, renewed.ExpiresAt, stored.ExpiresAt, "renewed expiration must be persisted")
 }
 
-func TestAuthServiceRenewsLongLivedSessionOnAnyVisitAfterOneDay(t *testing.T) {
+func TestAuthServiceSessionAbsoluteLifetimeCap(t *testing.T) {
 	svc, repos := setupAuthService(t)
 	ctx := context.Background()
 	admin, err := svc.SetupInitialAdmin(ctx, "long-session", "LongSessionPass123!")
 	require.NoError(t, err)
+	// SEC-02: even a 90-day configured TTL is clamped to 30 days, and sliding
+	// renewal can never extend past CreatedAt+30d.
 	longTTLService := auth.NewService(repos.Users, repos.Sessions, repos.Audit,
 		crypto.NewArgon2Hasher(crypto.Argon2Params{Memory: 32 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}),
 		90*24*time.Hour)
 	now := time.Now().UTC()
-	session := &user.Session{ID: "active-long-session", UserID: admin.ID, CreatedAt: now.Add(-30*24*time.Hour), ExpiresAt: now.Add(60*24*time.Hour)}
+	session := &user.Session{ID: "active-long-session", UserID: admin.ID, CreatedAt: now.Add(-29 * 24 * time.Hour), ExpiresAt: now.Add(60 * 24 * time.Hour)}
 	require.NoError(t, repos.Sessions.Create(ctx, session))
 	_, renewed, err := longTTLService.ValidateSession(ctx, session.ID)
 	require.NoError(t, err)
-	require.True(t, renewed.ExpiresAt.After(now.Add(89*24*time.Hour)), "a visit after 30 days should refresh the 90-day idle window")
+	require.False(t, renewed.ExpiresAt.After(session.CreatedAt.Add(auth.MaxSessionTTL)),
+		"renewal must be capped at the absolute 30-day lifetime")
+
+	expired := &user.Session{ID: "absolute-expired-session", UserID: admin.ID, CreatedAt: now.Add(-31 * 24 * time.Hour), ExpiresAt: now.Add(24 * time.Hour)}
+	require.NoError(t, repos.Sessions.Create(ctx, expired))
+	_, _, err = longTTLService.ValidateSession(ctx, expired.ID)
+	require.ErrorIs(t, err, user.ErrSessionExpired)
 }

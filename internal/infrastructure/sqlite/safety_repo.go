@@ -22,21 +22,22 @@ func NewSafetyRepository(db *sql.DB) *SafetyRepository {
 // SaveValve persists an emergency shutoff valve definition.
 func (r *SafetyRepository) SaveValve(ctx context.Context, v safety.ValveRegistration) error {
 	query := `
-		INSERT INTO safety_valves (id, type, name, location, timeout_ms, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO safety_valves (id, type, name, location, timeout_ms, entity_key, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			type = excluded.type,
 			name = excluded.name,
 			location = excluded.location,
-			timeout_ms = excluded.timeout_ms;
+			timeout_ms = excluded.timeout_ms,
+			entity_key = excluded.entity_key;
 	`
-	_, err := r.db.ExecContext(ctx, query, v.ID, string(v.Type), v.Name, v.Location, v.TimeoutMs, time.Now().UTC().Format(time.RFC3339))
+	_, err := r.db.ExecContext(ctx, query, v.ID, string(v.Type), v.Name, v.Location, v.TimeoutMs, v.EntityKey, time.Now().UTC().Format(time.RFC3339))
 	return err
 }
 
 // ListValves returns all registered emergency valves.
 func (r *SafetyRepository) ListValves(ctx context.Context) ([]safety.ValveRegistration, error) {
-	query := `SELECT id, type, name, location, timeout_ms FROM safety_valves ORDER BY id;`
+	query := `SELECT id, type, name, location, timeout_ms, entity_key FROM safety_valves ORDER BY id;`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
@@ -49,7 +50,7 @@ func (r *SafetyRepository) ListValves(ctx context.Context) ([]safety.ValveRegist
 			v       safety.ValveRegistration
 			typeStr string
 		)
-		if err := rows.Scan(&v.ID, &typeStr, &v.Name, &v.Location, &v.TimeoutMs); err != nil {
+		if err := rows.Scan(&v.ID, &typeStr, &v.Name, &v.Location, &v.TimeoutMs, &v.EntityKey); err != nil {
 			return nil, err
 		}
 		v.Type = safety.ValveType(typeStr)

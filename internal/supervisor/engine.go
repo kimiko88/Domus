@@ -91,8 +91,11 @@ func (e *Engine) Start(ctx context.Context) error {
 		Environment: map[string]string{
 			"DOMUS_DATA_DIR": "/data",
 		},
-		NetworkMode:  "host",
-		ReadOnlyRoot: false,
+		// The core needs LAN discovery/broadcast, so host networking is an
+		// explicit internal decision here, never an app-manifest default.
+		NetworkMode:      "host",
+		AllowHostNetwork: true,
+		ReadOnlyRoot:     true,
 	}
 
 	if err := e.runtime.EnsureContainer(ctx, "domus-core", coreConfig); err != nil {

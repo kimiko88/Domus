@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.domus.app.data.network.HubPinStore
 
-interface TokenStorage {
+interface TokenStorage : HubPinStore {
     fun getToken(): String?
     fun saveToken(token: String?)
     fun getLocalEndpoint(): String?
@@ -17,9 +18,17 @@ interface TokenStorage {
 
 class InMemoryTokenStorage(
     private var token: String? = null,
-    private var localEndpoint: String? = "http://192.168.1.100:8080",
-    private var remoteEndpoint: String? = "https://domus.local.myhome.net"
+    // No hardcoded hub address: endpoints exist only after user pairing/entry.
+    private var localEndpoint: String? = null,
+    private var remoteEndpoint: String? = null
 ) : TokenStorage {
+    private val pins = mutableMapOf<String, String>()
+    override fun pinnedFingerprint(host: String): String? = pins[host.lowercase()]
+    override fun allPinnedFingerprints(): Set<String> = pins.values.toSet()
+    override fun savePinnedFingerprint(host: String, fingerprintSha256: String) {
+        pins[host.lowercase()] = fingerprintSha256
+    }
+    override fun clearPinnedFingerprint(host: String) { pins.remove(host.lowercase()) }
     override fun getToken(): String? = token
     override fun saveToken(token: String?) { this.token = token }
     override fun getLocalEndpoint(): String? = localEndpoint
@@ -35,9 +44,9 @@ class SharedPreferencesTokenStorage(
 ) : TokenStorage {
     private val prefs: SharedPreferences? by lazy {
         context?.let { appContext ->
-            appContext.getSharedPreferences("domus_secure_prefs", Context.MODE_PRIVATE)
-                .edit().remove("jwt_token").apply()
             runCatching {
+                appContext.getSharedPreferences("domus_secure_prefs", Context.MODE_PRIVATE)
+                    .edit().remove("jwt_token").apply()
                 val masterKey = MasterKey.Builder(appContext)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build()
@@ -66,6 +75,26 @@ class SharedPreferencesTokenStorage(
     override fun saveRemoteEndpoint(endpoint: String?) {
         fallbackStorage.saveRemoteEndpoint(endpoint)
         prefs?.edit()?.apply { if (endpoint != null) putString("remote_endpoint", endpoint) else remove("remote_endpoint"); apply() }
+    }
+    // TOFU certificate pins live in the same encrypted prefs as the token.
+    // They intentionally survive logout: pairing is per-device, not per-session.
+    override fun pinnedFingerprint(host: String): String? =
+        prefs?.getString("hub_pin_${host.lowercase()}", null) ?: fallbackStorage.pinnedFingerprint(host)
+    override fun allPinnedFingerprints(): Set<String> {
+        val fromPrefs = prefs?.all?.entries
+            ?.filter { it.key.startsWith("hub_pin_") }
+            ?.mapNotNull { it.value as? String }
+            ?.toSet()
+            .orEmpty()
+        return fromPrefs + fallbackStorage.allPinnedFingerprints()
+    }
+    override fun savePinnedFingerprint(host: String, fingerprintSha256: String) {
+        fallbackStorage.savePinnedFingerprint(host, fingerprintSha256)
+        prefs?.edit()?.putString("hub_pin_${host.lowercase()}", fingerprintSha256)?.apply()
+    }
+    override fun clearPinnedFingerprint(host: String) {
+        fallbackStorage.clearPinnedFingerprint(host)
+        prefs?.edit()?.remove("hub_pin_${host.lowercase()}")?.apply()
     }
     override fun clear() {
         fallbackStorage.clear()

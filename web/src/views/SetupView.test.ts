@@ -18,6 +18,7 @@ describe('SetupView.vue', () => {
     expect(wrapper.find('input[id="admin-username"]').exists()).toBe(true)
     expect(wrapper.find('input[id="admin-password"]').exists()).toBe(true)
     expect(wrapper.find('input[id="admin-password-confirm"]').exists()).toBe(true)
+    expect(wrapper.find('input[id="setup-token"]').exists()).toBe(true)
   })
 
   it('shows error when passwords do not match', async () => {
@@ -39,6 +40,17 @@ describe('SetupView.vue', () => {
     await wrapper.find('input[id="admin-password-confirm"]').setValue('secure_pass_123')
     await wrapper.find('form').trigger('submit.prevent')
 
-    expect(registerSpy).toHaveBeenCalledWith('superadmin', 'secure_pass_123')
+    expect(registerSpy).toHaveBeenCalledWith('superadmin', 'secure_pass_123', '')
+  })
+
+  it('passes the one-time setup token to registerFirstAdmin', async () => {
+    const registerSpy = vi.spyOn(authStore, 'registerFirstAdmin').mockResolvedValue(true)
+    const wrapper = mount(SetupView)
+    await wrapper.find('input[id="admin-username"]').setValue('superadmin')
+    await wrapper.find('input[id="admin-password"]').setValue('secure_pass_123')
+    await wrapper.find('input[id="admin-password-confirm"]').setValue('secure_pass_123')
+    await wrapper.find('input[id="setup-token"]').setValue('installer-printed-token')
+    await wrapper.find('form').trigger('submit.prevent')
+    expect(registerSpy).toHaveBeenCalledWith('superadmin', 'secure_pass_123', 'installer-printed-token')
   })
 })

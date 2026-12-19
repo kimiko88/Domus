@@ -24,35 +24,35 @@ type activeRun struct {
 }
 
 type climateOverride struct {
-	cancel context.CancelFunc
-	entityKey string
-	automationID string
+	cancel           context.CancelFunc
+	entityKey        string
+	automationID     string
 	previousSetpoint float64
 }
 
 type pendingAutomationTrigger struct {
-	cancel context.CancelFunc
+	cancel    context.CancelFunc
 	entityKey string
-	trigger automation.Trigger
-	rule *automation.Automation
+	trigger   automation.Trigger
+	rule      *automation.Automation
 	triggerID string
-	event events.Event
+	event     events.Event
 }
 
 // Engine evaluates incoming events against registered automation rules and executes actions.
 type Engine struct {
-	autoRepo   automation.Repository
-	entityRepo entity.Repository
-	bus        events.Bus
-	evaluator  *Evaluator
+	autoRepo         automation.Repository
+	entityRepo       entity.Repository
+	bus              events.Bus
+	evaluator        *Evaluator
 	mu               sync.Mutex
 	unsubs           []func()
 	running          bool
 	schedulerCancel  context.CancelFunc
 	schedulerDone    chan struct{}
 	executionCtx     context.Context
-	executionCancel context.CancelFunc
-	executionWG     sync.WaitGroup
+	executionCancel  context.CancelFunc
+	executionWG      sync.WaitGroup
 	scheduleMu       sync.Mutex
 	scheduledDates   map[string]string
 	activeRuns       sync.Map // map[string]*activeRun
@@ -73,12 +73,12 @@ func NewEngine(
 	bus events.Bus,
 ) *Engine {
 	return &Engine{
-		autoRepo:   autoRepo,
-		entityRepo: entityRepo,
-		bus:        bus,
-		evaluator:      NewEvaluator(),
-		scheduledDates: make(map[string]string),
-		entityEvents: make(map[string]events.Event),
+		autoRepo:        autoRepo,
+		entityRepo:      entityRepo,
+		bus:             bus,
+		evaluator:       NewEvaluator(),
+		scheduledDates:  make(map[string]string),
+		entityEvents:    make(map[string]events.Event),
 		pendingTriggers: make(map[string]*pendingAutomationTrigger),
 	}
 }
@@ -93,6 +93,9 @@ func (e *Engine) SetSunEngine(sun *SunEngine) {
 
 // Start registers subscriptions on the event bus to listen for triggers.
 func (e *Engine) Start(ctx context.Context) error {
+	if e == nil || e.bus == nil || e.autoRepo == nil {
+		return fmt.Errorf("automation: engine requires an automation repository and an event bus")
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -703,8 +706,12 @@ func (e *Engine) executeAction(
 			return fmt.Errorf("parse thermostat attributes: %w", err)
 		}
 		minTemp, maxTemp := 5.0, 35.0
-		if v, ok := numericAttribute(attributes, "min_temp"); ok { minTemp = v }
-		if v, ok := numericAttribute(attributes, "max_temp"); ok { maxTemp = v }
+		if v, ok := numericAttribute(attributes, "min_temp"); ok {
+			minTemp = v
+		}
+		if v, ok := numericAttribute(attributes, "max_temp"); ok {
+			maxTemp = v
+		}
 		if minTemp < 5 || maxTemp > 35 || minTemp > maxTemp || setpoint < minTemp || setpoint > maxTemp {
 			return fmt.Errorf("climate setpoint %.1f°C is outside thermostat range %.1f–%.1f°C", setpoint, minTemp, maxTemp)
 		}
@@ -773,7 +780,9 @@ func (e *Engine) executeAction(
 			}()
 		}
 		profileName := strings.TrimSpace(act.Profile)
-		if profileName == "" { profileName = "custom" }
+		if profileName == "" {
+			profileName = "custom"
+		}
 		*actionLogs = append(*actionLogs, fmt.Sprintf("Climate profile %s applied to %s at %.1f°C (duration %d min)", profileName, act.TargetEntityKey, setpoint, act.DurationMinutes))
 
 	case "service":
@@ -880,7 +889,9 @@ func (e *Engine) ApplyClimateProfile(ctx context.Context, entityKey, profile str
 
 func numericAttribute(attributes map[string]any, key string) (float64, bool) {
 	value, ok := attributes[key]
-	if !ok { return 0, false }
+	if !ok {
+		return 0, false
+	}
 	switch v := value.(type) {
 	case float64:
 		return v, !math.IsNaN(v) && !math.IsInf(v, 0)
@@ -896,13 +907,15 @@ func numericAttribute(attributes map[string]any, key string) (float64, bool) {
 }
 
 func (e *Engine) publishClimateSetpoint(ctx context.Context, automationID, entityKey string, temperature float64) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	evt := events.Event{
 		ID: uuid.NewString(), Type: events.CommandRequested, OccurredAt: time.Now().UTC(),
 		Source: fmt.Sprintf("automation:%s", automationID),
 		Payload: map[string]any{
 			"entity_key": entityKey, "service": "set_temperature",
-			"params": map[string]any{"temperature": math.Round(temperature*10)/10},
+			"params": map[string]any{"temperature": math.Round(temperature*10) / 10},
 		},
 	}
 	if err := e.bus.Publish(ctx, evt); err != nil {

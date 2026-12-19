@@ -36,7 +36,7 @@ func (r Role) Valid() bool {
 
 var (
 	ErrInvalidUsername = errors.New("user: username must be between 3 and 64 alphanumeric characters")
-	ErrInvalidPassword = errors.New("user: password must be at least 8 characters long")
+	ErrInvalidPassword = errors.New("user: password must be 12-128 characters and not trivially guessable")
 	ErrInvalidRole     = errors.New("user: invalid role specified")
 	ErrUserDisabled    = errors.New("user: user account is disabled")
 	ErrUserNotFound    = errors.New("user: user not found")
@@ -47,22 +47,24 @@ var (
 
 // User represents an authenticated identity within Domus.
 type User struct {
-	ID               string     `json:"id"`
-	Username         string     `json:"username"`
-	Email            string     `json:"email,omitempty"`
-	PasswordHash     string     `json:"-"`
-	Role             Role       `json:"role"`
-	Enabled          bool       `json:"enabled"`
-	IsGuest          bool       `json:"is_guest"`
-	GuestExpiresAt   *time.Time `json:"guest_expires_at,omitempty"`
-	PinCode          string     `json:"pin_code,omitempty"`
-	KioskMode        bool       `json:"kiosk_mode"`
-	AllowedViews     []string   `json:"allowed_views,omitempty"`
-	AllowedAreaIDs   []string   `json:"allowed_area_ids,omitempty"`
-	AllowedEntityIDs []string   `json:"allowed_entity_ids,omitempty"`
+	ID             string     `json:"id"`
+	Username       string     `json:"username"`
+	Email          string     `json:"email,omitempty"`
+	PasswordHash   string     `json:"-"`
+	Role           Role       `json:"role"`
+	Enabled        bool       `json:"enabled"`
+	IsGuest        bool       `json:"is_guest"`
+	GuestExpiresAt *time.Time `json:"guest_expires_at,omitempty"`
+	// PinCode holds only an Argon2id hash at rest (SEC-04) and is never
+	// serialised to JSON.
+	PinCode          string           `json:"-"`
+	KioskMode        bool             `json:"kiosk_mode"`
+	AllowedViews     []string         `json:"allowed_views,omitempty"`
+	AllowedAreaIDs   []string         `json:"allowed_area_ids,omitempty"`
+	AllowedEntityIDs []string         `json:"allowed_entity_ids,omitempty"`
 	Permissions      *UserPermissions `json:"permissions,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	CreatedAt        time.Time        `json:"created_at"`
+	UpdatedAt        time.Time        `json:"updated_at"`
 }
 
 // IsGuestExpired returns true if the user is a guest whose expiration timestamp has passed.

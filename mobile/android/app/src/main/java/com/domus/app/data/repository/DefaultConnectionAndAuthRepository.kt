@@ -3,6 +3,7 @@ package com.domus.app.data.repository
 import com.domus.app.data.mdns.MdnsDiscoveryEngine
 import com.domus.app.data.network.DomusApiClient
 import com.domus.app.data.network.DualTransportManager
+import com.domus.app.data.network.HubEndpointPolicy
 import com.domus.app.data.storage.TokenStorage
 import com.domus.app.domain.model.AuthSession
 import com.domus.app.domain.model.ServerConnection
@@ -22,24 +23,26 @@ class DefaultConnectionRepository(
     override val connectionFlow: Flow<ServerConnection> = transportManager.connectionFlow
 
     override suspend fun discoverLocalHub(timeoutMs: Long): String? {
-        val hub = mdnsEngine.discoverLocalHub(timeoutMs)
-        return if (hub != null) {
-            tokenStorage.saveLocalEndpoint(hub.httpBaseUrl)
-            hub.httpBaseUrl
-        } else {
-            null
-        }
+        // mDNS is unauthenticated: return the candidate for the pairing UI
+        // only. It is saved (trusted) after the user confirms the hub
+        // certificate fingerprint and logs in; never auto-saved here.
+        return mdnsEngine.discoverLocalHub(timeoutMs)?.httpsBaseUrl
     }
 
     override suspend fun connect(targetMode: TransportMode?): Result<Unit> {
         val mode = targetMode ?: TransportMode.LOCAL_LAN
         val token = tokenStorage.getToken()
 
-        val endpoint = when (mode) {
-            TransportMode.LOCAL_LAN -> tokenStorage.getLocalEndpoint() ?: "http://192.168.1.100:8080"
-            TransportMode.REMOTE_TLS -> tokenStorage.getRemoteEndpoint() ?: "https://domus.local.myhome.net"
-            else -> tokenStorage.getLocalEndpoint() ?: "http://192.168.1.100:8080"
+        val stored = when (mode) {
+            TransportMode.REMOTE_TLS -> tokenStorage.getRemoteEndpoint()
+            else -> tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
         }
+        val endpoint = HubEndpointPolicy.normalizeSecureEndpoint(stored)
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Nessun hub accoppiato: scopri o inserisci l'indirizzo HTTPS dell'hub e conferma la sua impronta TLS."
+                )
+            )
 
         transportManager.connect(mode, endpoint, token)
         return Result.success(Unit)
@@ -50,8 +53,9 @@ class DefaultConnectionRepository(
     }
 
     override suspend fun setEndpoints(localAddress: String?, remoteAddress: String?) {
-        if (localAddress != null) tokenStorage.saveLocalEndpoint(localAddress)
-        if (remoteAddress != null) tokenStorage.saveRemoteEndpoint(remoteAddress)
+        // Only secure endpoints are ever persisted; cleartext LAN URLs are dropped.
+        HubEndpointPolicy.normalizeSecureEndpoint(localAddress)?.let { tokenStorage.saveLocalEndpoint(it) }
+        HubEndpointPolicy.normalizeSecureEndpoint(remoteAddress)?.let { tokenStorage.saveRemoteEndpoint(it) }
     }
 
     override fun getCurrentConnection(): ServerConnection {
@@ -69,9 +73,13 @@ class DefaultAuthRepository(
     override val sessionFlow: Flow<AuthSession> = _sessionFlow.asStateFlow()
 
     override suspend fun login(username: String, password: String, twoFactorCode: String?): Result<AuthSession> {
-        val activeUrl = connectionRepository.getCurrentConnection().activeUrl
-            ?: tokenStorage.getLocalEndpoint()
-            ?: "http://192.168.1.100:8080"
+        val activeUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+            connectionRepository.getCurrentConnection().activeUrl
+                ?: tokenStorage.getLocalEndpoint()
+                ?: tokenStorage.getRemoteEndpoint()
+        ) ?: return Result.failure(
+            IllegalStateException("Nessun endpoint HTTPS configurato: accoppia prima l'hub.")
+        )
 
         val res = apiClient.login(activeUrl, username, password, twoFactorCode)
         if (res.isSuccess) {
@@ -98,7 +106,15 @@ class DefaultAuthRepository(
     override suspend fun restoreSession(): AuthSession {
         val token = tokenStorage.getToken()
         val session = if (!token.isNullOrBlank()) {
-            val endpoint = tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint() ?: "https://domus.local.myhome.net"
+            val endpoint = HubEndpointPolicy.normalizeSecureEndpoint(
+                tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
+            )
+            if (endpoint == null) {
+                // No paired secure endpoint: keep the token, stay logged out
+                // rather than probing a guessed/cleartext address.
+                _sessionFlow.value = AuthSession()
+                return AuthSession()
+            }
             val validation = apiClient.validateSession(endpoint, token)
             validation.getOrElse { error ->
                 val statusCode = (error as? com.domus.app.data.network.ApiHttpException)?.statusCode

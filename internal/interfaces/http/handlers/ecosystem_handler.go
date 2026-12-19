@@ -1,21 +1,21 @@
 package handlers
 
 import (
-	"errors"
-	"fmt"
-	"math"
-	"crypto/subtle"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	appAssistant "github.com/domus-hub/domus/internal/application/assistant"
@@ -31,14 +31,14 @@ import (
 	appTag "github.com/domus-hub/domus/internal/application/tag"
 	appTunnel "github.com/domus-hub/domus/internal/application/tunnel"
 	appWeather "github.com/domus-hub/domus/internal/application/weather"
-	"github.com/domus-hub/domus/internal/domain/events"
 	domainCamera "github.com/domus-hub/domus/internal/domain/camera"
+	"github.com/domus-hub/domus/internal/domain/events"
 	domainMedia "github.com/domus-hub/domus/internal/domain/media"
-	"github.com/domus-hub/domus/internal/domain/user"
-	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	domainSchedule "github.com/domus-hub/domus/internal/domain/schedule"
 	domainTag "github.com/domus-hub/domus/internal/domain/tag"
+	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
+	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -83,7 +83,7 @@ func NewEcosystemHandler(
 		cameraSvc:   cameraSvc,
 		localNVR:    appCamera.NewLocalNVR(cameraSvc, nil),
 		flasherSvc:  appOTA.NewFlasherService(),
-		failoverSvc: appFailover.NewService("hub_primary", appFailover.RoleLeader, "", nil),
+		failoverSvc: appFailover.NewService("", appFailover.RoleSingleNode, "", nil),
 		tagSvc:      tagSvc,
 		notifMgr:    notifMgr,
 		calSvc:      calSvc,
@@ -338,6 +338,10 @@ func (h *EcosystemHandler) NegotiateWebRTC(w http.ResponseWriter, r *http.Reques
 	}
 	session, err := h.cameraSvc.NegotiateWebRTC(r.Context(), id, req.OfferSDP)
 	if err != nil {
+		if errors.Is(err, appCamera.ErrNotImplemented) {
+			writeError(w, http.StatusNotImplemented, "WEBRTC_NOT_IMPLEMENTED", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "WEBRTC_ERROR", err.Error())
 		return
 	}
@@ -781,17 +785,30 @@ func (h *EcosystemHandler) GetWeatherForecast(w http.ResponseWriter, r *http.Req
 func (h *EcosystemHandler) GetSolarForecast(w http.ResponseWriter, r *http.Request) {
 	parseOverride := func(key string, fallback float64) (float64, error) {
 		raw := strings.TrimSpace(r.URL.Query().Get(key))
-		if raw == "" { return fallback, nil }
+		if raw == "" {
+			return fallback, nil
+		}
 		value, err := strconv.ParseFloat(raw, 64)
-		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) { return 0, fmt.Errorf("%s must be a finite number", key) }
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return 0, fmt.Errorf("%s must be a finite number", key)
+		}
 		return value, nil
 	}
 	lat, err := parseOverride("lat", h.homeLatitude)
-	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error()); return }
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error())
+		return
+	}
 	lon, err := parseOverride("lon", h.homeLongitude)
-	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error()); return }
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_SOLAR_LOCATION", err.Error())
+		return
+	}
 	kwp, err := parseOverride("kwp", h.pvCapacityKW)
-	if err != nil { writeError(w, http.StatusBadRequest, "INVALID_PV_CAPACITY", err.Error()); return }
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_PV_CAPACITY", err.Error())
+		return
+	}
 	if lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0 && lon == 0) {
 		writeError(w, http.StatusBadRequest, "SOLAR_LOCATION_REQUIRED", "configure the home coordinates or provide valid lat and lon query parameters")
 		return
@@ -970,6 +987,10 @@ func (h *EcosystemHandler) ProcessAIDetection(w http.ResponseWriter, r *http.Req
 	}
 	evt, err := h.localNVR.ProcessDetection(r.Context(), cameraID, det)
 	if err != nil {
+		if errors.Is(err, appCamera.ErrNotImplemented) {
+			writeError(w, http.StatusNotImplemented, "NVR_NOT_IMPLEMENTED", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "DETECTION_FAILED", err.Error())
 		return
 	}
@@ -984,6 +1005,10 @@ func (h *EcosystemHandler) GetEventClip(w http.ResponseWriter, r *http.Request) 
 	}
 	clip, err := h.localNVR.GetEventClip(eventID)
 	if err != nil {
+		if errors.Is(err, appCamera.ErrNotImplemented) {
+			writeError(w, http.StatusNotImplemented, "NVR_NOT_IMPLEMENTED", err.Error())
+			return
+		}
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
 		return
 	}
@@ -1111,7 +1136,7 @@ func (h *EcosystemHandler) GenerateFlasherProvision(w http.ResponseWriter, r *ht
 // --- High Availability Failover ---
 func (h *EcosystemHandler) GetFailoverStatus(w http.ResponseWriter, r *http.Request) {
 	if h.failoverSvc == nil {
-		h.failoverSvc = appFailover.NewService("hub_primary", appFailover.RoleLeader, "", nil)
+		h.failoverSvc = appFailover.NewService("", appFailover.RoleSingleNode, "", nil)
 	}
 	writeJSON(w, http.StatusOK, h.failoverSvc.GetStatus())
 }
@@ -1129,23 +1154,27 @@ func (h *EcosystemHandler) ReceiveHeartbeat(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if h.failoverSvc == nil {
-		h.failoverSvc = appFailover.NewService("hub_primary", appFailover.RoleLeader, "", nil)
+		h.failoverSvc = appFailover.NewService("", appFailover.RoleSingleNode, "", nil)
 	}
 	var pkt appFailover.HeartbeatPacket
 	if err := json.NewDecoder(r.Body).Decode(&pkt); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-	resp := h.failoverSvc.ReceiveHeartbeat(pkt)
+	resp, err := h.failoverSvc.ReceiveHeartbeat(pkt)
+	if err != nil {
+		writeError(w, http.StatusNotImplemented, "FAILOVER_NOT_IMPLEMENTED", err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
 func (h *EcosystemHandler) PromoteNode(w http.ResponseWriter, r *http.Request) {
 	if h.failoverSvc == nil {
-		h.failoverSvc = appFailover.NewService("hub_primary", appFailover.RoleLeader, "", nil)
+		h.failoverSvc = appFailover.NewService("", appFailover.RoleSingleNode, "", nil)
 	}
 	if err := h.failoverSvc.PromoteToLeader("manual_http_request"); err != nil {
-		writeError(w, http.StatusInternalServerError, "PROMOTION_FAILED", err.Error())
+		writeError(w, http.StatusNotImplemented, "FAILOVER_NOT_IMPLEMENTED", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, h.failoverSvc.GetStatus())
@@ -1243,7 +1272,9 @@ func (h *EcosystemHandler) ProcessVoiceSpeech(w http.ResponseWriter, r *http.Req
 		return
 	}
 	satelliteID := strings.TrimSpace(req.SatelliteID)
-	if satelliteID == "" { satelliteID = "mobile_client" }
+	if satelliteID == "" {
+		satelliteID = "mobile_client"
+	}
 
 	var result *appAssistant.AudioProcessResult
 	var err error
@@ -1295,17 +1326,17 @@ func remoteBackupConfigResponse(cfg *sqlite.RemoteBackupConfigModel, schedulerAv
 		status = "ready"
 	}
 	return map[string]any{
-		"id": cfg.ID,
-		"enabled": cfg.Enabled,
-		"destination": destination,
-		"retention_days": cfg.RetentionDays,
-		"interval_minutes": cfg.IntervalMinutes,
-		"encryption_enabled": cfg.EncryptionEnabled,
+		"id":                     cfg.ID,
+		"enabled":                cfg.Enabled,
+		"destination":            destination,
+		"retention_days":         cfg.RetentionDays,
+		"interval_minutes":       cfg.IntervalMinutes,
+		"encryption_enabled":     cfg.EncryptionEnabled,
 		"credentials_configured": credentialsConfigured,
-		"passphrase_configured": passphraseConfigured,
-		"scheduler_available": schedulerAvailable,
-		"status": status,
-		"updated_at": cfg.UpdatedAt,
+		"passphrase_configured":  passphraseConfigured,
+		"scheduler_available":    schedulerAvailable,
+		"status":                 status,
+		"updated_at":             cfg.UpdatedAt,
 	}
 }
 
@@ -1313,9 +1344,9 @@ func remoteBackupConfigResponse(cfg *sqlite.RemoteBackupConfigModel, schedulerAv
 func (h *EcosystemHandler) GetRemoteBackupConfig(w http.ResponseWriter, r *http.Request) {
 	if h.backupRepo == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"enabled": false,
+			"enabled":             false,
 			"scheduler_available": h.backupScheduler != nil,
-			"status": "not_configured",
+			"status":              "not_configured",
 		})
 		return
 	}

@@ -18,7 +18,14 @@ class WebRtcIntercomTest {
     fun testLiveStreamConnectionAndSub150msLatency() {
         assertFalse(intercomManager.isConnected.value)
 
+        // Unpaired (no secure endpoint): must fail closed, not guess a LAN IP.
         intercomManager.startLiveStream("camera.front_door")
+        assertFalse(intercomManager.isConnected.value)
+
+        intercomManager.startLiveStream(
+            "camera.front_door",
+            "https://192.168.1.50:8081/api/v1/cameras/camera.front_door/webrtc"
+        )
         assertTrue(intercomManager.isConnected.value)
         assertEquals("camera.front_door", intercomManager.activeCameraId.value)
 

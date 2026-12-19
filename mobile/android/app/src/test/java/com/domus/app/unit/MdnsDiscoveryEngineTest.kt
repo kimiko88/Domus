@@ -28,8 +28,9 @@ class MdnsDiscoveryEngineTest {
 
         assertNotNull(hub)
         assertEquals("Domus Hub Test", hub?.name)
-        assertEquals("http://192.168.1.150:8080", hub?.httpBaseUrl)
-        assertEquals("ws://192.168.1.150:8080/api/v1/ws", hub?.wsBaseUrl)
+        assertEquals("https://192.168.1.150:8081", hub?.httpsBaseUrl)
+        assertEquals("wss://192.168.1.150:8081/api/v1/ws", hub?.wssBaseUrl)
+        assertEquals(true, hub?.requiresPairingConfirmation)
     }
 
     @Test

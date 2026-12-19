@@ -27,7 +27,7 @@ final class Phase3BackgroundTests: XCTestCase {
 
     final class MockConnectionRepository: ConnectionRepositoryProtocol, @unchecked Sendable {
         func getCurrentConnection() async -> ServerConnection { ServerConnection() }
-        func discoverLocalHub(timeoutSeconds: Double) async -> String? { "http://192.168.1.100:8080" }
+        func discoverLocalHub(timeoutSeconds: Double) async -> String? { "https://192.168.1.50:8081" }
         func connect(mode: TransportMode?) async throws {}
         func disconnect() async {}
         func setEndpoints(local: String?, remote: String?) async {}

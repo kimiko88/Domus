@@ -56,7 +56,7 @@ func setupFamilyHandler(t *testing.T) (*handlers.FamilyHandler, *auth.Service, *
 	svc := auth.NewService(repos.Users, repos.Sessions, repos.Audit, hasher, 24*time.Hour).
 		WithInvites(repos.Invites)
 
-	creator, err := svc.SetupInitialAdmin(ctx, "family_creator", "Password123")
+	creator, err := svc.SetupInitialAdmin(ctx, "family_creator", "FamilyCreatorPass42")
 	require.NoError(t, err)
 
 	handler := handlers.NewFamilyHandler(svc, false)

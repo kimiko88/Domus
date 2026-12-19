@@ -2730,7 +2730,10 @@
     "createAdminError": "No se pudo crear la cuenta de administrador",
     "usernamePlaceholder": "Nombre de usuario",
     "passwordPlaceholder": "Mínimo 8 caracteres",
-    "confirmPasswordPlaceholder": "Repite la contraseña"
+    "confirmPasswordPlaceholder": "Repite la contraseña",
+    "setupToken": "Token de configuración de un solo uso",
+    "setupTokenPlaceholder": "Token mostrado por el instalador",
+    "setupTokenHint": "Obligatorio al crear el primer administrador desde otro dispositivo de la red; déjalo vacío solo en el propio hub."
   },
   "alarm": {
     "title": "Central de Alarma Integrada",

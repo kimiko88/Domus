@@ -66,7 +66,7 @@ func setupCloudTestRouter(token string, enabled bool) chi.Router {
 }
 
 func TestCloudAssistantHandler_Auth(t *testing.T) {
-	r := setupCloudTestRouter("secret-token", true)
+	r := setupCloudTestRouter("test-cloud-token-0123456789abcdef", true)
 
 	// 1. Missing auth
 	req := httptest.NewRequest(http.MethodPost, "/cloud/alexa", bytes.NewBufferString("{}"))
@@ -83,7 +83,7 @@ func TestCloudAssistantHandler_Auth(t *testing.T) {
 }
 
 func TestCloudAssistantHandler_AlexaAndGoogle_Success(t *testing.T) {
-	r := setupCloudTestRouter("secret-token", true)
+	r := setupCloudTestRouter("test-cloud-token-0123456789abcdef", true)
 
 	// Alexa Discovery
 	alexaBody := `{
@@ -99,7 +99,7 @@ func TestCloudAssistantHandler_AlexaAndGoogle_Success(t *testing.T) {
 		}
 	}`
 	req := httptest.NewRequest(http.MethodPost, "/cloud/alexa", bytes.NewBufferString(alexaBody))
-	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Authorization", "Bearer test-cloud-token-0123456789abcdef")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -111,7 +111,7 @@ func TestCloudAssistantHandler_AlexaAndGoogle_Success(t *testing.T) {
 		"inputs": [{"intent": "action.devices.SYNC"}]
 	}`
 	req = httptest.NewRequest(http.MethodPost, "/cloud/google", bytes.NewBufferString(googleBody))
-	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Authorization", "Bearer test-cloud-token-0123456789abcdef")
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -119,10 +119,10 @@ func TestCloudAssistantHandler_AlexaAndGoogle_Success(t *testing.T) {
 }
 
 func TestCloudAssistantHandler_Disabled(t *testing.T) {
-	r := setupCloudTestRouter("secret-token", false)
+	r := setupCloudTestRouter("test-cloud-token-0123456789abcdef", false)
 
 	req := httptest.NewRequest(http.MethodPost, "/cloud/alexa", bytes.NewBufferString("{}"))
-	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Authorization", "Bearer test-cloud-token-0123456789abcdef")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusUnauthorized, w.Code)

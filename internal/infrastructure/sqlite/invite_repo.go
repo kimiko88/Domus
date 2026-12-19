@@ -3,7 +3,10 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -21,7 +24,16 @@ func NewInviteRepository(db *sql.DB) *InviteRepository {
 	return &InviteRepository{db: db}
 }
 
-// Create inserts a new family invitation record.
+// hashInviteToken derives the at-rest invite identifier (SEC-09): only
+// SHA-256(token) is stored, so a leaked DB does not yield usable invites.
+// Legacy plaintext invites stop validating after upgrade (fail closed).
+func hashInviteToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// Create inserts a new family invitation record. The plaintext token stays on
+// the caller's struct for one-time display; only its hash is persisted.
 func (r *InviteRepository) Create(ctx context.Context, inv *user.FamilyInvite) error {
 	query := `
 		INSERT INTO family_invites (
@@ -36,7 +48,7 @@ func (r *InviteRepository) Create(ctx context.Context, inv *user.FamilyInvite) e
 
 	_, err := r.db.ExecContext(ctx, query,
 		inv.ID,
-		inv.Token,
+		hashInviteToken(inv.Token),
 		string(inv.Role),
 		inv.CreatedByUserID,
 		inv.ExpiresAt.UTC().Format(time.RFC3339),
@@ -57,7 +69,7 @@ func (r *InviteRepository) GetByToken(ctx context.Context, token string) (*user.
 		FROM family_invites
 		WHERE token = ?;
 	`
-	row := r.db.QueryRowContext(ctx, query, token)
+	row := r.db.QueryRowContext(ctx, query, hashInviteToken(token))
 	return r.scanInvite(row)
 }
 
@@ -156,6 +168,8 @@ func (r *InviteRepository) scanInvite(row *sql.Row) (*user.FamilyInvite, error) 
 		return nil, fmt.Errorf("sqlite: scan invite: %w", err)
 	}
 
+	inv.Token = "" // stored hash is never exposed
+	inv.Token = "" // stored hash is never exposed
 	inv.Role = user.Role(roleStr)
 	if createdByID.Valid {
 		inv.CreatedByUserID = createdByID.String
@@ -203,6 +217,7 @@ func (r *InviteRepository) scanInviteRow(rows *sql.Rows) (*user.FamilyInvite, er
 		return nil, fmt.Errorf("sqlite: scan invite row: %w", err)
 	}
 
+	inv.Token = "" // stored hash is never exposed
 	inv.Role = user.Role(roleStr)
 	if createdByID.Valid {
 		inv.CreatedByUserID = createdByID.String
@@ -223,4 +238,60 @@ func (r *InviteRepository) scanInviteRow(rows *sql.Rows) (*user.FamilyInvite, er
 	}
 
 	return &inv, nil
+}
+
+// ConsumeInviteAndCreateUser atomically consumes an invite and creates the
+// account in a single transaction (SEC-09): the user row is inserted first
+// (foreign key from used_by_user_id), then the invite is conditionally marked
+// used; if that affects no row the whole transaction rolls back, so a losing
+// racer never keeps an account.
+func (r *InviteRepository) ConsumeInviteAndCreateUser(ctx context.Context, inviteID string, u *user.User, usedAt time.Time) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: begin invite consumption: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	permissions := u.Permissions
+	if permissions == nil {
+		permissions = user.DefaultPermissions(u.ID, u.Role)
+	}
+	permissions.UserID = u.ID
+	permissions.Role = u.Role
+	permissionsJSON, err := json.Marshal(permissions)
+	if err != nil {
+		return fmt.Errorf("sqlite: marshal user permissions: %w", err)
+	}
+	var email *string
+	if u.Email != "" {
+		email = &u.Email
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO users (id, username, email, password_hash, role, enabled, is_guest, guest_expires_at, pin_code, kiosk_mode, created_at, updated_at, permissions_json)
+		VALUES (?, ?, ?, ?, ?, 1, 0, NULL, NULL, 0, ?, ?, ?);
+	`, u.ID, u.Username, email, u.PasswordHash, string(u.Role),
+		u.CreatedAt.UTC().Format(time.RFC3339), u.UpdatedAt.UTC().Format(time.RFC3339),
+		string(permissionsJSON)); err != nil {
+		return fmt.Errorf("sqlite: create invited user: %w", err)
+	}
+
+	res, err := tx.ExecContext(ctx, `
+		UPDATE family_invites
+		SET used_at = ?, used_by_user_id = ?
+		WHERE id = ? AND used_at IS NULL AND expires_at > ?;
+	`, usedAt.UTC().Format(time.RFC3339), u.ID, inviteID, usedAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("sqlite: consume invite: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return user.ErrInviteUsed // rollback removes the just-inserted user
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: commit invite consumption: %w", err)
+	}
+	return nil
 }

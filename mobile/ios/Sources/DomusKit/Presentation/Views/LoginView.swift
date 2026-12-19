@@ -13,6 +13,9 @@ public struct LoginView: View {
     @State private var twoFactorCode: String = ""
     @State private var isDiscoveringMdns: Bool = false
     @State private var discoveryMessage: String? = nil
+    @State private var pairingError: String? = nil
+    @State private var pendingPairing: HubCertificateProbe? = nil
+    @State private var showPairingAlert: Bool = false
 
     public init(viewModel: DashboardViewModel) {
         self.viewModel = viewModel
@@ -69,12 +72,40 @@ public struct LoginView: View {
                 }
             }
             .onAppear {
-                let savedLocal = UserDefaults.standard.string(forKey: "domus_local_endpoint")
-                    ?? UserDefaults.standard.string(forKey: "domus_server_url")
-                    ?? "http://192.168.1.100:8080"
-                let savedRemote = UserDefaults.standard.string(forKey: "domus_remote_endpoint") ?? ""
-                self.localUrl = savedLocal
-                self.remoteUrl = savedRemote
+                // No default hub address: only a previously paired secure
+                // endpoint is prefilled.
+                self.localUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+                    UserDefaults.standard.string(forKey: "domus_local_endpoint")
+                        ?? UserDefaults.standard.string(forKey: "domus_server_url")
+                ) ?? ""
+                self.remoteUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+                    UserDefaults.standard.string(forKey: "domus_remote_endpoint")
+                ) ?? ""
+            }
+            .alert("Conferma hub Domus", isPresented: $showPairingAlert) {
+                Button("Conferma e accedi") {
+                    if let pending = pendingPairing,
+                       let host = HubEndpointPolicy.pinKey(forEndpoint: pending.endpoint) {
+                        HubPinStore.shared.savePinnedFingerprint(
+                            host: host,
+                            fingerprintSha256: pending.fingerprintSha256
+                        )
+                    }
+                    pendingPairing = nil
+                    Task { await attemptLogin() }
+                }
+                Button("Annulla", role: .cancel) { pendingPairing = nil }
+            } message: {
+                if let pending = pendingPairing {
+                    Text(
+                        "Stai accoppiando questo hub per la prima volta.\n\n" +
+                        "Indirizzo: \(pending.endpoint)\n" +
+                        "Impronta certificato TLS (SHA-256):\n\(pending.fingerprintSha256)\n\n" +
+                        "Confrontala con quella mostrata dall'hub/installer. " +
+                        "La password verrà inviata solo dopo la conferma e " +
+                        "l'impronta sarà ricordata per le connessioni future."
+                    )
+                }
             }
         }
     }
@@ -127,7 +158,7 @@ public struct LoginView: View {
                         .font(.caption.bold())
                         .foregroundColor(.primary)
 
-                    TextField("http://192.168.1.100:8080", text: $localUrl)
+                    TextField("https://192.168.1.50:8081", text: $localUrl)
                         .textFieldStyle(.plain)
                         .autocorrectionDisabled()
                         #if os(iOS)
@@ -163,6 +194,13 @@ public struct LoginView: View {
                 }
                 .disabled(isDiscoveringMdns)
                 .accessibilityLabel("Cerca automaticamente hub Domus sulla rete locale")
+
+                if let pairingError {
+                    Text(pairingError)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 4)
+                }
 
                 if let discoveryMsg = discoveryMessage {
                     Text(discoveryMsg)
@@ -317,7 +355,7 @@ public struct LoginView: View {
         Task {
             if let hubUrl = await viewModel.discoverLocalHub() {
                 self.localUrl = hubUrl
-                self.discoveryMessage = "✓ Hub rilevato: \(hubUrl)"
+                self.discoveryMessage = "Hub rilevato: \(hubUrl). Non è ancora fidato: al login ti verrà chiesta conferma dell'impronta TLS."
             } else {
                 self.discoveryMessage = "Nessun hub rilevato con mDNS. Inserisci l'IP manualmente."
             }
@@ -327,25 +365,69 @@ public struct LoginView: View {
 
     private func performLogin() {
         Haptics.medium()
+        Task { await attemptLogin() }
+    }
+
+    /// Verifies hub certificate(s) WITHOUT sending credentials first:
+    /// first pairing requires explicit fingerprint confirmation (an mDNS
+    /// hint or a typed address alone is not trust), a changed pinned
+    /// certificate blocks login, cleartext LAN endpoints are rejected.
+    private func attemptLogin() async {
+        pairingError = nil
         let cleanLocal = localUrl.trimmingCharacters(in: .whitespaces)
         let cleanRemote = remoteUrl.trimmingCharacters(in: .whitespaces)
-        let localCandidate = cleanLocal.isEmpty ? nil : cleanLocal
-        let remoteCandidate = cleanRemote.isEmpty ? nil : cleanRemote
-
-        Task {
-            let success = await viewModel.login(
-                username: username,
-                password: password,
-                localEndpoint: localCandidate,
-                remoteEndpoint: remoteCandidate,
-                twoFactorCode: viewModel.requiresTwoFactor ? twoFactorCode : nil
-            )
-            if success {
-                Haptics.success()
-                dismiss()
-            } else {
+        var localEndpoint: String? = nil
+        var remoteEndpoint: String? = nil
+        for (raw, isLocal) in [(cleanLocal, true), (cleanRemote, false)] where !raw.isEmpty {
+            guard let secure = HubEndpointPolicy.normalizeSecureEndpoint(raw) else {
+                pairingError = "Indirizzo non sicuro: usa HTTPS (es. https://192.168.1.50:8081). HTTP verso la LAN non è consentito."
                 Haptics.error()
+                return
             }
+            if isLocal { localEndpoint = secure } else { remoteEndpoint = secure }
+        }
+        let endpoints = [localEndpoint, remoteEndpoint].compactMap { $0 }
+        guard !endpoints.isEmpty else {
+            pairingError = "Inserisci l'indirizzo HTTPS dell'hub o scoprilo in LAN."
+            Haptics.error()
+            return
+        }
+
+        for endpoint in endpoints {
+            let probe: HubCertificateProbe
+            do {
+                probe = try await probeHubCertificate(endpoint: endpoint)
+            } catch {
+                pairingError = "Impossibile verificare il certificato dell'hub \(endpoint): \(error.localizedDescription)"
+                Haptics.error()
+                return
+            }
+            let host = HubEndpointPolicy.pinKey(forEndpoint: endpoint) ?? ""
+            let existingPin = HubPinStore.shared.pinnedFingerprint(host: host)
+            if let existingPin, existingPin != probe.fingerprintSha256 {
+                pairingError = "Il certificato dell'hub è cambiato rispetto all'accoppiamento. Accesso bloccato: ri-accoppia solo se hai sostituito il certificato."
+                Haptics.error()
+                return
+            }
+            if !probe.systemTrusted && existingPin != probe.fingerprintSha256 {
+                pendingPairing = probe
+                showPairingAlert = true
+                return
+            }
+        }
+
+        let success = await viewModel.login(
+            username: username,
+            password: password,
+            localEndpoint: localEndpoint,
+            remoteEndpoint: remoteEndpoint,
+            twoFactorCode: viewModel.requiresTwoFactor ? twoFactorCode : nil
+        )
+        if success {
+            Haptics.success()
+            dismiss()
+        } else {
+            Haptics.error()
         }
     }
 }

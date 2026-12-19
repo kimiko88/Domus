@@ -2,6 +2,7 @@ package com.domus.app.data.repository
 
 import com.domus.app.data.network.DomusApiClient
 import com.domus.app.data.network.DualTransportManager
+import com.domus.app.data.network.HubEndpointPolicy
 import com.domus.app.data.storage.OfflineEntityCache
 import com.domus.app.data.storage.TokenStorage
 import com.domus.app.domain.model.Area
@@ -56,9 +57,9 @@ class DefaultEntityRepository(
     override suspend fun getAllEntities(): List<Entity> = entityCache.getAllEntities()
 
     override suspend fun syncEntities(): Result<List<Entity>> {
-        val baseUrl = transportManager.connectionFlow.value.activeUrl
-            ?: tokenStorage.getLocalEndpoint()
-            ?: "http://192.168.1.100:8080"
+        val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+            transportManager.connectionFlow.value.activeUrl ?: tokenStorage.getLocalEndpoint()
+        ) ?: return Result.failure(IllegalStateException("Nessun hub HTTPS accoppiato"))
         val token = tokenStorage.getToken()
 
         val entitiesRes = apiClient.fetchEntities(baseUrl, token)
@@ -103,10 +104,14 @@ class DefaultEntityRepository(
             return Result.success(optimisticEntity)
         }
 
-        // Fallback to HTTP REST
-        val baseUrl = transportManager.connectionFlow.value.activeUrl
-            ?: tokenStorage.getLocalEndpoint()
-            ?: "http://192.168.1.100:8080"
+        // Fallback to HTTPS REST
+        val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+            transportManager.connectionFlow.value.activeUrl ?: tokenStorage.getLocalEndpoint()
+        )
+        if (baseUrl == null) {
+            entityCache.upsertEntity(entity)
+            return Result.failure(IllegalStateException("Nessun hub HTTPS accoppiato"))
+        }
         val token = tokenStorage.getToken()
 
         val callRes = apiClient.callService(baseUrl, token, domain, service, entityId)
@@ -126,9 +131,9 @@ class DefaultEntityRepository(
             return Result.success(Unit)
         }
 
-        val baseUrl = transportManager.connectionFlow.value.activeUrl
-            ?: tokenStorage.getLocalEndpoint()
-            ?: "http://192.168.1.100:8080"
+        val baseUrl = HubEndpointPolicy.normalizeSecureEndpoint(
+            transportManager.connectionFlow.value.activeUrl ?: tokenStorage.getLocalEndpoint()
+        ) ?: return Result.failure(IllegalStateException("Nessun hub HTTPS accoppiato"))
         val token = tokenStorage.getToken()
 
         return apiClient.callService(baseUrl, token, domain, service, entityId, data)

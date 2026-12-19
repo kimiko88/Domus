@@ -3,8 +3,8 @@ package http
 
 import (
 	"context"
-	"encoding/json"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -16,17 +16,15 @@ import (
 	"time"
 
 	appalarm "github.com/domus-hub/domus/internal/application/alarm"
-	appbackup "github.com/domus-hub/domus/internal/application/backup"
 	appanomaly "github.com/domus-hub/domus/internal/application/anomaly"
 	appassistant "github.com/domus-hub/domus/internal/application/assistant"
 	"github.com/domus-hub/domus/internal/application/auth"
 	appauto "github.com/domus-hub/domus/internal/application/automation"
-	appsafety "github.com/domus-hub/domus/internal/application/safety"
+	appbackup "github.com/domus-hub/domus/internal/application/backup"
 	appbrand "github.com/domus-hub/domus/internal/application/brand"
 	appcal "github.com/domus-hub/domus/internal/application/calendar"
 	appcamera "github.com/domus-hub/domus/internal/application/camera"
 	appchore "github.com/domus-hub/domus/internal/application/chore"
-	apphome "github.com/domus-hub/domus/internal/application/homecare"
 	appclimate "github.com/domus-hub/domus/internal/application/climate"
 	appclimatehistory "github.com/domus-hub/domus/internal/application/climate_history"
 	appcloudassistant "github.com/domus-hub/domus/internal/application/cloud_assistant"
@@ -34,18 +32,20 @@ import (
 	"github.com/domus-hub/domus/internal/application/energy"
 	appfinance "github.com/domus-hub/domus/internal/application/finance"
 	apphelper "github.com/domus-hub/domus/internal/application/helper"
-	appintelligence "github.com/domus-hub/domus/internal/application/intelligence"
 	apphist "github.com/domus-hub/domus/internal/application/history"
+	apphome "github.com/domus-hub/domus/internal/application/homecare"
+	appintelligence "github.com/domus-hub/domus/internal/application/intelligence"
 	applogbook "github.com/domus-hub/domus/internal/application/logbook"
-	appmedia "github.com/domus-hub/domus/internal/application/media"
 	appmarketplace "github.com/domus-hub/domus/internal/application/marketplace"
-	apppluginruntime "github.com/domus-hub/domus/internal/application/plugin_runtime"
+	appmedia "github.com/domus-hub/domus/internal/application/media"
 	appmed "github.com/domus-hub/domus/internal/application/medicine"
 	appmesh "github.com/domus-hub/domus/internal/application/mesh"
 	appnotif "github.com/domus-hub/domus/internal/application/notification"
 	appota "github.com/domus-hub/domus/internal/application/ota"
 	apppantry "github.com/domus-hub/domus/internal/application/pantry"
+	apppluginruntime "github.com/domus-hub/domus/internal/application/plugin_runtime"
 	"github.com/domus-hub/domus/internal/application/presence"
+	appsafety "github.com/domus-hub/domus/internal/application/safety"
 	appscene "github.com/domus-hub/domus/internal/application/scene"
 	appschedule "github.com/domus-hub/domus/internal/application/schedule"
 	appscript "github.com/domus-hub/domus/internal/application/script"
@@ -67,17 +67,17 @@ import (
 	infrasup "github.com/domus-hub/domus/internal/infrastructure/supervisor"
 	wsinfra "github.com/domus-hub/domus/internal/infrastructure/websocket"
 	"github.com/domus-hub/domus/internal/interfaces/http/handlers"
-	"github.com/domus-hub/domus/internal/plugins/tuya_cloud"
-	"github.com/domus-hub/domus/internal/plugins/tuya_local"
-	"github.com/domus-hub/domus/internal/plugins/broadlink"
-	"github.com/domus-hub/domus/internal/plugins/open_display"
-	"github.com/domus-hub/domus/internal/plugins/xiaomi_home"
-	"github.com/domus-hub/domus/internal/plugins/midea"
-	appocpp "github.com/domus-hub/domus/internal/plugins/ocpp"
-	matterplugin "github.com/domus-hub/domus/internal/plugins/matter"
 	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/domus-hub/domus/internal/interfaces/http/swagger"
 	wstransport "github.com/domus-hub/domus/internal/interfaces/websocket"
+	"github.com/domus-hub/domus/internal/plugins/broadlink"
+	matterplugin "github.com/domus-hub/domus/internal/plugins/matter"
+	"github.com/domus-hub/domus/internal/plugins/midea"
+	appocpp "github.com/domus-hub/domus/internal/plugins/ocpp"
+	"github.com/domus-hub/domus/internal/plugins/open_display"
+	"github.com/domus-hub/domus/internal/plugins/tuya_cloud"
+	"github.com/domus-hub/domus/internal/plugins/tuya_local"
+	"github.com/domus-hub/domus/internal/plugins/xiaomi_home"
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 )
@@ -139,7 +139,9 @@ func WithOCPPController(controller *appocpp.Controller, listenAddr string) Serve
 	return func(s *Server) {
 		s.ocppController = controller
 		s.ocppListenAddr = strings.TrimSpace(listenAddr)
-		if s.ocppListenAddr == "" { s.ocppListenAddr = ":9000" }
+		if s.ocppListenAddr == "" {
+			s.ocppListenAddr = ":9000"
+		}
 	}
 }
 
@@ -176,53 +178,52 @@ func WithCORS(origins []string) ServerOption {
 
 // Server encapsulates the HTTP router and net/http server lifecycle.
 type Server struct {
-	cfg            config.ServerConfig
-	router         chi.Router
-	httpServer     *http.Server
-	listener       net.Listener
-	lanHTTPServer  *http.Server
-	lanListener    net.Listener
-	startedAt      time.Time
-	authService    *auth.Service
-	rateLimiter    *auth.RateLimiter
-	repos          *sqlite.Repositories
-	bus            events.Bus
-	wsHub          *wsinfra.Hub
-	webPushService *appnotif.WebPushService
-	autoEngine     *appauto.Engine
-	sceneService   *appscene.Service
-	mqttConnected  bool
-	allowedOrigins []string
-	energyCtrl     *energy.Controller
-	presenceSvc    *presence.Service
-	sunEngine      *appauto.SunEngine
-	homeLatitude   float64
-	homeLongitude  float64
-	commuteTracker *presence.CommuteTracker
-	vacationSim *presence.VacationSimulator
-	vacationCancel context.CancelFunc
-	tuyaLocalAdapter *tuya_local.Adapter
-	broadlinkAdapter *broadlink.Adapter
-	predictiveClimate *appclimate.PredictiveService
-	climateHistory   *appclimatehistory.Service
-	openDisplayAdapter *open_display.Adapter
-	pluginRuntime *apppluginruntime.Manager
-	predictiveCancel context.CancelFunc
-	predictiveDone chan struct{}
-	backupScheduler *appbackup.Scheduler
-	backupCancel context.CancelFunc
-	ocppController *appocpp.Controller
-	ocppCentral *appocpp.CentralSystem
-	ocppHTTPServer *http.Server
-	ocppListenAddr string
+	cfg                    config.ServerConfig
+	router                 chi.Router
+	httpServer             *http.Server
+	listener               net.Listener
+	lanHTTPServer          *http.Server
+	lanListener            net.Listener
+	startedAt              time.Time
+	authService            *auth.Service
+	rateLimiter            *auth.RateLimiter
+	repos                  *sqlite.Repositories
+	bus                    events.Bus
+	wsHub                  *wsinfra.Hub
+	webPushService         *appnotif.WebPushService
+	autoEngine             *appauto.Engine
+	sceneService           *appscene.Service
+	mqttConnected          bool
+	allowedOrigins         []string
+	energyCtrl             *energy.Controller
+	presenceSvc            *presence.Service
+	sunEngine              *appauto.SunEngine
+	homeLatitude           float64
+	homeLongitude          float64
+	commuteTracker         *presence.CommuteTracker
+	vacationSim            *presence.VacationSimulator
+	vacationCancel         context.CancelFunc
+	tuyaLocalAdapter       *tuya_local.Adapter
+	broadlinkAdapter       *broadlink.Adapter
+	predictiveClimate      *appclimate.PredictiveService
+	climateHistory         *appclimatehistory.Service
+	openDisplayAdapter     *open_display.Adapter
+	pluginRuntime          *apppluginruntime.Manager
+	predictiveCancel       context.CancelFunc
+	predictiveDone         chan struct{}
+	backupScheduler        *appbackup.Scheduler
+	backupCancel           context.CancelFunc
+	ocppController         *appocpp.Controller
+	ocppCentral            *appocpp.CentralSystem
+	ocppHTTPServer         *http.Server
+	ocppListenAddr         string
 	ocppModulationMonitors []*energy.OCPPModulationMonitor
-	ocppModulationCancels []context.CancelFunc
-	matterAdapter *matterplugin.Adapter
-	waterMonitor *appanomaly.WaterMonitor
-	waterMonitorCancel context.CancelFunc
-	intelligence *appintelligence.Correlator
+	ocppModulationCancels  []context.CancelFunc
+	matterAdapter          *matterplugin.Adapter
+	waterMonitor           *appanomaly.WaterMonitor
+	waterMonitorCancel     context.CancelFunc
+	intelligence           *appintelligence.Correlator
 }
-
 
 // initializeVacationSimulator restores persisted routines before HTTP routes are exposed.
 // The worker itself starts only after the HTTP server successfully binds its listeners.
@@ -256,11 +257,11 @@ func (s *Server) initializeVacationSimulator() {
 // NewServer builds and configures the HTTP server and router.
 // configuredSolarCapacityKW reads the explicitly configured installed PV peak power.
 func configuredSolarCapacityKW() float64 {
-    value, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("DOMUS_PV_CAPACITY_KWP")), 64)
-    if err != nil || value != value || value <= 0 || value > 1000 {
-        return 0
-    }
-    return value
+	value, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("DOMUS_PV_CAPACITY_KWP")), 64)
+	if err != nil || value != value || value <= 0 || value > 1000 {
+		return 0
+	}
+	return value
 }
 
 func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pinger handlers.Pinger, opts ...ServerOption) *Server {
@@ -271,6 +272,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	for _, opt := range opts {
 		opt(srv)
+	}
+	if cfg.Host != "127.0.0.1" && cfg.Host != "::1" && !strings.EqualFold(cfg.Host, "localhost") && !cfg.CookieSecure {
+		slog.Warn("SECURITY: listening on " + cfg.Host + " over plain HTTP with cookie_secure=false; session cookies can be sniffed on the network. Enable HTTPS (LAN listener or trusted reverse proxy), set cookie_secure=true, and never expose this port beyond a trusted LAN/Tailscale")
 	}
 	if srv.bus != nil {
 		srv.intelligence = appintelligence.NewCorrelator(srv.bus)
@@ -334,7 +338,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 		} else {
 			for _, cpID := range strings.Split(os.Getenv("DOMUS_OCPP_CHARGE_POINTS"), ",") {
 				cpID = strings.TrimSpace(cpID)
-				if cpID == "" { continue }
+				if cpID == "" {
+					continue
+				}
 				monitor, err := energy.NewOCPPModulationMonitor(
 					srv.ocppController, srv.repos.Entities, cpID, solarEntity, houseLoadEntity,
 					10*time.Second, 45*time.Second,
@@ -351,15 +357,24 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	// Tuya Cloud & Smart Life direct integration (grant_type=1 + QR Code UID Link)
 	var tuyaCloudClient tuya_cloud.Provider
 	clientID := os.Getenv("TUYA_CLIENT_ID")
-	if clientID == "" { clientID = os.Getenv("TUYA_CLOUD_CLIENT_ID") }
+	if clientID == "" {
+		clientID = os.Getenv("TUYA_CLOUD_CLIENT_ID")
+	}
 	secret := os.Getenv("TUYA_CLIENT_SECRET")
-	if secret == "" { secret = os.Getenv("TUYA_CLOUD_CLIENT_SECRET") }
+	if secret == "" {
+		secret = os.Getenv("TUYA_CLOUD_CLIENT_SECRET")
+	}
 	baseURL := os.Getenv("TUYA_ENDPOINT")
-	if baseURL == "" { baseURL = os.Getenv("TUYA_CLOUD_BASE_URL") }
-	if baseURL == "" { baseURL = "https://openapi.tuyaeu.com" }
+	if baseURL == "" {
+		baseURL = os.Getenv("TUYA_CLOUD_BASE_URL")
+	}
+	if baseURL == "" {
+		baseURL = "https://openapi.tuyaeu.com"
+	}
 	uid := os.Getenv("TUYA_UID")
-	if uid == "" { uid = os.Getenv("TUYA_CLOUD_UID") }
-
+	if uid == "" {
+		uid = os.Getenv("TUYA_CLOUD_UID")
+	}
 
 	// End-user Smart Life OAuth uses a separate Tuya App Authorization key pair.
 	var tuyaOAuthHandler *handlers.TuyaOAuthHandler
@@ -368,8 +383,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	oauthAuthorizeURL, oauthCallbackURL := os.Getenv("TUYA_OAUTH_AUTHORIZE_URL"), os.Getenv("TUYA_OAUTH_CALLBACK_URL")
 	if oauthClientID != "" && oauthSecret != "" && oauthIdentifier != "" && oauthAuthorizeURL != "" && oauthCallbackURL != "" && srv.repos != nil && srv.repos.DB != nil && srv.repos.Cipher != nil {
 		oauthBaseURL := os.Getenv("TUYA_OAUTH_BASE_URL")
-		if oauthBaseURL == "" { oauthBaseURL = os.Getenv("TUYA_CLOUD_BASE_URL") }
-		if oauthBaseURL == "" { oauthBaseURL = "https://openapi.tuyaeu.com" }
+		if oauthBaseURL == "" {
+			oauthBaseURL = os.Getenv("TUYA_CLOUD_BASE_URL")
+		}
+		if oauthBaseURL == "" {
+			oauthBaseURL = "https://openapi.tuyaeu.com"
+		}
 		oauthClient, err := tuya_cloud.NewOAuthClient(tuya_cloud.OAuthConfig{ClientID: oauthClientID, Secret: oauthSecret, Identifier: oauthIdentifier, BaseURL: oauthBaseURL})
 		if err != nil {
 			slog.Error("tuya user OAuth disabled: invalid configuration", "error", err)
@@ -512,7 +531,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			} else {
 				for _, instance := range instances {
 					if instance.Type == tuya_cloud.PluginType {
-						if instance.Enabled { tuyaCloudInstanceID = instance.ID }
+						if instance.Enabled {
+							tuyaCloudInstanceID = instance.ID
+						}
 						break
 					}
 				}
@@ -541,7 +562,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			}
 
 			if xiaomiHomeHandler != nil && xiaomiLocalRuntime != nil {
-				if err := xiaomiHomeHandler.WithPluginAdapter(xiaomiLocalRuntime); err != nil { slog.Error("Xiaomi Home local handler could not bind plugin runtime", "error", err) }
+				if err := xiaomiHomeHandler.WithPluginAdapter(xiaomiLocalRuntime); err != nil {
+					slog.Error("Xiaomi Home local handler could not bind plugin runtime", "error", err)
+				}
 			}
 			if mideaHandler != nil {
 				if adapter, ok := manager.GetAdapter(midea.IntegrationID); ok {
@@ -556,7 +579,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			}
 			if tuyaCloudInstanceID != "" {
 				if adapter, ok := manager.GetAdapter(tuyaCloudInstanceID); ok {
-					if provider, ok := adapter.(tuya_cloud.Provider); ok { tuyaCloudClient = provider }
+					if provider, ok := adapter.(tuya_cloud.Provider); ok {
+						tuyaCloudClient = provider
+					}
 				}
 			}
 			// A saved plugin instance may use a non-default instance ID (the
@@ -564,9 +589,13 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			if tuyaCloudClient == nil {
 				if instances, err := manager.ListInstances(context.Background()); err == nil {
 					for _, instance := range instances {
-						if instance.Type != tuya_cloud.PluginType || !instance.Enabled { continue }
+						if instance.Type != tuya_cloud.PluginType || !instance.Enabled {
+							continue
+						}
 						if adapter, ok := manager.GetAdapter(instance.ID); ok {
-							if provider, ok := adapter.(tuya_cloud.Provider); ok { tuyaCloudClient = provider }
+							if provider, ok := adapter.(tuya_cloud.Provider); ok {
+								tuyaCloudClient = provider
+							}
 						}
 						break
 					}
@@ -579,7 +608,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 		if srv.bus != nil {
 			srv.tuyaLocalAdapter = tuya_local.NewAdapter("tuya_local", srv.bus)
 			if srv.repos != nil {
-				if srv.repos.DB != nil { srv.tuyaLocalAdapter.WithPersistence(srv.repos.DB, srv.repos.Cipher) }
+				if srv.repos.DB != nil {
+					srv.tuyaLocalAdapter.WithPersistence(srv.repos.DB, srv.repos.Cipher)
+				}
 				srv.tuyaLocalAdapter.WithRepositories(srv.repos.Devices, srv.repos.Entities)
 			}
 			if err := srv.tuyaLocalAdapter.Start(context.Background()); err != nil {
@@ -641,7 +672,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	// If auth service is present, extract sessions globally
 	if srv.authService != nil {
-		r.Use(domusmw.Authenticate(srv.authService, srv.cfg.CookieSecure))
+		r.Use(domusmw.Authenticate(srv.authService, srv.cfg.CookieSecure, srv.cfg.TrustedProxies...))
 	}
 	// Enforce double-submit CSRF tokens after session authentication has
 	// populated the request context. Bearer-token clients remain unaffected.
@@ -733,12 +764,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			familyH := handlers.NewFamilyHandler(srv.authService, cfg.CookieSecure)
 
 			api.Route("/auth", func(authRouter chi.Router) {
-				authRouter.Post("/setup", authH.Setup)
+				authRouter.With(domusmw.RateLimit(auth.NewRateLimiter(10, time.Minute))).Post("/setup", authH.Setup)
 				authRouter.Get("/setup", authH.SetupStatus)
 				authRouter.Get("/setup-status", authH.SetupStatus)
 
 				// Invite lookup & registration
-				authRouter.Get("/invite/{token}", familyH.ValidateInvite)
+				authRouter.With(domusmw.RateLimit(auth.NewRateLimiter(30, time.Minute))).Get("/invite/{token}", familyH.ValidateInvite)
 
 				// Rate-limited auth endpoints
 				if srv.rateLimiter != nil {
@@ -806,7 +837,6 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				brandSvc.WithSecretCipher(srv.repos.Cipher)
 			}
 
-
 			integrationH := handlers.NewIntegrationHandler(srv.repos.Integrations, srv.bus).WithBrandService(brandSvc)
 
 			var webhookH *handlers.WebhookHandler
@@ -818,7 +848,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					outboundDispatcher.Start(context.Background())
 					webhookH = webhookH.WithOutbound(outboundDispatcher)
 				}
-				api.HandleFunc("/webhooks/{webhook_id}", webhookH.HandleInbound)
+				api.With(domusmw.RateLimit(auth.NewRateLimiter(120, time.Minute))).HandleFunc("/webhooks/{webhook_id}", webhookH.HandleInbound)
 			}
 
 			api.Group(func(domainRouter chi.Router) {
@@ -931,7 +961,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						openRouter.Use(domusmw.RequireRole(user.RoleAdmin))
 						openRouter.Get("/devices", openDisplayH.ListDevices)
 						openRouter.Post("/devices/{address}/image", openDisplayH.UploadImage)
-                        openRouter.Post("/devices/{address}/actions/{action}", openDisplayH.Action)
+						openRouter.Post("/devices/{address}/actions/{action}", openDisplayH.Action)
 					})
 				}
 
@@ -1304,14 +1334,14 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					}
 				}
 				voicePipeline := appassistant.NewVoicePipeline(appassistant.VoicePipelineConfig{
-                    // Native Wyoming TCP is preferred; HTTP endpoints remain an optional adapter fallback.
-                    WhisperAddress: strings.TrimSpace(os.Getenv("DOMUS_WHISPER_ADDR")),
-                    PiperAddress: strings.TrimSpace(os.Getenv("DOMUS_PIPER_ADDR")),
-                    WhisperEndpoint: strings.TrimSpace(os.Getenv("DOMUS_WHISPER_ENDPOINT")),
-                    PiperEndpoint: strings.TrimSpace(os.Getenv("DOMUS_PIPER_ENDPOINT")),
-                    Language: strings.TrimSpace(os.Getenv("DOMUS_VOICE_LANGUAGE")),
-                    VoiceModel: strings.TrimSpace(os.Getenv("DOMUS_VOICE_MODEL")),
-                }, assistantSvc)
+					// Native Wyoming TCP is preferred; HTTP endpoints remain an optional adapter fallback.
+					WhisperAddress:  strings.TrimSpace(os.Getenv("DOMUS_WHISPER_ADDR")),
+					PiperAddress:    strings.TrimSpace(os.Getenv("DOMUS_PIPER_ADDR")),
+					WhisperEndpoint: strings.TrimSpace(os.Getenv("DOMUS_WHISPER_ENDPOINT")),
+					PiperEndpoint:   strings.TrimSpace(os.Getenv("DOMUS_PIPER_ENDPOINT")),
+					Language:        strings.TrimSpace(os.Getenv("DOMUS_VOICE_LANGUAGE")),
+					VoiceModel:      strings.TrimSpace(os.Getenv("DOMUS_VOICE_MODEL")),
+				}, assistantSvc)
 
 				ecoH := handlers.NewEcosystemHandler(camSvc, tagSvc, notifMgr, calSvc, mediaSvc, weatherCli, meshSvc, otaSvc, storeSvc).
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
@@ -1478,14 +1508,13 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					mRouter.With(domusmw.RequireUnrestrictedDeviceControl()).Post("/broadcast", ecoH.BroadcastAnnouncement)
 				})
 
-
 				domainRouter.Route("/weather", func(wRouter chi.Router) {
 					wRouter.Get("/forecast", ecoH.GetWeatherForecast)
 					wRouter.Get("/solar-forecast", ecoH.GetSolarForecast)
 				})
 
 				domainRouter.Route("/mesh", func(meshRouter chi.Router) {
-						meshRouter.Use(domusmw.RequireRole(user.RoleAdmin))
+					meshRouter.Use(domusmw.RequireRole(user.RoleAdmin))
 					meshRouter.Get("/topology", ecoH.GetMeshTopology)
 					meshRouter.Get("/thread/topology", ecoH.GetThreadTopology)
 				})
@@ -1606,7 +1635,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				// Security Alarm Control Panel & Zigbee Direct Binding & Inbound Webhooks
 				if srv.repos.DB != nil {
-					alarmSvc := appalarm.NewService(srv.repos.DB, srv.bus, nil).
+					alarmSvc := appalarm.NewService(srv.repos.DB, srv.bus, &appalarm.BusSirenController{Bus: srv.bus}).
 						WithPINHasher(crypto.NewArgon2Hasher(crypto.DefaultArgon2Params()))
 					alarmH := handlers.NewAlarmHandler(alarmSvc)
 					alarmH.RegisterRoutes(domainRouter)
@@ -1650,6 +1679,8 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				)
 				if cloudAssistantToken == "" {
 					slog.Warn("cloud voice assistant endpoints disabled: DOMUS_CLOUD_ASSISTANT_TOKEN is not configured")
+				} else if !cloudAssistantSvc.IsEnabled() {
+					slog.Warn("cloud voice assistant endpoints disabled: DOMUS_CLOUD_ASSISTANT_TOKEN is too weak (minimum 32 high-entropy characters, e.g. openssl rand -hex 32)")
 				}
 				cloudAssistantH := handlers.NewCloudAssistantHandler(cloudAssistantSvc)
 				cloudAssistantH.RegisterRoutes(api)
@@ -1822,7 +1853,9 @@ func (s *Server) Start() error {
 		listener, listenErr := net.Listen("tcp", s.ocppHTTPServer.Addr)
 		if listenErr != nil {
 			_ = primary.Close()
-			if s.lanListener != nil { _ = s.lanListener.Close() }
+			if s.lanListener != nil {
+				_ = s.lanListener.Close()
+			}
 			return fmt.Errorf("OCPP listener failed to listen on %s: %w", s.ocppHTTPServer.Addr, listenErr)
 		}
 		var ocppListener net.Listener = listener
@@ -1832,19 +1865,23 @@ func (s *Server) Start() error {
 			if certPath == "" || keyPath == "" {
 				_ = listener.Close()
 				_ = primary.Close()
-				if s.lanListener != nil { _ = s.lanListener.Close() }
+				if s.lanListener != nil {
+					_ = s.lanListener.Close()
+				}
 				return fmt.Errorf("both DOMUS_OCPP_TLS_CERT and DOMUS_OCPP_TLS_KEY are required for WSS")
 			}
 			certificate, certErr := tls.LoadX509KeyPair(certPath, keyPath)
 			if certErr != nil {
 				_ = listener.Close()
 				_ = primary.Close()
-				if s.lanListener != nil { _ = s.lanListener.Close() }
+				if s.lanListener != nil {
+					_ = s.lanListener.Close()
+				}
 				return fmt.Errorf("load OCPP TLS certificate: %w", certErr)
 			}
 			ocppListener = tls.NewListener(listener, &tls.Config{
 				Certificates: []tls.Certificate{certificate},
-				MinVersion: tls.VersionTLS12,
+				MinVersion:   tls.VersionTLS12,
 			})
 		}
 		endpoints = append(endpoints, endpoint{name: "OCPP 1.6J", server: s.ocppHTTPServer, listener: ocppListener})
@@ -1934,7 +1971,10 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.stopPredictiveClimateScheduler(ctx)
-	if s.intelligence != nil { s.intelligence.Close(); s.intelligence = nil }
+	if s.intelligence != nil {
+		s.intelligence.Close()
+		s.intelligence = nil
+	}
 	if s.vacationSim != nil {
 		s.vacationSim.Stop()
 		if s.vacationCancel != nil {
@@ -1949,21 +1989,31 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.backupCancel()
 		s.backupCancel = nil
 	}
-	if s.backupScheduler != nil { s.backupScheduler.Stop() }
+	if s.backupScheduler != nil {
+		s.backupScheduler.Stop()
+	}
 	if s.waterMonitorCancel != nil {
 		s.waterMonitorCancel()
 		s.waterMonitorCancel = nil
 	}
-	for _, cancel := range s.ocppModulationCancels { cancel() }
+	for _, cancel := range s.ocppModulationCancels {
+		cancel()
+	}
 	s.ocppModulationCancels = nil
-	if s.ocppCentral != nil { s.ocppCentral.Close() }
+	if s.ocppCentral != nil {
+		s.ocppCentral.Close()
+	}
 	if s.pluginRuntime != nil {
 		if err := s.pluginRuntime.Stop(ctx); err != nil {
 			slog.WarnContext(ctx, "plugin runtime did not stop cleanly", "error", err)
 		}
 	} else {
-		if s.tuyaLocalAdapter != nil { _ = s.tuyaLocalAdapter.Stop(ctx) }
-		if s.broadlinkAdapter != nil { _ = s.broadlinkAdapter.Stop(ctx) }
+		if s.tuyaLocalAdapter != nil {
+			_ = s.tuyaLocalAdapter.Stop(ctx)
+		}
+		if s.broadlinkAdapter != nil {
+			_ = s.broadlinkAdapter.Stop(ctx)
+		}
 		if s.openDisplayAdapter != nil {
 			if err := s.openDisplayAdapter.Stop(ctx); err != nil {
 				slog.WarnContext(ctx, "OpenDisplay adapter did not stop cleanly", "error", err)
@@ -1972,7 +2022,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	var shutdownErr error
 	if s.ocppHTTPServer != nil {
-		if err := s.ocppHTTPServer.Shutdown(ctx); err != nil { shutdownErr = err }
+		if err := s.ocppHTTPServer.Shutdown(ctx); err != nil {
+			shutdownErr = err
+		}
 	}
 	if s.lanHTTPServer != nil {
 		if err := s.lanHTTPServer.Shutdown(ctx); err != nil {

@@ -218,7 +218,9 @@ fun InviteCard(
     onCopyLink: (String) -> Unit,
     onRevoke: () -> Unit
 ) {
-    val link = invite.inviteUrl ?: "http://192.168.1.100:8080/invite/${invite.token}"
+    // Only the server-issued invite URL is shareable; never fabricate a
+    // cleartext LAN link embedding the invite token.
+    val link = invite.inviteUrl?.takeIf { it.startsWith("https://") }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -236,7 +238,7 @@ fun InviteCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text("Invito: Ruolo ${invite.role.replaceFirstChar { it.uppercase() }}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
-                        Text("Token: ${invite.token.take(8)}...", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                        Text("Scadenza: ${invite.expiresAt ?: "—"}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
                     }
                 }
 
@@ -245,6 +247,9 @@ fun InviteCard(
                 }
             }
 
+            // Copyable link exists only for the just-created invite;
+            // list entries carry no token/invite_url (hashed at rest).
+            if (link != null) {
             Spacer(modifier = Modifier.height(10.dp))
 
             Button(
@@ -254,6 +259,7 @@ fun InviteCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("📋 Copia Link di Accesso / QR", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
             }
         }
     }

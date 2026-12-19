@@ -210,7 +210,24 @@ class DashboardViewModel(
     }
 
     private fun getBaseUrl(): String {
-        return connection.value.activeUrl ?: tokenStorage?.getLocalEndpoint() ?: "http://192.168.1.100:8080"
+        // No guessed fallback address: empty when unpaired, API calls then
+        // fail closed in DomusApiClient instead of hitting a hardcoded LAN IP.
+        return com.domus.app.data.network.HubEndpointPolicy.normalizeSecureEndpoint(
+            connection.value.activeUrl ?: tokenStorage?.getLocalEndpoint()
+        ) ?: ""
+    }
+
+    /** Fingerprint pinned for [hubUrl] at pairing time, if any. */
+    fun pinnedFingerprintFor(hubUrl: String): String? {
+        val host = com.domus.app.data.network.HubEndpointPolicy.pinKeyForEndpoint(hubUrl) ?: return null
+        return tokenStorage?.pinnedFingerprint(host)
+    }
+
+    /** Records the user-confirmed hub certificate fingerprint (TOFU pairing). */
+    fun confirmHubPin(hubUrl: String, fingerprintSha256: String) {
+        val host = com.domus.app.data.network.HubEndpointPolicy.pinKeyForEndpoint(hubUrl) ?: return
+        val normalized = com.domus.app.data.network.normalizeFingerprint(fingerprintSha256) ?: return
+        tokenStorage?.savePinnedFingerprint(host, normalized)
     }
 
     private fun getToken(): String? {
@@ -334,9 +351,23 @@ class DashboardViewModel(
 
     fun createFamilyInvite(role: String, expiresInHours: Int) {
         viewModelScope.launch {
-            val res = apiClient.createFamilyInvite(getBaseUrl(), getToken(), role, expiresInHours)
-            if (res.isSuccess) {
-                loadFamilyAndInvites()
+            val baseUrl = getBaseUrl()
+            val res = apiClient.createFamilyInvite(baseUrl, getToken(), role, expiresInHours)
+            res.getOrNull()?.let { created ->
+                // The copyable link exists only at creation time (list
+                // endpoints return no token): keep the created invite at
+                // the top instead of reloading the token-less list. The
+                // server returns a relative invite_url; absolutize it only
+                // against the validated HTTPS hub endpoint.
+                val absolute = created.inviteUrl?.let { url ->
+                    when {
+                        url.startsWith("https://") -> url
+                        url.startsWith("/") && baseUrl.startsWith("https://") -> baseUrl.trimEnd('/') + url
+                        else -> null
+                    }
+                }
+                _familyInvites.value = listOf(created.copy(inviteUrl = absolute)) +
+                    _familyInvites.value.filterNot { it.id == created.id }
             }
         }
     }
@@ -376,12 +407,17 @@ class DashboardViewModel(
 
     // --- AUTH ---
     fun login(hubUrl: String, user: String, pass: String, twoFactorCode: String? = null, onResult: (Boolean, String?) -> Unit) {
+        val secureHubUrl = com.domus.app.data.network.HubEndpointPolicy.normalizeSecureEndpoint(hubUrl)
+        if (secureHubUrl == null) {
+            onResult(false, "Indirizzo hub non sicuro: usa HTTPS (es. https://192.168.1.50:8081)")
+            return
+        }
         viewModelScope.launch {
-            val res = apiClient.login(hubUrl, user, pass, twoFactorCode)
+            val res = apiClient.login(secureHubUrl, user, pass, twoFactorCode)
             if (res.isSuccess) {
                 val sess = res.getOrThrow()
                 tokenStorage?.saveToken(sess.token ?: "")
-                tokenStorage?.saveLocalEndpoint(hubUrl)
+                tokenStorage?.saveLocalEndpoint(secureHubUrl)
                 _authSession.value = sess
                 initialConnectAndSync()
                 onResult(true, null)

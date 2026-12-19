@@ -14,8 +14,10 @@ public actor DomusHttpClient: Sendable {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 30
-        self.session = URLSession(configuration: config)
-        if let savedBase = UserDefaults.standard.string(forKey: "domus_server_url"), !savedBase.isEmpty {
+        self.session = URLSession(configuration: config, delegate: HubTLSDelegate.shared, delegateQueue: nil)
+        if let savedBase = HubEndpointPolicy.normalizeSecureEndpoint(
+            UserDefaults.standard.string(forKey: "domus_server_url")
+        ) {
             self.baseURL = savedBase
         }
         // Remove credentials written by older versions; tokens now live only in Keychain.
@@ -23,9 +25,11 @@ public actor DomusHttpClient: Sendable {
     }
 
     public func configure(baseURL: String, token: String?) {
-        self.baseURL = baseURL
+        // Only secure endpoints are ever stored/used (cleartext LAN dropped).
+        guard let secure = HubEndpointPolicy.normalizeSecureEndpoint(baseURL) else { return }
+        self.baseURL = secure
         self.token = token
-        UserDefaults.standard.set(baseURL, forKey: "domus_server_url")
+        UserDefaults.standard.set(secure, forKey: "domus_server_url")
         // Never persist authentication tokens in UserDefaults.
     }
 
@@ -133,12 +137,15 @@ public actor DomusHttpClient: Sendable {
     }
 
     public func login(baseUrl: String, username: String, password: String, twoFactorCode: String? = nil) async throws -> AuthSession {
-        self.baseURL = baseUrl
+        self.baseURL = HubEndpointPolicy.normalizeSecureEndpoint(baseUrl) ?? baseUrl
         UserDefaults.standard.set(baseUrl, forKey: "domus_server_url")
         let url = try makeURL(path: "/api/v1/auth/login")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Native client: explicitly opt in to the bearer-token JSON
+        // contract. Browsers omit this header and stay cookie-only.
+        request.setValue("bearer", forHTTPHeaderField: "X-Domus-Auth-Mode")
         request.httpBody = try JSONEncoder().encode(LoginRequestDTO(username: username, password: password, twoFactorCode: twoFactorCode))
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw DomusNetworkError.invalidResponse }
@@ -162,7 +169,7 @@ public actor DomusHttpClient: Sendable {
     }
 
     public func validateSession(baseUrl: String, token: String) async throws -> AuthSession {
-        self.baseURL = baseUrl
+        self.baseURL = HubEndpointPolicy.normalizeSecureEndpoint(baseUrl) ?? baseUrl
         self.token = token
         let identity = try await get(path: "/api/v1/auth/me", as: UserResponseDTO.self)
         return AuthSession(token: token, username: identity.username ?? "", role: identity.role ?? "user", isAuthenticated: true)
@@ -693,10 +700,14 @@ public actor DomusHttpClient: Sendable {
     }
 
     private func makeURL(path: String, queryItems: [URLQueryItem] = []) throws -> URL {
-        let base = !baseURL.isEmpty ? baseURL : (UserDefaults.standard.string(forKey: "domus_server_url") ?? "http://127.0.0.1:8080")
-        guard var components = URLComponents(string: base),
+        // No guessed fallback address: unpaired means fail closed.
+        // Credentials/tokens never travel in cleartext to a LAN address:
+        // HTTPS required, plain HTTP only for loopback (dev/tests).
+        let candidate = !baseURL.isEmpty ? baseURL : UserDefaults.standard.string(forKey: "domus_server_url")
+        guard let base = HubEndpointPolicy.normalizeSecureEndpoint(candidate),
+              var components = URLComponents(string: base),
               let scheme = components.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
+              scheme == "https" || (scheme == "http" && HubEndpointPolicy.isLoopbackHost(components.host ?? "")),
               components.host != nil,
               components.user == nil,
               components.password == nil,
@@ -1298,7 +1309,9 @@ public struct SystemHealthDTO: Codable, Sendable {
 
 public struct FamilyInviteDTO: Codable, Identifiable, Sendable {
     public let id: String
-    public let token: String
+    // Present only in the create response; list endpoints never return it
+    // (invites are hashed at rest).
+    public let token: String?
     public let role: String
     public let expiresAt: String?
     public let inviteUrl: String?
@@ -1311,7 +1324,7 @@ public struct FamilyInviteDTO: Codable, Identifiable, Sendable {
         case inviteUrl = "invite_url"
     }
 
-    public init(id: String, token: String, role: String, expiresAt: String? = nil, inviteUrl: String? = nil) {
+    public init(id: String, token: String? = nil, role: String, expiresAt: String? = nil, inviteUrl: String? = nil) {
         self.id = id
         self.token = token
         self.role = role

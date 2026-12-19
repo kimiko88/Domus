@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 import BaseButton from '../components/ui/BaseButton.vue'
-import { ShieldCheck, User, Lock, AlertCircle } from '@lucide/vue'
+import { ShieldCheck, User, Lock, AlertCircle, KeyRound } from '@lucide/vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -13,6 +13,7 @@ const authStore = useAuthStore()
 const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
+const setupToken = ref('')
 const errorMessage = ref<string | null>(null)
 const isLoading = ref(false)
 
@@ -31,7 +32,7 @@ async function handleSubmit() {
   errorMessage.value = null
 
   try {
-    await authStore.registerFirstAdmin(username.value, password.value)
+    await authStore.registerFirstAdmin(username.value, password.value, setupToken.value)
     if (router) {
       router.push('/')
     }
@@ -109,6 +110,22 @@ async function handleSubmit() {
               autocomplete="new-password"
             />
           </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setup-token">{{ t('setup.setupToken') }}</label>
+          <div class="input-wrapper">
+            <KeyRound :size="18" class="input-icon" />
+            <input
+              id="setup-token"
+              name="setup_token"
+              v-model="setupToken"
+              type="password"
+              :placeholder="t('setup.setupTokenPlaceholder')"
+              autocomplete="one-time-code"
+            />
+          </div>
+          <p class="field-hint">{{ t('setup.setupTokenHint') }}</p>
         </div>
 
         <BaseButton
@@ -246,5 +263,10 @@ input:focus {
 .submit-btn {
   width: 100%;
   margin-top: 10px;
+}
+.field-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  opacity: 0.75;
 }
 </style>

@@ -25,6 +25,12 @@ type ContainerConfig struct {
 	MemoryLimitMB int64             `json:"memory_limit_mb,omitempty"`
 	CPULimit      float64           `json:"cpu_limit,omitempty"`
 	ReadOnlyRoot  bool              `json:"read_only_root,omitempty"`
+	// User is the container uid:gid. Empty means the runtime default of
+	// 65534:65534 (nobody) for apps; root must be requested explicitly.
+	User string `json:"user,omitempty"`
+	// AllowHostNetwork must be set explicitly by trusted internal callers
+	// (the core container); app manifests cannot enable it by default.
+	AllowHostNetwork bool `json:"allow_host_network,omitempty"`
 }
 
 // MountConfig defines a bind mount from host to container.
@@ -107,7 +113,7 @@ func DefaultConfig() Config {
 		Version:              "1.0.0",
 		SupervisorSocket:     "/run/domus/supervisor.sock",
 		ContainerdSocket:     "/run/containerd/containerd.sock",
-		CoreImage:            "ghcr.io/domus-hub/domus:latest",
+		CoreImage:            "", // SEC-05: no mutable default; operator pins repo@sha256:<digest>
 		CoreHealthURL:        "http://127.0.0.1:8080/health",
 		DataDir:              "/data",
 		HealthCheckInterval:  500 * time.Millisecond,

@@ -16,10 +16,14 @@ final class DiscoverAndConnectUseCaseTests: XCTestCase {
         }
 
         func discoverLocalHub(timeoutSeconds: Double) async -> String? {
-            shouldDiscover ? "http://192.168.1.100:8080" : nil
+            shouldDiscover ? "https://192.168.1.50:8081" : nil
         }
 
         func connect(mode: TransportMode?) async throws {
+            // No paired local hub when discovery finds nothing.
+            if mode == .localLan && !shouldDiscover {
+                throw DomusNetworkError.notConnected
+            }
             self.connectedMode = mode
         }
 

@@ -27,7 +27,7 @@ exit 0
 	runtime := NewContainerdRuntime(filepath.Join(dir, "containerd.sock"))
 	runtime.ctrBin = ctrScript
 	err := runtime.EnsureContainer(context.Background(), "domus-app-test", ContainerConfig{
-		Image: "example/app:1.0", NetworkMode: "host",
+		Image: "example/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", NetworkMode: "host", AllowHostNetwork: true,
 		MemoryLimitMB: 256, CPULimit: 1.5, ReadOnlyRoot: true,
 	})
 	if err != nil {
@@ -45,6 +45,9 @@ exit 0
 		"--cpu-quota 150000",
 		"--net-host",
 		"--seccomp",
+		"--cap-drop ALL",
+		"--no-new-privs",
+		"--user 65534:65534",
 		"--read-only",
 	} {
 		if !strings.Contains(got, expected) {

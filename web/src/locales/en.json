@@ -2730,7 +2730,10 @@
     "createAdminError": "Could not create the administrator account",
     "usernamePlaceholder": "Username",
     "passwordPlaceholder": "At least 8 characters",
-    "confirmPasswordPlaceholder": "Repeat the password"
+    "confirmPasswordPlaceholder": "Repeat the password",
+    "setupToken": "One-time Setup Token",
+    "setupTokenPlaceholder": "Token printed by the installer",
+    "setupTokenHint": "Required when creating the first admin from another device on the network; leave empty only on the hub itself."
   },
   "alarm": {
     "title": "Integrated Alarm Panel",

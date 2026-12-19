@@ -1,8 +1,7 @@
 package failover
 
 import (
-	"context"
-	"log/slog"
+	"errors"
 	"sync"
 	"time"
 
@@ -10,18 +9,28 @@ import (
 	"github.com/google/uuid"
 )
 
+// ErrNotConfigured is returned by every HA operation. Dual-hub high
+// availability is not implemented in production wiring: there is no peer
+// heartbeat sender, no Keepalived/VIP management, no WAL replication and no
+// fencing that would stop a demoted node from accepting writes. Rather than
+// simulate leadership, every operation fails closed and the status reports
+// "disabled" until a real, fenced implementation exists.
+var ErrNotConfigured = errors.New("failover: high availability is disabled (no peer heartbeat, VIP, WAL replication or fencing is configured)")
+
 // NodeRole represents the current role of this node in the HA cluster.
 type NodeRole string
 
 const (
-	RoleLeader  NodeRole = "leader"  // Primary node accepting traffic and write operations
-	RoleStandby NodeRole = "standby" // Secondary node continuously synchronizing and monitoring leader
+	RoleLeader     NodeRole = "leader"      // Primary node accepting traffic and write operations
+	RoleStandby    NodeRole = "standby"     // Secondary node continuously synchronizing and monitoring leader
+	RoleSingleNode NodeRole = "single_node" // HA disabled: this hub runs alone and claims no cluster role
 )
 
 // ClusterHealth represents the health state of the dual-hub cluster.
 type ClusterHealth string
 
 const (
+	HealthDisabled   ClusterHealth = "disabled"    // HA is not configured/implemented; single-node operation
 	HealthSynced     ClusterHealth = "synced"      // Both primary and standby communicating cleanly
 	HealthDegraded   ClusterHealth = "degraded"    // Peer unreachable, running in single-node mode
 	HealthFailedOver ClusterHealth = "failed_over" // Secondary took over after primary failure
@@ -32,15 +41,21 @@ type ClusterStatus struct {
 	NodeID              string        `json:"node_id"`
 	Role                NodeRole      `json:"role"`
 	Health              ClusterHealth `json:"health"`
+	Enabled             bool          `json:"enabled"`
+	ReplicationEnabled  bool          `json:"replication_enabled"`
+	FencingEnabled      bool          `json:"fencing_enabled"`
+	Reason              string        `json:"reason,omitempty"`
 	PeerAddress         string        `json:"peer_address"`
 	VirtualIP           string        `json:"virtual_ip,omitempty"`
 	LastHeartbeat       time.Time     `json:"last_heartbeat"`
 	HeartbeatIntervalMs int           `json:"heartbeat_interval_ms"`
 	FailoverTimeoutMs   int           `json:"failover_timeout_ms"`
 	MissedHeartbeats    int           `json:"missed_heartbeats"`
-	ReplicationLagMs    int           `json:"replication_lag_ms"`
-	WALSequenceNumber   int64         `json:"wal_sequence_number"`
-	UptimeSec           int64         `json:"uptime_sec"`
+	// ReplicationLagMs is nil (JSON null) while replication is disabled:
+	// an unknown lag must never be reported as a measured 0 ms.
+	ReplicationLagMs  *int  `json:"replication_lag_ms"`
+	WALSequenceNumber int64 `json:"wal_sequence_number"`
+	UptimeSec         int64 `json:"uptime_sec"`
 }
 
 // HeartbeatPacket is exchanged between primary and standby hubs.
@@ -51,7 +66,8 @@ type HeartbeatPacket struct {
 	SentAt            time.Time `json:"sent_at"`
 }
 
-// Service manages High Availability failover and cluster health.
+// Service reports HA status. It deliberately performs no failover: see
+// ErrNotConfigured.
 type Service struct {
 	mu                sync.RWMutex
 	nodeID            string
@@ -68,25 +84,25 @@ type Service struct {
 	stopCh            chan struct{}
 }
 
-// NewService constructs a dual-hub High Availability failover service.
+// NewService constructs the failover status service. The peer address is kept
+// for diagnostics only; configuring it does not enable HA, because the
+// heartbeat sender, VIP, replication and fencing do not exist yet.
 func NewService(nodeID string, role NodeRole, peerAddress string, bus events.Bus) *Service {
 	if nodeID == "" {
 		nodeID = "node_" + uuid.NewString()[:8]
 	}
 	if role == "" {
-		role = RoleLeader
+		role = RoleSingleNode
 	}
 
 	return &Service{
 		nodeID:            nodeID,
 		role:              role,
 		peerAddress:       peerAddress,
-		// A virtual IP and peer heartbeat must never be shown as active until
-		// an actual peer has been configured and a heartbeat received.
 		virtualIP:         "",
 		lastHeartbeat:     time.Time{},
 		heartbeatInterval: 1000 * time.Millisecond,
-		failoverThreshold: 2, // 2 seconds total before subentry
+		failoverThreshold: 2,
 		walSeq:            0,
 		startedAt:         time.Now().UTC(),
 		bus:               bus,
@@ -94,116 +110,49 @@ func NewService(nodeID string, role NodeRole, peerAddress string, bus events.Bus
 	}
 }
 
-// GetStatus returns the current High Availability status of the cluster.
+// GetStatus returns the current High Availability status. It always reports
+// disabled/single-node in this build; nothing here is measured from a peer.
 func (s *Service) GetStatus() ClusterStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	health := HealthDegraded
-	if s.peerAddress != "" && !s.lastHeartbeat.IsZero() && time.Since(s.lastHeartbeat) <= s.heartbeatInterval*time.Duration(s.failoverThreshold) {
-		health = HealthSynced
-	}
-	if s.missedHeartbeats > 0 && s.missedHeartbeats < s.failoverThreshold {
-		health = HealthDegraded
-	} else if s.missedHeartbeats >= s.failoverThreshold {
-		health = HealthFailedOver
-	}
-
 	return ClusterStatus{
 		NodeID:              s.nodeID,
-		Role:                s.role,
-		Health:              health,
+		Role:                RoleSingleNode,
+		Health:              HealthDisabled,
+		Enabled:             false,
+		ReplicationEnabled:  false,
+		FencingEnabled:      false,
+		Reason:              ErrNotConfigured.Error(),
 		PeerAddress:         s.peerAddress,
-		VirtualIP:           s.virtualIP,
-		LastHeartbeat:       s.lastHeartbeat,
+		VirtualIP:           "",
+		LastHeartbeat:       time.Time{},
 		HeartbeatIntervalMs: int(s.heartbeatInterval.Milliseconds()),
 		FailoverTimeoutMs:   int((s.heartbeatInterval * time.Duration(s.failoverThreshold)).Milliseconds()),
-		MissedHeartbeats:    s.missedHeartbeats,
-		ReplicationLagMs:    0,
-		WALSequenceNumber:   s.walSeq,
+		MissedHeartbeats:    0,
+		ReplicationLagMs:    nil,
+		WALSequenceNumber:   0,
 		UptimeSec:           int64(time.Since(s.startedAt).Seconds()),
 	}
 }
 
-// ReceiveHeartbeat processes an inbound ping from the peer hub node.
-func (s *Service) ReceiveHeartbeat(pkt HeartbeatPacket) HeartbeatPacket {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.lastHeartbeat = time.Now().UTC()
-	s.missedHeartbeats = 0
-	if pkt.WALSequenceNumber > s.walSeq {
-		s.walSeq = pkt.WALSequenceNumber
-	}
-
-	return HeartbeatPacket{
-		SenderNodeID:      s.nodeID,
-		SenderRole:        s.role,
-		WALSequenceNumber: s.walSeq,
-		SentAt:            time.Now().UTC(),
-	}
+// ReceiveHeartbeat fails closed: accepting a heartbeat would imply a peer
+// relationship, replication state and fencing that do not exist.
+func (s *Service) ReceiveHeartbeat(pkt HeartbeatPacket) (HeartbeatPacket, error) {
+	return HeartbeatPacket{}, ErrNotConfigured
 }
 
-// PromoteToLeader elevates this node to active leader.
+// PromoteToLeader fails closed: changing an in-memory enum is not a failover,
+// and without fencing it would risk two nodes accepting writes.
 func (s *Service) PromoteToLeader(reason string) error {
-	s.mu.Lock()
-	s.role = RoleLeader
-	s.missedHeartbeats = 0
-	s.mu.Unlock()
-
-	slog.Info("ha_failover: node promoted to LEADER", "node_id", s.nodeID, "reason", reason)
-
-	if s.bus != nil {
-		_ = s.bus.Publish(context.Background(), events.Event{
-			ID:         uuid.NewString(),
-			Type:       events.SystemStarted,
-			OccurredAt: time.Now().UTC(),
-			Source:     "ha.failover",
-			Payload: map[string]any{
-				"action":  "promoted_to_leader",
-				"node_id": s.nodeID,
-				"reason":  reason,
-			},
-		})
-	}
-
-	return nil
+	return ErrNotConfigured
 }
 
-// DemoteToStandby demotes this node to standby backup.
+// DemoteToStandby fails closed for the same reason as PromoteToLeader.
 func (s *Service) DemoteToStandby() error {
-	s.mu.Lock()
-	s.role = RoleStandby
-	s.mu.Unlock()
-
-	slog.Info("ha_failover: node demoted to STANDBY", "node_id", s.nodeID)
-	return nil
+	return ErrNotConfigured
 }
 
-// CheckHeartbeatTick evaluates peer liveness and triggers auto-failover if standby detects leader drop.
-func (s *Service) CheckHeartbeatTick() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	// If we are standby, increment missed heartbeat and check threshold
-	if s.role == RoleStandby {
-		s.missedHeartbeats++
-		if s.missedHeartbeats >= s.failoverThreshold {
-			s.role = RoleLeader
-			slog.Warn("ha_failover: primary hub heartbeat lost! Auto-failover triggered. Node promoted to LEADER.",
-				"node_id", s.nodeID, "threshold", s.failoverThreshold)
-			if s.bus != nil {
-				_ = s.bus.Publish(context.Background(), events.Event{
-					ID:         uuid.NewString(),
-					Type:       events.SystemStarted,
-					OccurredAt: time.Now().UTC(),
-					Source:     "ha.failover",
-					Payload: map[string]any{
-						"action":  "auto_failover_triggered",
-						"node_id": s.nodeID,
-					},
-				})
-			}
-		}
-	}
-}
+// CheckHeartbeatTick is a no-op while HA is disabled: missed heartbeats must
+// never auto-promote a node that has no fencing or replicated state.
+func (s *Service) CheckHeartbeatTick() {}

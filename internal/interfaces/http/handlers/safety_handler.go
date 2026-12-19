@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -11,7 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// SafetyHandler manages HTTP endpoints for the sub-50ms deterministic safe-stop pipeline.
+// SafetyHandler manages HTTP endpoints for the safe-stop pipeline. Valves
+// must bind to a real entity (entity_key); unbound valves fail closed.
 type SafetyHandler struct {
 	svc *safety.Service
 }
@@ -72,6 +74,10 @@ func (h *SafetyHandler) RegisterValve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.RegisterValve(req); err != nil {
+		if errors.Is(err, safety.ErrNoActuator) {
+			writeError(w, http.StatusUnprocessableEntity, "ACTUATOR_REQUIRED", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "REGISTRATION_FAILED", err.Error())
 		return
 	}
@@ -119,6 +125,12 @@ func (h *SafetyHandler) TriggerSafeStop(w http.ResponseWriter, r *http.Request) 
 	res, err := h.svc.TriggerSafeStop(r.Context(), alert)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "TRIGGER_FAILED", err.Error())
+		return
+	}
+	if !res.Success {
+		// Fail closed at the HTTP layer too: nothing (or not everything) was
+		// shut off, so this must not look like a successful emergency stop.
+		writeJSON(w, http.StatusServiceUnavailable, res)
 		return
 	}
 

@@ -1,5 +1,7 @@
-// Package failover provides High Availability clustering, heartbeat monitoring,
-// and real-time SQLite WAL page streaming replication between Leader and Standby hubs.
+// Package failover reports High Availability status. HA is currently
+// disabled (see service.go): the WAL streaming types in this package are an
+// unwired library experiment, not a production replication path, and must
+// not be connected without framing, resync and fencing work.
 package failover
 
 import (

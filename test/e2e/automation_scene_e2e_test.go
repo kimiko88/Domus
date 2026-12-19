@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
@@ -159,8 +158,8 @@ func TestAutomation_And_Scene_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	// Connect WebSocket Client
-	wsURL := fmt.Sprintf("ws://127.0.0.1:8903/ws?session=%s", url.QueryEscape(sess.ID))
-	wsConn, _, err := gorilla.DefaultDialer.Dial(wsURL, nil)
+	wsHeaders := http.Header{"Authorization": []string{"Bearer " + sess.ID}}
+	wsConn, _, err := gorilla.DefaultDialer.Dial("ws://127.0.0.1:8903/ws", wsHeaders)
 	require.NoError(t, err)
 	defer wsConn.Close()
 	wsEvents := newWSEventReader(wsConn)

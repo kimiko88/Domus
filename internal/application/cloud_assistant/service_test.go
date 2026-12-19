@@ -101,9 +101,9 @@ func (m *mockEntityRepo) Delete(ctx context.Context, id string) error {
 func TestCloudAssistant_AlexaDirectives(t *testing.T) {
 	repo := newMockEntityRepo()
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 1})
-	svc := appCloud.NewService(repo, bus, "my-secret-token", true)
+	svc := appCloud.NewService(repo, bus, "test-cloud-token-0123456789abcdef", true)
 
-	assert.True(t, svc.ValidateToken("Bearer my-secret-token"))
+	assert.True(t, svc.ValidateToken("Bearer test-cloud-token-0123456789abcdef"))
 	assert.False(t, svc.ValidateToken("Bearer wrong-token"))
 
 	// 1. Alexa.Discovery
@@ -219,7 +219,7 @@ func TestCloudAssistant_AlexaDirectives(t *testing.T) {
 func TestCloudAssistant_GoogleActions(t *testing.T) {
 	repo := newMockEntityRepo()
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 1})
-	svc := appCloud.NewService(repo, bus, "my-secret-token", true)
+	svc := appCloud.NewService(repo, bus, "test-cloud-token-0123456789abcdef", true)
 
 	// 1. SYNC
 	syncReq := &domainCloud.GoogleRequest{
@@ -286,7 +286,6 @@ func TestCloudAssistant_Disabled(t *testing.T) {
 	assert.ErrorIs(t, err, appCloud.ErrCloudDisabled)
 }
 
-
 func TestCloudAssistant_EmptyTokenFailsClosed(t *testing.T) {
 	svc := appCloud.NewService(newMockEntityRepo(), nil, "", true)
 	assert.False(t, svc.ValidateToken(""))
@@ -295,12 +294,11 @@ func TestCloudAssistant_EmptyTokenFailsClosed(t *testing.T) {
 	assert.ErrorIs(t, err, appCloud.ErrCloudDisabled)
 }
 
-
 func TestCloudAssistant_ThermostatStateIsReportedToSmartHome(t *testing.T) {
 	repo := newMockEntityRepo()
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 32, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(repo, bus, "thermostat-token", true)
+	svc := appCloud.NewService(repo, bus, "thermostat-token-0123456789abcdef", true)
 
 	alexaPayload := []byte(`{
 		"directive": {
@@ -309,7 +307,7 @@ func TestCloudAssistant_ThermostatStateIsReportedToSmartHome(t *testing.T) {
 				"name": "ReportState",
 				"payloadVersion": "3",
 				"messageId": "thermostat-report",
-				"correlationToken": "thermostat-token"
+				"correlationToken": "thermostat-token-0123456789abcdef"
 			},
 			"endpoint": {"endpointId": "climate.bedroom"},
 			"payload": {}
@@ -339,7 +337,7 @@ func TestCloudAssistant_ThermostatStateIsReportedToSmartHome(t *testing.T) {
 	googleResponse, err := svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "thermostat-query",
 		Inputs: []domainCloud.GoogleRequestInput{{
-			Intent: "action.devices.QUERY",
+			Intent:  "action.devices.QUERY",
 			Payload: queryPayload,
 		}},
 	})
@@ -360,7 +358,7 @@ func TestCloudAssistant_AlexaConvertsFahrenheitSetpointToCelsius(t *testing.T) {
 	repo := newMockEntityRepo()
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(repo, bus, "thermostat-token", true)
+	svc := appCloud.NewService(repo, bus, "thermostat-token-0123456789abcdef", true)
 
 	payload := []byte(`{
 		"directive": {
@@ -387,13 +385,12 @@ func TestCloudAssistant_AlexaConvertsFahrenheitSetpointToCelsius(t *testing.T) {
 	assert.Equal(t, "CELSIUS", value["scale"])
 }
 
-
 func TestCloudAssistant_ThermostatModesAreAdvertisedAndQueryable(t *testing.T) {
-	svc := appCloud.NewService(newMockEntityRepo(), nil, "thermostat-token", true)
+	svc := appCloud.NewService(newMockEntityRepo(), nil, "thermostat-token-0123456789abcdef", true)
 
 	googleSync, err := svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "thermostat-sync",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.SYNC"}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.SYNC"}},
 	})
 	require.NoError(t, err)
 	syncPayload, ok := googleSync.Payload.(map[string]any)
@@ -444,21 +441,21 @@ func TestCloudAssistant_ThermostatModesAreAdvertisedAndQueryable(t *testing.T) {
 func TestCloudAssistant_GoogleCanSetThermostatMode(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token", true)
+	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token-0123456789abcdef", true)
 
 	payload, err := json.Marshal(map[string]any{
 		"commands": []map[string]any{{
 			"devices": []map[string]string{{"id": "climate.bedroom"}},
 			"execution": []map[string]any{{
 				"command": "action.devices.commands.ThermostatSetMode",
-				"params": map[string]any{"thermostatMode": "heat"},
+				"params":  map[string]any{"thermostatMode": "heat"},
 			}},
 		}},
 	})
 	require.NoError(t, err)
 	response, err := svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "thermostat-mode-execute",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
 	})
 	require.NoError(t, err)
 	encoded, err := json.Marshal(response.Payload)
@@ -479,44 +476,44 @@ func TestCloudAssistant_GoogleCanSetThermostatMode(t *testing.T) {
 func TestCloudAssistant_GoogleRejectsNonClimateThermostatTarget(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token", true)
+	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token-0123456789abcdef", true)
 
 	payload, err := json.Marshal(map[string]any{
 		"commands": []map[string]any{{
 			"devices": []map[string]string{{"id": "switch.coffee"}},
 			"execution": []map[string]any{{
 				"command": "action.devices.commands.ThermostatSetMode",
-				"params": map[string]any{"thermostatMode": "heat"},
+				"params":  map[string]any{"thermostatMode": "heat"},
 			}},
 		}},
 	})
 	require.NoError(t, err)
 	_, err = svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "invalid-thermostat-target",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not a climate entity")
+	assert.Contains(t, err.Error(), "cannot perform this action")
 }
 
 func TestCloudAssistant_GoogleRejectsOutOfRangeThermostatSetpoint(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token", true)
+	svc := appCloud.NewService(newMockEntityRepo(), bus, "thermostat-token-0123456789abcdef", true)
 
 	payload, err := json.Marshal(map[string]any{
 		"commands": []map[string]any{{
 			"devices": []map[string]string{{"id": "climate.bedroom"}},
 			"execution": []map[string]any{{
 				"command": "action.devices.commands.ThermostatTemperatureSetpoint",
-				"params": map[string]any{"thermostatTemperatureSetpoint": 40.0},
+				"params":  map[string]any{"thermostatTemperatureSetpoint": 40.0},
 			}},
 		}},
 	})
 	require.NoError(t, err)
 	_, err = svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "invalid-thermostat-setpoint",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "between 5.0 and 35.0")
@@ -527,21 +524,21 @@ func TestCloudAssistant_GoogleRejectsUnsupportedThermostatMode(t *testing.T) {
 	repo.items["climate.bedroom"].Attributes = `{"temperature":21.5,"current_temperature":20.2,"hvac_modes":["off","heat"]}`
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(repo, bus, "thermostat-token", true)
+	svc := appCloud.NewService(repo, bus, "thermostat-token-0123456789abcdef", true)
 
 	payload, err := json.Marshal(map[string]any{
 		"commands": []map[string]any{{
 			"devices": []map[string]string{{"id": "climate.bedroom"}},
 			"execution": []map[string]any{{
 				"command": "action.devices.commands.ThermostatSetMode",
-				"params": map[string]any{"thermostatMode": "cool"},
+				"params":  map[string]any{"thermostatMode": "cool"},
 			}},
 		}},
 	})
 	require.NoError(t, err)
 	_, err = svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "unsupported-thermostat-mode",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not support mode")
@@ -552,11 +549,11 @@ func TestCloudAssistant_GoogleSyncAdvertisesDeviceSupportedThermostatModes(t *te
 	repo.items["climate.bedroom"].Attributes = `{"temperature":21.5,"current_temperature":20.2,"hvac_modes":["off","heat"]}`
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(repo, bus, "thermostat-token", true)
+	svc := appCloud.NewService(repo, bus, "thermostat-token-0123456789abcdef", true)
 
 	response, err := svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "device-modes-sync",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.SYNC"}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.SYNC"}},
 	})
 	require.NoError(t, err)
 	encoded, err := json.Marshal(response.Payload)
@@ -581,21 +578,21 @@ func TestCloudAssistant_GoogleHonorsThermostatSpecificTemperatureRange(t *testin
 	repo.items["climate.bedroom"].Attributes = `{"temperature":21.5,"current_temperature":20.2,"min_temp":16,"max_temp":25}`
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 16, Workers: 1})
 	defer bus.Close()
-	svc := appCloud.NewService(repo, bus, "thermostat-token", true)
+	svc := appCloud.NewService(repo, bus, "thermostat-token-0123456789abcdef", true)
 
 	payload, err := json.Marshal(map[string]any{
 		"commands": []map[string]any{{
 			"devices": []map[string]string{{"id": "climate.bedroom"}},
 			"execution": []map[string]any{{
 				"command": "action.devices.commands.ThermostatTemperatureSetpoint",
-				"params": map[string]any{"thermostatTemperatureSetpoint": 26.0},
+				"params":  map[string]any{"thermostatTemperatureSetpoint": 26.0},
 			}},
 		}},
 	})
 	require.NoError(t, err)
 	_, err = svc.HandleGoogle(context.Background(), &domainCloud.GoogleRequest{
 		RequestID: "outside-device-range",
-		Inputs: []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
+		Inputs:    []domainCloud.GoogleRequestInput{{Intent: "action.devices.EXECUTE", Payload: payload}},
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "between 16.0 and 25.0")

@@ -108,11 +108,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function registerFirstAdmin(username: string, password: string): Promise<boolean> {
+  async function registerFirstAdmin(username: string, password: string, setupToken: string = ''): Promise<boolean> {
     try {
       loading.value = true
       error.value = null
-      await apiClient.post('/api/v1/auth/setup', { username, password })
+      // One-time setup token printed by the installer; required when
+      // provisioning from the LAN (without it setup is loopback-only).
+      const body: Record<string, string> = { username, password }
+      if (setupToken.trim()) body.setup_token = setupToken.trim()
+      await apiClient.post('/api/v1/auth/setup', body)
       isSetupRequired.value = false
       const authenticatedUser = await fetchMe()
       if (!authenticatedUser) {

@@ -48,7 +48,7 @@ func TestWebhookService_Lifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	// 1. Create Webhook
-	wh, err := svc.CreateWebhook(ctx, "IFTTT Consegne Pacchi", "my-secret-key", "POST")
+	wh, err := svc.CreateWebhook(ctx, "IFTTT Consegne Pacchi", "my-secret-key-0123456789", "POST")
 	require.NoError(t, err)
 	assert.NotEmpty(t, wh.WebhookID)
 	assert.Equal(t, "IFTTT Consegne Pacchi", wh.Name)
@@ -71,7 +71,7 @@ func TestWebhookService_Lifecycle(t *testing.T) {
 	assert.ErrorIs(t, err, domainWebhook.ErrInvalidSignature)
 
 	// 3. Execute with valid HMAC signature
-	mac := hmac.New(sha256.New, []byte("my-secret-key"))
+	mac := hmac.New(sha256.New, domainWebhook.SigningKey("my-secret-key-0123456789"))
 	mac.Write(body)
 	validSig := hex.EncodeToString(mac.Sum(nil))
 	headers.Set("X-Domus-Signature", validSig)

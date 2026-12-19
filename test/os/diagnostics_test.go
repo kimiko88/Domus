@@ -189,12 +189,24 @@ func TestEndToEnd_SupervisorDiagnosticsAndMaintenanceAPI(t *testing.T) {
 	// on the CI runner.
 	engine.GetMaintenanceManager().SetServiceManager(&mockMaintenanceSSH{})
 
-	apiServer := supervisor.NewAPIServer(engine)
+	const supervisorToken = "test-supervisor-token-0123456789abcdef"
+	apiServer := supervisor.NewAPIServer(engine).WithToken(supervisorToken)
 	handler := apiServer.Handler()
+	authed := func(req *http.Request) *http.Request {
+		req.Header.Set("X-Domus-Supervisor-Token", supervisorToken)
+		return req
+	}
+
+	// SEC-05: management endpoints fail closed without authentication.
+	recUnauth := httptest.NewRecorder()
+	handler.ServeHTTP(recUnauth, httptest.NewRequest(http.MethodGet, "/api/v1/system/diagnostics", nil))
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without supervisor auth, got %d", recUnauth.Code)
+	}
 
 	// 1. GET /api/v1/system/diagnostics
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/system/diagnostics", nil)
+	req := authed(httptest.NewRequest(http.MethodGet, "/api/v1/system/diagnostics", nil))
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
@@ -210,7 +222,7 @@ func TestEndToEnd_SupervisorDiagnosticsAndMaintenanceAPI(t *testing.T) {
 
 	// 2. GET /api/v1/system/diagnostics/export
 	recExport := httptest.NewRecorder()
-	reqExport := httptest.NewRequest(http.MethodGet, "/api/v1/system/diagnostics/export", nil)
+	reqExport := authed(httptest.NewRequest(http.MethodGet, "/api/v1/system/diagnostics/export", nil))
 	handler.ServeHTTP(recExport, reqExport)
 
 	if recExport.Code != http.StatusOK {
@@ -226,7 +238,7 @@ func TestEndToEnd_SupervisorDiagnosticsAndMaintenanceAPI(t *testing.T) {
 
 	// 3. Maintenance lifecycle
 	recMaint := httptest.NewRecorder()
-	reqMaint := httptest.NewRequest(http.MethodGet, "/api/v1/system/maintenance/status", nil)
+	reqMaint := authed(httptest.NewRequest(http.MethodGet, "/api/v1/system/maintenance/status", nil))
 	handler.ServeHTTP(recMaint, reqMaint)
 
 	var mStatus supervisor.MaintenanceStatus
@@ -238,7 +250,7 @@ func TestEndToEnd_SupervisorDiagnosticsAndMaintenanceAPI(t *testing.T) {
 	// Enable maintenance
 	body := `{"duration_minutes": 20, "authorized_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH... test@domus"}`
 	recEnable := httptest.NewRecorder()
-	reqEnable := httptest.NewRequest(http.MethodPost, "/api/v1/system/maintenance/enable", strings.NewReader(body))
+	reqEnable := authed(httptest.NewRequest(http.MethodPost, "/api/v1/system/maintenance/enable", strings.NewReader(body)))
 	handler.ServeHTTP(recEnable, reqEnable)
 
 	if recEnable.Code != http.StatusOK {
@@ -255,7 +267,7 @@ func TestEndToEnd_SupervisorDiagnosticsAndMaintenanceAPI(t *testing.T) {
 
 	// Disable maintenance
 	recDisable := httptest.NewRecorder()
-	reqDisable := httptest.NewRequest(http.MethodPost, "/api/v1/system/maintenance/disable", nil)
+	reqDisable := authed(httptest.NewRequest(http.MethodPost, "/api/v1/system/maintenance/disable", nil))
 	handler.ServeHTTP(recDisable, reqDisable)
 
 	if recDisable.Code != http.StatusOK {
@@ -307,9 +319,8 @@ func (m *mockHealthChecker) Check(ctx context.Context, url string) (bool, error)
 	return true, nil
 }
 
-
 type mockMaintenanceSSH struct{}
 
-func (*mockMaintenanceSSH) StartSSH(context.Context) error { return nil }
-func (*mockMaintenanceSSH) StopSSH(context.Context) error { return nil }
+func (*mockMaintenanceSSH) StartSSH(context.Context) error             { return nil }
+func (*mockMaintenanceSSH) StopSSH(context.Context) error              { return nil }
 func (*mockMaintenanceSSH) IsSSHRunning(context.Context) (bool, error) { return true, nil }

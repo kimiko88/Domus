@@ -12,6 +12,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.domus.app.presentation.theme.CyanAccent
 import com.domus.app.presentation.theme.IndigoPrimary
+import com.domus.app.data.network.HubEndpointPolicy
+import com.domus.app.data.network.normalizeFingerprint
+import com.domus.app.data.network.probeHubCertificate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LoginScreen(
@@ -21,13 +27,51 @@ fun LoginScreen(
     isLoading: Boolean,
     errorMessage: String?,
     requiresTwoFactor: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pinnedFingerprintFor: (String) -> String? = { null },
+    onConfirmHubPin: (String, String) -> Unit = { _, _ -> }
 ) {
-    var hubUrl by remember { mutableStateOf(discoveredHubUrl ?: "http://192.168.1.100:8080") }
+    // No default hub address: empty until discovery (pairing) or manual entry.
+    var hubUrl by remember { mutableStateOf(discoveredHubUrl ?: "") }
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
     var twoFactorCode by remember { mutableStateOf("") }
+    var pairingError by remember { mutableStateOf<String?>(null) }
+    var pendingPairing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var isProbing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
+    fun attemptLogin() {
+        val endpoint = HubEndpointPolicy.normalizeSecureEndpoint(hubUrl)
+        if (endpoint == null) {
+            pairingError = "Indirizzo non sicuro: usa HTTPS (es. https://192.168.1.50:8081). HTTP verso la LAN non è consentito."
+            return
+        }
+        pairingError = null
+        isProbing = true
+        scope.launch {
+            // Read the hub certificate WITHOUT sending credentials, then
+            // require explicit fingerprint confirmation on first pairing
+            // (mDNS/manual address alone is not trust).
+            val probe = try {
+                withContext(Dispatchers.IO) { probeHubCertificate(endpoint) }
+            } catch (e: Exception) {
+                isProbing = false
+                pairingError = "Impossibile verificare il certificato dell'hub: ${e.message ?: "connessione TLS fallita"}"
+                return@launch
+            }
+            isProbing = false
+            val existingPin = normalizeFingerprint(pinnedFingerprintFor(endpoint))
+            when {
+                existingPin != null && existingPin != probe.fingerprintSha256 ->
+                    pairingError = "Il certificato dell'hub è cambiato rispetto all'accoppiamento. " +
+                        "Accesso bloccato: ri-accoppia solo se hai sostituito il certificato."
+                probe.systemTrusted || existingPin == probe.fingerprintSha256 ->
+                    onLogin(endpoint, username, password, twoFactorCode.takeIf { requiresTwoFactor })
+                else -> pendingPairing = endpoint to probe.fingerprintSha256
+            }
+        }
+    }
     LaunchedEffect(discoveredHubUrl) {
         if (!discoveredHubUrl.isNullOrBlank()) {
             hubUrl = discoveredHubUrl
@@ -67,7 +111,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = hubUrl,
                     onValueChange = { hubUrl = it },
-                    label = { Text("Indirizzo Hub (LAN o Remoto)") },
+                    label = { Text("Indirizzo Hub HTTPS (es. https://192.168.1.50:8081)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -118,6 +162,16 @@ fun LoginScreen(
                     )
                 }
 
+                if (!pairingError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = pairingError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
                 if (!errorMessage.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
@@ -131,15 +185,15 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = { onLogin(hubUrl, username, password, twoFactorCode.takeIf { requiresTwoFactor }) },
-                    enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+                    onClick = { attemptLogin() },
+                    enabled = !isLoading && !isProbing && username.isNotBlank() && password.isNotBlank() && hubUrl.isNotBlank(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = IndigoPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    if (isLoading) {
+                    if (isLoading || isProbing) {
                         CircularProgressIndicator(color = CyanAccent, modifier = Modifier.size(24.dp))
                     } else {
                         Text("Accedi all'Hub", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -147,5 +201,32 @@ fun LoginScreen(
                 }
             }
         }
+    }
+
+    pendingPairing?.let { (endpoint, fingerprint) ->
+        AlertDialog(
+            onDismissRequest = { pendingPairing = null },
+            title = { Text("Conferma hub Domus") },
+            text = {
+                Text(
+                    "Stai accoppiando questo hub per la prima volta.\n\n" +
+                        "Indirizzo: $endpoint\n" +
+                        "Impronta certificato TLS (SHA-256):\n$fingerprint\n\n" +
+                        "Confrontala con quella mostrata dall'hub/installer. " +
+                        "La password verrà inviata solo dopo la conferma e " +
+                        "l'impronta sarà ricordata per le connessioni future."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onConfirmHubPin(endpoint, fingerprint)
+                    pendingPairing = null
+                    onLogin(endpoint, username, password, twoFactorCode.takeIf { requiresTwoFactor })
+                }) { Text("Conferma e accedi") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { pendingPairing = null }) { Text("Annulla") }
+            }
+        )
     }
 }

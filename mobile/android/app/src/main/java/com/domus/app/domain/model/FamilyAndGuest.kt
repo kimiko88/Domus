@@ -94,7 +94,9 @@ data class FamilyMembersResponseDto(
 @Serializable
 data class FamilyInviteDto(
     val id: String,
-    val token: String,
+    // Present only in the create response; list endpoints never return it
+    // (invites are hashed at rest).
+    val token: String? = null,
     val role: String,
     @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("invite_url") val inviteUrl: String? = null
