@@ -259,7 +259,7 @@ A non-empty environment variable overrides the corresponding TOML value. An unse
 
 Durations use Go duration syntax, such as `168h` (7 days) and `720h` (30 days). `auth.session_ttl` is capped at 720 hours. For example, `DOMUS_AUTH_SESSION_TTL=4320h` is rejected even when the TOML file contains a valid value. Environment variables can be supplied through the systemd environment file (for example, `/etc/domus/domus.env`) or the process environment.
 
-At startup, structured logs include `config_source_precedence` and `config_env_overrides`, which lists the names of recognized environment variables that were applied. For security, only variable names are logged, never their values; tokens and credentials are not exposed.
+At startup, structured logs include `config_toml_loaded`, `config_source_precedence`, and `config_env_overrides`, which lists the names of recognized environment variables that were applied. For security, only variable names are logged, never their values; tokens and credentials are not exposed.
 
 ## 📖 API Documentation (Embedded Swagger UI)
 
