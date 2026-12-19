@@ -24,6 +24,7 @@ type Config struct {
 	// envOverrides records names (never values) of recognized environment
 	// overrides applied during Load. It is intentionally excluded from TOML.
 	envOverrides []string
+	tomlLoaded   bool
 
 	Server    ServerConfig    `toml:"server"`
 	Database  DatabaseConfig  `toml:"database"`
@@ -160,6 +161,11 @@ func (c Config) EnvOverrides() []string {
 	return append([]string(nil), c.envOverrides...)
 }
 
+// TOMLLoaded reports whether Load successfully decoded the requested TOML file.
+// A false value means the configuration is using built-in defaults plus any
+// environment overrides.
+func (c Config) TOMLLoaded() bool { return c.tomlLoaded }
+
 func Load(path string) (Config, error) { return load(path, false) }
 
 // LoadExplicit is Load but a missing file is an error.
@@ -186,6 +192,7 @@ func load(path string, explicit bool) (Config, error) {
 				}
 				return Config{}, fmt.Errorf("parse config %q: unknown key(s) %s", path, strings.Join(keys, ", "))
 			}
+			cfg.tomlLoaded = true
 		}
 	}
 
