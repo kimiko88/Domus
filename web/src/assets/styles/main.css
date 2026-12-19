@@ -702,9 +702,6 @@ a:hover {
 :root .modal-backdrop > :is(.modal-dialog, .modal-card) {
   box-sizing: border-box;
   min-width: 0;
-  width: 100%;
-  max-width: min(100%,  min(42rem, calc(100vw - 24px)));
-  max-width: min(100%, min(42rem, calc(100dvw - 24px)));
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
   overflow-x: hidden;
   overflow-y: auto;
@@ -727,6 +724,7 @@ a:hover {
   }
 
   :root .modal-backdrop > :is(.modal-dialog, .modal-card) {
+    width: 100%;
     max-width: 100%;
     max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
   }
