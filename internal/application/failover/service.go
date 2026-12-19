@@ -67,6 +67,12 @@ type ClusterStatus struct {
 	LeaseEpoch int64 `json:"lease_epoch"`
 	// LeaseHolder is the node currently holding the leadership lease.
 	LeaseHolder string `json:"lease_holder,omitempty"`
+	// Consensus mode fields (zero in lease mode).
+	Term         int64  `json:"term,omitempty"`
+	LeaderID     string `json:"leader_id,omitempty"`
+	AppliedIndex int64  `json:"applied_index,omitempty"`
+	CommitIndex  int64  `json:"commit_index,omitempty"`
+	ClusterSize  int    `json:"cluster_size,omitempty"`
 }
 
 // HeartbeatPacket is exchanged between primary and standby hubs.
@@ -109,6 +115,11 @@ type Service struct {
 
 	cfg        *HAConfig
 	lease      *FileLease
+	cluster    *ClusterNode
+	clusterCfg *ClusterConfig
+	// haBroken is set when cluster HA was configured but invalid: writes
+	// stay fenced (fail closed) instead of silently becoming single-node.
+	haBroken   string
 	epoch      int64
 	peerNodeID string
 	peerEpoch  int64
@@ -197,6 +208,41 @@ func (s *Service) GetStatus() ClusterStatus {
 		ReplicationLagMs:    nil,
 		UptimeSec:           int64(time.Since(s.startedAt).Seconds()),
 	}
+	s.mu.RLock()
+	cluster, clusterCfg, haBroken := s.cluster, s.clusterCfg, s.haBroken
+	s.mu.RUnlock()
+	if haBroken != "" {
+		base.Enabled = true
+		base.FencingEnabled = true
+		base.Role = RoleStandby
+		base.Health = HealthDegraded
+		base.Reason = "cluster HA configured but invalid, writes fenced: " + haBroken
+		return base
+	}
+	if cluster != nil {
+		st := cluster.Status()
+		base.Enabled = true
+		base.FencingEnabled = true
+		base.Role = st.Role
+		base.Term = st.Term
+		base.LeaderID = st.LeaderID
+		base.LeaseHolder = st.LeaderID
+		base.LeaseEpoch = st.Term
+		base.AppliedIndex = st.AppliedIndex
+		base.CommitIndex = st.CommitIndex
+		base.WALSequenceNumber = st.AppliedIndex
+		base.ClusterSize = len(clusterCfg.Members)
+		base.ReplicationEnabled = clusterCfg.ReplicaPath != "" || clusterCfg.DBPath != ""
+		// ReplicationLagMs stays nil: lag here is measured in log
+		// entries (AppliedIndex vs leader), not milliseconds.
+		if st.LeaseValid || (st.Role == RoleStandby && st.LeaderID != "") {
+			base.Health = HealthSynced
+		} else {
+			base.Health = HealthDegraded
+		}
+		base.Reason = "consensus election/lease/fencing active; async snapshot+WAL replication; VIP external (keepalived)"
+		return base
+	}
 	if cfg == nil || lease == nil {
 		return base
 	}
@@ -269,6 +315,17 @@ func (s *Service) ReceiveHeartbeat(pkt HeartbeatPacket) (HeartbeatPacket, error)
 // fails closed; while a peer holds a live lease it returns ErrLeaseHeld.
 // There is no auto-promotion and no VIP/replication takeover.
 func (s *Service) PromoteToLeader(reason string) error {
+	s.mu.RLock()
+	cluster := s.cluster
+	s.mu.RUnlock()
+	if cluster != nil {
+		// Consensus promotion = call an election; majority decides.
+		cluster.TriggerElection(context.Background())
+		if !cluster.CanWrite() {
+			return fmt.Errorf("%w: election did not produce a majority lease (yet)", ErrLeaseHeld)
+		}
+		return nil
+	}
 	if !s.configured() {
 		return ErrNotConfigured
 	}
@@ -289,6 +346,13 @@ func (s *Service) PromoteToLeader(reason string) error {
 
 // DemoteToStandby releases the leadership lease.
 func (s *Service) DemoteToStandby() error {
+	s.mu.RLock()
+	cluster := s.cluster
+	s.mu.RUnlock()
+	if cluster != nil {
+		cluster.StepDown()
+		return nil
+	}
 	if !s.configured() {
 		return ErrNotConfigured
 	}
@@ -312,6 +376,12 @@ func (s *Service) DemoteToStandby() error {
 // it acquired. Writers acting as leader must consult it; false means a
 // newer leader exists (or the lease expired) and writes must stop.
 func (s *Service) CheckFence() bool {
+	s.mu.RLock()
+	cluster := s.cluster
+	s.mu.RUnlock()
+	if cluster != nil {
+		return cluster.CanWrite()
+	}
 	if !s.configured() {
 		return false
 	}
@@ -334,6 +404,13 @@ func (s *Service) Epoch() int64 {
 // Start launches the heartbeat sender + lease renewal loop. No-op while
 // unconfigured. The loop stops when ctx is cancelled.
 func (s *Service) Start(ctx context.Context) {
+	s.mu.RLock()
+	cluster := s.cluster
+	s.mu.RUnlock()
+	if cluster != nil {
+		cluster.Start(ctx)
+		return
+	}
 	if !s.configured() {
 		return
 	}
@@ -416,11 +493,68 @@ func (s *Service) CheckHeartbeatTick() {}
 // single-node deployments may write; configured HA nodes may write only
 // while holding a live lease at their fencing epoch.
 func (s *Service) CanWrite() bool {
-	if s == nil || !s.configured() {
+	if s == nil {
+		return true
+	}
+	s.mu.RLock()
+	cluster, haBroken := s.cluster, s.haBroken
+	s.mu.RUnlock()
+	if haBroken != "" {
+		return false // configured-but-invalid HA fences writes
+	}
+	if cluster != nil {
+		return cluster.CanWrite()
+	}
+	if !s.configured() {
 		return true
 	}
 	return s.CheckFence()
 }
 
 // Configured reports whether HA lease/fencing is enabled.
-func (s *Service) Configured() bool { return s != nil && s.configured() }
+func (s *Service) Configured() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cluster != nil || s.haBroken != "" || (s.cfg != nil && s.lease != nil)
+}
+
+// WithClusterConfig enables consensus HA. An invalid configuration fences
+// writes (fail closed) rather than silently running single-node.
+func (s *Service) WithClusterConfig(cfg ClusterConfig) *Service {
+	node, err := NewClusterNode(cfg)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		slog.Error("failover: invalid cluster configuration, writes fenced", "error", err)
+		s.haBroken = err.Error()
+		return s
+	}
+	s.cluster = node
+	c := cfg
+	s.clusterCfg = &c
+	s.nodeID = cfg.NodeID
+	return s
+}
+
+// Cluster returns the consensus node, or nil in lease/single-node mode.
+func (s *Service) Cluster() *ClusterNode {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cluster
+}
+
+// LeaderHealthy is the keepalived health predicate: true only on the node
+// currently allowed to write (leader with fresh majority lease), or on an
+// unconfigured single node.
+func (s *Service) LeaderHealthy() bool {
+	if s == nil || !s.Configured() {
+		return true
+	}
+	return s.CanWrite()
+}

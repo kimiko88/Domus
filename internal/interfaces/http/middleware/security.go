@@ -95,8 +95,15 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 func MaxBodySize(limitBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			limit := limitBytes
+			// Token-authenticated HA peer RPCs carry WAL chunks / DB
+			// snapshots; they get a larger but still bounded cap.
+			if strings.HasSuffix(r.URL.Path, "/system/failover/snapshot") ||
+				strings.HasSuffix(r.URL.Path, "/system/failover/append") {
+				limit = 640 << 20
+			}
 			if r.Body != nil {
-				r.Body = http.MaxBytesReader(w, r.Body, limitBytes)
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			next.ServeHTTP(w, r)
 		})
