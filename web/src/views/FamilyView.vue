@@ -279,11 +279,6 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase()
 }
 
-function getInviteLink(token: string): string {
-  const base = typeof window !== 'undefined' ? window.location.origin : ''
-  return `${base}/register?token=${token}`
-}
-
 onMounted(() => {
   loadData()
 })
@@ -436,7 +431,8 @@ onMounted(() => {
               <span>{{ t(`family.roles.${inv.role}`) }}</span>
             </div>
             <div class="invite-details">
-              <span class="invite-token">{{ t('family.tokenLabel') }}: {{ inv.token.slice(0, 12) }}...</span>
+              <!-- Invite tokens are hashed at rest: the list never carries
+                   them. The copyable link exists only at creation time. -->
               <span class="invite-expiry">
                 {{ t('family.expiresAt') }}: {{ formatDate(inv.expires_at) }}
               </span>
@@ -444,13 +440,6 @@ onMounted(() => {
           </div>
 
           <div class="invite-actions">
-            <button
-              class="copy-btn action-icon-btn"
-              :title="t('family.copyLink')"
-              @click="handleCopy(getInviteLink(inv.token))"
-            >
-              <Copy :size="16" />
-            </button>
             <button
               class="revoke-btn action-icon-btn"
               :title="t('family.revoke')"

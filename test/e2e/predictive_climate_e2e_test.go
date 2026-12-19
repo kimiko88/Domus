@@ -16,8 +16,8 @@ import (
 	appclimate "github.com/domus-hub/domus/internal/application/climate"
 	domclimate "github.com/domus-hub/domus/internal/domain/climate"
 	domentity "github.com/domus-hub/domus/internal/domain/entity"
-	"github.com/domus-hub/domus/internal/infrastructure/crypto"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
+	"github.com/domus-hub/domus/internal/infrastructure/crypto"
 	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 	serverpkg "github.com/domus-hub/domus/internal/interfaces/http"
@@ -98,7 +98,7 @@ func TestPredictiveClimate_EndToEnd(t *testing.T) {
 			Domain: "climate", Name: "Living Room Radiant Floor", UnitOfMeasurement: "°C",
 			Writable: true, State: "heat",
 			Attributes: `{"min_temp":5,"max_temp":35,"target_temperature":20}`,
-			Available: true, LastChangedAt: now, LastUpdatedAt: now,
+			Available:  true, LastChangedAt: now, LastUpdatedAt: now,
 		},
 	}
 	for _, seeded := range seedEntities {
@@ -133,13 +133,17 @@ func TestPredictiveClimate_EndToEnd(t *testing.T) {
 	}
 	post := func(url string, body []byte) (*http.Response, error) {
 		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		req.Header.Set("Content-Type", "application/json")
 		return doRequest(req)
 	}
 	get := func(url string) (*http.Response, error) {
 		req, err := http.NewRequest(http.MethodGet, url, nil)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return doRequest(req)
 	}
 
@@ -290,7 +294,6 @@ func TestPredictiveClimate_EndToEnd(t *testing.T) {
 	requireHTTPStatus(t, resp, http.StatusOK)
 	resp.Body.Close()
 }
-
 
 func requireHTTPStatus(t *testing.T, response *http.Response, expected int) {
 	t.Helper()

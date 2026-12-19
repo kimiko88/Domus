@@ -22,15 +22,15 @@ import (
 
 // mockChaosAdapter implements plugins.Adapter with simulated connection flapping and packet drops.
 type mockChaosAdapter struct {
-	mu           sync.Mutex
-	id           string
-	adapterType  string
-	failChecks   int
-	checksCount  int
+	mu          sync.Mutex
+	id          string
+	adapterType string
+	failChecks  int
+	checksCount int
 }
 
-func (m *mockChaosAdapter) ID() string   { return m.id }
-func (m *mockChaosAdapter) Type() string { return m.adapterType }
+func (m *mockChaosAdapter) ID() string                      { return m.id }
+func (m *mockChaosAdapter) Type() string                    { return m.adapterType }
 func (m *mockChaosAdapter) Start(ctx context.Context) error { return nil }
 func (m *mockChaosAdapter) Stop(ctx context.Context) error  { return nil }
 

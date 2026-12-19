@@ -122,6 +122,7 @@ func TestAuthFlow_EndToEnd(t *testing.T) {
 			"password": "SuperSecretPassword123!",
 		})
 		req, _ := http.NewRequest(http.MethodPost, "/api/v1/auth/setup", bytes.NewReader(setupPayload))
+		req.RemoteAddr = "127.0.0.1:1234" // SEC-01: setup is loopback-only without a setup token
 		rr := &responseRecorder{headers: make(http.Header)}
 		router.ServeHTTP(rr, req)
 
@@ -139,6 +140,7 @@ func TestAuthFlow_EndToEnd(t *testing.T) {
 			"password": "SuperSecretPassword123!",
 		})
 		req, _ := http.NewRequest(http.MethodPost, "/api/v1/auth/setup", bytes.NewReader(setupPayload))
+		req.RemoteAddr = "127.0.0.1:1234" // SEC-01: setup is loopback-only without a setup token
 		rr := &responseRecorder{headers: make(http.Header)}
 		router.ServeHTTP(rr, req)
 

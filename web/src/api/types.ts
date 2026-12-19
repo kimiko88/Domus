@@ -327,7 +327,8 @@ export interface FamilyMember {
 
 export interface FamilyInvite {
   id: string
-  token: string
+  // No token: invites are hashed at rest and list endpoints never return
+  // it. The plaintext link is shown once, in CreateInviteResponse.
   role: UserRole
   created_by?: string
   expires_at: string

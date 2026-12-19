@@ -114,6 +114,7 @@ func TestMobileBackendContract_EndToEnd(t *testing.T) {
 	}
 	regBytes, _ := json.Marshal(registerPayload)
 	regReq, _ := http.NewRequest(http.MethodPost, "/api/v1/auth/setup", bytes.NewReader(regBytes))
+	regReq.RemoteAddr = "127.0.0.1:1234" // SEC-01: setup is loopback-only without a setup token
 	regReq.Header.Set("Content-Type", "application/json")
 	regRec := &responseRecorder{headers: make(http.Header)}
 	router.ServeHTTP(regRec, regReq)
@@ -128,6 +129,7 @@ func TestMobileBackendContract_EndToEnd(t *testing.T) {
 	loginBytes, _ := json.Marshal(loginPayload)
 	loginReq, _ := http.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(loginBytes))
 	loginReq.Header.Set("Content-Type", "application/json")
+	loginReq.Header.Set("X-Domus-Auth-Mode", "bearer") // native client opt-in: token in JSON
 	loginRec := &responseRecorder{headers: make(http.Header)}
 	router.ServeHTTP(loginRec, loginReq)
 

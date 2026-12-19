@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
@@ -111,9 +110,10 @@ func TestFamily_MultiClient_RBAC_EndToEnd(t *testing.T) {
 
 	// A browser from another origin must not be able to hijack the session
 	// through the WebSocket handshake, even when it knows the session URL.
-	wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws?session=%s", testPort, url.QueryEscape(adminSess.ID))
+	wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws", testPort)
 	attackerHeaders := http.Header{}
 	attackerHeaders.Set("Origin", "https://attacker.example")
+	attackerHeaders.Set("Authorization", "Bearer "+adminSess.ID)
 	_, rejectedResp, dialErr := gorilla.DefaultDialer.Dial(wsURL, attackerHeaders)
 	require.Error(t, dialErr)
 	require.NotNil(t, rejectedResp)
@@ -222,8 +222,9 @@ func TestFamily_MultiClient_RBAC_EndToEnd(t *testing.T) {
 
 	// 6. Connect 3 simultaneous WebSocket clients (Admin, Mom, Kid)
 	dialWS := func(sess string) *gorilla.Conn {
-		wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws?session=%s", testPort, url.QueryEscape(sess))
-		conn, _, err := gorilla.DefaultDialer.Dial(wsURL, nil)
+		wsURL := fmt.Sprintf("ws://127.0.0.1:%d/ws", testPort)
+		wsHeaders := http.Header{"Authorization": []string{"Bearer " + sess}}
+		conn, _, err := gorilla.DefaultDialer.Dial(wsURL, wsHeaders)
 		require.NoError(t, err)
 		var connAck wsinfra.Message
 		_ = conn.ReadJSON(&connAck)

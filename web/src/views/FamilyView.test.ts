@@ -165,6 +165,39 @@ describe('FamilyView.vue', () => {
     expect(wrapper.find('.role-select').exists()).toBe(false)
   })
 
+  it('lists pending invites without token or copy action (hashed at rest)', async () => {
+    const authStore = useAuthStore()
+    authStore.user = {
+      id: 'admin-1',
+      username: 'admin',
+      role: 'admin',
+      created_at: '2026-10-04T00:00:00Z',
+      updated_at: '2026-10-04T00:00:00Z'
+    }
+
+    const familyStore = useFamilyStore()
+    familyStore.members = []
+    // List contract: no token field at all.
+    familyStore.invites = [
+      { id: 'inv-1', role: 'operator', expires_at: '2026-10-06T00:00:00Z', created_at: '2026-10-04T00:00:00Z' }
+    ]
+    vi.spyOn(familyStore, 'fetchMembers').mockResolvedValue()
+    vi.spyOn(familyStore, 'fetchInvites').mockResolvedValue()
+
+    const wrapper = mount(FamilyView, {
+      global: {
+        plugins: [pinia, i18n]
+      }
+    })
+
+    const section = wrapper.find('.invites-section')
+    expect(section.exists()).toBe(true)
+    expect(section.find('.invite-row').exists()).toBe(true)
+    expect(section.find('.copy-btn').exists()).toBe(false)
+    expect(section.find('.invite-token').exists()).toBe(false)
+    expect(section.find('.revoke-btn').exists()).toBe(true)
+  })
+
   it('opens invite modal and generates invite URL', async () => {
     const authStore = useAuthStore()
     authStore.user = {

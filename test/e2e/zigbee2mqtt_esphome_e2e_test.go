@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
@@ -173,8 +172,8 @@ func TestZigbee2MQTT_ESPHome_Cloud_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	const csrfToken = "0123456789abcdef0123456789abcdef"
 
-	wsURL := fmt.Sprintf("ws://127.0.0.1:8901/ws?session=%s", url.QueryEscape(sess.ID))
-	wsConn, _, err := gorilla.DefaultDialer.Dial(wsURL, nil)
+	wsHeaders := http.Header{"Authorization": []string{"Bearer " + sess.ID}}
+	wsConn, _, err := gorilla.DefaultDialer.Dial("ws://127.0.0.1:8901/ws", wsHeaders)
 	require.NoError(t, err)
 	defer wsConn.Close()
 	wsEvents := newWSEventReader(wsConn)
@@ -383,4 +382,3 @@ func TestZigbee2MQTT_ESPHome_Cloud_EndToEnd(t *testing.T) {
 	})
 
 }
-

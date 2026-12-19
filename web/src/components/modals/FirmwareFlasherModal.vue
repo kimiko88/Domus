@@ -29,7 +29,8 @@ const firmwares = ref<WebSerialFirmware[]>([])
 const selectedFwId = ref('domus_node_esp32')
 const wifiSSID = ref('')
 const wifiPass = ref('')
-const hubURL = ref('http://192.168.1.100:8080')
+// Default to the origin serving this UI (the hub itself); never a hardcoded LAN IP.
+const hubURL = ref(typeof window !== 'undefined' ? window.location.origin : '')
 
 const isFlashing = ref(false)
 const flashProgress = ref(0)
@@ -158,7 +159,7 @@ onMounted(() => {
             </div>
             <div class="input-group">
               <label class="input-lbl">URL Hub Domus:</label>
-              <input v-model="hubURL" type="text" class="text-input" placeholder="http://192.168.1.100:8080" />
+              <input v-model="hubURL" type="text" class="text-input" placeholder="https://hub.local:8081" />
             </div>
           </div>
         </div>

@@ -2730,7 +2730,10 @@
     "createAdminError": "Errore durante la creazione dell'amministratore",
     "usernamePlaceholder": "Nome utente",
     "passwordPlaceholder": "Minimo 8 caratteri",
-    "confirmPasswordPlaceholder": "Ripeti la password"
+    "confirmPasswordPlaceholder": "Ripeti la password",
+    "setupToken": "Token di setup monouso",
+    "setupTokenPlaceholder": "Token mostrato dall'installer",
+    "setupTokenHint": "Obbligatorio per creare il primo amministratore da un altro dispositivo in rete; lascialo vuoto solo sull'hub stesso."
   },
   "alarm": {
     "title": "Centrale Allarme Integrata",
