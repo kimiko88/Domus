@@ -663,7 +663,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 		tuyaOAuthHandler.WithLocalAdapter(srv.tuyaLocalAdapter)
 	}
 
-	srv.failoverSvc = appfailover.NewService(strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_NODE_ID")), appfailover.RoleStandby, "", srv.bus).WithHAConfig(appfailover.HAConfig{PeerURL: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_PEER_URL")), Token: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_TOKEN")), LeasePath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_LEASE_PATH"))})
+	srv.failoverSvc = buildFailoverService(srv)
 	srv.failoverSvc.Start(context.Background())
 	r := chi.NewRouter()
 
@@ -699,6 +699,17 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 	// Public health routes
 	r.Method(http.MethodGet, "/health", healthHandler)
+	// Leader-only health for the external keepalived track script: 200
+	// only where writes are allowed (see failover.LeaderHealthy).
+	r.Get("/health/leader", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if srv.failoverSvc != nil && !srv.failoverSvc.LeaderHealthy() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"leader": false})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"leader": true})
+	})
 
 	// Embedded OpenAPI & Swagger UI documentation routes
 	r.Get("/docs", swaggerHandler.ServeUI)
@@ -1588,6 +1599,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				// Peer heartbeats use a dedicated shared secret rather than a browser
 				// admin session. The handler fails closed if the secret is unset.
 				api.Post("/system/failover/heartbeat", ecoH.ReceiveHeartbeat)
+				api.Post("/system/failover/vote", ecoH.FailoverVote)
+				api.Post("/system/failover/append", ecoH.FailoverAppend)
+				api.Post("/system/failover/snapshot", ecoH.FailoverSnapshot)
 				domainRouter.Route("/system/failover", func(foRouter chi.Router) {
 					foRouter.Use(domusmw.RequireRole(user.RoleAdmin))
 					foRouter.Get("/status", ecoH.GetFailoverStatus)
@@ -2107,4 +2121,68 @@ type shoppingPantryAdapter struct {
 func (a *shoppingPantryAdapter) AddItem(ctx context.Context, title string, quantity string, category string, addedBy string) error {
 	_, err := a.svc.AddItem(ctx, title, quantity, domainShop.Category(category), addedBy)
 	return err
+}
+
+// buildFailoverService selects the HA mode from the environment:
+//   - DOMUS_FAILOVER_MEMBERS set  -> consensus election/lease/replication
+//     (invalid config fences writes, fail closed);
+//   - else peer URL + token + lease path -> legacy shared-storage lease;
+//   - else single-node, unchanged.
+func buildFailoverService(srv *Server) *appfailover.Service {
+	nodeID := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_NODE_ID"))
+	token := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_TOKEN"))
+	if token == "" {
+		token = strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_HEARTBEAT_TOKEN"))
+	}
+	svc := appfailover.NewService(nodeID, appfailover.RoleStandby, "", srv.bus)
+	if membersEnv := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_MEMBERS")); membersEnv != "" {
+		members, err := appfailover.ParseMembers(membersEnv)
+		if err != nil {
+			slog.Error("failover: invalid DOMUS_FAILOVER_MEMBERS, writes fenced", "error", err)
+			// Route through cluster validation so the node stays fenced.
+			return svc.WithClusterConfig(appfailover.ClusterConfig{NodeID: nodeID, Token: token})
+		}
+		cfg := appfailover.ClusterConfig{
+			NodeID:      nodeID,
+			Members:     members,
+			Token:       token,
+			StatePath:   strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_STATE_PATH")),
+			ReplicaPath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_REPLICA_PATH")),
+		}
+		if cfg.StatePath == "" {
+			cfg.StatePath = "./data/failover-state.json"
+		}
+		// Replication shipping needs the serving DB path + a snapshot
+		// source; without a DB handle the node still elects/fences and
+		// can receive replicas, it just cannot ship as leader.
+		dbPath := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_DB_PATH"))
+		if dbPath == "" {
+			dbPath = strings.TrimSpace(os.Getenv("DOMUS_DATABASE_PATH"))
+		}
+		if dbPath != "" && srv.repos != nil && srv.repos.DB != nil {
+			db := srv.repos.DB
+			cfg.DBPath = dbPath
+			cfg.SnapshotFunc = func(ctx context.Context) ([]byte, error) {
+				tmp, err := os.CreateTemp("", "domus-ha-snapshot-*.db")
+				if err != nil {
+					return nil, err
+				}
+				tmpPath := tmp.Name()
+				_ = tmp.Close()
+				_ = os.Remove(tmpPath) // VACUUM INTO requires a non-existent target
+				defer os.Remove(tmpPath)
+				// Path is process-generated (CreateTemp), not user input.
+				if _, err := db.ExecContext(ctx, "VACUUM INTO '"+strings.ReplaceAll(tmpPath, "'", "''")+"'"); err != nil {
+					return nil, fmt.Errorf("failover snapshot: %w", err)
+				}
+				return os.ReadFile(tmpPath)
+			}
+		}
+		return svc.WithClusterConfig(cfg)
+	}
+	return svc.WithHAConfig(appfailover.HAConfig{
+		PeerURL:   strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_PEER_URL")),
+		Token:     token,
+		LeasePath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_LEASE_PATH")),
+	})
 }

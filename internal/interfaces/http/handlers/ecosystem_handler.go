@@ -327,22 +327,43 @@ func (h *EcosystemHandler) CreateCamera(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, cameraForAPI(cam, canViewCameraCredentials(r)))
 }
 
+// NegotiateWebRTC is the authenticated WebRTC signaling endpoint: one
+// SDP offer in, one SDP answer (with gathered ICE candidates) out. The
+// route already requires camera-view permission + admin role; the explicit
+// user check here is defense in depth so the handler can never answer an
+// unauthenticated request even if mounted without middleware. Media is
+// real pion/webrtc H.264 from the camera pipeline (see LocalNVR); when
+// the camera is not ingesting it fails 409 instead of fabricating SDP.
 func (h *EcosystemHandler) NegotiateWebRTC(w http.ResponseWriter, r *http.Request) {
+	if domusmw.GetUser(r.Context()) == nil {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+		return
+	}
+	if h.localNVR == nil {
+		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "nvr not initialized")
+		return
+	}
 	id := chi.URLParam(r, "id")
 	var req struct {
 		OfferSDP string `json:"offer_sdp"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-	session, err := h.cameraSvc.NegotiateWebRTC(r.Context(), id, req.OfferSDP)
+	session, err := h.localNVR.NegotiateWebRTC(r.Context(), id, req.OfferSDP)
 	if err != nil {
-		if errors.Is(err, appCamera.ErrNotImplemented) {
-			writeError(w, http.StatusNotImplemented, "WEBRTC_NOT_IMPLEMENTED", err.Error())
-			return
+		switch {
+		case errors.Is(err, appCamera.ErrNoActiveStream):
+			writeError(w, http.StatusConflict, "NO_ACTIVE_STREAM", err.Error())
+		case errors.Is(err, appCamera.ErrTooManyWebRTCSessions):
+			writeError(w, http.StatusTooManyRequests, "TOO_MANY_SESSIONS", err.Error())
+		case errors.Is(err, appCamera.ErrInvalidOffer):
+			writeError(w, http.StatusBadRequest, "INVALID_OFFER", err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, "WEBRTC_ERROR", err.Error())
 		}
-		writeError(w, http.StatusInternalServerError, "WEBRTC_ERROR", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, session)
@@ -951,8 +972,8 @@ func (h *EcosystemHandler) GetNVRStatus(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, h.localNVR.GetStatus(r.Context()))
 }
 
-// StartNVRIngestion starts real RTSP ingestion (packet counting; no
-// recording/inference) for a camera.
+// StartNVRIngestion starts real RTSP ingestion + media pipeline
+// (H.264 depacketize, recording/WebRTC fan-out; no inference) for a camera.
 func (h *EcosystemHandler) StartNVRIngestion(w http.ResponseWriter, r *http.Request) {
 	if h.localNVR == nil {
 		writeError(w, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "nvr not initialized")
@@ -1166,16 +1187,29 @@ func (h *EcosystemHandler) GetFailoverStatus(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, h.failoverSvc.GetStatus())
 }
 
-func (h *EcosystemHandler) ReceiveHeartbeat(w http.ResponseWriter, r *http.Request) {
-	expectedToken := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_HEARTBEAT_TOKEN"))
+// failoverTokenOK authenticates peer RPCs with the shared cluster token.
+// DOMUS_FAILOVER_TOKEN and the legacy DOMUS_FAILOVER_HEARTBEAT_TOKEN are
+// both accepted so sender and receiver configuration cannot drift apart.
+func failoverTokenOK(w http.ResponseWriter, r *http.Request) bool {
+	expectedToken := strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_TOKEN"))
 	if expectedToken == "" {
-		writeError(w, http.StatusServiceUnavailable, "FAILOVER_NOT_CONFIGURED", "failover heartbeat token is not configured")
-		return
+		expectedToken = strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_HEARTBEAT_TOKEN"))
+	}
+	if expectedToken == "" {
+		writeError(w, http.StatusServiceUnavailable, "FAILOVER_NOT_CONFIGURED", "failover token is not configured")
+		return false
 	}
 	providedToken := r.Header.Get("X-Domus-Failover-Token")
 	if len(providedToken) != len(expectedToken) ||
 		subtle.ConstantTimeCompare([]byte(providedToken), []byte(expectedToken)) != 1 {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "invalid failover heartbeat token")
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "invalid failover token")
+		return false
+	}
+	return true
+}
+
+func (h *EcosystemHandler) ReceiveHeartbeat(w http.ResponseWriter, r *http.Request) {
+	if !failoverTokenOK(w, r) {
 		return
 	}
 	if h.failoverSvc == nil {
@@ -1207,6 +1241,76 @@ func (h *EcosystemHandler) PromoteNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, h.failoverSvc.GetStatus())
+}
+
+// --- Consensus HA peer RPCs (token-authenticated, see failoverTokenOK) ---
+
+func (h *EcosystemHandler) clusterNode(w http.ResponseWriter) *appFailover.ClusterNode {
+	if h.failoverSvc == nil || h.failoverSvc.Cluster() == nil {
+		writeError(w, http.StatusServiceUnavailable, "FAILOVER_NOT_CONFIGURED", "consensus HA is not configured on this node")
+		return nil
+	}
+	return h.failoverSvc.Cluster()
+}
+
+func (h *EcosystemHandler) FailoverVote(w http.ResponseWriter, r *http.Request) {
+	if !failoverTokenOK(w, r) {
+		return
+	}
+	node := h.clusterNode(w)
+	if node == nil {
+		return
+	}
+	var req appFailover.VoteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, node.HandleRequestVote(req))
+}
+
+func (h *EcosystemHandler) FailoverAppend(w http.ResponseWriter, r *http.Request) {
+	if !failoverTokenOK(w, r) {
+		return
+	}
+	node := h.clusterNode(w)
+	if node == nil {
+		return
+	}
+	var req appFailover.AppendRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, node.HandleAppendEntries(req))
+}
+
+func (h *EcosystemHandler) FailoverSnapshot(w http.ResponseWriter, r *http.Request) {
+	if !failoverTokenOK(w, r) {
+		return
+	}
+	node := h.clusterNode(w)
+	if node == nil {
+		return
+	}
+	var req appFailover.SnapshotRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, node.HandleInstallSnapshot(req))
+}
+
+// LeaderHealth is the keepalived track-script endpoint: 200 only on the
+// node allowed to write (consensus leader with fresh majority lease, lease
+// holder, or unconfigured single node); 503 everywhere else so the VIP
+// floats to the leader. Reveals nothing beyond that boolean.
+func (h *EcosystemHandler) LeaderHealth(w http.ResponseWriter, r *http.Request) {
+	if h.failoverSvc == nil || h.failoverSvc.LeaderHealthy() {
+		writeJSON(w, http.StatusOK, map[string]bool{"leader": true})
+		return
+	}
+	writeJSON(w, http.StatusServiceUnavailable, map[string]bool{"leader": false})
 }
 
 // --- OpenThread Border Router (OTBR) Topology ---
