@@ -56,6 +56,13 @@ describe('global PWA viewport and modal overflow guardrails', () => {
     expect(styles).toContain('flex-wrap: wrap')
     expect(styles).toContain('overflow-x: auto')
   })
+
+  it('keeps modal title and close control visible while modal content scrolls', () => {
+    expect(styles).toContain(':root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header')
+    expect(styles).toContain('position: sticky')
+    expect(styles).toContain('top: 0')
+    expect(styles).toContain('z-index: 20')
+  })
 })
 
 describe('mobile first-run and manual archive journeys', () => {
