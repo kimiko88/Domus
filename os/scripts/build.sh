@@ -26,7 +26,7 @@ Usage:
 
 Options:
   --validate-only   Verify BSP files, configurations, and syntax without building
-  --docker          Execute the build inside the hermetic Docker build container
+  --docker          Execute the build inside the Docker build container (not hermetic/reproducible)
   --clean           Remove all previous build artifacts and temporary files
   --help            Show this help message
 
@@ -84,7 +84,6 @@ validate_bsp() {
         "${OS_DIR}/systemd/tmp.mount"
         "${OS_DIR}/rauc/system.conf"
         "${OS_DIR}/rauc/domus-os.raucm"
-        "${OS_DIR}/rauc/certs/ca.cert.pem"
         "${OS_DIR}/configs/containerd-config.toml"
         "${OS_DIR}/systemd/containerd.service"
         "${OS_DIR}/systemd/domus-supervisor.service"
@@ -122,7 +121,20 @@ validate_bsp() {
     grep -q "BR2_cortex_a72=y" "$defconfig" || { echo "ERROR: BR2_cortex_a72=y missing"; return 1; }
     grep -q "BR2_INIT_SYSTEMD=y" "$defconfig" || { echo "ERROR: BR2_INIT_SYSTEMD=y missing"; return 1; }
     grep -q "BR2_TARGET_ROOTFS_SQUASHFS=y" "$defconfig" || { echo "ERROR: SquashFS missing"; return 1; }
+    grep -q "BR2_PACKAGE_CONTAINERD=y" "$defconfig" || { echo "ERROR: containerd package missing (unit would have no binary)"; return 1; }
+    grep -q "BR2_PACKAGE_RUNC=y" "$defconfig" || { echo "ERROR: runc package missing"; return 1; }
+    grep -q "domus-supervisor" "${OS_DIR}/board/raspberrypi4-64/post-build.sh" || { echo "ERROR: post-build does not install domus-supervisor"; return 1; }
     echo "  [OK] Defconfig parameters verified."
+    # The RAUC CA is operator-provisioned: no project CA ships in the repo,
+    # so validation must pass on a clean clone and say so plainly.
+    local ca_cert="${DOMUS_RAUC_CA_CERT:-${OS_DIR}/rauc/certs/ca.cert.pem}"
+    if [ -f "$ca_cert" ]; then
+        echo "  [OK] RAUC CA certificate present: $ca_cert"
+    else
+        echo "  [WARN] No RAUC CA certificate at $ca_cert (expected on a clean clone)."
+        echo "         A real build requires DOMUS_RAUC_CA_CERT=/path/to/ca.cert.pem"
+        echo "         (your own release CA; see generate-rauc-keys.sh for development only)."
+    fi
 
     # Validate genimage.cfg GPT table and partition names
     local genimage="${OS_DIR}/board/raspberrypi4-64/genimage.cfg"
@@ -161,6 +173,25 @@ run_in_docker() {
 run_build() {
     validate_bsp
 
+    # Fail closed before a long build: an image without a RAUC CA or without
+    # the supervisor binary would boot into broken units.
+    local ca_cert="${DOMUS_RAUC_CA_CERT:-${OS_DIR}/rauc/certs/ca.cert.pem}"
+    if [ ! -f "$ca_cert" ]; then
+        echo "ERROR: RAUC CA certificate not found: $ca_cert" >&2
+        echo "Set DOMUS_RAUC_CA_CERT to your release CA certificate." >&2
+        echo "There is no project CA in the repo; generate-rauc-keys.sh is development-only." >&2
+        return 1
+    fi
+    export DOMUS_RAUC_CA_CERT="$ca_cert"
+    if ! command -v go >/dev/null 2>&1; then
+        echo "ERROR: Go toolchain required to cross-compile domus-supervisor" >&2
+        return 1
+    fi
+    export DOMUS_BIN_DIR="${REPO_ROOT}/build/domus-bin"
+    mkdir -p "${DOMUS_BIN_DIR}"
+    echo "Cross-compiling domus-supervisor (linux/arm64)..."
+    (cd "${REPO_ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "${DOMUS_BIN_DIR}/domus-supervisor" ./cmd/domus-supervisor)
+
     mkdir -p "${BUILD_WORK_DIR}"
     cd "${BUILD_WORK_DIR}"
 
@@ -169,6 +200,11 @@ run_build() {
         if [ ! -f "${BUILDROOT_TAR}" ]; then
             echo "Downloading Buildroot ${BUILDROOT_VERSION}..."
             wget -q --show-progress -c "${BUILDROOT_URL}"
+        fi
+        if [ -n "${BUILDROOT_SHA256:-}" ]; then
+            echo "${BUILDROOT_SHA256}  ${BUILDROOT_TAR}" | sha256sum -c -
+        else
+            echo "WARNING: BUILDROOT_SHA256 not set; Buildroot tarball integrity is NOT verified." >&2
         fi
         echo "Extracting Buildroot ${BUILDROOT_VERSION}..."
         tar -xf "${BUILDROOT_TAR}"

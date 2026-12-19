@@ -1,5 +1,7 @@
 # Domus Extension: BESS Arbitrage WASM Plugin
 
+> **EXPERIMENTAL — not executable:** this is a source-only prototype. No `plugin.wasm` artifact is shipped and Domus has no WASM execution runtime, so it cannot run, classify, control, or protect anything. Do not rely on it for safety.
+
 Questa estensione ufficiale Domus dimostra come implementare un **plugin ad altissime prestazioni in WebAssembly (WASI)** che gira in sandbox isolata su Domus Core senza richiedere container Docker.
 
 ---

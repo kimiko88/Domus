@@ -13,9 +13,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	appassistant "github.com/domus-hub/domus/internal/application/assistant"
@@ -23,39 +25,48 @@ import (
 )
 
 const (
-	defaultSampleRate = 16000
-	maxCommandAudioBytes = 2 << 20
+	defaultSampleRate     = 16000
+	maxCommandAudioBytes  = 2 << 20
 	maxVoiceResponseBytes = 2 << 20
 )
 
 // Config controls ALSA capture, Wyoming wake detection, and the authenticated
 // Domus voice gateway. BearerToken is deliberately never logged.
 type Config struct {
-	SatelliteID       string
-	ServerURL         string
-	BearerToken       string
-	WakeAddress       string
-	WakeWords         []string
-	AudioDevice       string
-	SpeakerDevice     string
-	SampleRate        int
-	FrameDuration     time.Duration
-	SpeechThreshold   float64
-	SilenceDuration   time.Duration
+	SatelliteID     string
+	ServerURL       string
+	BearerToken     string
+	WakeAddress     string
+	WakeWords       []string
+	AudioDevice     string
+	SpeakerDevice   string
+	SampleRate      int
+	FrameDuration   time.Duration
+	SpeechThreshold float64
+	SilenceDuration time.Duration
+	// PrivacyMuteFile, when set and present on disk, hard-mutes the
+	// microphone: frames are discarded locally and never sent to the
+	// wake-word service or the hub. Intended for a hardware mute switch
+	// or a user-controlled flag file.
+	PrivacyMuteFile string
+	// PreRollDuration is how much audio before wake detection is prepended
+	// to the command capture (default 500ms, max 2s).
+	PreRollDuration    time.Duration
 	MaxCommandDuration time.Duration
-	HTTPTimeout       time.Duration
+	HTTPTimeout        time.Duration
 }
 
 type VoiceSatelliteAdapter struct {
-	cfg        Config
-	endpoint   string
-	client     *http.Client
-	logger     *slog.Logger
-	mu         sync.RWMutex
-	running    bool
-	lastError  string
-	cancel     context.CancelFunc
-	done       chan struct{}
+	cfg       Config
+	endpoint  string
+	client    *http.Client
+	logger    *slog.Logger
+	mu        sync.RWMutex
+	running   bool
+	lastError string
+	cancel    context.CancelFunc
+	done      chan struct{}
+	muted     atomic.Bool
 }
 
 var _ interface {
@@ -124,7 +135,16 @@ func NewAdapter(cfg Config, logger *slog.Logger) (*VoiceSatelliteAdapter, error)
 		return nil, errors.New("voice satellite: HTTP timeout must be between 1s and 2m")
 	}
 	if len(cfg.WakeWords) == 0 {
-		cfg.WakeWords = []string{"hey_jarvis"}
+		// No wake-word model is bundled with Domus (there is no included
+		// "Ehi Domus" model): the operator must name a model that their
+		// external Wyoming/openWakeWord service actually provides.
+		return nil, errors.New("voice satellite: wake_words must explicitly name at least one Wyoming wake-word model; Domus bundles no wake-word model")
+	}
+	if cfg.PreRollDuration == 0 {
+		cfg.PreRollDuration = 500 * time.Millisecond
+	}
+	if cfg.PreRollDuration < 0 || cfg.PreRollDuration > 2*time.Second {
+		return nil, errors.New("voice satellite: pre-roll duration must be between 0 and 2s")
 	}
 	if len(cfg.WakeWords) > 8 {
 		return nil, errors.New("voice satellite: at most 8 wake-word models can be selected")
@@ -140,10 +160,10 @@ func NewAdapter(cfg Config, logger *slog.Logger) (*VoiceSatelliteAdapter, error)
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/api/v1/voice/process"
 	return &VoiceSatelliteAdapter{
-		cfg: cfg,
+		cfg:      cfg,
 		endpoint: u.String(),
-		client: &http.Client{Timeout: cfg.HTTPTimeout},
-		logger: logger,
+		client:   &http.Client{Timeout: cfg.HTTPTimeout},
+		logger:   logger,
 	}, nil
 }
 
@@ -175,6 +195,22 @@ func netSplitHostPort(address string) (string, string, error) {
 
 func (a *VoiceSatelliteAdapter) ID() string   { return a.cfg.SatelliteID }
 func (a *VoiceSatelliteAdapter) Type() string { return "voice_satellite" }
+
+// SetPrivacyMuted hard-mutes/unmutes the microphone in software.
+func (a *VoiceSatelliteAdapter) SetPrivacyMuted(muted bool) { a.muted.Store(muted) }
+
+// PrivacyMuted reports the effective mute state (software flag or mute file).
+func (a *VoiceSatelliteAdapter) PrivacyMuted() bool {
+	if a.muted.Load() {
+		return true
+	}
+	if a.cfg.PrivacyMuteFile != "" {
+		if _, err := os.Stat(a.cfg.PrivacyMuteFile); err == nil {
+			return true
+		}
+	}
+	return false
+}
 
 func (a *VoiceSatelliteAdapter) Start(parent context.Context) error {
 	if _, err := exec.LookPath("arecord"); err != nil {
@@ -252,14 +288,20 @@ func (a *VoiceSatelliteAdapter) run(ctx context.Context, done chan struct{}) {
 		cmd.Stderr = io.Discard
 		if err := cmd.Start(); err != nil {
 			a.setError(fmt.Errorf("start arecord: %w", err))
-			if !sleepContext(ctx, backoff) { return }
+			if !sleepContext(ctx, backoff) {
+				return
+			}
 			backoff = min(backoff*2, 30*time.Second)
 			continue
 		}
 		waitDone := make(chan error, 1)
 		go func() { waitDone <- cmd.Wait() }()
 		a.setError(nil)
+		listenStart := time.Now()
 		err = a.listen(ctx, stdout)
+		if time.Since(listenStart) >= 30*time.Second {
+			backoff = time.Second // healthy run: do not keep an escalated backoff
+		}
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
@@ -275,7 +317,9 @@ func (a *VoiceSatelliteAdapter) run(ctx context.Context, done chan struct{}) {
 		}
 		a.setError(err)
 		a.logger.Warn("voice satellite audio loop restarting", "satellite_id", a.cfg.SatelliteID, "error", err, "retry_in", backoff)
-		if !sleepContext(ctx, backoff) { return }
+		if !sleepContext(ctx, backoff) {
+			return
+		}
 		backoff = min(backoff*2, 30*time.Second)
 	}
 }
@@ -283,22 +327,56 @@ func (a *VoiceSatelliteAdapter) run(ctx context.Context, done chan struct{}) {
 func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) error {
 	wakeClient := wyoming.NewClient(wyoming.Config{WakeAddr: a.cfg.WakeAddress, Timeout: 5 * time.Second})
 	frameBytes := int(float64(a.cfg.SampleRate) * a.cfg.FrameDuration.Seconds() * 2)
-	frame := make([]byte, frameBytes)
+	// Single frame pump: every consumer reads from frames, so audio arriving
+	// while a command is processed/played back can be drained instead of
+	// accumulating as stale buffered audio that triggers later.
+	frames := make(chan []byte, 4)
+	frameErr := make(chan error, 1)
+	go func() {
+		for {
+			frame := make([]byte, frameBytes)
+			if _, err := io.ReadFull(audio, frame); err != nil {
+				frameErr <- err
+				close(frames)
+				return
+			}
+			select {
+			case frames <- frame:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	preRollFrames := int(a.cfg.PreRollDuration / a.cfg.FrameDuration)
+	var preRoll [][]byte
 	var timestampMS int64
 	for ctx.Err() == nil {
 		session, err := wakeClient.StartWakeSession(ctx, a.cfg.WakeWords, a.cfg.SampleRate)
 		if err != nil {
 			a.setError(err)
-			if !sleepContext(ctx, 2*time.Second) { return ctx.Err() }
+			if !sleepContext(ctx, 2*time.Second) {
+				return ctx.Err()
+			}
 			continue
 		}
 		a.setError(nil)
 		detected := false
 		sessionFailed := false
 		for !detected && !sessionFailed && ctx.Err() == nil {
-			if _, err := io.ReadFull(audio, frame); err != nil {
+			frame, ok := <-frames
+			if !ok {
 				_ = session.Close()
-				return fmt.Errorf("read microphone PCM: %w", err)
+				return fmt.Errorf("read microphone PCM: %w", <-frameErr)
+			}
+			if a.PrivacyMuted() {
+				preRoll = nil // muted audio is discarded, never forwarded
+				continue
+			}
+			if preRollFrames > 0 {
+				preRoll = append(preRoll, frame)
+				if len(preRoll) > preRollFrames {
+					preRoll = preRoll[len(preRoll)-preRollFrames:]
+				}
 			}
 			if err := session.WriteAudioChunk(frame, timestampMS); err != nil {
 				sessionFailed = true
@@ -326,15 +404,25 @@ func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) err
 			}
 		}
 		_ = session.Close()
-		if ctx.Err() != nil { return ctx.Err() }
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if sessionFailed {
 			a.setError(errors.New("wake-word stream disconnected"))
-			if !sleepContext(ctx, time.Second) { return ctx.Err() }
+			if !sleepContext(ctx, time.Second) {
+				return ctx.Err()
+			}
 			continue
 		}
-		if !detected { continue }
-
-		pcm, speech, err := a.captureCommand(ctx, audio, frameBytes)
+		if !detected {
+			continue
+		}
+		if a.PrivacyMuted() {
+			preRoll = nil
+			continue
+		}
+		pcm, speech, err := a.captureCommandFrames(ctx, frames, preRoll)
+		preRoll = nil
 		if err != nil {
 			return err
 		}
@@ -342,7 +430,23 @@ func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) err
 			a.logger.Debug("wake word received without a speech command", "satellite_id", a.cfg.SatelliteID)
 			continue
 		}
-		if err := a.processCommand(ctx, pcm); err != nil {
+		// Drain microphone frames while processing/playback runs: no stale
+		// audio, and the satellite's own speech output cannot self-trigger.
+		drainDone := make(chan struct{})
+		go func() {
+			for {
+				select {
+				case <-frames:
+				case <-drainDone:
+					return
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+		err = a.processCommand(ctx, pcm)
+		close(drainDone)
+		if err != nil {
 			a.logger.Warn("voice command processing failed", "satellite_id", a.cfg.SatelliteID, "error", err)
 			a.setError(err)
 			continue
@@ -353,18 +457,48 @@ func (a *VoiceSatelliteAdapter) listen(ctx context.Context, audio io.Reader) err
 }
 
 func (a *VoiceSatelliteAdapter) captureCommand(ctx context.Context, audio io.Reader, frameBytes int) ([]byte, bool, error) {
+	frames := make(chan []byte, 4)
+	go func() {
+		defer close(frames)
+		for {
+			frame := make([]byte, frameBytes)
+			if _, err := io.ReadFull(audio, frame); err != nil {
+				return
+			}
+			select {
+			case frames <- frame:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return a.captureCommandFrames(ctx, frames, nil)
+}
+
+func (a *VoiceSatelliteAdapter) captureCommandFrames(ctx context.Context, frames <-chan []byte, preRoll [][]byte) ([]byte, bool, error) {
+	frameBytes := int(float64(a.cfg.SampleRate) * a.cfg.FrameDuration.Seconds() * 2)
 	maxFrames := int(a.cfg.MaxCommandDuration / a.cfg.FrameDuration)
 	silenceFrames := int(a.cfg.SilenceDuration / a.cfg.FrameDuration)
 	noSpeechTimeoutFrames := int(3 * time.Second / a.cfg.FrameDuration)
-	if silenceFrames < 1 { silenceFrames = 1 }
-	frame := make([]byte, frameBytes)
+	if silenceFrames < 1 {
+		silenceFrames = 1
+	}
 	buffer := bytes.NewBuffer(make([]byte, 0, min(maxFrames*frameBytes, maxCommandAudioBytes)))
+	for _, f := range preRoll {
+		_, _ = buffer.Write(f)
+	}
 	speechDetected := false
 	silenceCount := 0
 	for index := 0; index < maxFrames; index++ {
-		if ctx.Err() != nil { return nil, false, ctx.Err() }
-		if _, err := io.ReadFull(audio, frame); err != nil {
-			return nil, false, fmt.Errorf("capture voice command: %w", err)
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
+		frame, ok := <-frames
+		if !ok {
+			return nil, false, errors.New("capture voice command: microphone stream ended")
+		}
+		if a.PrivacyMuted() {
+			return nil, false, nil // muted mid-command: discard everything
 		}
 		if buffer.Len()+len(frame) > maxCommandAudioBytes {
 			return nil, false, errors.New("voice satellite: command audio exceeds 2 MiB limit")
@@ -384,7 +518,9 @@ func (a *VoiceSatelliteAdapter) captureCommand(ctx context.Context, audio io.Rea
 			return nil, false, nil
 		}
 	}
-	if !speechDetected { return nil, false, nil }
+	if !speechDetected {
+		return nil, false, nil
+	}
 	return buffer.Bytes(), true, nil
 }
 
@@ -400,16 +536,22 @@ func (a *VoiceSatelliteAdapter) processCommand(ctx context.Context, pcm []byte) 
 		AudioBase64: base64.StdEncoding.EncodeToString(pcm),
 	}
 	body, err := json.Marshal(payload)
-	if err != nil { return fmt.Errorf("encode voice payload: %w", err) }
+	if err != nil {
+		return fmt.Errorf("encode voice payload: %w", err)
+	}
 	requestCtx, cancel := context.WithTimeout(ctx, a.cfg.HTTPTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Authorization", "Bearer "+a.cfg.BearerToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	resp, err := a.client.Do(req)
-	if err != nil { return fmt.Errorf("call Domus voice gateway: %w", err) }
+	if err != nil {
+		return fmt.Errorf("call Domus voice gateway: %w", err)
+	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		message, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -417,8 +559,8 @@ func (a *VoiceSatelliteAdapter) processCommand(ctx context.Context, pcm []byte) 
 	}
 	var result struct {
 		ResponseText string `json:"response_text"`
-		AudioFormat string `json:"audio_format"`
-		AudioBase64 string `json:"audio_base64"`
+		AudioFormat  string `json:"audio_format"`
+		AudioBase64  string `json:"audio_base64"`
 	}
 	decoder := json.NewDecoder(io.LimitReader(resp.Body, maxVoiceResponseBytes*2))
 	if err := decoder.Decode(&result); err != nil {
@@ -450,15 +592,25 @@ func (a *VoiceSatelliteAdapter) playAudio(ctx context.Context, wav []byte) error
 	args = append(args, "-")
 	cmd := exec.CommandContext(ctx, "aplay", args...)
 	stdin, err := cmd.StdinPipe()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil { return fmt.Errorf("start aplay: %w", err) }
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start aplay: %w", err)
+	}
 	_, copyErr := io.Copy(stdin, bytes.NewReader(wav))
 	closeErr := stdin.Close()
 	waitErr := cmd.Wait()
-	if copyErr != nil { return copyErr }
-	if closeErr != nil { return closeErr }
-	if waitErr != nil { return fmt.Errorf("play voice response: %w", waitErr) }
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if waitErr != nil {
+		return fmt.Errorf("play voice response: %w", waitErr)
+	}
 	return nil
 }
 

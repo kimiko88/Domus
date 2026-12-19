@@ -751,8 +751,6 @@ func (m *Manager) Stop(ctx context.Context) error {
 
 func safeError(err error) string {
 	if err == nil { return "" }
-	message := strings.TrimSpace(err.Error())
-	if len(message) > 240 { message = message[:240] }
 	// Do not persist full remote response bodies, URLs with credentials or plugin config.
 	return "plugin startup/configuration failed; inspect the local Domus logs"
 }

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -13,6 +15,10 @@ import (
 
 var (
 	ErrNotConnected = errors.New("mqtt: client is not connected")
+	// ErrPublishOutcomeUnknown wraps a publish whose context expired before
+	// the broker ack: the message may or may not have been delivered, so a
+	// blind retry can duplicate a physical command (audit C13).
+	ErrPublishOutcomeUnknown = errors.New("mqtt: publish outcome unknown (context expired before broker ack)")
 )
 
 // MessageHandler is the signature for functions receiving incoming MQTT payloads.
@@ -39,9 +45,28 @@ type Config struct {
 	TLSConfig    *tls.Config
 }
 
+type subscription struct {
+	qos      byte
+	handlers []MessageHandler
+	// mu serializes dispatch for this topic pattern so a slow handler
+	// (e.g. synchronous DB work in zigbee2mqtt) blocks only its own topic,
+	// not every MQTT delivery, while per-topic order is preserved.
+	mu sync.Mutex
+}
+
 // PahoClient implements Client using eclipse/paho.mqtt.golang.
+//
+// Subscriptions are kept in a registry and re-established from the
+// OnConnect handler on every (re)connect (audit C13): adapters subscribe
+// once in Start and survive broker restarts / network drops without
+// becoming silently mute. Subscribe while disconnected registers the
+// subscription for the next connect instead of failing.
 type PahoClient struct {
 	client paho.Client
+
+	mu            sync.Mutex
+	subscriptions map[string]*subscription
+	connects      int
 }
 
 // NewPahoClient creates a new PahoClient configured with the given options.
@@ -62,10 +87,88 @@ func NewPahoClient(cfg Config) *PahoClient {
 	}
 	opts.SetAutoReconnect(true)
 	opts.SetMaxReconnectInterval(30 * time.Second)
+	opts.SetConnectRetry(true)
+	opts.SetConnectRetryInterval(5 * time.Second)
+	// ResumeSubs asks Paho to also restore subscriptions itself; our
+	// registry resubscribe below is the authoritative mechanism and works
+	// with clean sessions too.
+	opts.SetResumeSubs(true)
+	// Handlers run in our per-topic dispatch, not Paho's ordered loop.
+	opts.SetOrderMatters(false)
 
-	return &PahoClient{
-		client: paho.NewClient(opts),
+	c := &PahoClient{subscriptions: make(map[string]*subscription)}
+	opts.SetOnConnectHandler(func(_ paho.Client) { c.onConnect() })
+	opts.SetConnectionLostHandler(func(_ paho.Client, err error) {
+		slog.Warn("mqtt: connection lost; subscriptions will be re-established on reconnect", "error", err)
+	})
+	c.client = paho.NewClient(opts)
+	return c
+}
+
+// onConnect (re)subscribes every registered topic. It runs on first connect
+// and on every auto-reconnect.
+func (c *PahoClient) onConnect() {
+	c.mu.Lock()
+	c.connects++
+	connects := c.connects
+	topics := make(map[string]byte, len(c.subscriptions))
+	for topic, sub := range c.subscriptions {
+		topics[topic] = sub.qos
 	}
+	c.mu.Unlock()
+
+	for topic, qos := range topics {
+		if err := c.subscribeWire(topic, qos); err != nil {
+			slog.Error("mqtt: resubscribe failed", "topic", topic, "error", err)
+		}
+	}
+	if len(topics) > 0 {
+		slog.Info("mqtt: connected, subscriptions (re)established", "connect_number", connects, "topics", len(topics))
+	}
+}
+
+// subscribeWire performs the actual broker SUBSCRIBE for a registered topic.
+func (c *PahoClient) subscribeWire(topic string, qos byte) error {
+	handler := func(_ paho.Client, msg paho.Message) {
+		c.dispatch(topic, msg.Topic(), msg.Payload())
+	}
+	token := c.client.Subscribe(topic, qos, handler)
+	if !token.WaitTimeout(10 * time.Second) {
+		return fmt.Errorf("mqtt: subscribe %s timed out", topic)
+	}
+	return token.Error()
+}
+
+func (c *PahoClient) dispatch(pattern, topic string, payload []byte) {
+	c.mu.Lock()
+	sub := c.subscriptions[pattern]
+	c.mu.Unlock()
+	if sub == nil {
+		return
+	}
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	c.mu.Lock()
+	handlers := append([]MessageHandler(nil), sub.handlers...)
+	c.mu.Unlock()
+	for _, h := range handlers {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("mqtt: handler panic recovered", "topic", topic, "panic", fmt.Sprintf("%v", r))
+				}
+			}()
+			h(topic, payload)
+		}()
+	}
+}
+
+// SubscriptionCount reports how many topic patterns are registered
+// (diagnostics/tests).
+func (c *PahoClient) SubscriptionCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.subscriptions)
 }
 
 // Connect initiates connection to the MQTT broker.
@@ -97,28 +200,50 @@ func (c *PahoClient) Publish(ctx context.Context, topic string, qos byte, retain
 	token := c.client.Publish(topic, qos, retained, payload)
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w: %v", ErrPublishOutcomeUnknown, ctx.Err())
 	case <-token.Done():
 		return token.Error()
 	}
 }
 
-// Subscribe listens for messages on topic.
+// Subscribe registers handler for topic and, when connected, subscribes on
+// the broker. The registration survives reconnects (see onConnect); when
+// disconnected it takes effect on the next connect.
 func (c *PahoClient) Subscribe(ctx context.Context, topic string, qos byte, handler MessageHandler) error {
-	pahoHandler := func(_ paho.Client, msg paho.Message) {
-		handler(msg.Topic(), msg.Payload())
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	token := c.client.Subscribe(topic, qos, pahoHandler)
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-token.Done():
-		return token.Error()
+	c.mu.Lock()
+	sub, exists := c.subscriptions[topic]
+	if !exists {
+		sub = &subscription{qos: qos}
+		c.subscriptions[topic] = sub
 	}
+	sub.qos = qos
+	sub.handlers = append(sub.handlers, handler)
+	c.mu.Unlock()
+
+	if c.client != nil && c.client.IsConnected() {
+		if err := c.subscribeWire(topic, qos); err != nil {
+			// Keep the registration: onConnect will retry it. Surface the
+			// wire failure so Start can log/decide.
+			return err
+		}
+	}
+	return nil
 }
 
-// Unsubscribe stops listening for messages on the specified topics.
+// Unsubscribe removes the registration (so it is not resurrected on
+// reconnect) and unsubscribes on the broker when connected.
 func (c *PahoClient) Unsubscribe(ctx context.Context, topics ...string) error {
+	c.mu.Lock()
+	for _, t := range topics {
+		delete(c.subscriptions, t)
+	}
+	c.mu.Unlock()
+	if c.client == nil || !c.client.IsConnected() {
+		return nil
+	}
 	token := c.client.Unsubscribe(topics...)
 	select {
 	case <-ctx.Done():

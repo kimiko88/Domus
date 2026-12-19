@@ -10,61 +10,12 @@ public struct PantryMealCalendarView: View {
     @State private var selectedTab: Int = 0
     private let tabs = ["Dispensa", "Ricettario", "Calendario", "Scontrino"]
 
-    // Mock/Local state for preview and integration
-    @State private var items: [PantryItem] = [
-        PantryItem(name: "Pasta di Semola", category: "dispensa", location: "dispensa", quantity: 2.0, unit: "kg", minThreshold: 1.0),
-        PantryItem(name: "Latte Intero Fresco", category: "frigo", location: "frigo", quantity: 1.0, unit: "L", minThreshold: 2.0, expiryDate: "19/10/2026", isLowStock: true, isExpiringSoon: true),
-        PantryItem(name: "Passata di Pomodoro", category: "dispensa", location: "dispensa", quantity: 3.0, unit: "pz", minThreshold: 2.0),
-        PantryItem(name: "Uova Fresche", category: "frigo", location: "frigo", quantity: 6.0, unit: "pz", minThreshold: 4.0),
-        PantryItem(name: "Olio Extra Vergine", category: "dispensa", location: "dispensa", quantity: 0.5, unit: "L", minThreshold: 1.0, isLowStock: true)
-    ]
+    // Real state starts empty; populated only from hub data / user entry.
+    @State private var items: [PantryItem] = []
 
-    @State private var recipes: [Recipe] = [
-        Recipe(
-            title: "Spaghetti al Pomodoro Fresco",
-            description: "Classico primo piatto italiano della tradizione con pomodoro e basilico.",
-            category: "primo",
-            prepTimeMin: 10,
-            cookTimeMin: 12,
-            portionsBase: 2,
-            ingredients: [
-                RecipeIngredient(itemName: "Pasta di Semola", quantity: 200, unit: "g"),
-                RecipeIngredient(itemName: "Passata di Pomodoro", quantity: 250, unit: "g"),
-                RecipeIngredient(itemName: "Olio Extra Vergine", quantity: 20, unit: "ml")
-            ]
-        ),
-        Recipe(
-            title: "Frittata Soffice alle Erbe",
-            description: "Secondo leggero, veloce e ricco di proteine.",
-            category: "secondo",
-            prepTimeMin: 5,
-            cookTimeMin: 8,
-            portionsBase: 2,
-            ingredients: [
-                RecipeIngredient(itemName: "Uova Fresche", quantity: 4, unit: "pz"),
-                RecipeIngredient(itemName: "Olio Extra Vergine", quantity: 10, unit: "ml")
-            ]
-        )
-    ]
+    @State private var recipes: [Recipe] = []
 
-    @State private var mealPlans: [MealPlan] = [
-        MealPlan(
-            date: "17/10/2026",
-            mealType: "lunch",
-            recipeTitle: "Spaghetti al Pomodoro Fresco",
-            customNotes: "Pranzo in famiglia",
-            personsCount: 2,
-            isConsumed: false
-        ),
-        MealPlan(
-            date: "17/10/2026",
-            mealType: "dinner",
-            recipeTitle: "Frittata Soffice alle Erbe",
-            customNotes: "Cena leggera",
-            personsCount: 2,
-            isConsumed: false
-        )
-    ]
+    @State private var mealPlans: [MealPlan] = []
 
     // Dialog state
     @State private var showAddItemSheet = false

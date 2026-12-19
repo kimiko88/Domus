@@ -41,10 +41,10 @@ cat << 'EOF' > "${TARGET_DIR}/etc/fstab"
 /dev/root                                /                auto     defaults,ro                      1      1
 
 # Persistent user data partition
-/dev/disk/by-partlabel/domus-data        /data            ext4     defaults,noatime,commit=30       0      2
+/dev/disk/by-partlabel/domus-data        /data            ext4     defaults,noatime,nosuid,nodev,commit=30 0 2
 
 # Volatile RAM filesystems (protect flash memory from wear)
-tmpfs                                    /tmp             tmpfs    defaults,nosuid,nodev,size=256M  0      0
+tmpfs                                    /tmp             tmpfs    defaults,nosuid,nodev,noexec,size=256M 0 0
 tmpfs                                    /run             tmpfs    defaults,nosuid,nodev,size=128M  0      0
 tmpfs                                    /var/volatile    tmpfs    defaults,nosuid,nodev,size=128M  0      0
 EOF
@@ -117,10 +117,13 @@ if [ -f "${RAUC_DIR}/system.conf" ]; then
     cp -f "${RAUC_DIR}/system.conf" "${TARGET_DIR}/etc/rauc/system.conf"
 fi
 
-if [ -f "${RAUC_DIR}/certs/ca.cert.pem" ]; then
-    cp -f "${RAUC_DIR}/certs/ca.cert.pem" "${TARGET_DIR}/etc/rauc/ca.cert.pem"
-    chmod 0644 "${TARGET_DIR}/etc/rauc/ca.cert.pem"
+CA_CERT="${DOMUS_RAUC_CA_CERT:-${RAUC_DIR}/certs/ca.cert.pem}"
+if [ ! -f "${CA_CERT}" ]; then
+    echo "ERROR: RAUC CA certificate missing (${CA_CERT}); refusing to ship an image that cannot verify updates" >&2
+    exit 1
 fi
+cp -f "${CA_CERT}" "${TARGET_DIR}/etc/rauc/ca.cert.pem"
+chmod 0644 "${TARGET_DIR}/etc/rauc/ca.cert.pem"
 
 if [ -f "${BOARD_DIR}/fw_env.config" ]; then
     cp -f "${BOARD_DIR}/fw_env.config" "${TARGET_DIR}/etc/fw_env.config"
@@ -137,6 +140,21 @@ mkdir -p "${TARGET_DIR}/etc/containerd"
 if [ -f "${CONFIGS_DIR}/containerd-config.toml" ]; then
     cp -f "${CONFIGS_DIR}/containerd-config.toml" "${TARGET_DIR}/etc/containerd/config.toml"
 fi
+
+# Product binaries: fail the build instead of shipping units whose
+# executables do not exist (audit P6).
+if [ ! -x "${TARGET_DIR}/usr/bin/containerd" ]; then
+    echo "ERROR: /usr/bin/containerd missing in target (BR2_PACKAGE_CONTAINERD not built?)" >&2
+    exit 1
+fi
+SUPERVISOR_BIN="${DOMUS_BIN_DIR:-}/domus-supervisor"
+if [ -z "${DOMUS_BIN_DIR:-}" ] || [ ! -f "${SUPERVISOR_BIN}" ]; then
+    echo "ERROR: domus-supervisor binary not staged (DOMUS_BIN_DIR=${DOMUS_BIN_DIR:-unset}); build via os/scripts/build.sh" >&2
+    exit 1
+fi
+mkdir -p "${TARGET_DIR}/usr/bin"
+cp -f "${SUPERVISOR_BIN}" "${TARGET_DIR}/usr/bin/domus-supervisor"
+chmod 0755 "${TARGET_DIR}/usr/bin/domus-supervisor"
 
 mkdir -p "${SYSTEMD_SYSTEM}/multi-user.target.wants"
 if [ -f "${SYSTEM_DIR}/containerd.service" ]; then

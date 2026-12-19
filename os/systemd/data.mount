@@ -11,7 +11,7 @@ After=systemd-fsck@dev-disk-by\x2dpartlabel-domus\x2ddata.service
 What=/dev/disk/by-partlabel/domus-data
 Where=/data
 Type=ext4
-Options=defaults,noatime,commit=30,errors=remount-ro
+Options=defaults,noatime,nosuid,nodev,commit=30,errors=remount-ro
 
 [Install]
 WantedBy=local-fs.target

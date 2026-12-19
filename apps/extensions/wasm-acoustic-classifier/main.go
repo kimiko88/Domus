@@ -31,10 +31,13 @@ func domus_classify_audio_window(ptr unsafe.Pointer, size int) uint64 {
 		return 0
 	}
 
+	// No classification model is bundled: report unknown, never invent a
+	// safety event (this prototype must not trigger alarms).
+	_ = frame
 	result := AudioClassification{
-		Label:         "smoke_alarm_t3",
-		Confidence:    0.96,
-		IsSafetyEvent: true,
+		Label:         "unknown",
+		Confidence:    0,
+		IsSafetyEvent: false,
 	}
 
 	out, err := json.Marshal(result)

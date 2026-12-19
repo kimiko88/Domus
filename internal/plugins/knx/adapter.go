@@ -29,9 +29,12 @@ type EntityMapping struct {
 	Unit           string `json:"unit,omitempty"`
 	Writable       bool   `json:"writable"`
 
-	// Parsed internal group address representations
+	// Parsed internal group address representations. hasCmd/hasState track
+	// presence separately so group address 0/0/0 remains usable.
 	cmdRaw   uint16
 	stateRaw uint16
+	hasCmd   bool
+	hasState bool
 }
 
 // Config defines the configuration for a KNX integration instance.
@@ -72,21 +75,38 @@ func NewAdapter(
 
 	for i := range cfg.Entities {
 		item := &cfg.Entities[i]
+		if item.EntityKey == "" {
+			return nil, fmt.Errorf("knx: entity mapping %d has no entity_key", i)
+		}
+		if _, dup := keyMap[item.EntityKey]; dup {
+			return nil, fmt.Errorf("knx: duplicate entity_key %q in configuration", item.EntityKey)
+		}
+		claim := func(raw uint16, kind string) error {
+			if prev, dup := addrMap[raw]; dup && prev.EntityKey != item.EntityKey {
+				return fmt.Errorf("knx: group address %s claimed by both %s and %s (%s)", FormatGroupAddress(raw), prev.EntityKey, item.EntityKey, kind)
+			}
+			addrMap[raw] = item
+			return nil
+		}
 		if item.CommandAddress != "" {
 			cmdAddr, err := ParseGroupAddress(item.CommandAddress)
 			if err != nil {
 				return nil, fmt.Errorf("knx: entity %s invalid command address: %w", item.EntityKey, err)
 			}
-			item.cmdRaw = cmdAddr
-			addrMap[cmdAddr] = item
+			item.cmdRaw, item.hasCmd = cmdAddr, true
+			if err := claim(cmdAddr, "command"); err != nil {
+				return nil, err
+			}
 		}
 		if item.StateAddress != "" {
 			stAddr, err := ParseGroupAddress(item.StateAddress)
 			if err != nil {
 				return nil, fmt.Errorf("knx: entity %s invalid state address: %w", item.EntityKey, err)
 			}
-			item.stateRaw = stAddr
-			addrMap[stAddr] = item
+			item.stateRaw, item.hasState = stAddr, true
+			if err := claim(stAddr, "state"); err != nil {
+				return nil, err
+			}
 		}
 		keyMap[item.EntityKey] = item
 	}
@@ -153,11 +173,23 @@ func (a *Adapter) Start(ctx context.Context) error {
 		}
 	}
 
-	// 2. Set inbound telegram handler
+	// 2. Set inbound telegram handler and negotiate the tunnel. A gateway
+	// that refuses/ignores CONNECT is a hard start failure, not a warning
+	// behind a "started" adapter (audit C14).
 	if a.client != nil {
 		a.client.SetInboundHandler(a.handleInboundTelegram)
 		if err := a.client.Connect(ctx); err != nil {
-			a.logger.Warn("knx initial connection warning", "err", err)
+			return fmt.Errorf("knx: tunnel to %s failed: %w", a.cfg.GatewayAddr, err)
+		}
+		// Ask every state address for its current value (GroupValueRead,
+		// APCI 0x0000) so entities are not "unknown" until a spontaneous
+		// telegram happens by.
+		for _, mapping := range a.keyMap {
+			if mapping.hasState {
+				if err := a.client.SendTelegram(mapping.stateRaw, 0x0000, nil); err != nil {
+					a.logger.Warn("knx: initial GroupValueRead failed", "entity", mapping.EntityKey, "err", err)
+				}
+			}
 		}
 	}
 
@@ -227,12 +259,14 @@ func (a *Adapter) handleInboundTelegram(frame *CEMIFrame) {
 			Type:       events.EntityStateChanged,
 			OccurredAt: time.Now().UTC(),
 			Source:     "knx",
-			Payload: map[string]any{
-				"entity_id": mapping.EntityKey,
+			Payload: events.StatePayload{
+				EntityKey: mapping.EntityKey,
+				State:     stateStr,
+			}.Map(map[string]any{
 				"new_state": val,
 				"unit":      mapping.Unit,
 				"last_seen": time.Now().UTC().Format(time.RFC3339),
-			},
+			}),
 		})
 	}
 }
@@ -277,45 +311,67 @@ func (a *Adapter) decodeTelegramData(dpt string, data []byte) (any, string, erro
 
 // handleOutboundCommand translates Domus commands into KNX group telegrams.
 func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) error {
-	payloadMap, ok := ev.Payload.(map[string]any)
+	parsed, ok := events.ParseCommand(ev.Payload)
 	if !ok {
 		return nil
 	}
-
-	entityID, _ := payloadMap["entity_id"].(string)
-	service, _ := payloadMap["service"].(string)
+	entityKey, service := parsed.EntityKey, parsed.Service
 
 	a.mu.RLock()
-	mapping, exists := a.keyMap[entityID]
+	mapping, exists := a.keyMap[entityKey]
 	a.mu.RUnlock()
 
-	if !exists || !mapping.Writable || mapping.cmdRaw == 0 {
+	if !exists || !mapping.Writable || !mapping.hasCmd {
 		return nil // Not handled or read-only
 	}
 
 	var data []byte
 	apci := uint16(0x0080) // GroupValueWrite
+	paramFloat := func(keys ...string) (float64, bool) {
+		for _, k := range keys {
+			if v, ok := parsed.Params[k].(float64); ok {
+				return v, true
+			}
+		}
+		return 0, false
+	}
 
 	switch mapping.DPT {
 	case DPT1_Switch:
-		on := (service == "turn_on")
-		data = []byte{EncodeDPT1(on)}
+		if service != "turn_on" && service != "turn_off" {
+			return fmt.Errorf("knx: unsupported service %q for DPT1 entity %s", service, entityKey)
+		}
+		data = []byte{EncodeDPT1(service == "turn_on")}
 
 	case DPT5_Scaling:
-		val, _ := payloadMap["brightness"].(float64)
-		if val == 0 {
-			if v, ok := payloadMap["value"].(float64); ok {
-				val = v
+		var val float64
+		switch service {
+		case "turn_off":
+			val = 0
+		case "turn_on", "set_level", "set_brightness":
+			v, found := paramFloat("brightness", "value", "level")
+			if !found {
+				if service != "turn_on" {
+					return fmt.Errorf("knx: %s for %s requires brightness/value param", service, entityKey)
+				}
+				v = 100
 			}
+			val = v
+		default:
+			return fmt.Errorf("knx: unsupported service %q for DPT5 entity %s", service, entityKey)
+		}
+		if val < 0 || val > 100 {
+			return fmt.Errorf("knx: scaling value %v out of range 0-100 for %s", val, entityKey)
 		}
 		data = []byte{EncodeDPT5(val)}
 
 	case DPT9_Temperature:
-		val, _ := payloadMap["temperature"].(float64)
-		if val == 0 {
-			if v, ok := payloadMap["value"].(float64); ok {
-				val = v
-			}
+		if service != "set_temperature" {
+			return fmt.Errorf("knx: unsupported service %q for DPT9 entity %s", service, entityKey)
+		}
+		val, found := paramFloat("temperature", "value")
+		if !found {
+			return fmt.Errorf("knx: set_temperature for %s requires temperature param", entityKey)
 		}
 		var err error
 		data, err = EncodeDPT9(val)
@@ -328,12 +384,10 @@ func (a *Adapter) handleOutboundCommand(ctx context.Context, ev events.Event) er
 	}
 
 	if a.client != nil {
-		err := a.client.SendTelegram(mapping.cmdRaw, apci, data)
-		if err != nil {
-			a.logger.Error("failed to send knx telegram", "entity", entityID, "err", err)
+		if err := a.client.SendTelegram(mapping.cmdRaw, apci, data); err != nil {
+			a.logger.Error("failed to send knx telegram", "entity", entityKey, "err", err)
 			return err
 		}
 	}
-
 	return nil
 }

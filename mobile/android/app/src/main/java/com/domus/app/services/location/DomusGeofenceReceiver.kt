@@ -26,12 +26,6 @@ class DomusGeofenceReceiver : BroadcastReceiver() {
 
         const val TRANSITION_ENTER = 1
         const val TRANSITION_EXIT = 2
-
-        // Saved SharedPreferences keys (written by DashboardViewModel on login)
-        private const val PREFS_NAME = "domus_prefs"
-        private const val KEY_BASE_URL = "base_url"
-        private const val KEY_TOKEN = "auth_token"
-        private const val KEY_USER_ID = "user_id"
     }
 
     // BroadcastReceiver lifecycle is very short; use a SupervisorJob scope
@@ -75,7 +69,9 @@ class DomusGeofenceReceiver : BroadcastReceiver() {
     private fun dispatchPresenceUpdate(context: Context, isHome: Boolean, source: String) {
         Log.d(TAG, "Dispatching presence update: isHome=$isHome, source=$source")
         // Broadcast locally for in-process listeners (e.g. DashboardViewModel)
+        // Explicit-package broadcast: presence events must not leak to other apps.
         val broadcastIntent = Intent("com.domus.app.ACTION_PRESENCE_CHANGED").apply {
+            setPackage(context.packageName)
             putExtra("is_home", isHome)
             putExtra("source", source)
         }
@@ -87,14 +83,13 @@ class DomusGeofenceReceiver : BroadcastReceiver() {
      * CommuteTracker can compute ETA and trigger preheat/lighting automations.
      */
     private fun dispatchCommuteUpdate(context: Context, lat: Double, lon: Double, isArrived: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         // Endpoint/token come from encrypted paired storage, never plaintext prefs.
         val tokenStorage = com.domus.app.data.storage.SharedPreferencesTokenStorage(context)
         val baseUrl = com.domus.app.data.network.HubEndpointPolicy.normalizeSecureEndpoint(
             tokenStorage.getLocalEndpoint() ?: tokenStorage.getRemoteEndpoint()
         ) ?: return
         val token = tokenStorage.getToken()
-        val userId = prefs.getString(KEY_USER_ID, "me") ?: "me"
+        val userId = "me"
 
         scope.launch {
             try {
@@ -107,7 +102,7 @@ class DomusGeofenceReceiver : BroadcastReceiver() {
                     longitude = lon
                 )
                 if (result.isSuccess) {
-                    Log.i(TAG, "Commute location aggiornata: lat=$lat lon=$lon arrived=$isArrived")
+                    Log.i(TAG, "Commute location aggiornata: arrived=$isArrived") // no precise coordinates in logs
                 } else {
                     Log.w(TAG, "Commute update fallita: ${result.exceptionOrNull()?.message}")
                 }

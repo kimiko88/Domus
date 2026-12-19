@@ -20,17 +20,21 @@ port = 8080
 # Required when the optional HTTPS LAN listener is enabled.
 cookie_secure = false
 
-# Optional HTTPS listener for home-network access. The installer provisions a
-# self-signed certificate/key at these paths, with detected LAN IPs and hostnames
-# in the certificate SAN. Install/trust the certificate on each client device.
-# The listener remains disabled by default; enable it only after configuring trust
-# and restricting TCP 8081 to the home subnet.
+# Optional HTTPS listener for home-network access (secure opt-in; the
+# primary listener stays plain HTTP for the trusted LAN/Tailscale only).
+# Set enabled=true and cookie_secure=true above: with no cert paths a
+# persistent self-signed certificate is generated under data/tls/ and its
+# SHA-256 fingerprint is logged at startup for mobile TOFU pairing.
+# Restrict TCP 8081 to the home subnet.
 [server.lan]
 enabled = false
 host = "0.0.0.0"
 port = 8081
-tls_cert_file = "/etc/domus/tls/lan.crt"
-tls_key_file = "/etc/domus/tls/lan.key"
+# tls_cert_file = "/etc/domus/tls/lan.crt"  # optional; both or neither
+# tls_key_file = "/etc/domus/tls/lan.key"
+# Announce _domus._tcp (TLS port + fingerprint) for mobile discovery.
+# Only active while the LAN HTTPS listener is enabled.
+mdns_enabled = true
 
 [database]
 # Path to SQLite database file. Parent directory will be created automatically.
@@ -83,3 +87,15 @@ home_latitude = 0.0
 home_longitude = 0.0
 geofence_radius_m = 150.0
 geofence_enabled = false
+
+[energy]
+# Load shedding (anti-blackout) is OFF by default. To enable it, name the
+# real meter entity that reports whole-home power in watts and the real
+# switch/light entity_keys to shed, least important first.
+load_shedding_enabled = false
+load_shedding_meter_entity_key = ""
+load_shedding_max_power_watts = 3300.0
+load_shedding_overload_seconds = 60
+load_shedding_recovery_watts = 2500.0
+load_shedding_recovery_delay_seconds = 120
+load_shedding_priority_loads = []

@@ -64,7 +64,9 @@ func (b *Bridge) GetConfig() BridgeConfig {
 }
 
 func (b *Bridge) Start(ctx context.Context) error {
-	if err := ctx.Err(); err != nil { return err }
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return ErrHomeKitTransportUnavailable
 }
 
@@ -184,11 +186,7 @@ func (b *Bridge) HandleHomeKitWrite(ctx context.Context, aid uint64, iid uint64,
 			Type:       events.CommandRequested,
 			OccurredAt: time.Now().UTC(),
 			Source:     "homekit",
-			Payload: map[string]any{
-				"entity_key": entityKey,
-				"command":    cmd,
-				"service":    cmd,
-			},
+			Payload:    events.CommandPayload{EntityKey: entityKey, Service: cmd}.Map(nil),
 		})
 	}
 

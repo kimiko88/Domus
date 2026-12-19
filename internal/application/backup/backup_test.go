@@ -122,7 +122,7 @@ func TestRestoreBackup_EncryptedRoundTrip(t *testing.T) {
 
 	svc := backup.NewService()
 	result, err := svc.Create(backup.CreateOptions{
-		DBPath: dbPath, ConfigPath: cfgPath, OutputDir: outDir, Passphrase: "my-pass",
+		DBPath: dbPath, ConfigPath: cfgPath, OutputDir: outDir, Passphrase: "my-passphrase-123",
 	})
 	require.NoError(t, err)
 
@@ -130,7 +130,7 @@ func TestRestoreBackup_EncryptedRoundTrip(t *testing.T) {
 	err = svc.Restore(backup.RestoreOptions{
 		ArchivePath: result.FilePath,
 		OutputDir:   restoreDir,
-		Passphrase:  "my-pass",
+		Passphrase:  "my-passphrase-123",
 	})
 	require.NoError(t, err)
 
@@ -144,7 +144,7 @@ func TestRestoreBackup_WrongPassphraseFails(t *testing.T) {
 
 	svc := backup.NewService()
 	result, err := svc.Create(backup.CreateOptions{
-		DBPath: dbPath, ConfigPath: cfgPath, OutputDir: outDir, Passphrase: "correct",
+		DBPath: dbPath, ConfigPath: cfgPath, OutputDir: outDir, Passphrase: "correct-passphrase",
 	})
 	require.NoError(t, err)
 

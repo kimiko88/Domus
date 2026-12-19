@@ -52,8 +52,8 @@ func TestLocalNVR_StatusAndDetection(t *testing.T) {
 		t.Errorf("expected Portone zone, got %+v", zones)
 	}
 
-	// 3. Detection/clip operations fail closed: no RTSP ingestion, recording
-	// or inference pipeline exists, so nothing may be fabricated.
+	// 3. Detection/clip operations fail closed: RTSP ingestion exists but
+	// recording/inference do not, so nothing may be fabricated.
 	det := AIDetection{Label: "person", Confidence: 0.94, Zone: "Portone"}
 	evt, err := nvr.ProcessDetection(ctx, cam.ID, det)
 	if err == nil || evt != nil {
@@ -63,8 +63,8 @@ func TestLocalNVR_StatusAndDetection(t *testing.T) {
 	if err == nil || clip != nil {
 		t.Fatalf("GetEventClip must fail closed, got clip=%+v err=%v", clip, err)
 	}
-	if status.Enabled || status.State != "disabled" || status.Reason == "" {
-		t.Fatalf("NVR status must report disabled with a reason: %+v", status)
+	if status.Enabled || status.State != "idle" || status.Reason == "" {
+		t.Fatalf("NVR status must report idle (no ingestion running) with a reason: %+v", status)
 	}
 	if len(bus.published) != 0 {
 		t.Fatalf("fail-closed detection must not publish events, got %d", len(bus.published))
@@ -172,7 +172,7 @@ func TestLocalNVR_StatusDoesNotInventLiveCameraMetrics(t *testing.T) {
 	if status.ActiveStreams != 0 || status.DetectionFPS != 0 || status.AverageLatencyMs != 0 {
 		t.Fatalf("unavailable live metrics must not be fabricated: %+v", status)
 	}
-	if status.Cameras[0].StreamStatus != "disabled" {
-		t.Fatalf("expected disabled stream status while no stream pipeline exists, got %q", status.Cameras[0].StreamStatus)
+	if status.Cameras[0].StreamStatus != "idle" {
+		t.Fatalf("expected idle stream status while ingestion is not started, got %q", status.Cameras[0].StreamStatus)
 	}
 }

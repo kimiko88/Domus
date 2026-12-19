@@ -7,9 +7,14 @@ credentials or bearer tokens over cleartext HTTP/WS to a LAN address
 ## Hub side
 
 1. Enable the LAN HTTPS listener in `domus.toml` (`[server.lan]`,
-   `enabled = true`, port `8081` by default). The installer provisions a
-   self-signed certificate/key; restrict TCP 8081 to the home subnet and
-   set `cookie_secure = true` when browsers use HTTPS endpoints.
+   `enabled = true`, port `8081` by default) and set
+   `cookie_secure = true`. With no `tls_cert_file`/`tls_key_file` the hub
+   generates a persistent self-signed certificate under `data/tls/`
+   (key 0600, reused across restarts) and logs its SHA-256 fingerprint;
+   the installer-provisioned paths also work. Restrict TCP 8081 to the
+   home subnet. While the listener is enabled the hub announces
+   `_domus._tcp` via mDNS with the TLS port and `fp=<fingerprint>` TXT
+   record (`mdns_enabled = false` disables the announcement).
 2. Read the certificate fingerprint to compare during pairing:
 
    ```sh
@@ -36,7 +41,8 @@ credentials or bearer tokens over cleartext HTTP/WS to a LAN address
 
 ## mDNS announcement contract (hub)
 
-Announce `_domus._tcp` with the **TLS port** (8081). For compatibility the
+The hub announces `_domus._tcp` with the **TLS port** (8081) whenever the
+LAN HTTPS listener is enabled (see above). For compatibility the
 apps map a legacy announcement of port 8080 to 8081. The TXT record may
 carry `fp=<sha256 fingerprint hex, colons optional>`; the apps parse it,
 but the fingerprint actually presented in the TLS handshake — confirmed by

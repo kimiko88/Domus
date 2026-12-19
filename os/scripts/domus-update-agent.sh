@@ -31,12 +31,16 @@ case "${CMD}" in
             exit 1
         fi
 
-        # Check if argument is a remote URL
-        if [[ "${BUNDLE}" =~ ^https?:// ]]; then
+        # Remote bundles: HTTPS only, unpredictable temp file.
+        if [[ "${BUNDLE}" =~ ^https:// ]]; then
             echo "Downloading update bundle from: ${BUNDLE}..."
-            TMP_BUNDLE="/tmp/update.raucb"
-            curl -fsSL --progress-bar -o "${TMP_BUNDLE}" "${BUNDLE}"
+            TMP_BUNDLE="$(mktemp /tmp/domus-update.XXXXXX.raucb)"
+            trap 'rm -f "${TMP_BUNDLE}"' EXIT
+            curl -fsSL --proto '=https' --progress-bar -o "${TMP_BUNDLE}" "${BUNDLE}"
             BUNDLE="${TMP_BUNDLE}"
+        elif [[ "${BUNDLE}" =~ ^http:// ]]; then
+            echo "ERROR: plain HTTP update bundles are refused; use HTTPS or a local file." >&2
+            exit 1
         fi
 
         if [ ! -f "${BUNDLE}" ]; then
@@ -54,7 +58,8 @@ case "${CMD}" in
         if command -v rauc >/dev/null 2>&1; then
             rauc status --detailed
         else
-            echo "rauc command not available on this host."
+            echo "ERROR: rauc command not available on this host." >&2
+            exit 1
         fi
         ;;
 
@@ -64,7 +69,8 @@ case "${CMD}" in
             rauc status mark-good
             echo "Slot confirmed healthy. U-Boot bootcounter reset."
         else
-            echo "rauc command not available on this host."
+            echo "ERROR: rauc command not available on this host." >&2
+            exit 1
         fi
         ;;
 
@@ -75,7 +81,8 @@ case "${CMD}" in
             echo "Active slot marked bad. Rebooting system to fallback slot..."
             systemctl reboot || reboot
         else
-            echo "rauc command not available on this host."
+            echo "ERROR: rauc command not available on this host." >&2
+            exit 1
         fi
         ;;
 

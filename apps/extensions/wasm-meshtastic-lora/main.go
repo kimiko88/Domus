@@ -39,8 +39,8 @@ func domus_encode_mesh_alert(ptr unsafe.Pointer, size int) uint64 {
 		FromNode: "!domus-hub",
 		ToNode:   "^all",
 		Payload:  fmt.Sprintf("[DOMUS ALERT] %s at %s: %s", alert.IncidentType, alert.Location, alert.Message),
-		SNR:      8.5,
-		RSSI:     -74,
+		SNR:      0, // unknown: no radio measurement in this prototype
+		RSSI:     0,
 	}
 
 	out, err := json.Marshal(packet)

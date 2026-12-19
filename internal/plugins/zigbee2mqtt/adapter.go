@@ -293,18 +293,11 @@ func (a *Adapter) handleBridgeState(topic string, payload []byte) {
 }
 
 func (a *Adapter) handleOutboundCommand(ctx context.Context, e events.Event) error {
-	payloadMap, ok := e.Payload.(map[string]any)
+	parsed, ok := events.ParseCommand(e.Payload)
 	if !ok {
 		return nil
 	}
-
-	entityKey, _ := payloadMap["entity_key"].(string)
-	service, _ := payloadMap["service"].(string)
-	params, _ := payloadMap["params"].(map[string]any)
-
-	if entityKey == "" || service == "" {
-		return nil
-	}
+	entityKey, service, params := parsed.EntityKey, parsed.Service, parsed.Params
 
 	// Verify if entity exists and belongs to this integration
 	ent, err := a.entityRepo.GetByKey(ctx, entityKey)

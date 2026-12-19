@@ -130,3 +130,39 @@ func TestMS05_Mosquitto_Template_Properties(t *testing.T) {
 		}
 	}
 }
+
+// TestWasmExtensionsAreHonestlyExperimental: no plugin.wasm artifact ships and
+// Domus has no WASM runtime, so every wasm extension must declare itself
+// experimental/not-executable and must not claim safety capabilities.
+func TestWasmExtensionsAreHonestlyExperimental(t *testing.T) {
+	baseDir := findRepoRoot(t)
+	manifests, err := filepath.Glob(filepath.Join(baseDir, "apps", "extensions", "wasm-*", "domus-extension.json"))
+	if err != nil || len(manifests) == 0 {
+		t.Fatalf("no wasm extension manifests found: %v", err)
+	}
+	for _, path := range manifests {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct {
+			Tier         string   `json:"tier"`
+			Status       string   `json:"status"`
+			Capabilities []string `json:"capabilities"`
+		}
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if m.Tier != "experimental" || m.Status != "experimental_not_executable" {
+			t.Errorf("%s: tier=%q status=%q, want experimental/experimental_not_executable", path, m.Tier, m.Status)
+		}
+		for _, c := range m.Capabilities {
+			if strings.HasPrefix(c, "safety:") {
+				t.Errorf("%s: non-executing prototype claims %q", path, c)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), "plugin.wasm")); err == nil {
+			t.Errorf("%s: plugin.wasm exists but manifest says not executable; update status deliberately", path)
+		}
+	}
+}

@@ -8,9 +8,10 @@ import (
 	"time"
 
 	domauth "github.com/domus-hub/domus/internal/domain/auth"
+	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
-	"github.com/domus-hub/domus/internal/domain/user"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -47,7 +48,6 @@ func TestConsumeBackupCodeIsOneTime(t *testing.T) {
 	require.WithinDuration(t, time.Now(), cfg.UpdatedAt, time.Minute)
 }
 
-
 func TestBannedIPCountsConcurrentFailuresAtomically(t *testing.T) {
 	ctx := context.Background()
 	db, err := sqlite.Open(config.DatabaseConfig{
@@ -81,4 +81,29 @@ func TestBannedIPCountsConcurrentFailuresAtomically(t *testing.T) {
 	require.NotNil(t, record)
 	require.Equal(t, attempts, record.FailedAttempts)
 	require.True(t, record.IsBanned())
+}
+
+// SEC-12: a TOTP step can be claimed exactly once (anti-replay).
+func TestClaimTOTPStepIsOneTime(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "totp.db"), WALMode: true, BusyTimeoutMs: 5000, MaxOpenConns: 1})
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, sqlite.Migrate(ctx, db))
+	now := time.Now().UTC()
+	require.NoError(t, sqlite.NewRepositories(db).Users.Create(ctx, &user.User{ID: "user-1", Username: "totp_user", PasswordHash: "x", Role: user.RoleAdmin, Enabled: true, CreatedAt: now, UpdatedAt: now}))
+	repo := sqlite.NewTwoFactorRepository(db)
+	require.NoError(t, repo.Save(ctx, &domauth.TwoFactorConfig{UserID: "user-1", Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}))
+	claimed, err := repo.ClaimTOTPStep(ctx, "user-1", 100)
+	require.NoError(t, err)
+	assert.True(t, claimed)
+	claimed, err = repo.ClaimTOTPStep(ctx, "user-1", 100)
+	require.NoError(t, err)
+	assert.False(t, claimed, "replayed step must be rejected")
+	claimed, err = repo.ClaimTOTPStep(ctx, "user-1", 99)
+	require.NoError(t, err)
+	assert.False(t, claimed, "older step must be rejected")
+	claimed, err = repo.ClaimTOTPStep(ctx, "user-1", 101)
+	require.NoError(t, err)
+	assert.True(t, claimed)
 }

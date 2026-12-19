@@ -4,7 +4,12 @@
   "title": "Domus Extension Manifest",
   "description": "Schema definition for Domus OS Smart Home extension manifests (WASM/WASI plugins, Blueprints, Widgets).",
   "type": "object",
-  "required": ["id", "name", "version", "type"],
+  "required": [
+    "id",
+    "name",
+    "version",
+    "type"
+  ],
   "properties": {
     "$schema": {
       "type": "string",
@@ -25,14 +30,22 @@
     },
     "type": {
       "type": "string",
-      "enum": ["wasm_plugin", "blueprint", "widget"],
+      "enum": [
+        "wasm_plugin",
+        "blueprint",
+        "widget"
+      ],
       "description": "Type of extension."
     },
     "tier": {
       "type": "string",
-      "enum": ["verified", "community"],
+      "enum": [
+        "verified",
+        "community",
+        "experimental"
+      ],
       "default": "community",
-      "description": "Verification tier: 'verified' (official Domus team) or 'community' (open-source community)."
+      "description": "Verification tier. 'experimental' = source-only prototype, not built, not executed by Domus, no safety function."
     },
     "author": {
       "type": "string",
@@ -70,11 +83,19 @@
       "description": "Configurable parameters presented to the user in the Domus UI.",
       "additionalProperties": {
         "type": "object",
-        "required": ["type", "description"],
+        "required": [
+          "type",
+          "description"
+        ],
         "properties": {
           "type": {
             "type": "string",
-            "enum": ["string", "number", "boolean", "integer"]
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "integer"
+            ]
           },
           "default": {
             "description": "Default initial value."
@@ -85,6 +106,14 @@
           }
         }
       }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "experimental_not_executable",
+        "available"
+      ],
+      "description": "experimental_not_executable: no plugin.wasm artifact exists and Domus has no WASM runtime; installing must fail closed."
     }
   }
 }

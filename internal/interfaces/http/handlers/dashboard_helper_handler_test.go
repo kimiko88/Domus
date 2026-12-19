@@ -37,6 +37,7 @@ func setupTestDB(t *testing.T) (*sql.DB, func()) {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);`,
+		`CREATE TABLE share_token_revocations (jti TEXT PRIMARY KEY, dashboard_id TEXT NOT NULL, revoked_at TEXT NOT NULL, expires_at TEXT NOT NULL);`,
 		`CREATE TABLE user_helpers (
 			id TEXT PRIMARY KEY,
 			entity_key TEXT UNIQUE NOT NULL,

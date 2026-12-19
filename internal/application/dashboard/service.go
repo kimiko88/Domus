@@ -10,6 +10,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxShareDuration caps share-token lifetime (SEC-16).
+const MaxShareDuration = 7 * 24 * time.Hour
+
 // Service manages custom widget dashboards and kiosk configurations.
 type Service struct {
 	repo      dashboard.Repository
@@ -19,7 +22,9 @@ type Service struct {
 // NewService constructs a dashboard service.
 func NewService(repo dashboard.Repository) *Service {
 	key := make([]byte, 32)
-	_, _ = rand.Read(key)
+	if _, err := rand.Read(key); err != nil {
+		panic("dashboard: crypto/rand unavailable for share key: " + err.Error())
+	}
 	return &Service{
 		repo:      repo,
 		secretKey: key,
@@ -86,9 +91,13 @@ func (s *Service) CreateShareToken(ctx context.Context, id string, duration time
 	if duration <= 0 {
 		duration = 24 * time.Hour
 	}
+	if duration > MaxShareDuration {
+		duration = MaxShareDuration
+	}
 
 	now := time.Now().UTC()
 	payload := dashboard.ShareTokenPayload{
+		JTI:         uuid.NewString(),
 		DashboardID: d.ID,
 		Title:       d.Title,
 		ReadOnly:    readOnly,
@@ -110,6 +119,15 @@ func (s *Service) GetShared(ctx context.Context, token string) (*dashboard.Dashb
 	if err != nil {
 		return nil, nil, err
 	}
+	if store, ok := s.repo.(dashboard.ShareRevocationStore); ok && payload.JTI != "" {
+		revoked, err := store.IsShareTokenRevoked(ctx, payload.JTI)
+		if err != nil {
+			return nil, nil, err
+		}
+		if revoked {
+			return nil, nil, dashboard.ErrInvalidShareToken
+		}
+	}
 
 	d, err := s.repo.GetByID(ctx, payload.DashboardID)
 	if err != nil {
@@ -117,4 +135,21 @@ func (s *Service) GetShared(ctx context.Context, token string) (*dashboard.Dashb
 	}
 
 	return d, payload, nil
+}
+
+// RevokeShareToken invalidates a previously issued share token by JTI.
+// The token itself is presented by the admin revoking it.
+func (s *Service) RevokeShareToken(ctx context.Context, token string) error {
+	payload, err := dashboard.ValidateShareToken(token, s.secretKey)
+	if err != nil {
+		return err
+	}
+	if payload.JTI == "" {
+		return dashboard.ErrInvalidShareToken
+	}
+	store, ok := s.repo.(dashboard.ShareRevocationStore)
+	if !ok {
+		return dashboard.ErrInvalidShareToken
+	}
+	return store.RevokeShareToken(ctx, payload.JTI, payload.DashboardID, payload.ExpiresAt)
 }

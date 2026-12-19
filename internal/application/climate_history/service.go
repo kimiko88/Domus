@@ -96,7 +96,6 @@ func (s *Service) CollectNow(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("list climate entities: %w", err)
 	}
 	now := time.Now().UTC()
-	interval := time.Duration(settings.IntervalMinutes) * time.Minute
 	batch := make([]domclimate.Sample, 0, len(entities))
 
 	s.mu.Lock()
@@ -106,7 +105,7 @@ func (s *Service) CollectNow(ctx context.Context) (int, error) {
 	settings, err = s.repo.GetSettings(ctx)
 	if err != nil { return 0, fmt.Errorf("reload climate history settings: %w", err) }
 	if !settings.Enabled { return 0, nil }
-	interval = time.Duration(settings.IntervalMinutes) * time.Minute
+	interval := time.Duration(settings.IntervalMinutes) * time.Minute
 	for _, ent := range entities {
 		if ent == nil { continue }
 		deviceID := climateEntityDeviceID(ent)

@@ -56,6 +56,11 @@ type NVRCameraStats struct {
 	DetectionMs    int       `json:"detection_ms"`
 	TotalEvents24h int       `json:"total_events_24h"`
 	LastDetection  time.Time `json:"last_detection,omitempty"`
+	// Measured RTSP ingestion counters (zero when not ingesting).
+	PacketsReceived uint64      `json:"packets_received"`
+	BytesReceived   uint64      `json:"bytes_received"`
+	Tracks          []RTSPTrack `json:"tracks,omitempty"`
+	LastPacketAt    time.Time   `json:"last_packet_at,omitempty"`
 }
 
 // NVRSystemStatus contains aggregate metrics of the embedded NVR engine.
@@ -117,10 +122,12 @@ type NVRRepository interface {
 	GetEventClip(ctx context.Context, eventID string) (*EventClip, error)
 }
 
-// LocalNVR holds camera-zone/face/plate configuration. It is not a running
-// NVR: no RTSP ingestion, recording or inference pipeline exists yet, so
-// detection/clip operations fail closed with ErrNotImplemented.
+// LocalNVR holds camera-zone/face/plate configuration and RTSP ingestion
+// sessions. Ingestion is real (see rtsp.go); recording, clip generation
+// and inference do not exist, so detection/clip operations fail closed
+// with ErrNotImplemented and status says so.
 type LocalNVR struct {
+	sessions         map[string]*ingestionSession
 	mu               sync.RWMutex
 	service          *Service
 	bus              events.Bus
@@ -136,6 +143,7 @@ type LocalNVR struct {
 // NewLocalNVR initializes the embedded local computer vision NVR.
 func NewLocalNVR(svc *Service, bus events.Bus) *LocalNVR {
 	return &LocalNVR{
+		sessions:         make(map[string]*ingestionSession),
 		service:          svc,
 		bus:              bus,
 		backend:          DetectHardwareBackend(),
@@ -331,28 +339,122 @@ func cosineSimilarity(a, b []float32) float64 {
 	return dotProduct / (math.Sqrt(normA) * math.Sqrt(normB))
 }
 
-// GetStatus returns real-time NVR pipeline performance and camera stats.
-func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
+type ingestionSession struct {
+	cancel  context.CancelFunc
+	session *rtspSession
+	done    chan struct{}
+	err     error
+}
+
+// StartIngestion opens a real RTSP session to the camera's stream URL and
+// counts interleaved RTP packets in the background. It does not record or
+// decode. Starting twice is a no-op returning current stats.
+func (n *LocalNVR) StartIngestion(ctx context.Context, cameraID string) (RTSPStats, error) {
+	cam, err := n.service.GetCamera(ctx, cameraID)
+	if err != nil {
+		return RTSPStats{}, fmt.Errorf("nvr: camera not found: %w", err)
+	}
+	if cam.StreamURL == "" {
+		return RTSPStats{}, fmt.Errorf("nvr: camera %s has no stream_url configured", cameraID)
+	}
+	n.mu.Lock()
+	if existing, ok := n.sessions[cameraID]; ok {
+		stats := existing.session.stats()
+		n.mu.Unlock()
+		return stats, nil
+	}
+	n.mu.Unlock()
+
+	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	session, err := dialRTSP(dialCtx, cam.StreamURL, nil)
+	cancel()
+	if err != nil {
+		return RTSPStats{}, err
+	}
+	runCtx, runCancel := context.WithCancel(context.Background())
+	ing := &ingestionSession{cancel: runCancel, session: session, done: make(chan struct{})}
+	n.mu.Lock()
+	if existing, ok := n.sessions[cameraID]; ok {
+		n.mu.Unlock()
+		runCancel()
+		session.close()
+		return existing.session.stats(), nil
+	}
+	n.sessions[cameraID] = ing
+	n.mu.Unlock()
+
+	go func() {
+		defer close(ing.done)
+		ing.err = session.run(runCtx)
+		if ing.err != nil {
+			n.mu.Lock()
+			if st, ok := n.stats[cameraID]; ok {
+				st.StreamStatus = "error"
+			}
+			n.mu.Unlock()
+		}
+	}()
+	return session.stats(), nil
+}
+
+// StopIngestion tears down a camera's RTSP session.
+func (n *LocalNVR) StopIngestion(cameraID string) bool {
+	n.mu.Lock()
+	ing, ok := n.sessions[cameraID]
+	if ok {
+		delete(n.sessions, cameraID)
+	}
+	n.mu.Unlock()
+	if !ok {
+		return false
+	}
+	ing.cancel()
+	ing.session.close()
+	<-ing.done
+	return true
+}
+
+// IngestionStats returns measured counters for a camera, if ingesting.
+func (n *LocalNVR) IngestionStats(cameraID string) (RTSPStats, bool) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
+	ing, ok := n.sessions[cameraID]
+	if !ok {
+		return RTSPStats{}, false
+	}
+	return ing.session.stats(), true
+}
 
+// GetStatus returns NVR status with measured ingestion stats. Enabled/state
+// reflect ingestion only; recording and inference remain unimplemented and
+// the reason says so instead of implying a full NVR.
+func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 	cams, _ := n.service.ListCameras(ctx)
-	camStats := make([]NVRCameraStats, 0, len(cams))
 
+	n.mu.RLock()
+	sessions := make(map[string]*ingestionSession, len(n.sessions))
+	for id, ing := range n.sessions {
+		sessions[id] = ing
+	}
+	n.mu.RUnlock()
+
+	camStats := make([]NVRCameraStats, 0, len(cams))
 	activeCount := 0
 	for _, c := range cams {
-		st, ok := n.stats[c.ID]
-		if !ok {
-			st = &NVRCameraStats{
-				CameraID:     c.ID,
-				CameraName:   c.Name,
-				StreamStatus: "disabled",
+		st := NVRCameraStats{CameraID: c.ID, CameraName: c.Name, StreamStatus: "idle"}
+		if ing, ok := sessions[c.ID]; ok {
+			stats := ing.session.stats()
+			st.StreamStatus = "online"
+			st.PacketsReceived = stats.PacketsReceived
+			st.BytesReceived = stats.BytesReceived
+			st.Tracks = stats.Tracks
+			st.LastPacketAt = stats.LastPacketAt
+			if elapsed := time.Since(stats.StartedAt).Seconds(); elapsed > 0 {
+				st.BitrateKbps = int(float64(stats.BytesReceived) * 8 / elapsed / 1000)
 			}
-		}
-		camStats = append(camStats, *st)
-		if st.StreamStatus == "online" {
 			activeCount++
 		}
+		camStats = append(camStats, st)
 	}
 
 	hwAccel := "Not configured"
@@ -360,11 +462,15 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 		hwAccel = n.backend.Name()
 	}
 
+	state := "idle"
+	if activeCount > 0 {
+		state = "ingesting"
+	}
 	return NVRSystemStatus{
-		Enabled:          false,
-		State:            "disabled",
-		Reason:           ErrNotImplemented.Error(),
-		Engine:           "Domus NVR (disabled)",
+		Enabled:          activeCount > 0,
+		State:            state,
+		Reason:           "RTSP ingestion available per camera (POST /cameras/{id}/nvr/start); recording, clips, WebRTC and inference are not implemented",
+		Engine:           "Domus RTSP ingestion (no recording/inference)",
 		TotalCameras:     len(cams),
 		ActiveStreams:    activeCount,
 		DetectionFPS:     0,

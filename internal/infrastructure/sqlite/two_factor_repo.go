@@ -102,11 +102,15 @@ func (r *TwoFactorRepository) Save(ctx context.Context, cfg *domauth.TwoFactorCo
 // UPDATE prevents two concurrent logins from consuming the same code.
 func (r *TwoFactorRepository) ConsumeBackupCode(ctx context.Context, userID, code string) (bool, error) {
 	code = strings.ToUpper(strings.TrimSpace(code))
-	if code == "" { return false, nil }
+	if code == "" {
+		return false, nil
+	}
 	for attempt := 0; attempt < 8; attempt++ {
 		var raw string
 		if err := r.db.QueryRowContext(ctx, "SELECT backup_codes FROM user_two_factor WHERE user_id = ?", userID).Scan(&raw); err != nil {
-			if errors.Is(err, sql.ErrNoRows) { return false, nil }
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
 			return false, fmt.Errorf("sqlite: failed to load backup codes: %w", err)
 		}
 		var codes []string
@@ -114,18 +118,33 @@ func (r *TwoFactorRepository) ConsumeBackupCode(ctx context.Context, userID, cod
 			return false, fmt.Errorf("sqlite: failed to decode backup codes: %w", err)
 		}
 		found := -1
-		for i, candidate := range codes { if strings.ToUpper(strings.TrimSpace(candidate)) == code { found = i; break } }
-		if found < 0 { return false, nil }
+		for i, candidate := range codes {
+			if strings.ToUpper(strings.TrimSpace(candidate)) == code {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			return false, nil
+		}
 		codes = append(codes[:found], codes[found+1:]...)
 		updated, err := json.Marshal(codes)
-		if err != nil { return false, fmt.Errorf("sqlite: failed to encode backup codes: %w", err) }
+		if err != nil {
+			return false, fmt.Errorf("sqlite: failed to encode backup codes: %w", err)
+		}
 		res, err := r.db.ExecContext(ctx,
 			"UPDATE user_two_factor SET backup_codes = ?, updated_at = ? WHERE user_id = ? AND backup_codes = ?",
 			string(updated), time.Now().UTC().Format(time.RFC3339), userID, raw)
-		if err != nil { return false, fmt.Errorf("sqlite: failed to consume backup code: %w", err) }
+		if err != nil {
+			return false, fmt.Errorf("sqlite: failed to consume backup code: %w", err)
+		}
 		n, err := res.RowsAffected()
-		if err != nil { return false, fmt.Errorf("sqlite: failed to verify backup-code consumption: %w", err) }
-		if n == 1 { return true, nil }
+		if err != nil {
+			return false, fmt.Errorf("sqlite: failed to verify backup-code consumption: %w", err)
+		}
+		if n == 1 {
+			return true, nil
+		}
 	}
 	return false, errors.New("sqlite: backup codes changed too frequently; retry authentication")
 }
@@ -293,4 +312,20 @@ func (r *BannedIPRepository) ListBanned(ctx context.Context) ([]*domauth.BannedI
 func (r *BannedIPRepository) Unban(ctx context.Context, ip string) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM banned_ips WHERE ip_address = ?", ip)
 	return err
+}
+
+// ClaimTOTPStep atomically advances last_totp_step; a replayed code maps
+// to a step that is no longer greater than the stored one (SEC-12).
+func (r *TwoFactorRepository) ClaimTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		"UPDATE user_two_factor SET last_totp_step = ?, updated_at = ? WHERE user_id = ? AND last_totp_step < ?",
+		step, time.Now().UTC().Format(time.RFC3339), userID, step)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: failed to claim totp step: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("sqlite: failed to verify totp claim: %w", err)
+	}
+	return n == 1, nil
 }

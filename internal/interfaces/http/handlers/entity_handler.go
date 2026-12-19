@@ -215,6 +215,10 @@ func (h *EntityHandler) Command(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "service is required")
 		return
 	}
+	if !entity.ValidCommand("", ent.Domain, req.Service) {
+		writeError(w, http.StatusBadRequest, "invalid_command", "service is not valid for this entity domain")
+		return
+	}
 	var entityAttributes map[string]any
 	_ = json.Unmarshal([]byte(ent.Attributes), &entityAttributes)
 	if entityAttributes["source"] == "xiaomi_home" {
@@ -289,6 +293,10 @@ func (h *EntityHandler) CallService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !entity.ValidCommand(domain, ent.Domain, service) {
+		writeError(w, http.StatusBadRequest, "invalid_command", "domain/service does not match the entity")
+		return
+	}
 	if !ent.Writable {
 		writeError(w, http.StatusForbidden, "not_writable", "entity is read-only")
 		return

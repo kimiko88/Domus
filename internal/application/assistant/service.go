@@ -71,7 +71,6 @@ func NewService(cfg Config, bus events.Bus, entityRepo entity.Repository) *Servi
 	if cfg.SystemPrompt == "" {
 		cfg.SystemPrompt = "Sei Domus Assistant, l'assistente vocale locale e privato della casa domotica. Rispondi in italiano in modo conciso e amichevole."
 	}
-	cfg.Enabled = true
 
 	s := &Service{
 		cfg:        cfg,
@@ -79,17 +78,6 @@ func NewService(cfg Config, bus events.Bus, entityRepo entity.Repository) *Servi
 		entityRepo: entityRepo,
 		httpClient: &http.Client{Timeout: 6 * time.Second},
 		satellites: make(map[string]*VoiceSatellite),
-	}
-
-	// Default satellite (e.g. wall tablet in Soggiorno)
-	s.satellites["sat_living"] = &VoiceSatellite{
-		ID:          "sat_living",
-		Name:        "Tablet Parete Soggiorno",
-		AreaName:    "Soggiorno",
-		Status:      "listening",
-		WakeWord:    "Ehi Domus",
-		LastHeardAt: time.Now().UTC(),
-		MicMuted:    false,
 	}
 
 	return s
@@ -260,23 +248,33 @@ func (s *Service) ExecuteToolCall(ctx context.Context, name string, rawArgs []by
 			return ActionExecuted{}, fmt.Errorf("control_device missing entity_key or service")
 		}
 
+		if service != "turn_on" && service != "turn_off" && service != "toggle" {
+			return ActionExecuted{}, fmt.Errorf("control_device unsupported service %q", service)
+		}
+		ent, err := s.requireEntity(ctx, entityKey)
+		if err != nil {
+			return ActionExecuted{}, err
+		}
+		if !ent.Writable || (ent.Domain != "light" && ent.Domain != "switch" && ent.Domain != "fan" && ent.Domain != "cover") {
+			return ActionExecuted{}, fmt.Errorf("control_device entity %q is not a writable light/switch/fan/cover", entityKey)
+		}
 		var params map[string]any
 		if briRaw, ok := args["brightness"]; ok {
-			switch b := briRaw.(type) {
-			case float64:
-				params = map[string]any{"brightness": int(b)}
-			case int:
-				params = map[string]any{"brightness": b}
+			b, ok := briRaw.(float64)
+			if !ok || b < 1 || b > 100 {
+				return ActionExecuted{}, fmt.Errorf("control_device brightness must be 1-100")
 			}
+			params = map[string]any{"brightness": int(b)}
 		}
-
-		s.dispatchCommand(ctx, entityKey, service, params)
+		if err := s.dispatchCommand(ctx, entityKey, service, params); err != nil {
+			return ActionExecuted{EntityKey: entityKey, Service: service, Params: params, Success: false, Message: err.Error()}, err
+		}
 		return ActionExecuted{
 			EntityKey: entityKey,
 			Service:   service,
 			Params:    params,
 			Success:   true,
-			Message:   fmt.Sprintf("Eseguito %s su %s", service, entityKey),
+			Message:   fmt.Sprintf("Comando %s inviato a %s", service, entityKey),
 		}, nil
 
 	case "set_climate":
@@ -291,15 +289,26 @@ func (s *Service) ExecuteToolCall(ctx context.Context, name string, rawArgs []by
 		if entityKey == "" || temp == 0 {
 			return ActionExecuted{}, fmt.Errorf("set_climate missing entity_key or temperature")
 		}
-
+		if temp < 5 || temp > 35 {
+			return ActionExecuted{}, fmt.Errorf("set_climate temperature %.1f outside 5-35°C", temp)
+		}
+		ent, err := s.requireEntity(ctx, entityKey)
+		if err != nil {
+			return ActionExecuted{}, err
+		}
+		if ent.Domain != "climate" || !ent.Writable {
+			return ActionExecuted{}, fmt.Errorf("set_climate entity %q is not a writable climate entity", entityKey)
+		}
 		params := map[string]any{"temperature": temp}
-		s.dispatchCommand(ctx, entityKey, "set_temperature", params)
+		if err := s.dispatchCommand(ctx, entityKey, "set_temperature", params); err != nil {
+			return ActionExecuted{EntityKey: entityKey, Service: "set_temperature", Params: params, Success: false, Message: err.Error()}, err
+		}
 		return ActionExecuted{
 			EntityKey: entityKey,
 			Service:   "set_temperature",
 			Params:    params,
 			Success:   true,
-			Message:   fmt.Sprintf("Impostata temperatura di %s a %.1f°C", entityKey, temp),
+			Message:   fmt.Sprintf("Setpoint %.1f°C inviato a %s", temp, entityKey),
 		}, nil
 
 	case "activate_scene":
@@ -311,12 +320,21 @@ func (s *Service) ExecuteToolCall(ctx context.Context, name string, rawArgs []by
 			return ActionExecuted{}, fmt.Errorf("activate_scene missing scene_id")
 		}
 
-		s.dispatchCommand(ctx, sceneID, "activate", nil)
+		ent, err := s.requireEntity(ctx, sceneID)
+		if err != nil {
+			return ActionExecuted{}, err
+		}
+		if ent.Domain != "scene" {
+			return ActionExecuted{}, fmt.Errorf("activate_scene entity %q is not a scene", sceneID)
+		}
+		if err := s.dispatchCommand(ctx, sceneID, "activate", nil); err != nil {
+			return ActionExecuted{EntityKey: sceneID, Service: "activate", Success: false, Message: err.Error()}, err
+		}
 		return ActionExecuted{
 			EntityKey: sceneID,
 			Service:   "activate",
 			Success:   true,
-			Message:   fmt.Sprintf("Scena %s attivata", sceneID),
+			Message:   fmt.Sprintf("Attivazione scena %s inviata", sceneID),
 		}, nil
 
 	case "query_entity_state":
@@ -328,12 +346,11 @@ func (s *Service) ExecuteToolCall(ctx context.Context, name string, rawArgs []by
 			return ActionExecuted{}, fmt.Errorf("query_entity_state missing entity_key")
 		}
 
-		msg := fmt.Sprintf("Entità %s verificata", entityKey)
-		if s.entityRepo != nil {
-			if ent, err := s.entityRepo.GetByKey(ctx, entityKey); err == nil && ent != nil {
-				msg = fmt.Sprintf("Stato attuale di %s: %s", entityKey, ent.State)
-			}
+		ent, err := s.requireEntity(ctx, entityKey)
+		if err != nil {
+			return ActionExecuted{}, err
 		}
+		msg := fmt.Sprintf("Stato attuale di %s: %s", entityKey, ent.State)
 
 		return ActionExecuted{
 			EntityKey: entityKey,
@@ -402,7 +419,9 @@ func (s *Service) queryOllama(ctx context.Context, prompt string) (*ChatResponse
 	if len(ollamaRes.Message.ToolCalls) > 0 {
 		for _, tc := range ollamaRes.Message.ToolCalls {
 			act, err := s.ExecuteToolCall(ctx, tc.Function.Name, tc.Function.Arguments)
-			if err == nil {
+			if err != nil {
+				actions = append(actions, ActionExecuted{Success: false, Message: "Comando non eseguito: " + err.Error()})
+			} else {
 				actions = append(actions, act)
 			}
 		}
@@ -414,7 +433,11 @@ func (s *Service) queryOllama(ctx context.Context, prompt string) (*ChatResponse
 	if len(actions) > 0 {
 		engine = "ollama_tool_calling"
 		if reply == "" {
-			reply = fmt.Sprintf("Fatto, ho eseguito il comando su %s.", actions[0].EntityKey)
+			if allSucceeded(actions) {
+				reply = fmt.Sprintf("Fatto, ho inviato il comando a %s.", actions[0].EntityKey)
+			} else {
+				reply = "Non sono riuscito a eseguire il comando: " + actions[0].Message
+			}
 		}
 	} else {
 		// Fallback to heuristic parser if no tool was invoked by LLM
@@ -435,194 +458,316 @@ func (s *Service) queryOllama(ctx context.Context, prompt string) (*ChatResponse
 	}, nil
 }
 
-// executeHeuristic implements offline regex & keyword parsing for Italian commands.
-func (s *Service) executeHeuristic(ctx context.Context, prompt string) *ChatResponse {
-	lower := strings.ToLower(prompt)
-	var actions []ActionExecuted
-	var replyText string
+// --- Real-entity resolution (C10): the heuristic and tool paths must never
+// invent entity keys or report success for a command that was not dispatched
+// to an entity that actually exists.
 
-	// Entity command extraction
-	isTurnOn := strings.Contains(lower, "accendi") || strings.Contains(lower, "apri") || strings.Contains(lower, "attiva")
-	isTurnOff := strings.Contains(lower, "spegni") || strings.Contains(lower, "chiudi") || strings.Contains(lower, "disattiva")
+func normalizeName(v string) string {
+	v = strings.ToLower(v)
+	v = strings.NewReplacer("_", " ", "-", " ", ".", " ").Replace(v)
+	return strings.Join(strings.Fields(v), " ")
+}
 
-	// 1. All lights off / on: "spegni tutto" / "spegni tutte le luci"
-	if isTurnOff && (strings.Contains(lower, "tutto") || strings.Contains(lower, "tutte le luci")) {
-		act := ActionExecuted{
-			EntityKey: "group.all_lights",
-			Service:   "turn_off",
-			Success:   true,
-			Message:   "Spente tutte le luci della casa",
+func (s *Service) listEntities(ctx context.Context, domain string) ([]*entity.Entity, error) {
+	if s.entityRepo == nil {
+		return nil, fmt.Errorf("assistant: entity repository not configured")
+	}
+	return s.entityRepo.List(ctx, entity.ListFilter{Domain: domain})
+}
+
+// resolveTargets returns writable, available entities of domain matching room
+// (empty room = all). Callers decide ambiguity policy.
+func (s *Service) resolveTargets(ctx context.Context, domain, room string) ([]*entity.Entity, error) {
+	ents, err := s.listEntities(ctx, domain)
+	if err != nil {
+		return nil, err
+	}
+	var out []*entity.Entity
+	for _, e := range ents {
+		if e == nil || !e.Writable || !e.Available {
+			continue
 		}
-		s.dispatchCommand(ctx, "group.all_lights", "turn_off", nil)
+		if room != "" {
+			hay := normalizeName(e.EntityKey + " " + e.Name + " " + e.AreaID)
+			if !strings.Contains(" "+hay+" ", " "+normalizeName(room)+" ") && !strings.Contains(hay, normalizeName(room)) {
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func (s *Service) requireEntity(ctx context.Context, key string) (*entity.Entity, error) {
+	if s.entityRepo == nil {
+		return nil, fmt.Errorf("assistant: entity repository not configured; cannot verify %q", key)
+	}
+	ent, err := s.entityRepo.GetByKey(ctx, key)
+	if err != nil || ent == nil {
+		return nil, fmt.Errorf("assistant: entity %q not found", key)
+	}
+	if !ent.Available {
+		return nil, fmt.Errorf("assistant: entity %q is unavailable", key)
+	}
+	return ent, nil
+}
+
+// dispatchToAll dispatches to each target, returning one ActionExecuted per
+// target with Success reflecting the actual Publish result.
+func (s *Service) dispatchToAll(ctx context.Context, targets []*entity.Entity, service string, params map[string]any) []ActionExecuted {
+	var actions []ActionExecuted
+	for _, e := range targets {
+		err := s.dispatchCommand(ctx, e.EntityKey, service, params)
+		act := ActionExecuted{EntityKey: e.EntityKey, Service: service, Params: params, Success: err == nil}
+		if err != nil {
+			act.Message = "Comando non inviato: " + err.Error()
+		} else {
+			act.Message = fmt.Sprintf("Comando %s inviato a %s", service, e.EntityKey)
+		}
 		actions = append(actions, act)
-		replyText = "Ho spento tutte le luci di casa."
-		return &ChatResponse{
-			UserPrompt:      prompt,
-			ResponseText:    replyText,
-			ActionsExecuted: actions,
-			EngineUsed:      "local_heuristic",
+	}
+	return actions
+}
+
+func allSucceeded(actions []ActionExecuted) bool {
+	if len(actions) == 0 {
+		return false
+	}
+	for _, a := range actions {
+		if !a.Success {
+			return false
 		}
 	}
+	return true
+}
 
-	// 2. Room or specific target detection (e.g. salotto, cucina, camera, bagno, giardino)
+// currentTemperature reads a real temperature from entity attributes/state.
+func currentTemperature(e *entity.Entity) (float64, bool) {
+	if e.Attributes != "" {
+		var attrs map[string]any
+		if json.Unmarshal([]byte(e.Attributes), &attrs) == nil {
+			for _, k := range []string{"current_temperature", "temperature"} {
+				if v, ok := attrs[k].(float64); ok {
+					return v, true
+				}
+			}
+		}
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(e.State), 64); err == nil {
+		return v, true
+	}
+	return 0, false
+}
+
+func wordPresent(lower, word string) bool {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(word) + `\b`).MatchString(lower)
+}
+
+// executeHeuristic implements offline keyword parsing for Italian commands.
+// It only acts on entities that exist in the repository; when nothing real
+// matches it says so instead of fabricating a success (audit C10).
+func (s *Service) executeHeuristic(ctx context.Context, prompt string) *ChatResponse {
+	lower := strings.ToLower(prompt)
+	resp := func(text string, actions []ActionExecuted) *ChatResponse {
+		return &ChatResponse{UserPrompt: prompt, ResponseText: text, ActionsExecuted: actions, EngineUsed: "local_heuristic"}
+	}
+	isTurnOn := wordPresent(lower, "accendi") || wordPresent(lower, "apri") || wordPresent(lower, "attiva")
+	isTurnOff := wordPresent(lower, "spegni") || wordPresent(lower, "chiudi") || wordPresent(lower, "disattiva")
+	// Negation / ambiguity: never guess an action the user negated or contradicted.
+	if (isTurnOn || isTurnOff) && (wordPresent(lower, "non") || wordPresent(lower, "mai")) {
+		return resp("Ho capito una negazione, quindi non eseguo nessun comando. Riformula in positivo se vuoi che agisca.", nil)
+	}
+	if isTurnOn && isTurnOff {
+		return resp("La richiesta contiene sia accensione sia spegnimento: non eseguo nulla, dimmi quale delle due.", nil)
+	}
 	rooms := []string{"salotto", "soggiorno", "cucina", "camera", "bagno", "studio", "giardino", "ingresso", "balcone"}
 	matchedRoom := ""
 	for _, r := range rooms {
-		if strings.Contains(lower, r) {
+		if wordPresent(lower, r) {
 			matchedRoom = r
 			break
 		}
 	}
-
-	// Target device key construction
-	targetKey := "light.salotto"
-	if matchedRoom != "" {
-		targetKey = "light." + matchedRoom
+	// All lights on/off.
+	if (isTurnOff || isTurnOn) && (wordPresent(lower, "tutto") || strings.Contains(lower, "tutte le luci") || strings.Contains(lower, "tutte luci")) {
+		svc := "turn_off"
+		if isTurnOn {
+			svc = "turn_on"
+		}
+		targets, err := s.resolveTargets(ctx, "light", "")
+		if err != nil || len(targets) == 0 {
+			return resp("Non trovo nessuna luce reale e disponibile da comandare, quindi non ho eseguito nulla.", nil)
+		}
+		actions := s.dispatchToAll(ctx, targets, svc, nil)
+		if !allSucceeded(actions) {
+			return resp("Non sono riuscito a inviare il comando a tutte le luci.", actions)
+		}
+		if svc == "turn_off" {
+			return resp(fmt.Sprintf("Ho inviato lo spegnimento a %d luci.", len(actions)), actions)
+		}
+		return resp(fmt.Sprintf("Ho inviato l'accensione a %d luci.", len(actions)), actions)
 	}
-
-	if isTurnOn {
-		// Check for brightness: "al 50%", "all'80%"
-		var params map[string]any = nil
-		briRegex := regexp.MustCompile(`(\d+)\s*%`)
-		if m := briRegex.FindStringSubmatch(lower); len(m) > 1 {
-			if pct, err := strconv.Atoi(m[1]); err == nil {
-				params = map[string]any{"brightness": pct}
+	// Single-room / generic light.
+	if isTurnOn || isTurnOff {
+		svc := "turn_on"
+		if isTurnOff {
+			svc = "turn_off"
+		}
+		var params map[string]any
+		if m := regexp.MustCompile(`(\d+)\s*%`).FindStringSubmatch(lower); len(m) > 1 {
+			pct, _ := strconv.Atoi(m[1])
+			if pct < 1 || pct > 100 {
+				return resp("La luminosità deve essere tra 1% e 100%: non ho eseguito nulla.", nil)
 			}
+			params = map[string]any{"brightness": pct}
 		}
-
-		s.dispatchCommand(ctx, targetKey, "turn_on", params)
-		actions = append(actions, ActionExecuted{
-			EntityKey: targetKey,
-			Service:   "turn_on",
-			Params:    params,
-			Success:   true,
-			Message:   "Dispositivo attivato con successo",
-		})
-
-		roomName := "in casa"
-		if matchedRoom != "" {
-			roomName = "in " + matchedRoom
-		}
-		if params != nil {
-			replyText = fmt.Sprintf("Fatto, ho acceso la luce %s al %v%%.", roomName, params["brightness"])
-		} else {
-			replyText = fmt.Sprintf("Fatto, ho acceso la luce %s.", roomName)
-		}
-	} else if isTurnOff {
-		s.dispatchCommand(ctx, targetKey, "turn_off", nil)
-		actions = append(actions, ActionExecuted{
-			EntityKey: targetKey,
-			Service:   "turn_off",
-			Success:   true,
-			Message:   "Dispositivo spento con successo",
-		})
-
-		roomName := "in casa"
-		if matchedRoom != "" {
-			roomName = "in " + matchedRoom
-		}
-		replyText = fmt.Sprintf("Fatto, ho spento la luce %s.", roomName)
-	} else if strings.Contains(lower, "temperatura") || strings.Contains(lower, "gradi") {
-		// Thermostat query or setpoint
-		tempRegex := regexp.MustCompile(`(\d+([.,]\d+)?)\s*(gradi|°)`)
-		if m := tempRegex.FindStringSubmatch(lower); len(m) > 1 {
-			tempVal, _ := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
-			targetTRV := "climate.termostato"
+		targets, err := s.resolveTargets(ctx, "light", matchedRoom)
+		if err != nil || len(targets) == 0 {
+			where := ""
 			if matchedRoom != "" {
-				targetTRV = "climate." + matchedRoom
+				where = " in " + matchedRoom
 			}
-			params := map[string]any{"temperature": tempVal}
-			s.dispatchCommand(ctx, targetTRV, "set_temperature", params)
-			actions = append(actions, ActionExecuted{
-				EntityKey: targetTRV,
-				Service:   "set_temperature",
-				Params:    params,
-				Success:   true,
-				Message:   fmt.Sprintf("Temperatura impostata a %.1f°C", tempVal),
-			})
-			replyText = fmt.Sprintf("Ho impostato il termostato a %.1f°C.", tempVal)
+			return resp(fmt.Sprintf("Non trovo nessuna luce reale e disponibile%s, quindi non ho eseguito nulla.", where), nil)
+		}
+		if matchedRoom == "" && len(targets) > 1 {
+			return resp("Ci sono più luci e non hai detto quale stanza: non eseguo nulla, specifica la stanza.", nil)
+		}
+		actions := s.dispatchToAll(ctx, targets, svc, params)
+		if !allSucceeded(actions) {
+			return resp("Non sono riuscito a inviare il comando alla luce.", actions)
+		}
+		verb := "acceso"
+		if svc == "turn_off" {
+			verb = "spento"
+		}
+		where := ""
+		if matchedRoom != "" {
+			where = " in " + matchedRoom
+		}
+		return resp(fmt.Sprintf("Ho inviato il comando: luce %s%s (%d dispositivi).", verb, where, len(actions)), actions)
+	}
+	// Climate set / query.
+	if strings.Contains(lower, "temperatura") || strings.Contains(lower, "gradi") {
+		if m := regexp.MustCompile(`(\d+([.,]\d+)?)\s*(gradi|°)`).FindStringSubmatch(lower); len(m) > 1 {
+			tempVal, _ := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
+			if tempVal < 5 || tempVal > 35 {
+				return resp("La temperatura richiesta è fuori dall'intervallo consentito (5–35°C): non ho eseguito nulla.", nil)
+			}
+			targets, err := s.resolveTargets(ctx, "climate", matchedRoom)
+			if err != nil || len(targets) == 0 {
+				return resp("Non trovo nessun termostato reale e disponibile, quindi non ho impostato nulla.", nil)
+			}
+			if matchedRoom == "" && len(targets) > 1 {
+				return resp("Ci sono più termostati: specifica la stanza, non ho impostato nulla.", nil)
+			}
+			actions := s.dispatchToAll(ctx, targets, "set_temperature", map[string]any{"temperature": tempVal})
+			if !allSucceeded(actions) {
+				return resp("Non sono riuscito a inviare il setpoint al termostato.", actions)
+			}
+			return resp(fmt.Sprintf("Ho inviato il setpoint di %.1f°C a %d termostati.", tempVal, len(actions)), actions)
+		}
+		// Query: average real readings only.
+		var sum float64
+		var n int
+		for _, domain := range []string{"climate", "sensor"} {
+			ents, err := s.listEntities(ctx, domain)
+			if err != nil {
+				continue
+			}
+			for _, e := range ents {
+				if e == nil || !e.Available {
+					continue
+				}
+				if domain == "sensor" && !strings.Contains(normalizeName(e.EntityKey+" "+e.Name), "temp") && e.UnitOfMeasurement != "°C" {
+					continue
+				}
+				if matchedRoom != "" && !strings.Contains(normalizeName(e.EntityKey+" "+e.Name+" "+e.AreaID), matchedRoom) {
+					continue
+				}
+				if v, ok := currentTemperature(e); ok {
+					sum += v
+					n++
+				}
+			}
+		}
+		if n == 0 {
+			return resp("Non ho nessuna lettura di temperatura reale disponibile, quindi non posso dirti quanti gradi ci sono.", nil)
+		}
+		return resp(fmt.Sprintf("La temperatura media rilevata da %d sensori è di %.1f°C.", n, sum/float64(n)), nil)
+	}
+	if wordPresent(lower, "freddo") || (wordPresent(lower, "caldo") && !strings.Contains(lower, "scald")) {
+		delta, svc := 1.0, "increase_temperature"
+		if wordPresent(lower, "caldo") {
+			delta, svc = -1.0, "decrease_temperature"
+		}
+		targets, err := s.resolveTargets(ctx, "climate", matchedRoom)
+		if err != nil || len(targets) == 0 {
+			return resp("Non trovo nessun termostato reale e disponibile, quindi non ho modificato nulla.", nil)
+		}
+		if matchedRoom == "" && len(targets) > 1 {
+			return resp("Ci sono più termostati: specifica la stanza, non ho modificato nulla.", nil)
+		}
+		actions := s.dispatchToAll(ctx, targets, svc, map[string]any{"temperature_delta": delta})
+		if !allSucceeded(actions) {
+			return resp("Non sono riuscito a inviare la modifica al termostato.", actions)
+		}
+		purpose := "riscaldare"
+		if delta < 0 {
+			purpose = "rinfrescare"
+		}
+		return resp(fmt.Sprintf("Ho inviato una variazione di %+.0f°C a %d termostati per %s.", delta, len(actions), purpose), actions)
+	}
+	// Night / leaving routines: real scene if it exists + real lights off.
+	// No perimeter/security verification is claimed: none is performed here.
+	if strings.Contains(lower, "dormire") || strings.Contains(lower, "buonanotte") || strings.Contains(lower, "esco") || strings.Contains(lower, "sto uscendo") {
+		sceneName := "buonanotte"
+		if strings.Contains(lower, "esco") || strings.Contains(lower, "sto uscendo") {
+			sceneName = "fuori casa"
+		}
+		var actions []ActionExecuted
+		sceneDone := false
+		if scenes, err := s.resolveTargets(ctx, "scene", sceneName); err == nil && len(scenes) > 0 {
+			actions = append(actions, s.dispatchToAll(ctx, scenes[:1], "activate", nil)...)
+			sceneDone = allSucceeded(actions)
+		}
+		lights, _ := s.resolveTargets(ctx, "light", "")
+		lightActions := s.dispatchToAll(ctx, lights, "turn_off", nil)
+		actions = append(actions, lightActions...)
+		if len(actions) == 0 {
+			return resp("Non trovo né una scena reale né luci disponibili: non ho eseguito nulla.", nil)
+		}
+		parts := []string{}
+		if sceneDone {
+			parts = append(parts, "scena attivata")
 		} else {
-			replyText = "La temperatura media rilevata in casa è di 21.5°C."
+			parts = append(parts, "nessuna scena corrispondente trovata")
 		}
-	} else if strings.Contains(lower, "freddo") {
-		targetTRV := "climate.termostato"
-		if matchedRoom != "" {
-			targetTRV = "climate." + matchedRoom
+		parts = append(parts, fmt.Sprintf("spegnimento inviato a %d luci", len(lightActions)))
+		greeting := "Buonanotte! "
+		if sceneName != "buonanotte" {
+			greeting = "A presto! "
 		}
-		params := map[string]any{"temperature_delta": 1.0}
-		s.dispatchCommand(ctx, targetTRV, "increase_temperature", params)
-		actions = append(actions, ActionExecuted{
-			EntityKey: targetTRV,
-			Service:   "increase_temperature",
-			Params:    params,
-			Success:   true,
-			Message:   "Alzato il termostato di 1°C per riscaldare la stanza",
-		})
-		roomDesc := "in casa"
-		if matchedRoom != "" {
-			roomDesc = "in " + matchedRoom
-		}
-		replyText = fmt.Sprintf("Ho alzato di 1°C il termostato %s per riscaldare l'ambiente.", roomDesc)
-	} else if strings.Contains(lower, "caldo") && !strings.Contains(lower, "scald") {
-		targetTRV := "climate.termostato"
-		if matchedRoom != "" {
-			targetTRV = "climate." + matchedRoom
-		}
-		params := map[string]any{"temperature_delta": -1.0}
-		s.dispatchCommand(ctx, targetTRV, "decrease_temperature", params)
-		actions = append(actions, ActionExecuted{
-			EntityKey: targetTRV,
-			Service:   "decrease_temperature",
-			Params:    params,
-			Success:   true,
-			Message:   "Abbassato il termostato di 1°C per rinfrescare la stanza",
-		})
-		roomDesc := "in casa"
-		if matchedRoom != "" {
-			roomDesc = "in " + matchedRoom
-		}
-		replyText = fmt.Sprintf("Ho abbassato di 1°C il termostato %s per rinfrescare l'ambiente.", roomDesc)
-	} else if strings.Contains(lower, "dormire") || strings.Contains(lower, "buonanotte") {
-		s.dispatchCommand(ctx, "scene.buonanotte", "activate_scene", nil)
-		s.dispatchCommand(ctx, "group.all_lights", "turn_off", nil)
-		actions = append(actions, ActionExecuted{
-			EntityKey: "scene.buonanotte",
-			Service:   "activate_scene",
-			Success:   true,
-			Message:   "Attivata routine notte, spente luci e verificato il perimetro",
-		})
-		replyText = "Buonanotte! Ho attivato la scena notte, spento tutte le luci e verificato il perimetro di sicurezza."
-	} else if strings.Contains(lower, "esco") || strings.Contains(lower, "sto uscendo") {
-		s.dispatchCommand(ctx, "scene.fuori_casa", "activate_scene", nil)
-		s.dispatchCommand(ctx, "group.all_lights", "turn_off", nil)
-		actions = append(actions, ActionExecuted{
-			EntityKey: "scene.fuori_casa",
-			Service:   "activate_scene",
-			Success:   true,
-			Message:   "Impostata modalità fuori casa",
-		})
-		replyText = "A presto! Ho impostato la casa su modalità fuori casa e spento i dispositivi attivi."
-	} else if strings.Contains(lower, "allarme") {
+		return resp(greeting+strings.Join(parts, "; ")+". Non ho verificato il perimetro di sicurezza.", actions)
+	}
+	if strings.Contains(lower, "allarme") {
 		if strings.Contains(lower, "attiva") || strings.Contains(lower, "arma") {
-			replyText = "Per motivi di sicurezza, puoi armare l'allarme direttamente dal pannello o inserire il PIN a voce."
-		} else {
-			replyText = "L'allarme di sicurezza è attualmente operativo."
+			return resp("Per motivi di sicurezza, puoi armare l'allarme direttamente dal pannello o inserire il PIN a voce.", nil)
 		}
-	} else {
-		replyText = fmt.Sprintf("Ricevuto: '%s'. Tutti i sistemi della casa funzionano regolarmente.", prompt)
+		ents, err := s.listEntities(ctx, "alarm_control_panel")
+		if err != nil || len(ents) == 0 {
+			return resp("Non ho nessuna centrale di allarme reale da cui leggere lo stato.", nil)
+		}
+		return resp(fmt.Sprintf("Stato allarme rilevato: %s.", ents[0].State), nil)
 	}
-
-	return &ChatResponse{
-		UserPrompt:      prompt,
-		ResponseText:    replyText,
-		ActionsExecuted: actions,
-		EngineUsed:      "local_heuristic",
-	}
+	return resp("Non ho capito un comando eseguibile, quindi non ho eseguito nulla.", nil)
 }
 
-func (s *Service) dispatchCommand(ctx context.Context, entityKey, service string, params map[string]any) {
-	if s.bus != nil {
-		_ = s.bus.Publish(ctx, events.Event{
+func (s *Service) dispatchCommand(ctx context.Context, entityKey, service string, params map[string]any) error {
+	if s.bus == nil {
+		return fmt.Errorf("assistant: event bus not configured")
+	}
+	{
+		return s.bus.Publish(ctx, events.Event{
 			ID:         uuid.NewString(),
 			Type:       events.CommandRequested,
 			OccurredAt: time.Now().UTC(),
@@ -644,9 +789,6 @@ func (s *Service) RegisterSatellite(sat VoiceSatellite) VoiceSatellite {
 	if sat.ID == "" {
 		sat.ID = "sat_" + uuid.NewString()[:8]
 	}
-	if sat.WakeWord == "" {
-		sat.WakeWord = "Ehi Domus"
-	}
 	if sat.Status == "" {
 		sat.Status = "online"
 	}
@@ -654,8 +796,6 @@ func (s *Service) RegisterSatellite(sat VoiceSatellite) VoiceSatellite {
 	s.satellites[sat.ID] = &sat
 	return sat
 }
-
-
 
 // VoiceSatelliteConfig is the small, non-secret portion of a room satellite
 // that can be provisioned through DOMUS_VOICE_SATELLITES_JSON.
@@ -670,23 +810,41 @@ type VoiceSatelliteConfig struct {
 // Configuration is kept in the service process and is reloaded on restart.
 func (s *Service) ConfigureSatellitesJSON(raw string) error {
 	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "[]" { return nil }
-	if len(raw) > 16<<10 { return fmt.Errorf("assistant: voice satellite configuration exceeds 16 KiB") }
+	if raw == "" || raw == "[]" {
+		return nil
+	}
+	if len(raw) > 16<<10 {
+		return fmt.Errorf("assistant: voice satellite configuration exceeds 16 KiB")
+	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var configs []VoiceSatelliteConfig
-	if err := decoder.Decode(&configs); err != nil { return fmt.Errorf("assistant: parse voice satellite configuration: %w", err) }
+	if err := decoder.Decode(&configs); err != nil {
+		return fmt.Errorf("assistant: parse voice satellite configuration: %w", err)
+	}
 	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF { return fmt.Errorf("assistant: voice satellite configuration has trailing JSON data") }
-	if len(configs) > 32 { return fmt.Errorf("assistant: at most 32 voice satellites can be configured") }
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return fmt.Errorf("assistant: voice satellite configuration has trailing JSON data")
+	}
+	if len(configs) > 32 {
+		return fmt.Errorf("assistant: at most 32 voice satellites can be configured")
+	}
 
 	idPattern := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	seen := make(map[string]struct{}, len(configs))
 	for _, cfg := range configs {
-		if !idPattern.MatchString(cfg.ID) { return fmt.Errorf("assistant: invalid voice satellite ID %q", cfg.ID) }
-		if strings.TrimSpace(cfg.Name) == "" || len(cfg.Name) > 128 { return fmt.Errorf("assistant: satellite %q requires a name up to 128 bytes", cfg.ID) }
-		if strings.TrimSpace(cfg.AreaName) == "" || len(cfg.AreaName) > 128 { return fmt.Errorf("assistant: satellite %q requires an area_name up to 128 bytes", cfg.ID) }
-		if _, duplicate := seen[cfg.ID]; duplicate { return fmt.Errorf("assistant: duplicate voice satellite ID %q", cfg.ID) }
+		if !idPattern.MatchString(cfg.ID) {
+			return fmt.Errorf("assistant: invalid voice satellite ID %q", cfg.ID)
+		}
+		if strings.TrimSpace(cfg.Name) == "" || len(cfg.Name) > 128 {
+			return fmt.Errorf("assistant: satellite %q requires a name up to 128 bytes", cfg.ID)
+		}
+		if strings.TrimSpace(cfg.AreaName) == "" || len(cfg.AreaName) > 128 {
+			return fmt.Errorf("assistant: satellite %q requires an area_name up to 128 bytes", cfg.ID)
+		}
+		if _, duplicate := seen[cfg.ID]; duplicate {
+			return fmt.Errorf("assistant: duplicate voice satellite ID %q", cfg.ID)
+		}
 		seen[cfg.ID] = struct{}{}
 	}
 	for _, cfg := range configs {

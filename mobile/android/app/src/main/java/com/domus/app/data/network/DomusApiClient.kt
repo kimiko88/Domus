@@ -588,7 +588,7 @@ class DomusApiClient(
             if (!token.isNullOrBlank()) reqBuilder.addHeader("Authorization", "Bearer $token")
             client.newCall(reqBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext Result.success(AutomationRule.sampleRules)
+                    return@withContext Result.failure(IOException("Errore fetch automazioni: HTTP ${response.code}"))
                 }
                 val bodyStr = response.body?.string() ?: "{}"
                 val res = try {
@@ -597,13 +597,13 @@ class DomusApiClient(
                     try {
                         json.decodeFromString<List<AutomationRule>>(bodyStr)
                     } catch (e2: Exception) {
-                        AutomationRule.sampleRules
+                        return@withContext Result.failure(e2)
                     }
                 }
-                Result.success(if (res.isEmpty()) AutomationRule.sampleRules else res)
+                Result.success(res)
             }
         } catch (e: Exception) {
-            Result.success(AutomationRule.sampleRules)
+            Result.failure(e)
         }
     }
 
@@ -677,7 +677,7 @@ class DomusApiClient(
             if (!token.isNullOrBlank()) reqBuilder.addHeader("Authorization", "Bearer $token")
             client.newCall(reqBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext Result.success(TimelineEvent.sampleTimeline)
+                    return@withContext Result.failure(IOException("Errore fetch logbook: HTTP ${response.code}"))
                 }
                 val bodyStr = response.body?.string() ?: "{}"
                 val entries = try {
@@ -686,13 +686,13 @@ class DomusApiClient(
                     try {
                         json.decodeFromString<List<TimelineEvent>>(bodyStr)
                     } catch (e2: Exception) {
-                        TimelineEvent.sampleTimeline
+                        return@withContext Result.failure(e2)
                     }
                 }
-                Result.success(if (entries.isEmpty()) TimelineEvent.sampleTimeline else entries)
+                Result.success(entries)
             }
         } catch (e: Exception) {
-            Result.success(TimelineEvent.sampleTimeline)
+            Result.failure(e)
         }
     }
 
@@ -705,14 +705,14 @@ class DomusApiClient(
             if (!token.isNullOrBlank()) reqBuilder.addHeader("Authorization", "Bearer $token")
             client.newCall(reqBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext Result.success(MeshTopologyDto())
+                    return@withContext Result.failure(IOException("Errore fetch mesh: HTTP ${response.code}"))
                 }
                 val bodyStr = response.body?.string() ?: "{}"
                 val top = json.decodeFromString<MeshTopologyDto>(bodyStr)
                 Result.success(top)
             }
         } catch (e: Exception) {
-            Result.success(MeshTopologyDto())
+            Result.failure(e)
         }
     }
 
