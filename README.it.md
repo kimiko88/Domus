@@ -33,6 +33,20 @@ Docker Compose:
 
 Apri http://localhost:8080. Per lo sviluppo locale servono Go 1.23+ e Node.js 20+: avvia make run per il backend e, in web, npm install e npm run dev per il frontend.
 
+## Configurazione e precedenza delle sorgenti
+
+Domus compone la configurazione in questo ordine, dal valore meno prioritario al più prioritario:
+
+1. valori predefiniti incorporati;
+2. chiavi presenti nel file TOML indicato con `-config`;
+3. variabili d'ambiente riconosciute con prefisso `DOMUS_*`.
+
+Una variabile d'ambiente non vuota prevale quindi sulla corrispondente chiave TOML. Se non è impostata (o è vuota), resta valido il valore proveniente dal TOML o, in sua assenza, il valore predefinito. Dopo la composizione, Domus applica la stessa validazione semantica all'intera configurazione, indipendentemente dalla sorgente: un valore non valido impedisce l'avvio e non viene ignorato.
+
+Le durate usano la sintassi Go, ad esempio `168h` (7 giorni) o `720h` (30 giorni). `auth.session_ttl` non può superare 720 ore: ad esempio `DOMUS_AUTH_SESSION_TTL=4320h` viene rifiutata anche se il TOML contiene un valore valido. Le variabili possono essere fornite tramite il file d'ambiente caricato da systemd (ad esempio `/etc/domus/domus.env`) oppure dall'ambiente del processo.
+
+All'avvio, il log strutturato riporta `config_source_precedence` e i nomi delle variabili `DOMUS_*` effettivamente applicate in `config_env_overrides`. Per sicurezza vengono registrati solo i nomi, mai i valori: token e credenziali non vengono esposti.
+
 ## Raccolte numerose e pianificazione dei pasti
 
 Ricettario, Dispensa, Farmaci, Spese, Faccende e Audit caricano pagine limitate. Puoi scegliere 10, 25 o 100 righe; ricerca e filtri supportati vengono applicati lato server. Il pianificatore non carica l'intero ricettario all'apertura: cerca dopo almeno due caratteri, attende 250 ms dall'ultima digitazione e mostra al massimo dieci risultati. Su smartphone la griglia ricette passa a una colonna e i pulsanti delle schede vengono impilati.
