@@ -45,7 +45,7 @@ Una variabile d'ambiente non vuota prevale quindi sulla corrispondente chiave TO
 
 Le durate usano la sintassi Go, ad esempio `168h` (7 giorni) o `720h` (30 giorni). `auth.session_ttl` non può superare 720 ore: ad esempio `DOMUS_AUTH_SESSION_TTL=4320h` viene rifiutata anche se il TOML contiene un valore valido. Le variabili possono essere fornite tramite il file d'ambiente caricato da systemd (ad esempio `/etc/domus/domus.env`) oppure dall'ambiente del processo.
 
-All'avvio, il log strutturato riporta `config_source_precedence` e i nomi delle variabili `DOMUS_*` effettivamente applicate in `config_env_overrides`. Per sicurezza vengono registrati solo i nomi, mai i valori: token e credenziali non vengono esposti.
+All'avvio, il log strutturato riporta `config_toml_loaded`, `config_source_precedence` e i nomi delle variabili `DOMUS_*` effettivamente applicate in `config_env_overrides`. Per sicurezza vengono registrati solo i nomi, mai i valori: token e credenziali non vengono esposti.
 
 ## Raccolte numerose e pianificazione dei pasti
 
