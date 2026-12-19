@@ -64,13 +64,20 @@ describe('global PWA viewport and modal overflow guardrails', () => {
     expect(styles).toContain('max-height: calc(100dvh - max(12px, env(safe-area-inset-top))')
   })
 
-  it('removes the fixed mobile navigation while any modal is open', () => {
-    const appShell = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
-    expect(appShell).toContain('.mobile-bottom-nav')
-    expect(appShell).toContain('z-index:1100')
-    expect(styles).toContain(':root:has(.modal-backdrop) .mobile-bottom-nav')
-    expect(styles).toContain('display: none !important')
-    expect(styles).toContain('pointer-events: none !important')
+  it('covers the entire mobile viewport instead of leaving the bottom navigation strip exposed', () => {
+    expect(styles).toContain(':root:root .modal-backdrop')
+    expect(styles).toContain('position: fixed !important')
+    expect(styles).toContain('inset: 0 !important')
+    expect(styles).toContain('z-index: 1200 !important')
+    expect(styles).toContain('background: rgba(2, 6, 23, 0.84) !important')
+    expect(styles).not.toContain(':root:has(.modal-backdrop) .mobile-bottom-nav')
+  })
+
+  it('keeps modal surfaces opaque and action footers reachable on mobile', () => {
+    expect(styles).toContain('background: var(--modal-bg, var(--bg-surface, #111827)) !important')
+    expect(styles).toContain('position: sticky')
+    expect(styles).toContain('bottom: 0')
+    expect(styles).toContain('.modal-footer')
   })
 
   it('keeps modal title and close control visible while modal content scrolls', () => {
