@@ -12,9 +12,9 @@ import (
 	appweather "github.com/domus-hub/domus/internal/application/weather"
 	domclimate "github.com/domus-hub/domus/internal/domain/climate"
 	"github.com/domus-hub/domus/internal/domain/entity"
+	"github.com/domus-hub/domus/internal/domain/events"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/domus-hub/domus/internal/domain/events"
 )
 
 type mockPredictiveRepo struct {
@@ -101,7 +101,6 @@ func (m *mockPredictiveRepo) ListProfiles(ctx context.Context) ([]*domclimate.Th
 	return list, nil
 }
 
-
 type mockClimateEntityRepo struct {
 	items map[string]*entity.Entity
 }
@@ -111,16 +110,24 @@ func (m *mockClimateEntityRepo) Create(_ context.Context, item *entity.Entity) e
 	return nil
 }
 func (m *mockClimateEntityRepo) GetByID(_ context.Context, id string) (*entity.Entity, error) {
-	if item := m.items[id]; item != nil { return item, nil }
+	if item := m.items[id]; item != nil {
+		return item, nil
+	}
 	return nil, entity.ErrEntityNotFound
 }
 func (m *mockClimateEntityRepo) GetByKey(_ context.Context, key string) (*entity.Entity, error) {
-	for _, item := range m.items { if item.EntityKey == key { return item, nil } }
+	for _, item := range m.items {
+		if item.EntityKey == key {
+			return item, nil
+		}
+	}
 	return nil, entity.ErrEntityNotFound
 }
 func (m *mockClimateEntityRepo) List(_ context.Context, _ entity.ListFilter) ([]*entity.Entity, error) {
 	items := make([]*entity.Entity, 0, len(m.items))
-	for _, item := range m.items { items = append(items, item) }
+	for _, item := range m.items {
+		items = append(items, item)
+	}
 	return items, nil
 }
 func (m *mockClimateEntityRepo) Update(_ context.Context, item *entity.Entity) error {
@@ -129,7 +136,9 @@ func (m *mockClimateEntityRepo) Update(_ context.Context, item *entity.Entity) e
 }
 func (m *mockClimateEntityRepo) UpdateState(_ context.Context, id, state, attributes string, available bool, at time.Time) error {
 	item := m.items[id]
-	if item == nil { return entity.ErrEntityNotFound }
+	if item == nil {
+		return entity.ErrEntityNotFound
+	}
 	item.State, item.Attributes, item.Available, item.LastUpdatedAt = state, attributes, available, at
 	return nil
 }
@@ -338,7 +347,6 @@ func TestPredictiveService_ThermalProfileAndOptimalStartStop(t *testing.T) {
 	}
 }
 
-
 func TestPredictiveService_DoesNotDispatchWhenConfiguredTemperatureSensorIsUnavailable(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockPredictiveRepo()
@@ -505,7 +513,6 @@ func TestPredictiveService_RejectsNonClimateTarget(t *testing.T) {
 	assert.Empty(t, bus.published)
 }
 
-
 func TestPredictiveService_AppliesAwaySetpointWhenPresenceIsOff(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockPredictiveRepo()
@@ -538,7 +545,6 @@ func TestPredictiveService_AppliesAwaySetpointWhenPresenceIsOff(t *testing.T) {
 	assert.Equal(t, 16.5, eval.TargetTemp)
 	assert.Equal(t, 16.5, eval.CalculatedSetpoint)
 }
-
 
 func TestPredictiveService_UnknownWindowStateFailsClosed(t *testing.T) {
 	ctx := context.Background()
@@ -608,8 +614,6 @@ func TestPredictiveService_RejectsInvalidThermalTrainingSamples(t *testing.T) {
 		})
 	}
 }
-
-
 
 func TestPredictiveService_OptimalStartRequiresLiveTemperatureSensor(t *testing.T) {
 	ctx := context.Background()

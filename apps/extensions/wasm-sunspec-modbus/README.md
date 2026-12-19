@@ -1,5 +1,7 @@
 # SunSpec Modbus RTU / RS485 Inverter & Heat Pump Driver (WASI)
 
+> **EXPERIMENTAL — not executable:** this is a source-only prototype. No `plugin.wasm` artifact is shipped and Domus has no WASM execution runtime, so it cannot run, classify, control, or protect anything. Do not rely on it for safety.
+
 Driver certificato e sandboxed per Domus per la comunicazione diretta con inverter fotovoltaici, contatori bidirezionali e pompe di calore su standard **SunSpec Alliance** via RS485 o Modbus TCP.
 
 ## Specifiche Tecniche

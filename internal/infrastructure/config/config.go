@@ -27,6 +27,7 @@ type Config struct {
 	Logging   LoggingConfig   `toml:"logging"`
 	Retention RetentionConfig `toml:"retention"`
 	Presence  PresenceConfig  `toml:"presence"`
+	Energy    EnergyConfig    `toml:"energy"`
 }
 
 // ─── Sub-configs ──────────────────────────────────────────────────────────────
@@ -45,11 +46,16 @@ type ServerConfig struct {
 
 // LANServerConfig enables a separate HTTPS listener for trusted home networks.
 type LANServerConfig struct {
-	Enabled     bool   `toml:"enabled"`
-	Host        string `toml:"host"`
-	Port        int    `toml:"port"`
+	Enabled bool   `toml:"enabled"`
+	Host    string `toml:"host"`
+	Port    int    `toml:"port"`
+	// TLSCertFile/TLSKeyFile may be empty: a persistent self-signed
+	// certificate is generated under data/tls/ (secure opt-in).
 	TLSCertFile string `toml:"tls_cert_file"`
 	TLSKeyFile  string `toml:"tls_key_file"`
+	// MDNSEnabled announces _domus._tcp (TLS port + cert fingerprint)
+	// for mobile discovery. Only honoured when Enabled. Default true.
+	MDNSEnabled bool `toml:"mdns_enabled"`
 }
 
 // Addr returns the LAN listener address.
@@ -86,6 +92,19 @@ type PresenceConfig struct {
 	HomeLongitude   float64 `toml:"home_longitude"`
 	GeofenceRadiusM float64 `toml:"geofence_radius_m"`
 	GeofenceEnabled bool    `toml:"geofence_enabled"`
+}
+
+// EnergyConfig configures load shedding. It is disabled by default and
+// stays disabled until a real meter entity and real priority loads are
+// named: the hub must never shed invented entity keys (audit C08).
+type EnergyConfig struct {
+	LoadSheddingEnabled          bool     `toml:"load_shedding_enabled"`
+	LoadSheddingMeterEntityKey   string   `toml:"load_shedding_meter_entity_key"`
+	LoadSheddingMaxPowerWatts    float64  `toml:"load_shedding_max_power_watts"`
+	LoadSheddingOverloadSeconds  int      `toml:"load_shedding_overload_seconds"`
+	LoadSheddingRecoveryWatts    float64  `toml:"load_shedding_recovery_watts"`
+	LoadSheddingRecoveryDelaySec int      `toml:"load_shedding_recovery_delay_seconds"`
+	LoadSheddingPriorityLoads    []string `toml:"load_shedding_priority_loads"`
 }
 
 // LoggingConfig controls structured logging output.
@@ -150,6 +169,9 @@ func Load(path string) (Config, error) {
 	if err := validateLANServerConfig(cfg.Server); err != nil {
 		return Config{}, err
 	}
+	if err := validateEnergyConfig(cfg.Energy); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
 }
 
@@ -160,7 +182,7 @@ func defaults() Config {
 			Host:         "0.0.0.0",
 			Port:         8080,
 			CookieSecure: false,
-			LAN:          LANServerConfig{Host: "0.0.0.0", Port: 8081},
+			LAN:          LANServerConfig{Host: "0.0.0.0", Port: 8081, MDNSEnabled: true},
 		},
 		Database: DatabaseConfig{
 			Path:          "./data/domus.db",
@@ -187,6 +209,13 @@ func defaults() Config {
 		Presence: PresenceConfig{
 			GeofenceRadiusM: 150,
 			GeofenceEnabled: false,
+		},
+		Energy: EnergyConfig{
+			LoadSheddingEnabled:          false,
+			LoadSheddingMaxPowerWatts:    3300,
+			LoadSheddingOverloadSeconds:  60,
+			LoadSheddingRecoveryWatts:    2500,
+			LoadSheddingRecoveryDelaySec: 120,
 		},
 	}
 }
@@ -243,8 +272,8 @@ func validateLANServerConfig(server ServerConfig) error {
 	if !server.CookieSecure {
 		return fmt.Errorf("server.cookie_secure must be true when the HTTPS LAN listener is enabled")
 	}
-	if lan.TLSCertFile == "" || lan.TLSKeyFile == "" {
-		return fmt.Errorf("server.lan.tls_cert_file and server.lan.tls_key_file are required when the LAN listener is enabled")
+	if (lan.TLSCertFile == "") != (lan.TLSKeyFile == "") {
+		return fmt.Errorf("server.lan.tls_cert_file and server.lan.tls_key_file must be set together, or both omitted for a generated self-signed certificate")
 	}
 	return nil
 }
@@ -264,6 +293,28 @@ func validatePresenceConfig(cfg PresenceConfig) error {
 	}
 	if math.IsNaN(cfg.GeofenceRadiusM) || math.IsInf(cfg.GeofenceRadiusM, 0) || cfg.GeofenceRadiusM <= 0 {
 		return fmt.Errorf("invalid presence geofence radius: must be a finite value greater than zero")
+	}
+	return nil
+}
+
+func validateEnergyConfig(cfg EnergyConfig) error {
+	if !cfg.LoadSheddingEnabled {
+		return nil
+	}
+	if strings.TrimSpace(cfg.LoadSheddingMeterEntityKey) == "" {
+		return fmt.Errorf("energy.load_shedding_meter_entity_key is required when load shedding is enabled")
+	}
+	if len(cfg.LoadSheddingPriorityLoads) == 0 {
+		return fmt.Errorf("energy.load_shedding_priority_loads must not be empty when load shedding is enabled")
+	}
+	if cfg.LoadSheddingMaxPowerWatts <= 0 || math.IsNaN(cfg.LoadSheddingMaxPowerWatts) {
+		return fmt.Errorf("energy.load_shedding_max_power_watts must be positive")
+	}
+	if cfg.LoadSheddingRecoveryWatts < 0 || cfg.LoadSheddingRecoveryWatts >= cfg.LoadSheddingMaxPowerWatts {
+		return fmt.Errorf("energy.load_shedding_recovery_watts must be below load_shedding_max_power_watts")
+	}
+	if cfg.LoadSheddingOverloadSeconds < 0 || cfg.LoadSheddingRecoveryDelaySec < 0 {
+		return fmt.Errorf("energy load shedding durations must not be negative")
 	}
 	return nil
 }
@@ -298,6 +349,11 @@ func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("DOMUS_LAN_TLS_KEY_FILE"); v != "" {
 		cfg.Server.LAN.TLSKeyFile = v
 	}
+	if v := os.Getenv("DOMUS_LAN_MDNS_ENABLED"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Server.LAN.MDNSEnabled = b
+		}
+	}
 	if v := os.Getenv("DOMUS_SERVER_COOKIE_SECURE"); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Server.CookieSecure = b
@@ -319,6 +375,32 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("DOMUS_LOG_FORMAT"); v != "" {
 		cfg.Logging.Format = v
+	}
+	if v := os.Getenv("DOMUS_LOAD_SHEDDING_ENABLED"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Energy.LoadSheddingEnabled = b
+		}
+	}
+	if v := os.Getenv("DOMUS_LOAD_SHEDDING_METER_ENTITY_KEY"); v != "" {
+		cfg.Energy.LoadSheddingMeterEntityKey = v
+	}
+	if v := os.Getenv("DOMUS_LOAD_SHEDDING_PRIORITY_LOADS"); v != "" {
+		cfg.Energy.LoadSheddingPriorityLoads = nil
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				cfg.Energy.LoadSheddingPriorityLoads = append(cfg.Energy.LoadSheddingPriorityLoads, part)
+			}
+		}
+	}
+	if v := os.Getenv("DOMUS_LOAD_SHEDDING_MAX_POWER_WATTS"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			cfg.Energy.LoadSheddingMaxPowerWatts = f
+		}
+	}
+	if v := os.Getenv("DOMUS_LOAD_SHEDDING_RECOVERY_WATTS"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			cfg.Energy.LoadSheddingRecoveryWatts = f
+		}
 	}
 
 	if v := os.Getenv("DOMUS_SETUP_TOKEN"); v != "" {

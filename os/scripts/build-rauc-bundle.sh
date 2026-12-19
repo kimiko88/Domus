@@ -77,6 +77,16 @@ if [ -z "${ROOTFS_IMG}" ]; then
     fi
 fi
 
+case "${CERT_FILE}" in
+    *development*)
+        if [ "${DOMUS_ALLOW_DEV_RAUC_CERT:-}" != "1" ]; then
+            echo "ERROR: refusing to sign with the development certificate by default." >&2
+            echo "Pass --cert/--key for a release signer, or set DOMUS_ALLOW_DEV_RAUC_CERT=1 for a development bundle." >&2
+            exit 1
+        fi
+        echo "WARNING: signing with DEVELOPMENT certificate" >&2
+        ;;
+esac
 if [ ! -f "${CERT_FILE}" ] || [ ! -f "${KEY_FILE}" ]; then
     echo "ERROR: Signing certificate or key not found."
     echo "Run ./os/scripts/generate-rauc-keys.sh to generate development certificates."

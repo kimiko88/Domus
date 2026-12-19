@@ -47,7 +47,7 @@ func TestHomeKit_BridgeFailsClosedButMappingRemainsTestable(t *testing.T) {
 	case cmdEvt := <-cmdCh:
 		payload := cmdEvt.Payload.(map[string]any)
 		assert.Equal(t, "light.kitchen", payload["entity_key"])
-		assert.Equal(t, "turn_on", payload["command"])
+		assert.Equal(t, "turn_on", payload["service"])
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for the HomeKit mapping command")
 	}

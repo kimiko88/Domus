@@ -1,4 +1,9 @@
-// Package wasm provides a sandboxed WebAssembly plugin runner for Domus without Docker.
+// Package wasm inspects WebAssembly plugin modules for Domus.
+//
+// There is currently NO WASM execution engine in Domus: modules can be
+// parsed and capability-checked, but they are never executed. SandboxRuntime
+// therefore fails closed on Start/DispatchEvent instead of pretending a
+// hook ran (audit M5/SEC-23).
 package wasm
 
 import (
@@ -8,18 +13,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/domus-hub/domus/internal/domain/events"
 )
 
 var (
-	ErrInvalidWasmMagic = errors.New("wasm: invalid binary magic number")
-	ErrInvalidWasmVer   = errors.New("wasm: unsupported wasm version")
-	ErrExecutionDenied  = errors.New("wasm: capability violation")
+	ErrInvalidWasmMagic   = errors.New("wasm: invalid binary magic number")
+	ErrInvalidWasmVer     = errors.New("wasm: unsupported wasm version")
+	ErrExecutionDenied    = errors.New("wasm: capability violation")
+	ErrRuntimeUnavailable = errors.New("wasm: no WASM execution runtime is available in Domus; plugin was not executed")
 )
 
 // WasmMagic is the 4-byte header of all WebAssembly binaries ("\x00asm").
@@ -274,7 +278,7 @@ func NewSandboxRuntime(pluginID string, wasmData []byte, capabilities []string, 
 		header:       hdr,
 		capabilities: caps,
 		bus:          bus,
-		active:       true,
+		active:       false,                 // never executed: see ErrRuntimeUnavailable
 		memoryBuffer: make([]byte, 64*1024), // Initial 64KB isolated linear memory page
 	}
 
@@ -309,12 +313,9 @@ func (s *SandboxRuntime) Type() string {
 	return "wasm_plugin"
 }
 
-// Start activates the sandboxed runtime (plugins.Adapter).
+// Start fails closed: there is no execution engine to start.
 func (s *SandboxRuntime) Start(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.active = true
-	return nil
+	return ErrRuntimeUnavailable
 }
 
 // Stop safely deactivates the sandboxed runtime and frees resources (plugins.Adapter).
@@ -330,7 +331,7 @@ func (s *SandboxRuntime) HealthCheck(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.active {
-		return errors.New("wasm: plugin runtime is stopped")
+		return ErrRuntimeUnavailable
 	}
 	return nil
 }
@@ -345,10 +346,6 @@ func (s *SandboxRuntime) DispatchEvent(ctx context.Context, e events.Event) erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if !s.active {
-		return nil
-	}
-
 	if !s.capabilities["events:read"] {
 		return fmt.Errorf("%w: plugin %s cannot read events", ErrExecutionDenied, s.pluginID)
 	}
@@ -356,20 +353,15 @@ func (s *SandboxRuntime) DispatchEvent(ctx context.Context, e events.Event) erro
 	if !s.header.HasEventHook {
 		return nil
 	}
-
-	slog.Debug("wasm sandbox executing hook", "plugin_id", s.pluginID, "event_type", e.Type)
-	return nil
+	// The hook exists but nothing can execute it: say so, never fake success.
+	return ErrRuntimeUnavailable
 }
 
-// PublishFromHost allows the sandbox to emit an event if it has "events:write" capability.
+// PublishFromHost refuses: a plugin that never runs cannot have produced
+// an event, so the host must not publish one in its name.
 func (s *SandboxRuntime) PublishFromHost(ctx context.Context, e events.Event) error {
 	if !s.capabilities["events:write"] {
 		return fmt.Errorf("%w: plugin %s cannot publish events", ErrExecutionDenied, s.pluginID)
 	}
-	if s.bus != nil {
-		e.Source = fmt.Sprintf("wasm:%s", s.pluginID)
-		e.OccurredAt = time.Now().UTC()
-		return s.bus.Publish(ctx, e)
-	}
-	return nil
+	return ErrRuntimeUnavailable
 }

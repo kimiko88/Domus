@@ -35,7 +35,7 @@ func FuzzParseCEMIFrame(f *testing.F) {
 	f.Add([]byte{})
 	f.Add([]byte{0x29})
 	f.Add([]byte{0x29, 0x00})
-	f.Add([]byte{0x29, 0x05, 0x00, 0x00}) // addInfo claims 5 bytes but truncated
+	f.Add([]byte{0x29, 0x05, 0x00, 0x00})                                           // addInfo claims 5 bytes but truncated
 	f.Add([]byte{0x29, 0x00, 0xBC, 0xE0, 0x11, 0x01, 0x08, 0x01, 0xFF, 0x00, 0x80}) // dataLen 255 but no payload
 
 	f.Fuzz(func(t *testing.T, data []byte) {

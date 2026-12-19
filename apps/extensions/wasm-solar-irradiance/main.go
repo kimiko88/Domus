@@ -46,8 +46,8 @@ func domus_forecast_pv_power(ptr unsafe.Pointer, size int) uint64 {
 	result := SolarForecastResult{
 		EstimatedPowerWatts: math.Max(0, estPower),
 		SolarElevationDeg:   math.Max(0, elevation*90.0),
-		ClearSkyIndex:       0.92,
-		ExpectedEnergyKwh:   req.NominalKwp * 4.8,
+		ClearSkyIndex:       0, // unknown: no weather/clear-sky model
+		ExpectedEnergyKwh:   0, // unknown: not integrated over the day
 	}
 
 	out, err := json.Marshal(result)

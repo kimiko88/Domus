@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -76,6 +78,14 @@ func run() int {
 
 	startedAt := time.Now()
 
+	// 2b. Roll back any restore that died mid-commit before opening the DB.
+	if cfg.Database.Path != ":memory:" {
+		if err := appbackup.RecoverInterruptedRestore(filepath.Dir(cfg.Database.Path)); err != nil {
+			slog.Error("interrupted restore recovery failed; refusing to start", "error", err)
+			return 1
+		}
+	}
+
 	// 3. Initialize SQLite dual database pool (writer & concurrent readers) & apply migrations
 	pool, err := sqlite.OpenDualPool(cfg.Database)
 	if err != nil {
@@ -93,6 +103,11 @@ func run() int {
 		return 1
 	}
 	slog.Info("database initialized and migrations up-to-date")
+	if verified, legacy, err := sqlite.NewAuditRepository(db).VerifyChain(context.Background()); err != nil {
+		slog.Error("AUDIT CHAIN VERIFICATION FAILED: audit history may have been tampered with", "error", err)
+	} else {
+		slog.Info("audit hash chain verified", "entries", verified, "legacy_unhashed", legacy)
+	}
 
 	// 4. Initialize Repositories and Application Services with Dual Pool
 	repos := sqlite.NewRepositoriesWithPool(pool)
@@ -146,6 +161,11 @@ func run() int {
 	bus := eventbus.NewMemoryBus(eventbus.Config{
 		BufferSize: 1024,
 		Workers:    4,
+		// Bounded backpressure: a burst waits briefly for queue space
+		// instead of dropping automation/alarm events instantly. Drops
+		// past the timeout are counted, dead-lettered and exposed on
+		// /api/v1/system/metrics (audit C06).
+		PublishTimeout: 250 * time.Millisecond,
 	})
 	defer bus.Close()
 
@@ -168,6 +188,7 @@ func run() int {
 				ConfigPath:    *configPath,
 				OutputDir:     backupOutputDir,
 				Passphrase:    backupPassphrase,
+				MasterKeyPath: masterKeyPath,
 				RetentionDays: backupConfig.RetentionDays,
 				Offsite:       &backupConfig.Destination,
 			}, bus, slog.Default())
@@ -276,14 +297,23 @@ func run() int {
 	sceneService := appscene.NewService(repos.Scenes, bus)
 
 	// 10. Initialize Energy Load Shedding & Multi-tier Presence
+	// Load shedding is opt-in via [energy] config: no meter entity and no
+	// priority loads are invented here (audit C08). Shed state persists
+	// next to the database so a restart can still restore shed loads.
 	energyCtrl := appenergy.NewController(appenergy.LoadSheddingConfig{
-		MaxPowerWatts:    3300.0,
-		OverloadDuration: 60,
-		RecoveryWatts:    2500.0,
-		RecoveryDelaySec: 120,
-		PriorityLoads:    []string{"switch.ev_charger", "switch.water_heater", "switch.dehumidifier"},
-		Enabled:          true,
-	}, bus)
+		MeterEntityKey:   cfg.Energy.LoadSheddingMeterEntityKey,
+		MaxPowerWatts:    cfg.Energy.LoadSheddingMaxPowerWatts,
+		OverloadDuration: cfg.Energy.LoadSheddingOverloadSeconds,
+		RecoveryWatts:    cfg.Energy.LoadSheddingRecoveryWatts,
+		RecoveryDelaySec: cfg.Energy.LoadSheddingRecoveryDelaySec,
+		PriorityLoads:    cfg.Energy.LoadSheddingPriorityLoads,
+		Enabled:          cfg.Energy.LoadSheddingEnabled,
+	}, bus).WithStateStore(appenergy.FileStateStore{
+		Path: filepath.Join(filepath.Dir(cfg.Database.Path), "load_shedding_state.json"),
+	})
+	if cfg.Energy.LoadSheddingEnabled {
+		slog.Info("load shedding enabled", "meter", cfg.Energy.LoadSheddingMeterEntityKey, "loads", cfg.Energy.LoadSheddingPriorityLoads)
+	}
 
 	homeGeofence := apppresence.HomeGeofence{
 		Latitude:  cfg.Presence.HomeLatitude,
@@ -358,6 +388,7 @@ func run() int {
 		serverpkg.WithAdvancedFeatures(energyCtrl, presenceSvc, sunEngine, commuteTracker),
 		serverpkg.WithSolarSystemConfig(cfg.Presence.HomeLatitude, cfg.Presence.HomeLongitude),
 		serverpkg.WithBackupScheduler(backupScheduler),
+		serverpkg.WithShareSecretKey(deriveShareKey(masterKey)),
 		serverpkg.WithOCPPController(ocppController, os.Getenv("DOMUS_OCPP_LISTEN_ADDR")),
 		serverpkg.WithWebSocket(wsHub),
 		serverpkg.WithWebPushService(webPushService),
@@ -447,4 +478,12 @@ func initLogger(cfg config.LoggingConfig) {
 	}
 
 	slog.SetDefault(slog.New(handler))
+}
+
+// deriveShareKey derives the dashboard share-token signing key from the
+// envelope master key with domain separation.
+func deriveShareKey(masterKey []byte) []byte {
+	mac := hmac.New(sha256.New, masterKey)
+	mac.Write([]byte("domus-share-token-v1"))
+	return mac.Sum(nil)
 }

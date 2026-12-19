@@ -28,28 +28,33 @@ func domus_handle_event(ptr unsafe.Pointer, size int) uint64 {
 
 //export domus_parse_market_prices
 func domus_parse_market_prices(ptr unsafe.Pointer, size int) uint64 {
-	day := MarketTariffsDay{
-		Zone:    "IT_PUN",
-		Date:    "2026-10-27",
-		Average: 0.115,
-		Hours: make([]HourlyTariff, 24),
+	// Only normalize prices actually supplied by the caller; never invent
+	// a synthetic tariff curve or a fixed date.
+	buf := unsafe.Slice((*byte)(ptr), size)
+	var day MarketTariffsDay
+	if err := json.Unmarshal(buf, &day); err != nil || len(day.Hours) == 0 {
+		return 0
 	}
-
-	for h := 0; h < 24; h++ {
-		price := 0.09 + float64((h-13)*(h-13))*0.001
-		day.Hours[h] = HourlyTariff{
-			Hour:        h,
-			PriceEurKwh: price,
-			IsCheapest:  h >= 12 && h <= 15,
-			IsPeak:      h >= 19 && h <= 21,
+	sum := 0.0
+	cheapest, peak := 0, 0
+	for i, h := range day.Hours {
+		sum += h.PriceEurKwh
+		if h.PriceEurKwh < day.Hours[cheapest].PriceEurKwh {
+			cheapest = i
+		}
+		if h.PriceEurKwh > day.Hours[peak].PriceEurKwh {
+			peak = i
 		}
 	}
-
+	day.Average = sum / float64(len(day.Hours))
+	for i := range day.Hours {
+		day.Hours[i].IsCheapest = i == cheapest
+		day.Hours[i].IsPeak = i == peak
+	}
 	out, err := json.Marshal(day)
 	if err != nil {
 		return 0
 	}
-
 	outPtr := uintptr(unsafe.Pointer(&out[0]))
 	return (uint64(outPtr) << 32) | uint64(len(out))
 }

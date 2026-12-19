@@ -10,10 +10,10 @@ import (
 const (
 	ServiceSearchReq           uint16 = 0x0201
 	ServiceSearchResp          uint16 = 0x0202
-	ServiceConnectReq          uint16 = 0x0209
-	ServiceConnectResp         uint16 = 0x020A
-	ServiceConnectionStateReq  uint16 = 0x020B
-	ServiceConnectionStateResp uint16 = 0x020C
+	ServiceConnectReq          uint16 = 0x0205
+	ServiceConnectResp         uint16 = 0x0206
+	ServiceConnectionStateReq  uint16 = 0x0207
+	ServiceConnectionStateResp uint16 = 0x0208
 	ServiceDisconnectReq       uint16 = 0x0209
 	ServiceDisconnectResp      uint16 = 0x020A
 	ServiceTunnellingReq       uint16 = 0x0420

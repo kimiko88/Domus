@@ -67,7 +67,7 @@ func TestLoadShedding_OverloadAndRecovery(t *testing.T) {
 		t.Errorf("expected CommandRequested event, got %v", cmdEvt.Type)
 	}
 	payload := cmdEvt.Payload.(map[string]any)
-	if payload["entity_key"] != "switch.ev_charger" || payload["command"] != "turn_off" {
+	if payload["entity_key"] != "switch.ev_charger" || payload["service"] != "turn_off" {
 		t.Errorf("expected turn_off on switch.ev_charger, got %v", payload)
 	}
 
@@ -94,7 +94,7 @@ func TestLoadShedding_OverloadAndRecovery(t *testing.T) {
 
 	restoreCmd := bus.events[2]
 	payloadRestore := restoreCmd.Payload.(map[string]any)
-	if payloadRestore["entity_key"] != "switch.ev_charger" || payloadRestore["command"] != "turn_on" {
+	if payloadRestore["entity_key"] != "switch.ev_charger" || payloadRestore["service"] != "turn_on" {
 		t.Errorf("expected turn_on on switch.ev_charger, got %v", payloadRestore)
 	}
 }

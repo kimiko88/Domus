@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { safeExternalUrl } from '../utils/safeUrl'
 import { useNotificationsStore } from '../stores/notifications'
 import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
@@ -719,7 +720,7 @@ onMounted(loadData)
           <div class="document-info"><span class="category-pill">{{ t('manuals.categories.' + item.category) }}</span><h3>{{ item.title }}</h3><p>{{ item.filename }}</p><small>{{ formatBytes(item.size_bytes) }} · {{ formatDate(item.created_at) }}</small>
             <small v-if="item.asset_id">{{ assetName(item.asset_id) }}<span v-if="assetPurchasedAt(item.asset_id)"> · {{ t('manuals.purchasedOn', { date: assetPurchasedAt(item.asset_id) }) }}</span></small>
             <small v-if="item.stored_size_bytes">{{ t('manuals.storage', { size: formatBytes(item.stored_size_bytes) }) }}{{ item.content_encoding === 'gzip' ? ' · ' + t('manuals.compressed') : '' }}</small>
-            <a v-if="item.source_url" class="source-link" :href="item.source_url" target="_blank" rel="noopener noreferrer">{{ t('manuals.originalPdf') }} <ExternalLink :size="13" /></a>
+            <a v-if="safeExternalUrl(item.source_url)" class="source-link" :href="safeExternalUrl(item.source_url)" target="_blank" rel="noopener noreferrer">{{ t('manuals.originalPdf') }} <ExternalLink :size="13" /></a>
           </div>
           <div class="document-actions">
             <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" @click="downloadDocument(item)"><Download :size="17" /></button>

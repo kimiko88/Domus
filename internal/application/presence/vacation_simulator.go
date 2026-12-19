@@ -18,13 +18,13 @@ import (
 )
 
 var (
-	ErrInvalidSimulatedAction = errors.New("presence: invalid vacation action")
+	ErrInvalidSimulatedAction   = errors.New("presence: invalid vacation action")
 	ErrVacationSimulatorStopped = errors.New("presence: vacation simulator is stopped")
 )
 
 const (
 	maxVacationJitterMinutes = 180
-	vacationExecutionGrace = 3 * time.Minute
+	vacationExecutionGrace   = 3 * time.Minute
 )
 
 // SimulatedAction defines a household habit that may be replayed while the home is unoccupied.
@@ -396,12 +396,15 @@ func publishVacationCommand(ctx context.Context, bus events.Bus, act SimulatedAc
 		Type:       events.CommandRequested,
 		OccurredAt: time.Now().UTC(),
 		Source:     "presence.vacation_simulator",
-		Payload: map[string]any{
-			"entity_id": act.EntityID,
-			"command":   act.Command,
+		// act.EntityID is validated to "domain.name" shape: it is the
+		// entity_key. Emit the canonical contract (audit C07).
+		Payload: events.CommandPayload{
+			EntityKey: act.EntityID,
+			Service:   act.Command,
+		}.Map(map[string]any{
 			"simulated": true,
 			"action_id": act.ID,
-		},
+		}),
 	})
 }
 

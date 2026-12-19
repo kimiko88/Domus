@@ -334,3 +334,37 @@ final class AdvancedCompanionFeaturesTests: XCTestCase {
     }
 }
 
+
+// Test-only fixtures (moved out of production sources: no sample data in the app).
+extension AutomationRule {
+    static let sampleRules: [AutomationRule]
+}
+
+extension TimelineEvent {
+    static let sampleTimeline: [TimelineEvent]
+}
+
+extension DomusUserAccount {
+    static let sampleAccounts: [DomusUserAccount]
+}
+
+extension MeshNodeDiagnostic {
+    static let sampleNodes: [MeshNodeDiagnostic]
+}
+
+extension DomusWidgetEntry {
+    static let sampleEntities: [WidgetEntitySummary] = [
+        WidgetEntitySummary(id: "light.living_room", name: "Salotto", domain: "light", isOn: true, icon: "lightbulb.fill", subtitle: "85%"),
+        WidgetEntitySummary(id: "switch.coffee", name: "Caffè", domain: "switch", isOn: false, icon: "powerplug.fill", subtitle: "Spenta"),
+        WidgetEntitySummary(id: "switch.gate", name: "Cancello", domain: "switch", isOn: false, icon: "door.left.hand.open", subtitle: "Chiuso"),
+        WidgetEntitySummary(id: "alarm.home", name: "Allarme", domain: "alarm", isOn: true, icon: "shield.fill", subtitle: "Armato")
+    ]
+
+    static let sample = DomusWidgetEntry(
+        date: Date(),
+        homeTemperature: 21.5,
+        activeDevicesCount: 3,
+        isAlarmArmed: true,
+        entities: sampleEntities
+    )
+}

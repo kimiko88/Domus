@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/json"
 	"unsafe"
 )
 
@@ -24,28 +23,10 @@ func domus_handle_event(ptr unsafe.Pointer, size int) uint64 {
 
 //export domus_decode_sunspec_frame
 func domus_decode_sunspec_frame(ptr unsafe.Pointer, size int) uint64 {
-	buf := unsafe.Slice((*byte)(ptr), size)
-	if len(buf) < 8 {
-		return 0
-	}
-
-	// Example parsing of SunSpec Common Model & Inverter float/int16 registers
-	telemetry := InverterTelemetry{
-		ACPowerWatts:   4250.0,
-		FrequencyHz:    50.02,
-		TotalEnergyKWh: 14850.5,
-		OperatingState: "MPPT",
-		DCPowerWatts:   4380.0,
-		CabinetTempC:   41.2,
-	}
-
-	out, err := json.Marshal(telemetry)
-	if err != nil {
-		return 0
-	}
-
-	outPtr := uintptr(unsafe.Pointer(&out[0]))
-	return (uint64(outPtr) << 32) | uint64(len(out))
+	// No decoder is implemented in this prototype: return no result
+	// instead of fabricated telemetry.
+	_ = unsafe.Slice((*byte)(ptr), size)
+	return 0
 }
 
 func main() {}

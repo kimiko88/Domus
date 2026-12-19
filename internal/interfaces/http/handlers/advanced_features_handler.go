@@ -201,7 +201,10 @@ func (h *AdvancedFeaturesHandler) UpdateLoadShedding(w http.ResponseWriter, r *h
 		return
 	}
 
-	h.energyCtrl.UpdateConfig(cfg)
+	if err := h.energyCtrl.UpdateConfig(cfg); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_CONFIG", err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, h.energyCtrl.GetStatus())
 }
 

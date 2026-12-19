@@ -165,6 +165,7 @@ func (h *DashboardHandler) Share(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":        token,
+		"jti":          payload.JTI,
 		"share_url":    "/share/" + token,
 		"expires_at":   payload.ExpiresAt,
 		"read_only":    payload.ReadOnly,
@@ -198,4 +199,21 @@ func (h *DashboardHandler) GetShared(w http.ResponseWriter, r *http.Request) {
 		"dashboard":  d,
 		"share_info": payload,
 	})
+}
+
+// RevokeShare handles POST /api/v1/dashboards/share/revoke (admin).
+// Body: {"token": "<share token>"}.
+func (h *DashboardHandler) RevokeShare(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Token == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_TOKEN", "token is required")
+		return
+	}
+	if err := h.svc.RevokeShareToken(r.Context(), req.Token); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_TOKEN", "share token is invalid or already expired")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": true})
 }

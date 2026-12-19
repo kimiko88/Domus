@@ -190,7 +190,8 @@ func TestKNX_AdapterLifecycle_InboundAndOutbound(t *testing.T) {
 	case ev := <-stateEvents:
 		assert.Equal(t, "knx", ev.Source)
 		pMap := ev.Payload.(map[string]any)
-		assert.Equal(t, "sensor.outdoor_temp", pMap["entity_id"])
+		assert.Equal(t, "sensor.outdoor_temp", pMap["entity_key"])
+		assert.NotEmpty(t, pMap["state"])
 		assert.InDelta(t, 18.5, pMap["new_state"], 0.1)
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("timed out waiting for knx inbound state event")
@@ -201,20 +202,44 @@ func TestKNX_AdapterLifecycle_InboundAndOutbound(t *testing.T) {
 		ID:         "cmd-knx-1",
 		Type:       events.CommandRequested,
 		OccurredAt: time.Now().UTC(),
-		Payload: map[string]any{
-			"entity_id": "light.corridor",
-			"service":   "turn_on",
-		},
+		Payload:    events.CommandPayload{EntityKey: "light.corridor", Service: "turn_on"}.Map(nil),
 	})
 	require.NoError(t, cmdErr)
 
-	time.Sleep(50 * time.Millisecond)
+	// Poll instead of a fixed sleep: bus dispatch is asynchronous and a
+	// 50ms sleep flakes under parallel package load.
+	require.Eventually(t, func() bool {
+		client.mu.Lock()
+		defer client.mu.Unlock()
+		for _, f := range client.sentFrames {
+			if f.APCI == 0x80 {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond)
 
 	client.mu.Lock()
-	require.Len(t, client.sentFrames, 1)
+	// Start issued GroupValueRead (APCI 0) for each state address, then the
+	// outbound command (APCI 0x80) must be the only write.
+	var writes []struct {
+		Dst  uint16
+		APCI uint16
+		Data []byte
+	}
+	reads := 0
+	for _, f := range client.sentFrames {
+		if f.APCI == 0 {
+			reads++
+		} else {
+			writes = append(writes, f)
+		}
+	}
+	assert.Equal(t, 2, reads, "initial GroupValueRead per state address")
+	require.Len(t, writes, 1)
 	expectedCmdAddr, _ := knx.ParseGroupAddress("1/1/1")
-	assert.Equal(t, expectedCmdAddr, client.sentFrames[0].Dst)
-	assert.Equal(t, byte(0x01), client.sentFrames[0].Data[0])
+	assert.Equal(t, expectedCmdAddr, writes[0].Dst)
+	assert.Equal(t, byte(0x01), writes[0].Data[0])
 	client.mu.Unlock()
 
 	// 3. Stop adapter

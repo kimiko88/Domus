@@ -9,7 +9,7 @@ Before=local-fs.target umount.target
 What=tmpfs
 Where=/tmp
 Type=tmpfs
-Options=mode=1777,strictatime,nosuid,nodev,size=256M
+Options=mode=1777,strictatime,nosuid,nodev,noexec,size=256M
 
 [Install]
 WantedBy=local-fs.target

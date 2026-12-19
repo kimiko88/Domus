@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { safeExternalUrl } from '../utils/safeUrl'
 import { apiClient } from '../api/client'
 import { useNotificationsStore } from '../stores/notifications'
 import {
@@ -781,7 +782,9 @@ async function configureXiaomiCloud() {
 async function authorizeXiaomiCloud() {
   try {
     const result = await apiClient.get<{ authorization_url: string }>('/api/v1/integrations/xiaomi-home/cloud/authorize')
-    window.open(result.authorization_url, '_blank', 'noopener,noreferrer')
+    const authUrl = safeExternalUrl(result.authorization_url)
+    if (!authUrl) throw new Error('Unsafe authorization URL')
+    window.open(authUrl, '_blank', 'noopener,noreferrer')
   } catch {
     notificationsStore.error(t('integrations.view.vendors.authError'), t('integrations.view.vendors.authErrorDesc'))
   }
@@ -942,7 +945,9 @@ async function configureImouLife() {
 async function authorizeImouLife() {
   try {
     const result = await apiClient.get<{ authorization_url: string }>('/api/v1/integrations/imou-life/authorize')
-    window.open(result.authorization_url, '_blank', 'noopener,noreferrer')
+    const authUrl = safeExternalUrl(result.authorization_url)
+    if (!authUrl) throw new Error('Unsafe authorization URL')
+    window.open(authUrl, '_blank', 'noopener,noreferrer')
   } catch {
     notificationsStore.error(t('integrations.view.vendors.authError'), t('integrations.view.vendors.authErrorDesc'))
   }
@@ -1435,9 +1440,10 @@ async function connectTuyaAccount() {
       '/api/v1/integrations/tuya-oauth/authorize',
       {}
     )
-    if (!result.authorization_url) throw new Error('Tuya did not return an authorization URL')
-    const popup = window.open(result.authorization_url, '_blank', 'noopener,noreferrer')
-    if (!popup) window.location.assign(result.authorization_url)
+    const authUrl = safeExternalUrl(result.authorization_url)
+    if (!authUrl) throw new Error('Tuya did not return a safe authorization URL')
+    const popup = window.open(authUrl, '_blank', 'noopener,noreferrer')
+    if (!popup) window.location.assign(authUrl)
   } catch {
     notificationsStore.error(t('integrations.view.messages.tuyaOAuthConnectErrorTitle'), t('integrations.view.messages.tuyaOAuthConnectErrorDesc'))
   } finally {

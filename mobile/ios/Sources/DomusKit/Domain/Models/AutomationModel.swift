@@ -239,7 +239,7 @@ public struct AutomationRule: Identifiable, Codable, Hashable, Sendable {
         case lastStatus = "last_status"
     }
 
-    public static let sampleRules: [AutomationRule] = [
+ = [
         AutomationRule(
             id: "auto.goodmorning",
             name: "Buongiorno e Riscaldamento",

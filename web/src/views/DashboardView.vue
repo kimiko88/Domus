@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { safeExternalUrl } from '../utils/safeUrl'
 import { useEntitiesStore } from '../stores/entities'
 import { useAreasStore } from '../stores/areas'
 import { useNotificationsStore } from '../stores/notifications'
@@ -590,7 +591,7 @@ function navigateToStore() {
 
           <div v-if="selectedPackage.repository_url" class="modal-repo-box">
             <a
-              :href="selectedPackage.repository_url"
+              :href="safeExternalUrl(selectedPackage.repository_url)"
               target="_blank"
               rel="noopener noreferrer"
               class="source-link"

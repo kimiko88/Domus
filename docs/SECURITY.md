@@ -87,3 +87,36 @@ port-forward the plain-HTTP listener to the internet.
 - The Docker Compose Mosquitto runs without authentication and is therefore
   bound to `127.0.0.1` only. To serve LAN devices, configure
   `password_file`/`acl_file` first and only then widen the bind.
+
+## LAN TLS + mDNS discovery (P1)
+
+- The primary listener remains plain HTTP for a trusted LAN/Tailscale
+  only. The secure opt-in is `[server.lan] enabled = true` plus
+  `cookie_secure = true`: with no cert paths a persistent self-signed
+  certificate is generated under `data/tls/` and its fingerprint logged.
+- While LAN TLS is enabled the hub announces `_domus._tcp` (TLS port,
+  TXT `fp=<sha256 fingerprint>`) for mobile discovery; set
+  `mdns_enabled = false` to silence it. The announcement is
+  unauthenticated — apps treat it as a hint and pin the fingerprint the
+  user confirms, never the TXT value alone.
+
+## Backup / restore (P1)
+
+- Archives include `master.key` and a SHA-256 manifest; embedding the key
+  in a plain (unencrypted) archive is refused unless explicitly allowed.
+- New encrypted archives use Argon2id (64 MiB, t=3, p=4) + AES-256-GCM;
+  legacy PBKDF2 archives remain restorable. Passphrases need ≥12 chars;
+  supply them via `DOMUS_BACKUP_PASSPHRASE` or `-passphrase-file`, not argv.
+- Restore validates everything in staging (hashes, SQLite
+  integrity_check, key format, member allowlist/limits) and commits
+  under a journal with rollback copies; an interrupted restore is rolled
+  back on the next start. Stop the hub before restoring.
+
+## Audit log (P1)
+
+- Entries are hash-chained (SHA-256 prev/entry hashes); retention purge
+  records a checkpoint anchor. The chain is verified at startup and any
+  tampering is logged as an error. Pre-chain legacy rows are counted as
+  unverifiable. This is tamper-evidence, not WORM immutability: an
+  attacker with DB write access can rewrite the whole chain, so ship
+  backups/logs off-box for stronger guarantees.

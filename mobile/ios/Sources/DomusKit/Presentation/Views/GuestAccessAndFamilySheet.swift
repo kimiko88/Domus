@@ -61,7 +61,7 @@ public struct DomusUserAccount: Identifiable, Sendable {
         self.expiresAt = expiresAt
     }
 
-    public static let sampleAccounts: [DomusUserAccount] = [
+ = [
         DomusUserAccount(
             id: "user.fabrizio",
             name: "Fabrizio (Tu)",

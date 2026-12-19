@@ -5,9 +5,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +20,7 @@ type SchedulerConfig struct {
 	Enabled       bool                `json:"enabled"`
 	Interval      time.Duration       `json:"interval"` // e.g. 24 * time.Hour
 	DBPath        string              `json:"db_path"`
+	MasterKeyPath string              `json:"master_key_path,omitempty"`
 	ConfigPath    string              `json:"config_path"`
 	OutputDir     string              `json:"output_dir"`
 	Passphrase    string              `json:"passphrase"` // AES-256-GCM encryption key
@@ -34,13 +35,13 @@ type Scheduler struct {
 	bus     events.Bus
 	logger  *slog.Logger
 
-	mu        sync.Mutex
-	runMu     sync.Mutex
-	cfgMu     sync.RWMutex
-	stopCh    chan struct{}
-	doneCh    chan struct{}
-	stopping  bool
-	wakeCh    chan struct{}
+	mu       sync.Mutex
+	runMu    sync.Mutex
+	cfgMu    sync.RWMutex
+	stopCh   chan struct{}
+	doneCh   chan struct{}
+	stopping bool
+	wakeCh   chan struct{}
 }
 
 // NewScheduler creates a backup Scheduler.
@@ -73,8 +74,12 @@ func (s *Scheduler) configSnapshot() SchedulerConfig {
 // Reconfigure changes the active schedule without restarting the HTTP server.
 // Required secrets and an offsite destination are checked before enabling it.
 func (s *Scheduler) Reconfigure(cfg SchedulerConfig) error {
-	if cfg.Interval <= 0 { cfg.Interval = 24 * time.Hour }
-	if cfg.RetentionDays <= 0 { cfg.RetentionDays = 7 }
+	if cfg.Interval <= 0 {
+		cfg.Interval = 24 * time.Hour
+	}
+	if cfg.RetentionDays <= 0 {
+		cfg.RetentionDays = 7
+	}
 	if cfg.Enabled {
 		if cfg.DBPath == "" || cfg.OutputDir == "" {
 			return fmt.Errorf("backup: database path and output directory are required")
@@ -89,7 +94,10 @@ func (s *Scheduler) Reconfigure(cfg SchedulerConfig) error {
 	s.cfgMu.Lock()
 	s.cfg = cfg
 	s.cfgMu.Unlock()
-	select { case s.wakeCh <- struct{}{}: default: }
+	select {
+	case s.wakeCh <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -126,6 +134,7 @@ func (s *Scheduler) RunOnce(ctx context.Context) (*CreateResult, error) {
 	s.logger.InfoContext(ctx, "executing scheduled backup run", "output_dir", cfg.OutputDir)
 	res, err := s.service.Create(CreateOptions{
 		DBPath: cfg.DBPath, ConfigPath: cfg.ConfigPath,
+		MasterKeyPath: cfg.MasterKeyPath, RequireMasterKey: cfg.MasterKeyPath != "",
 		OutputDir: cfg.OutputDir, Passphrase: cfg.Passphrase,
 	})
 	if err != nil {

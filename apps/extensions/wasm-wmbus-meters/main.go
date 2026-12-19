@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/json"
 	"unsafe"
 )
 
@@ -25,28 +24,10 @@ func domus_handle_event(ptr unsafe.Pointer, size int) uint64 {
 
 //export domus_decode_wmbus_telegram
 func domus_decode_wmbus_telegram(ptr unsafe.Pointer, size int) uint64 {
-	buf := unsafe.Slice((*byte)(ptr), size)
-	if len(buf) < 10 {
-		return 0
-	}
-
-	reading := MeterReading{
-		MeterID:       "KAM-68492011",
-		Medium:        "water",
-		TotalVolumeM3: 184.29,
-		CurrentFlowM3: 0.00,
-		BatteryYears:  11.5,
-		TamperAlarm:   false,
-		Manufacturer:  "KAM",
-	}
-
-	out, err := json.Marshal(reading)
-	if err != nil {
-		return 0
-	}
-
-	outPtr := uintptr(unsafe.Pointer(&out[0]))
-	return (uint64(outPtr) << 32) | uint64(len(out))
+	// No decoder is implemented in this prototype: return no result
+	// instead of fabricated telemetry.
+	_ = unsafe.Slice((*byte)(ptr), size)
+	return 0
 }
 
 func main() {}

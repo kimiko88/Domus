@@ -36,43 +36,6 @@ data class DomusUserAccount(
     var canViewCameras: Boolean = false,
     var expiresAtMillis: Long? = null
 ) {
-    companion object {
-        val sampleAccounts = listOf(
-            DomusUserAccount(
-                id = "user.fabrizio",
-                name = "Fabrizio (Tu)",
-                role = UserAccessRole.ADMIN,
-                allowedRooms = listOf("Tutte le stanze"),
-                canDisarmAlarm = true,
-                canViewCameras = true
-            ),
-            DomusUserAccount(
-                id = "user.elena",
-                name = "Elena",
-                role = UserAccessRole.FAMILY,
-                allowedRooms = listOf("Tutte le stanze"),
-                canDisarmAlarm = true,
-                canViewCameras = true
-            ),
-            DomusUserAccount(
-                id = "user.leo",
-                name = "Leo (Bambino)",
-                role = UserAccessRole.CHILD,
-                allowedRooms = listOf("Cameretta", "Salotto"),
-                canDisarmAlarm = false,
-                canViewCameras = false
-            ),
-            DomusUserAccount(
-                id = "user.guest_bnb",
-                name = "Ospite Weekend",
-                role = UserAccessRole.GUEST,
-                allowedRooms = listOf("Camera Ospiti", "Bagno Ospiti", "Salotto"),
-                canDisarmAlarm = false,
-                canViewCameras = false,
-                expiresAtMillis = System.currentTimeMillis() + 24 * 60 * 60 * 1000
-            )
-        )
-    }
 }
 
 @Serializable

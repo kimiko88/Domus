@@ -30,6 +30,7 @@ import (
 	appcloudassistant "github.com/domus-hub/domus/internal/application/cloud_assistant"
 	appdash "github.com/domus-hub/domus/internal/application/dashboard"
 	"github.com/domus-hub/domus/internal/application/energy"
+	appfailover "github.com/domus-hub/domus/internal/application/failover"
 	appfinance "github.com/domus-hub/domus/internal/application/finance"
 	apphelper "github.com/domus-hub/domus/internal/application/helper"
 	apphist "github.com/domus-hub/domus/internal/application/history"
@@ -61,6 +62,8 @@ import (
 	"github.com/domus-hub/domus/internal/domain/user"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
 	"github.com/domus-hub/domus/internal/infrastructure/crypto"
+	"github.com/domus-hub/domus/internal/infrastructure/lantls"
+	"github.com/domus-hub/domus/internal/infrastructure/mdnsannouncer"
 	mediadvr "github.com/domus-hub/domus/internal/infrastructure/media"
 	"github.com/domus-hub/domus/internal/infrastructure/network"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
@@ -130,6 +133,13 @@ func WithSolarSystemConfig(latitude, longitude float64) ServerOption {
 }
 
 // WithBackupScheduler attaches the encrypted remote backup scheduler.
+// WithShareSecretKey sets the persistent dashboard share-token signing
+// key (derived from the master key in main), so share links survive
+// restarts instead of using a per-process random key (SEC-16).
+func WithShareSecretKey(key []byte) ServerOption {
+	return func(s *Server) { s.shareSecretKey = key }
+}
+
 func WithBackupScheduler(scheduler *appbackup.Scheduler) ServerOption {
 	return func(s *Server) { s.backupScheduler = scheduler }
 }
@@ -183,6 +193,7 @@ type Server struct {
 	httpServer             *http.Server
 	listener               net.Listener
 	lanHTTPServer          *http.Server
+	mdnsAnnouncer          *mdnsannouncer.Announcer
 	lanListener            net.Listener
 	startedAt              time.Time
 	authService            *auth.Service
@@ -212,6 +223,7 @@ type Server struct {
 	predictiveCancel       context.CancelFunc
 	predictiveDone         chan struct{}
 	backupScheduler        *appbackup.Scheduler
+	shareSecretKey         []byte
 	backupCancel           context.CancelFunc
 	ocppController         *appocpp.Controller
 	ocppCentral            *appocpp.CentralSystem
@@ -747,6 +759,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 			if srv.repos != nil {
 				metricsH := handlers.NewSystemMetricsHandler(srv.startedAt, srv.repos, srv.wsHub, srv.mqttConnected)
+				if provider, ok := srv.bus.(handlers.BusMetricsProvider); ok {
+					metricsH.WithBusMetrics(provider)
+				}
 				sys.With(domusmw.RequireAuth(), domusmw.RequireRole(user.RoleAdmin)).Get("/metrics", metricsH.ServeHTTP)
 			}
 
@@ -835,6 +850,11 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 			brandSvc := appbrand.NewService(srv.repos.Devices, srv.repos.Entities, srv.repos.Integrations, srv.bus, nil)
 			if srv.repos.Cipher != nil {
 				brandSvc.WithSecretCipher(srv.repos.Cipher)
+			}
+			// Pairing must survive restart: rebuild command routing from
+			// persisted devices/entities (audit C09).
+			if _, err := brandSvc.RestorePairedDevices(context.Background()); err != nil {
+				slog.Warn("brand: restore paired devices incomplete", "error", err)
 			}
 
 			integrationH := handlers.NewIntegrationHandler(srv.repos.Integrations, srv.bus).WithBrandService(brandSvc)
@@ -1230,7 +1250,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				// Custom Widget Dashboards & Kiosk Mode
 				if srv.repos.Dashboards != nil {
-					dashService := appdash.NewService(srv.repos.Dashboards)
+					dashService := appdash.NewService(srv.repos.Dashboards).WithSecretKey(srv.shareSecretKey)
 					dashH := handlers.NewDashboardHandler(dashService)
 					domainRouter.Route("/dashboards", func(dRouter chi.Router) {
 						dRouter.Get("/", dashH.List)
@@ -1240,6 +1260,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						dRouter.With(domusmw.RequireRole(user.RoleAdmin)).Delete("/{id}", dashH.Delete)
 						dRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/{id}/default", dashH.SetDefault)
 						dRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/{id}/share", dashH.Share)
+						dRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/share/revoke", dashH.RevokeShare)
 					})
 					api.Get("/dashboards/shared/{token}", dashH.GetShared)
 				}
@@ -1343,7 +1364,21 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					VoiceModel:      strings.TrimSpace(os.Getenv("DOMUS_VOICE_MODEL")),
 				}, assistantSvc)
 
+				// HA base (heartbeat/lease/fencing) is opt-in via env; without
+				// peer+token+lease it stays disabled and fail-closed. VIP and
+				// WAL replication are not implemented and not claimed.
+				failoverSvc := appfailover.NewService(
+					strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_NODE_ID")),
+					appfailover.RoleStandby, "", srv.bus,
+				).WithHAConfig(appfailover.HAConfig{
+					PeerURL:   strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_PEER_URL")),
+					Token:     strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_HEARTBEAT_TOKEN")),
+					LeasePath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_LEASE_PATH")),
+				})
+				failoverSvc.Start(context.Background())
+
 				ecoH := handlers.NewEcosystemHandler(camSvc, tagSvc, notifMgr, calSvc, mediaSvc, weatherCli, meshSvc, otaSvc, storeSvc).
+					WithFailover(failoverSvc).
 					WithOTBRClient(appmesh.NewOTBRClient(strings.TrimSpace(os.Getenv("DOMUS_OTBR_URL")))).
 					WithLocalNVR(appcamera.NewLocalNVR(camSvc, srv.bus).WithRepository(srv.repos.NVR)).
 					WithBackupRepository(srv.repos.Backup).
@@ -1364,6 +1399,8 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					cRouter.Get("/", ecoH.ListCameras)
 					cRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/", ecoH.CreateCamera)
 					cRouter.Get("/nvr/status", ecoH.GetNVRStatus)
+					cRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/{id}/nvr/start", ecoH.StartNVRIngestion)
+					cRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/{id}/nvr/stop", ecoH.StopNVRIngestion)
 					cRouter.Get("/faces", ecoH.ListFamilyFaces)
 					cRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/faces", ecoH.RegisterFamilyFace)
 					cRouter.With(domusmw.RequireRole(user.RoleAdmin)).Delete("/faces/{id}", ecoH.DeleteFamilyFace)
@@ -1835,11 +1872,12 @@ func (s *Server) Start() error {
 	}
 	endpoints := []endpoint{{name: "primary", server: s.httpServer, listener: primary}}
 	if s.cfg.LAN.Enabled {
-		cert, certErr := tls.LoadX509KeyPair(s.cfg.LAN.TLSCertFile, s.cfg.LAN.TLSKeyFile)
+		cert, fingerprint, certErr := lantls.LoadOrCreate(s.cfg.LAN.TLSCertFile, s.cfg.LAN.TLSKeyFile)
 		if certErr != nil {
 			_ = primary.Close()
 			return fmt.Errorf("load LAN TLS certificate: %w", certErr)
 		}
+		slog.Info("LAN HTTPS certificate ready", "sha256_fingerprint", fingerprint)
 		lan, listenErr := net.Listen("tcp", s.cfg.LAN.Addr())
 		if listenErr != nil {
 			_ = primary.Close()
@@ -1848,6 +1886,15 @@ func (s *Server) Start() error {
 		s.lanListener = lan
 		tlsListener := tls.NewListener(lan, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 		endpoints = append(endpoints, endpoint{name: "LAN HTTPS", server: s.lanHTTPServer, listener: tlsListener})
+		if s.cfg.LAN.MDNSEnabled {
+			announcer, annErr := mdnsannouncer.Start(s.cfg.LAN.Port, fingerprint)
+			if annErr != nil {
+				slog.Warn("mDNS announcement unavailable; mobile discovery will need a manual address", "error", annErr)
+			} else {
+				s.mdnsAnnouncer = announcer
+				slog.Info("announcing _domus._tcp via mDNS", "port", s.cfg.LAN.Port)
+			}
+		}
 	}
 	if s.ocppHTTPServer != nil {
 		listener, listenErr := net.Listen("tcp", s.ocppHTTPServer.Addr)
@@ -1970,6 +2017,10 @@ func (s *Server) stopPredictiveClimateScheduler(ctx context.Context) {
 
 // Shutdown gracefully stops the HTTP server without interrupting active connections.
 func (s *Server) Shutdown(ctx context.Context) error {
+	if s.mdnsAnnouncer != nil {
+		s.mdnsAnnouncer.Stop()
+		s.mdnsAnnouncer = nil
+	}
 	s.stopPredictiveClimateScheduler(ctx)
 	if s.intelligence != nil {
 		s.intelligence.Close()

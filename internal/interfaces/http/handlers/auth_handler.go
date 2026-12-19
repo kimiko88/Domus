@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -182,15 +183,11 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 				h.writeJSON(w, http.StatusAccepted, map[string]any{"requires_2fa": true, "message": "Codice di verifica 2FA richiesto"})
 				return
 			}
-			validSecondFactor := auth.VerifyTOTP(twoFactorCfg.Secret, req.TwoFactorCode, time.Now().UTC())
-			if !validSecondFactor {
-				consumed, consumeErr := h.twoFactorRepo.ConsumeBackupCode(r.Context(), u.ID, req.TwoFactorCode)
-				if consumeErr != nil {
-					_ = h.authService.Logout(r.Context(), sess.ID)
-					h.writeError(w, http.StatusInternalServerError, "TWO_FACTOR_UNAVAILABLE", "impossibile verificare il codice di recupero")
-					return
-				}
-				validSecondFactor = consumed
+			validSecondFactor, verifyErr := h.verifySecondFactor(r.Context(), u.ID, twoFactorCfg, req.TwoFactorCode)
+			if verifyErr != nil {
+				_ = h.authService.Logout(r.Context(), sess.ID)
+				h.writeError(w, http.StatusInternalServerError, "TWO_FACTOR_UNAVAILABLE", "impossibile verificare il secondo fattore")
+				return
 			}
 			if !validSecondFactor {
 				_ = h.authService.Logout(r.Context(), sess.ID)
@@ -413,6 +410,21 @@ func (h *AuthHandler) Setup2FA(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusServiceUnavailable, "TWO_FACTOR_UNAVAILABLE", "servizio 2FA non disponibile")
 		return
 	}
+	// SEC-12: enrolling 2FA requires password re-authentication, so a
+	// stolen session alone cannot bind an attacker's authenticator.
+	var setupReq struct {
+		Password string `json:"password"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&setupReq)
+	validPassword, pwErr := h.authService.VerifyPassword(r.Context(), u.ID, setupReq.Password)
+	if pwErr != nil {
+		h.writeError(w, http.StatusInternalServerError, "REAUTHENTICATION_FAILED", "impossibile verificare la password")
+		return
+	}
+	if !validPassword {
+		h.writeError(w, http.StatusUnauthorized, "INVALID_PASSWORD", "password attuale non valida")
+		return
+	}
 	if existing, err := h.twoFactorRepo.Get(r.Context(), u.ID); err == nil && existing != nil && existing.IsEnabled {
 		h.writeError(w, http.StatusConflict, "TWO_FACTOR_ALREADY_ENABLED", "disattivare la 2FA con password e secondo fattore prima di configurarla nuovamente")
 		return
@@ -479,8 +491,13 @@ func (h *AuthHandler) VerifyAndEnable2FA(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if !auth.VerifyTOTP(cfg.Secret, req.Passcode, time.Now().UTC()) {
+	step, ok := auth.VerifyTOTPWithStep(cfg.Secret, req.Passcode, time.Now().UTC())
+	if !ok {
 		h.writeError(w, http.StatusBadRequest, "INVALID_PASSCODE", "codice non valido o scaduto")
+		return
+	}
+	if claimed, err := h.twoFactorRepo.ClaimTOTPStep(r.Context(), u.ID, step); err != nil || !claimed {
+		h.writeError(w, http.StatusBadRequest, "INVALID_PASSCODE", "codice già utilizzato")
 		return
 	}
 
@@ -531,14 +548,10 @@ func (h *AuthHandler) Disable2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cfgErr == nil && cfg != nil && cfg.IsEnabled {
-		validSecondFactor := auth.VerifyTOTP(cfg.Secret, req.TwoFactorCode, time.Now().UTC())
-		if !validSecondFactor {
-			consumed, consumeErr := h.twoFactorRepo.ConsumeBackupCode(r.Context(), u.ID, req.TwoFactorCode)
-			if consumeErr != nil {
-				h.writeError(w, http.StatusInternalServerError, "TWO_FACTOR_UNAVAILABLE", "impossibile verificare il codice di recupero")
-				return
-			}
-			validSecondFactor = consumed
+		validSecondFactor, verifyErr := h.verifySecondFactor(r.Context(), u.ID, cfg, req.TwoFactorCode)
+		if verifyErr != nil {
+			h.writeError(w, http.StatusInternalServerError, "TWO_FACTOR_UNAVAILABLE", "impossibile verificare il secondo fattore")
+			return
 		}
 		if !validSecondFactor {
 			h.writeError(w, http.StatusUnauthorized, "INVALID_2FA_CODE", "codice 2FA attuale non valido")
@@ -606,4 +619,13 @@ func generateRandomToken() string {
 		return ""
 	}
 	return hex.EncodeToString(b)
+}
+
+// verifySecondFactor checks a TOTP code with atomic anti-replay claim
+// (SEC-12), falling back to one-time backup codes.
+func (h *AuthHandler) verifySecondFactor(ctx context.Context, userID string, cfg *domauth.TwoFactorConfig, code string) (bool, error) {
+	if step, ok := auth.VerifyTOTPWithStep(cfg.Secret, code, time.Now().UTC()); ok {
+		return h.twoFactorRepo.ClaimTOTPStep(ctx, userID, step)
+	}
+	return h.twoFactorRepo.ConsumeBackupCode(ctx, userID, code)
 }

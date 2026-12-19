@@ -47,8 +47,10 @@ async function checkTwoFactorStatus() {
 }
 
 async function startTwoFactorSetup() {
+  const password = window.prompt(t('settings.promptPassword'))
+  if (password === null || !password.trim()) return
   try {
-    const res = await apiClient.post<any>('/api/v1/auth/2fa/setup', {})
+    const res = await apiClient.post<any>('/api/v1/auth/2fa/setup', { password })
     twoFactorData.value = {
       secret: res.secret,
       qr_url: res.qr_url,

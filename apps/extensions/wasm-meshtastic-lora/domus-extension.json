@@ -4,12 +4,12 @@
   "name": "Meshtastic & LoRa Off-Grid Emergency Beacon",
   "version": "1.0.0",
   "type": "wasm_plugin",
-  "tier": "community",
+  "tier": "experimental",
   "author": "OffGrid Mesh Community",
   "license": "GPL-3.0",
   "repository_url": "https://github.com/domus-community/wasm-meshtastic-lora",
   "homepage": "https://meshtastic.org",
-  "description": "Bridge radio LoRa (868/915 MHz) per reti mesh decentralizzate Meshtastic: invia allarmi critici della casa e riceve comandi di emergenza anche in caso di blackout totale della rete elettrica e cellulare.",
+  "description": "[EXPERIMENTAL, not executable in Domus: no plugin.wasm artifact and no WASM runtime] Bridge radio LoRa (868/915 MHz) per reti mesh decentralizzate Meshtastic: invia allarmi critici della casa e riceve comandi di emergenza anche in caso di blackout totale della rete elettrica e cellulare.",
   "entrypoint": "plugin.wasm",
   "capabilities": [
     "wasi:serial-port",
@@ -27,5 +27,6 @@
       "default": "DomusEmergency",
       "description": "Canale crittografato primario della rete mesh"
     }
-  }
+  },
+  "status": "experimental_not_executable"
 }

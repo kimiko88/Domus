@@ -68,25 +68,25 @@ class DashboardViewModel(
     val authSession: StateFlow<AuthSession> = _authSession.asStateFlow()
 
     // Automations state
-    private val _automations = MutableStateFlow<List<AutomationRule>>(AutomationRule.sampleRules)
+    private val _automations = MutableStateFlow<List<AutomationRule>>(emptyList())
     val automations: StateFlow<List<AutomationRule>> = _automations.asStateFlow()
 
     // Timeline / Logbook state
-    private val _timelineEvents = MutableStateFlow<List<TimelineEvent>>(TimelineEvent.sampleTimeline)
+    private val _timelineEvents = MutableStateFlow<List<TimelineEvent>>(emptyList())
     val timelineEvents: StateFlow<List<TimelineEvent>> = _timelineEvents.asStateFlow()
 
     // Mesh & Diagnostics state
-    private val _meshNodes = MutableStateFlow<List<MeshNodeDiagnostic>>(MeshNodeDiagnostic.sampleNodes)
+    private val _meshNodes = MutableStateFlow<List<MeshNodeDiagnostic>>(emptyList())
     val meshNodes: StateFlow<List<MeshNodeDiagnostic>> = _meshNodes.asStateFlow()
 
-    private val _systemHealth = MutableStateFlow<SystemHealthDto?>(SystemHealthDto())
+    private val _systemHealth = MutableStateFlow<SystemHealthDto?>(null)
     val systemHealth: StateFlow<SystemHealthDto?> = _systemHealth.asStateFlow()
 
-    private val _lanLatencyMs = MutableStateFlow(12)
+    private val _lanLatencyMs = MutableStateFlow(0) // 0 = not measured yet
     val lanLatencyMs: StateFlow<Int> = _lanLatencyMs.asStateFlow()
 
     // Family and Guests
-    private val _familyAccounts = MutableStateFlow<List<DomusUserAccount>>(DomusUserAccount.sampleAccounts)
+    private val _familyAccounts = MutableStateFlow<List<DomusUserAccount>>(emptyList())
     val familyAccounts: StateFlow<List<DomusUserAccount>> = _familyAccounts.asStateFlow()
 
     private val _familyInvites = MutableStateFlow<List<FamilyInviteDto>>(emptyList())
@@ -239,7 +239,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             val res = apiClient.fetchAutomations(getBaseUrl(), getToken())
             if (res.isSuccess) {
-                _automations.value = res.getOrDefault(AutomationRule.sampleRules)
+                _automations.value = res.getOrDefault(emptyList())
             }
         }
     }
@@ -249,9 +249,7 @@ class DashboardViewModel(
             val res = apiClient.createAutomation(getBaseUrl(), getToken(), rule)
             if (res.isSuccess) {
                 loadAutomations()
-            } else {
-                _automations.value = _automations.value + rule
-            }
+            } // on failure keep server state; never fake a local create
         }
     }
 
@@ -260,16 +258,16 @@ class DashboardViewModel(
             val res = apiClient.updateAutomation(getBaseUrl(), getToken(), rule.id, rule)
             if (res.isSuccess) {
                 loadAutomations()
-            } else {
-                _automations.value = _automations.value.map { if (it.id == rule.id) rule else it }
-            }
+            } // on failure keep server state; never fake a local update
         }
     }
 
     fun deleteAutomation(ruleId: String) {
         viewModelScope.launch {
-            apiClient.deleteAutomation(getBaseUrl(), getToken(), ruleId)
-            _automations.value = _automations.value.filterNot { it.id == ruleId }
+            val res = apiClient.deleteAutomation(getBaseUrl(), getToken(), ruleId)
+            if (res.isSuccess) {
+                _automations.value = _automations.value.filterNot { it.id == ruleId }
+            }
         }
     }
 
@@ -284,7 +282,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             val res = apiClient.fetchLogbook(getBaseUrl(), getToken(), 100)
             if (res.isSuccess) {
-                _timelineEvents.value = res.getOrDefault(TimelineEvent.sampleTimeline)
+                _timelineEvents.value = res.getOrDefault(emptyList())
             }
         }
     }
@@ -294,7 +292,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             val healthRes = apiClient.fetchSystemHealth(getBaseUrl(), getToken())
             if (healthRes.isSuccess) {
-                val (h, latency) = healthRes.getOrNull() ?: Pair(SystemHealthDto(), 12)
+                val (h, latency) = healthRes.getOrNull() ?: Pair(null, 0)
                 _systemHealth.value = h
                 _lanLatencyMs.value = latency
             }
@@ -302,20 +300,18 @@ class DashboardViewModel(
             val meshRes = apiClient.fetchMeshTopology(getBaseUrl(), getToken())
             if (meshRes.isSuccess) {
                 val nodesDto = meshRes.getOrNull()?.nodes ?: emptyList()
-                if (nodesDto.isNotEmpty()) {
-                    _meshNodes.value = nodesDto.map { dto ->
+                _meshNodes.value = nodesDto.map { dto ->
                         MeshNodeDiagnostic(
                             id = dto.id,
                             name = dto.name,
-                            room = "Casa",
+                            room = "",
                             protocolType = dto.protocolType,
                             lqi = dto.lqi,
-                            rssi = -60,
+                            rssi = null, // server does not report RSSI: unknown, not invented
                             batteryLevel = dto.battery,
                             isRouter = dto.type == "router" || dto.type == "coordinator"
                         )
                     }
-                }
             }
         }
     }
@@ -324,7 +320,7 @@ class DashboardViewModel(
     fun loadFamilyAndInvites() {
         viewModelScope.launch {
             val membersRes = apiClient.fetchFamilyMembers(getBaseUrl(), getToken())
-            if (membersRes.isSuccess && membersRes.getOrDefault(emptyList()).isNotEmpty()) {
+            if (membersRes.isSuccess) {
                 _familyAccounts.value = membersRes.getOrDefault(emptyList()).map { mem ->
                     DomusUserAccount(
                         id = mem.id,
@@ -374,8 +370,10 @@ class DashboardViewModel(
 
     fun revokeFamilyInvite(inviteId: String) {
         viewModelScope.launch {
-            apiClient.revokeFamilyInvite(getBaseUrl(), getToken(), inviteId)
-            _familyInvites.value = _familyInvites.value.filterNot { it.id == inviteId }
+            val res = apiClient.revokeFamilyInvite(getBaseUrl(), getToken(), inviteId)
+            if (res.isSuccess) {
+                _familyInvites.value = _familyInvites.value.filterNot { it.id == inviteId }
+            }
         }
     }
 

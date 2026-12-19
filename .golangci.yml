@@ -1,44 +1,35 @@
+# golangci-lint v2 configuration. The gate is correctness-focused and is
+# actually run in CI (the old v1 config never was). Style-only linters
+# (godot, revive, gocritic, unparam, whitespace, misspell — the latter
+# flags Italian UI strings) and `unused` (25 pre-existing findings incl.
+# WASM extension exports) are intentionally not gated yet.
+version: "2"
 run:
-  timeout: 3m
-  go: "1.23"
-
+  timeout: 5m
 linters:
-  default: false
+  default: none
   enable:
-    - errcheck       # checks for unchecked errors
-    - govet          # go vet checks
-    - staticcheck    # comprehensive static analysis
-    - unused         # finds unused code
-    - bodyclose      # HTTP response body must be closed
-    - godot          # checks that comments end with a period
-    - misspell       # spell-checker for comments and strings
-    - revive         # drop-in replacement for golint
-    - unconvert      # unnecessary type conversions
-    - unparam        # unused function parameters
-    - whitespace     # leading/trailing blank lines in blocks
-    - gocritic       # opinionated code style checks
-
-linters-settings:
-  revive:
+    - errcheck
+    - govet
+    - staticcheck
+    - bodyclose
+    - unconvert
+  settings:
+    errcheck:
+      # Deferred cleanup (Close/Remove/Rollback) is best-effort by
+      # design here; unchecked operational errors still fail.
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - os.Remove
+        - os.RemoveAll
+    staticcheck:
+      # SA* are bug checks; QF/S/ST are style suggestions.
+      checks: ["SA*"]
+  exclusions:
     rules:
-      - name: exported
-        severity: warning
-        disabled: false
-  godot:
-    scope: declarations
-    capital: false
-  gocritic:
-    disabled-checks:
-      - hugeParam     # allow large structs in function params for now
-
-issues:
-  exclude-rules:
-    # Allow fmt.Println in main and CLI
-    - path: cmd/
-      linters: [forbidigo]
-    # Test files: allow unkeyed struct literals and magic numbers
-    - path: _test\.go
-      linters: [gocritic, revive, unparam]
-    # Generated or wiring code
-    - path: main\.go
-      linters: [godot]
+      - path: _test\.go
+        linters: [errcheck, bodyclose, unconvert]
+      # Deferred cleanup errors are best-effort by design.
+      - text: "Error return value of `.*(Close|Rollback|RemoveAll)` is not checked"
+        linters: [errcheck]

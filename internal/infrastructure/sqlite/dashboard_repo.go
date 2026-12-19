@@ -178,3 +178,27 @@ func (r *DashboardRepository) SetDefault(ctx context.Context, id string) error {
 
 	return tx.Commit()
 }
+
+// RevokeShareToken records a share-token JTI as revoked until its expiry.
+func (r *DashboardRepository) RevokeShareToken(ctx context.Context, jti, dashboardID string, expiresAt time.Time) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO share_token_revocations (jti, dashboard_id, revoked_at, expires_at)
+		VALUES (?, ?, ?, ?) ON CONFLICT(jti) DO NOTHING`,
+		jti, dashboardID, time.Now().UTC().Format(time.RFC3339), expiresAt.UTC().Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("sqlite: revoke share token: %w", err)
+	}
+	return nil
+}
+
+// IsShareTokenRevoked reports whether a JTI was revoked.
+func (r *DashboardRepository) IsShareTokenRevoked(ctx context.Context, jti string) (bool, error) {
+	if jti == "" {
+		return false, nil
+	}
+	var n int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM share_token_revocations WHERE jti = ?`, jti).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: check share revocation: %w", err)
+	}
+	return n > 0, nil
+}

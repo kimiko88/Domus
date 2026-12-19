@@ -4,17 +4,16 @@
   "name": "SunSpec Modbus RTU / RS485 Inverter & Heat Pump Driver",
   "version": "1.0.0",
   "type": "wasm_plugin",
-  "tier": "verified",
+  "tier": "experimental",
   "author": "Domus Energy Labs",
   "license": "Apache-2.0",
   "repository_url": "https://github.com/domus-hub/extensions/tree/main/wasm-sunspec-modbus",
   "homepage": "https://domus-hub.org/extensions/sunspec-modbus",
-  "description": "Driver sandboxed WASI per inverter solari e pompe di calore conformi allo standard SunSpec Alliance (Fronius, SolarEdge, SMA, Huawei, Daikin) su linea seriale RS485 o Modbus TCP.",
+  "description": "[EXPERIMENTAL, not executable in Domus: no plugin.wasm artifact and no WASM runtime] Driver sandboxed WASI per inverter solari e pompe di calore conformi allo standard SunSpec Alliance (Fronius, SolarEdge, SMA, Huawei, Daikin) su linea seriale RS485 o Modbus TCP.",
   "entrypoint": "plugin.wasm",
   "capabilities": [
     "wasi:serial-port",
     "energy:read",
-    "energy:control",
     "events:write"
   ],
   "configuration": {
@@ -33,5 +32,6 @@
       "default": 1,
       "description": "Indirizzo Modbus Slave ID dell'inverter"
     }
-  }
+  },
+  "status": "experimental_not_executable"
 }

@@ -13,21 +13,21 @@ Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high
 - **Local-First Core**: Automations, state evaluation, MQTT communication, telemetry history, and dashboards run locally without Internet access.
 - **Ultra-Low Resource Footprint**: Written in pure Go with zero CGO dependencies; runs comfortably in ~20-30 MB RAM on Raspberry Pi 4 ARM64.
 - **Embedded SQLite in WAL Mode**: Fast concurrent telemetry reads and atomic writes with foreign key safety and zero external database services.
-- **In-Memory Event Bus**: Decoupled, typed domain events dispatched asynchronously through bounded worker pools with handler isolation.
+- **In-Memory Event Bus**: Decoupled, typed domain events dispatched asynchronously through bounded worker pools with handler isolation, bounded publish backpressure, and drop counters + a dead-letter ring exposed on the system metrics endpoint (drops are counted and logged, never silent; the bus is in-memory, so a crash still loses queued events).
 - **Energy Tariff Planning**: 24-hour tariff preview and flexible-load scheduling model. Synthetic prices are labelled as estimates and cannot actuate devices; automatic control requires a current source-backed schedule and configured load power for cost estimates.
-- **Cameras (NVR disabled)**: Camera records and motion-zone configuration can be stored, but Domus does not yet ingest RTSP, record clips, or serve WebRTC video: those endpoints fail closed with `501` instead of returning fabricated clips or SDP. Object/face/license-plate inference likewise remains unavailable until a real ONNX/Coral/Hailo model runtime is configured; synthetic detections are disabled.
+- **Cameras (RTSP ingestion only)**: Domus can open a real RTSP session per camera (`POST /api/v1/cameras/{id}/nvr/start`, Basic/Digest auth, TCP-interleaved RTP) and reports measured packet/byte counters. It does not decode, record clips, or serve WebRTC video: those endpoints fail closed with `501` instead of returning fabricated clips or SDP. Object/face/license-plate inference likewise remains unavailable until a real ONNX/Coral/Hailo model runtime is configured; synthetic detections are disabled.
 - **In-Browser USB WebSerial Firmware Flasher**: One-click firmware flashing directly from the browser (Chrome, Edge) with automatic baud rate negotiation and Wi-Fi provisioning for ESP32, ESP8266, Tasmota, WLED, Sonoff, and ESPHome.
 - **Visual Flowchart Automation Designer**: Interactive Node-RED-style SVG flowchart canvas for designing, inspecting, and dry-run simulating multi-branch automation pipelines.
-- **High Availability (disabled)**: Dual-hub failover is not active: there is no Keepalived VIP, WAL replication, peer heartbeat sender, or fencing wired in production. The failover status reports `disabled` and promotion/heartbeat fail closed until a real, fenced HA implementation is configured and verified.
-- **Multi-Room Always-On Voice Satellites**: On-device "Ehi Domus" wake-word detection, local WebSocket audio streaming, room-aware contextual command resolution ("spegni la luce" acts on the room where the speaker is located), and hardware privacy mute.
-- **Zero-Cloud Brand Discovery & 1-Click LAN Pairing**: Native LAN mDNS/SSDP discovery and instant pairing for Philips Hue, Shelly Gen1/Gen2, TP-Link Kasa/Tapo, Nanoleaf, Yeelight, Tuya Local, and Zigbee2MQTT.
+- **High Availability (heartbeat/lease/fencing base, opt-in)**: With `DOMUS_FAILOVER_PEER_URL`, `DOMUS_FAILOVER_HEARTBEAT_TOKEN` and `DOMUS_FAILOVER_LEASE_PATH` set, hubs exchange heartbeats and leadership is a lease with monotonic fencing epochs (promotion only by acquiring the lease; a fenced node steps down). There is no Keepalived VIP and no WAL replication, and the lease only fences nodes that share the lease file (same host or shared storage) — it is not consensus and does not make Domus highly available by itself. Unconfigured, status reports `disabled` and operations fail closed.
+- **Voice Satellites (external wake-word service required)**: A Linux satellite captures ALSA audio and sends frames to an operator-provided Wyoming/openWakeWord service; Domus bundles no wake-word model (there is no included "Ehi Domus" model), so `wake_words` must explicitly name a model that service provides. Room-aware command resolution, pre-roll capture, and a software/file privacy mute are supported; there is no hardware mute switch integration.
+- **Zero-Cloud Brand Discovery & LAN Pairing**: mDNS (DNS-SD) + SSDP discovery on the local link, identified by HTTP signature probes, with idempotent pairing that survives restart for Philips Hue (bridge-wide group), Shelly Gen1/Gen2, WLED, Tasmota and Sonoff LAN. TP-Link Kasa/Tapo, Nanoleaf and Yeelight are not implemented and are not auto-discovered; Tuya Local and Zigbee2MQTT have their own integrations. Discovery does not cross VLANs or Wi-Fi client isolation.
 - **Vendor Integrations with explicit privacy boundaries**: Xiaomi miIO token-based local LAN discovery/control plus optional Xiaomi Open Platform OAuth, and VeSync Cloud access for supported Levoit purifiers. The local and cloud paths are documented separately; cloud connectors are opt-in.
 - **Midea SmartHome local integration**: Local M-Smart LAN discovery and a capability-validated V2/V3 driver for A1 Midea/Comfee dehumidifiers, with encrypted V3 credentials, read-back-verified controls, and Domus humidity/temperature/tank entities. Other appliance families are discovered but remain marked unsupported until their dedicated driver is verified.
 - **Cloud Voice Assistants (Optional & Privacy-First)**: Lambda OAuth2 bridge for Amazon Alexa Smart Home (v3) and Smart Home Actions for Google Home (`action.devices.SYNC`, `QUERY`, `EXECUTE`) while guaranteeing 100% local privacy by default through bearer token endpoints.
 - **Time-Limited Shared Dashboards**: Cryptographically signed HMAC-SHA256 temporary tokens for sharing specific dashboards with guests or kiosk screens (`/share/:token`) without exposing admin credentials.
-- **Industrial Automation Protocol Bridges**: Native Modbus TCP adapter for commercial solar inverters and heat pumps (coils, registers, float32, scaling factors), alongside a pure Go KNXnet/IP tunneling client for European wired installations (DPT 1.001, 5.001, 9.001, 14.056).
+- **Industrial Automation Protocol Bridges**: Native Modbus TCP adapter for commercial solar inverters and heat pumps (coils, registers, float32, scaling factors), alongside a pure Go KNXnet/IP tunneling client (real CONNECT handshake with gateway-assigned channel, heartbeat, TUNNELLING_ACK/retransmit) for European wired installations (DPT 1.001, 5.001, 9.001, 14.056; not yet verified against physical KNX hardware).
 - **Distributed Tracing (OpenTelemetry)**: Full W3C `traceparent` context propagation (`00-<trace_id>-<span_id>-01`) across incoming HTTP requests, asynchronous internal Event Bus dispatches, and SQLite WAL database operations.
-- **100% Native Mobile Companion Apps (iOS & Android)**: Full-featured native companion apps written in Swift 6 (SwiftUI, WidgetKit, CarPlay, ActivityKit) and Kotlin 2.x (Jetpack Compose, Glance widgets, Quick Settings Tiles, Biometrics) with zero mock/stub data, sub-millisecond mDNS discovery (`_domus._tcp.local`), and real-time bidirectional WebSocket live sync.
+- **Native Mobile Companion Apps (iOS & Android)**: Native companion apps in Swift/SwiftUI (WidgetKit, CarPlay, ActivityKit) and Kotlin/Jetpack Compose (Glance widgets, Quick Settings Tiles, Biometrics), with mDNS discovery (`_domus._tcp.local`) and WebSocket live sync. Screens show only hub data: on error or empty results they stay empty instead of showing sample data.
 - **Outbound Webhook Dispatcher**: Asynchronous event dispatching engine with HMAC-SHA256 request signing (`X-Domus-Signature`), wildcard event pattern matching (e.g. `alarm.*`, `entity.state_changed`, `*`), bounded worker pool, automatic fail count tracking, and immediate testing endpoints.
 - **Comprehensive API & Network Hardening**: Request body size limitation (`MaxBodySize` 4 MB limit) against DoS payload inflation, token bucket rate limiting on authentication and sensitive endpoints, strict CORS/CSP policies, and automatic CSRF header injection.
 - **Security Alarm Control Panel**: Built-in multi-state security alarm system (Away, Home, Night, Disarmed) with entry/exit delays; configured siren entities are commanded through the normal device-command bus (dispatch is reported, physical confirmation depends on the device integration).
@@ -35,7 +35,7 @@ Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high
 - **Pantry & Recipe Management**: JSON recipe import, ingredient inventory, meal planning, missing-ingredient analysis and shopping-list suggestions.
 - **Large Collection Pagination**: Server-side paging for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 or 100 and matching-result counts.
 - **Mobile Meal Planner UX**: Debounced recipe search (two-character minimum, 250 ms delay, up to ten results) and responsive one-column recipe cards on narrow screens.
-- **Security Hardening**: Argon2id password hashing, session cookies with SameSite/HttpOnly, CSRF protection, rate limiting, and immutable audit logging.
+- **Security Hardening**: Argon2id password hashing, session cookies with SameSite/HttpOnly, CSRF protection, rate limiting, and tamper-evident hash-chained audit logging.
 - **Encrypted Backup & Restore**: AES-256-GCM encrypted backup archives with PBKDF2 key derivation and path-traversal-safe restore CLI.
 - **Progressive Web App (PWA)**: Vue 3 + TypeScript + Vite + Pinia single-page application with glassmorphic dark UI, real-time WebSocket live sync, and mobile installability.
 - **Multi-Language Frontend**: Full internationalization (i18n) across **Italiano 🇮🇹, English 🇬🇧, Français 🇫🇷, Español 🇪🇸, Deutsch 🇩🇪 and Русский 🇷🇺**, with localization parity covered by automated tests.
@@ -132,14 +132,14 @@ domus/
 │   │   └── views/          # Dashboard, Energy, Cameras, Shopping, Integrations, Automations, etc.
 │   └── package.json
 │
-├── mobile/                 # 100% Native Mobile Companion Apps (Zero WebViews/Mocks)
-│   ├── ios/                # DomusKit (Swift 6, SwiftUI, WidgetKit, CarPlay, ActivityKit)
+├── mobile/                 # Native Mobile Companion Apps (no WebViews)
+│   ├── ios/                # DomusKit (Swift, SwiftUI, WidgetKit, CarPlay, ActivityKit)
 │   └── android/            # com.domus.app (Kotlin 2.x, Jetpack Compose, Glance, TileService)
 │
 ├── os/                     # Domus OS Buildroot BSP & Embedded Linux Appliance (RPi4 ARM64)
 │   ├── configs/            # Buildroot defconfigs (domus_rpi4_defconfig)
 │   ├── board/              # Board configurations, genimage GPT, config.txt, cmdline.txt, boot.cmd
-│   ├── build-container/    # Hermetic Docker build container for reproducible builds
+│   ├── build-container/    # Docker build container (not hermetic/reproducible)
 │   └── scripts/            # Build and validation scripts (build.sh)
 │
 ├── docs/
@@ -168,12 +168,12 @@ domus/
 
 ## ⚡ Domus OS: Purpose-Built Embedded Linux Appliance
 
-Domus can run as a standalone, immutable Linux appliance on **Raspberry Pi 4 Model B (ARM64)**, built with **Buildroot 2024.02 LTS**, **Linux 6.6 LTS**, and **U-Boot**:
+Domus OS is an **experimental** immutable Linux appliance image for **Raspberry Pi 4 Model B (ARM64)**, built with **Buildroot 2024.02 LTS**, **Linux 6.6 LTS**, and **U-Boot**:
 
 - **Dual-slot A/B updates** with automated rollback on failure.
 - **Immutable SquashFS** read-only root filesystem.
 - **Dedicated persistent `/data` partition** for SQLite WAL, configurations, and apps.
-- **Reproducible build pipeline** executable natively or via hermetic Docker container.
+- **Experimental**: the image pipeline cross-compiles `domus-supervisor` and selects containerd/runc, and fails the build if the supervisor binary, containerd, or an operator-provided RAUC CA (`DOMUS_RAUC_CA_CERT`) is missing. No project RAUC CA ships in the repo, the Domus Core container image must still be provisioned/pinned by the operator, and the build is not hermetic or reproducible (Buildroot tarball integrity is verified only when `BUILDROOT_SHA256` is set). Not yet validated on physical hardware.
 
 ```bash
 # Validate BSP configuration and partition scheme

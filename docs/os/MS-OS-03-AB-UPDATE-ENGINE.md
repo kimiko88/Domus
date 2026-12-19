@@ -68,9 +68,9 @@ Se il nuovo slot subisce un kernel panic, un blocco hardware o Domus Core fallis
 ## 4. PKI Crittografica per la Firma delle Release
 
 Ogni bundle RAUC è firmato digitalmente tramite crittografia a chiave asimmetrica x.509 CMS:
-- **CA Cert**: [`os/rauc/certs/ca.cert.pem`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/os/rauc/certs/ca.cert.pem) - incorporato nell'immagine rootfs.
-- **Signing Cert**: [`os/rauc/certs/development.cert.pem`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/os/rauc/certs/development.cert.pem)
-- **Signing Key**: [`os/rauc/certs/development.key.pem`](file:///c:/Users/chimi/Desktop/Programmazione/Domus/os/rauc/certs/development.key.pem)
+- **CA Cert**: nessuna CA di progetto è inclusa nel repo. L'operatore fornisce la propria CA con `DOMUS_RAUC_CA_CERT=/path/to/ca.cert.pem`; la build fallisce senza. `generate-rauc-keys.sh` genera solo una PKI di sviluppo.
+- **Signing Cert**: certificato di firma dell'operatore (quello "development" è solo per sviluppo e richiede `DOMUS_ALLOW_DEV_RAUC_CERT=1`)
+- **Signing Key**: chiave privata dell'operatore, mai nel repo (permessi 0600)
 
 Per rigenerare nuove chiavi:
 ```bash

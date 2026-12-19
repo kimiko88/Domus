@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (P1 core audit)
+- Event bus drops are counted, logged and dead-lettered (metrics on `/api/v1/system/metrics`), publish has bounded backpressure, handler goroutines are bounded even when they ignore timeouts, and shutdown drains queued core handlers.
+- Canonical command/state payload contract (`entity_key`/`service`/`params`, `entity_key`/`state`) with legacy-alias parsers; load shedding, vacation simulator, brand/Tuya, cloud assistants, Zigbee2MQTT, ESPHome, Modbus and KNX now actually interoperate.
+- Load shedding works when configured (`[energy]` config/env, opt-in): validated thresholds, publish-before-commit state, shed set persisted across restarts. No meter/loads are invented by default.
+- Brand discovery is real mDNS (DNS-SD) + SSDP with HTTP identification; pairing is idempotent and survives restart; unknown services are rejected instead of turning devices off; device HTTP errors surface. Kasa/Tapo, Nanoleaf and Yeelight remain unimplemented and are no longer claimed.
+- MQTT subscriptions are re-established on every reconnect; publish context expiry reports outcome-unknown.
+- KNXnet/IP tunnelling performs the real CONNECT handshake (gateway-assigned channel), heartbeat, ACK/retransmit and disconnect, failing closed on refusal/silence. Not yet verified on physical KNX hardware.
+- HA base (opt-in): peer heartbeat, leadership lease with fencing epochs, promotion only via lease acquisition. No VIP, no WAL replication, no consensus claim.
+- RTSP ingestion per camera with measured packet/byte counters (`POST /cameras/{id}/nvr/start|stop`). Recording, clips, WebRTC and inference remain fail-closed.
+
+### Breaking
+- `energy.Controller.UpdateConfig` now returns an error; invalid load-shedding configs (e.g. recovery >= max, enabled without meter/loads) are rejected with HTTP 400 instead of being silently stored.
+- Load shedding is disabled until `[energy]` names a real meter entity and priority loads; the previous hardcoded example loads no longer exist.
+- Brand `SecretCipher` implementations must also provide `Decrypt` (used to restore paired-device tokens after restart).
+- KNX adapter `Start` now fails when the gateway refuses/ignores the tunnel handshake instead of starting in a fictional connected state; duplicate KNX group addresses/entity keys are configuration errors.
+- Command producers emit only the canonical payload keys (`command` alias removed); consumers still accept legacy aliases.
+
 ### Added
 - Server-side paginated list views for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 and 100 and total-count metadata.
 - Recipe search in the meal-planning modal using a 250 ms debounce, a two-character minimum and at most ten server results; preselected recipes can be loaded by ID without preloading the cookbook.

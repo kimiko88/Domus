@@ -17,14 +17,14 @@ import (
 // solar-surplus and household-load entities. It never uses client-supplied or
 // fabricated telemetry; stale/missing sensor values pause modulation.
 type OCPPModulationMonitor struct {
-	controller *ocpp.Controller
-	entities entity.Repository
-	chargePointID string
+	controller         *ocpp.Controller
+	entities           entity.Repository
+	chargePointID      string
 	solarSurplusEntity string
-	houseLoadEntity string
-	interval time.Duration
-	maxAge time.Duration
-	persist func(context.Context, ocpp.WallboxTelemetry, ocpp.ChargingMode) error
+	houseLoadEntity    string
+	interval           time.Duration
+	maxAge             time.Duration
+	persist            func(context.Context, ocpp.WallboxTelemetry, ocpp.ChargingMode) error
 }
 
 func NewOCPPModulationMonitor(
@@ -39,16 +39,20 @@ func NewOCPPModulationMonitor(
 	if strings.TrimSpace(chargePointID) == "" || strings.TrimSpace(solarSurplusEntity) == "" || strings.TrimSpace(houseLoadEntity) == "" {
 		return nil, fmt.Errorf("ocpp monitor: charge point, solar surplus entity and house load entity are required")
 	}
-	if interval <= 0 { interval = 10 * time.Second }
-	if maxAge <= 0 { maxAge = 45 * time.Second }
+	if interval <= 0 {
+		interval = 10 * time.Second
+	}
+	if maxAge <= 0 {
+		maxAge = 45 * time.Second
+	}
 	return &OCPPModulationMonitor{
-		controller: controller,
-		entities: entities,
-		chargePointID: strings.TrimSpace(chargePointID),
+		controller:         controller,
+		entities:           entities,
+		chargePointID:      strings.TrimSpace(chargePointID),
 		solarSurplusEntity: strings.TrimSpace(solarSurplusEntity),
-		houseLoadEntity: strings.TrimSpace(houseLoadEntity),
-		interval: interval,
-		maxAge: maxAge,
+		houseLoadEntity:    strings.TrimSpace(houseLoadEntity),
+		interval:           interval,
+		maxAge:             maxAge,
 	}, nil
 }
 
@@ -109,7 +113,9 @@ func (m *OCPPModulationMonitor) sample(ctx context.Context) {
 
 func readPowerEntity(ctx context.Context, repo entity.Repository, key string, now time.Time, maxAge time.Duration) (float64, error) {
 	item, err := repo.GetByKey(ctx, key)
-	if err != nil { return 0, fmt.Errorf("read entity: %w", err) }
+	if err != nil {
+		return 0, fmt.Errorf("read entity: %w", err)
+	}
 	if !item.Available || item.LastUpdatedAt.IsZero() {
 		return 0, fmt.Errorf("entity is unavailable")
 	}
