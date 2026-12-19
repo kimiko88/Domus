@@ -15,10 +15,10 @@ Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high
 - **Embedded SQLite in WAL Mode**: Fast concurrent telemetry reads and atomic writes with foreign key safety and zero external database services.
 - **In-Memory Event Bus**: Decoupled, typed domain events dispatched asynchronously through bounded worker pools with handler isolation.
 - **Energy Tariff Planning**: 24-hour tariff preview and flexible-load scheduling model. Synthetic prices are labelled as estimates and cannot actuate devices; automatic control requires a current source-backed schedule and configured load power for cost estimates.
-- **Local NVR Pipeline**: Zero-cloud camera streaming, motion zones, clips and notifications. Object/face/license-plate inference remains unavailable until a real ONNX/Coral/Hailo model runtime is configured; synthetic detections are disabled.
+- **Cameras (NVR disabled)**: Camera records and motion-zone configuration can be stored, but Domus does not yet ingest RTSP, record clips, or serve WebRTC video: those endpoints fail closed with `501` instead of returning fabricated clips or SDP. Object/face/license-plate inference likewise remains unavailable until a real ONNX/Coral/Hailo model runtime is configured; synthetic detections are disabled.
 - **In-Browser USB WebSerial Firmware Flasher**: One-click firmware flashing directly from the browser (Chrome, Edge) with automatic baud rate negotiation and Wi-Fi provisioning for ESP32, ESP8266, Tasmota, WLED, Sonoff, and ESPHome.
 - **Visual Flowchart Automation Designer**: Interactive Node-RED-style SVG flowchart canvas for designing, inspecting, and dry-run simulating multi-branch automation pipelines.
-- **High Availability (HA) Failover Dual-Hub**: Keepalived Virtual IP (VIP) failover with real-time SQLite WAL delta replication, sub-second peer heartbeat monitoring, and 1-click manual node promotion.
+- **High Availability (disabled)**: Dual-hub failover is not active: there is no Keepalived VIP, WAL replication, peer heartbeat sender, or fencing wired in production. The failover status reports `disabled` and promotion/heartbeat fail closed until a real, fenced HA implementation is configured and verified.
 - **Multi-Room Always-On Voice Satellites**: On-device "Ehi Domus" wake-word detection, local WebSocket audio streaming, room-aware contextual command resolution ("spegni la luce" acts on the room where the speaker is located), and hardware privacy mute.
 - **Zero-Cloud Brand Discovery & 1-Click LAN Pairing**: Native LAN mDNS/SSDP discovery and instant pairing for Philips Hue, Shelly Gen1/Gen2, TP-Link Kasa/Tapo, Nanoleaf, Yeelight, Tuya Local, and Zigbee2MQTT.
 - **Vendor Integrations with explicit privacy boundaries**: Xiaomi miIO token-based local LAN discovery/control plus optional Xiaomi Open Platform OAuth, and VeSync Cloud access for supported Levoit purifiers. The local and cloud paths are documented separately; cloud connectors are opt-in.
@@ -30,7 +30,7 @@ Domus is built in modern idiomatic Go and Vue 3 + TypeScript, designed as a high
 - **100% Native Mobile Companion Apps (iOS & Android)**: Full-featured native companion apps written in Swift 6 (SwiftUI, WidgetKit, CarPlay, ActivityKit) and Kotlin 2.x (Jetpack Compose, Glance widgets, Quick Settings Tiles, Biometrics) with zero mock/stub data, sub-millisecond mDNS discovery (`_domus._tcp.local`), and real-time bidirectional WebSocket live sync.
 - **Outbound Webhook Dispatcher**: Asynchronous event dispatching engine with HMAC-SHA256 request signing (`X-Domus-Signature`), wildcard event pattern matching (e.g. `alarm.*`, `entity.state_changed`, `*`), bounded worker pool, automatic fail count tracking, and immediate testing endpoints.
 - **Comprehensive API & Network Hardening**: Request body size limitation (`MaxBodySize` 4 MB limit) against DoS payload inflation, token bucket rate limiting on authentication and sensitive endpoints, strict CORS/CSP policies, and automatic CSRF header injection.
-- **Security Alarm Control Panel & Zigbee Direct Binding**: Built-in multi-state security alarm system (Away, Home, Night, Disarmed) with entry/exit delays and Zigbee direct binding bypass that operates even if the hub is rebooting.
+- **Security Alarm Control Panel**: Built-in multi-state security alarm system (Away, Home, Night, Disarmed) with entry/exit delays; configured siren entities are commanded through the normal device-command bus (dispatch is reported, physical confirmation depends on the device integration).
 - **Shared Family Shopping List**: Collaborative real-time shopping list with department categorization and instant WebSocket synchronization across family members.
 - **Pantry & Recipe Management**: JSON recipe import, ingredient inventory, meal planning, missing-ingredient analysis and shopping-list suggestions.
 - **Large Collection Pagination**: Server-side paging for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 or 100 and matching-result counts.
@@ -375,4 +375,4 @@ Domus provides a localized project overview and quick-start path in all six UI l
 
 ## 📄 License
 
-Licensed under the MIT License.
+Licensed under the MIT License. See [LICENSE](LICENSE).

@@ -7,7 +7,8 @@
 #   sudo ./deployments/scripts/install.sh
 #
 # What it does:
-#   1. Gets the binaries:  prebuilt (./domus, ./domus-cli)  ->  or builds them
+#   1. Gets the binaries:  prebuilt (./domus, ./domus-cli) ONLY with a verified
+#      ./SHA256SUMS manifest (fail-closed, see below)  ->  or builds them
 #   2. Builds the frontend from source by default. Set DOMUS_USE_PREBUILT_WEB=1
 #      only when intentionally installing a frontend prebuilt on another machine.
 #      Go / Node toolchains and Go / npm download caches are kept between runs
@@ -17,7 +18,10 @@
 # Tip: on a Pi with < 2 GB RAM, build on your PC and copy the results:
 #   GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o domus ./cmd/domus
 #   GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o domus-cli ./cmd/domus-cli
-#   (cd web && npm ci && npm run build)
+#   sha256sum domus domus-cli > SHA256SUMS   # REQUIRED: installer refuses
+#   (cd web && npm ci && npm run build)      # prebuilt binaries without it.
+# Copy SHA256SUMS over a channel you trust: a manifest travelling with the
+# binaries only detects corruption, not a tampered bundle.
 # then run this script on the Pi, explicitly selecting the prepared frontend:
 #   sudo DOMUS_USE_PREBUILT_WEB=1 ./deployments/scripts/install.sh
 #
@@ -30,6 +34,9 @@
 #   GO_VERSION (default: read from go.mod)   GO_INSTALL_DIR (/opt/domus-toolchains)   NODE_MAJOR (default: 22)
 #   DOMUS_BUILD_CACHE_DIR (/var/cache/domus/build)   persistent Go and npm caches
 #   DOMUS_USE_PREBUILT_WEB=1   install ./web/dist without rebuilding (explicit opt-in)
+#   DOMUS_SETUP_TOKEN          optional operator-chosen one-time setup token (>=32 chars);
+#                              when unset the installer generates one, stores it in
+#                              domus.env and shows it once on the terminal (never in the log)
 #   INSTALL_MOSQUITTO=1   install the Mosquitto MQTT broker via apt
 # ==============================================================================
 set -Eeuo pipefail
@@ -318,6 +325,31 @@ sha256_check() { # <file> <expected-hash>
     fi
 }
 
+# Prebuilt binaries are installed as root: never trust them without a
+# SHA256SUMS manifest (sha256sum format) covering BOTH binaries. Missing
+# manifest, missing entry, malformed hash or mismatch all abort (fail-closed)
+# instead of silently falling back or installing unverified code.
+verify_prebuilt_binaries() { # <project-root>
+    local root="$1" manifest="$1/SHA256SUMS" name expected
+    if [[ ! -f "${manifest}" ]]; then
+        log_error "Prebuilt binaries found in ${root} but no SHA256SUMS manifest."
+        log_error "Refusing to install unverified binaries as root. On the build machine run:"
+        log_error "  sha256sum domus domus-cli > SHA256SUMS"
+        log_error "and copy SHA256SUMS next to the binaries over a trusted channel,"
+        log_error "or remove ./domus and ./domus-cli to build from source instead."
+        exit 1
+    fi
+    for name in domus domus-cli; do
+        expected="$(awk -v n="${name}" '$2 == n || $2 == "*" n {print $1; exit}' "${manifest}")"
+        if [[ ! "${expected}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            log_error "SHA256SUMS has no valid sha256 entry for ${name}; refusing prebuilt binaries."
+            exit 1
+        fi
+        sha256_check "${root}/${name}" "$(printf '%s' "${expected}" | tr '[:upper:]' '[:lower:]')"
+        log_success "Verified prebuilt ${name} against SHA256SUMS"
+    done
+}
+
 # Toolchains are intentionally persistent: reinstalling Domus must not redownload Node/Go.
 toolchain_dir() {
     mkdir -p "${GO_INSTALL_DIR}"
@@ -398,8 +430,14 @@ install_node() {
 # ── 3. Backend binaries ────────────────────────────────────────────────────────
 set_phase "backend build/toolchain"
 STAGE_BIN=""
-if [[ -f "${PROJECT_ROOT}/domus" && -f "${PROJECT_ROOT}/domus-cli" ]]; then
-    log_info "Using prebuilt binaries from ${PROJECT_ROOT}"
+if [[ -f "${PROJECT_ROOT}/domus" || -f "${PROJECT_ROOT}/domus-cli" ]]; then
+    if [[ ! -f "${PROJECT_ROOT}/domus" || ! -f "${PROJECT_ROOT}/domus-cli" ]]; then
+        log_error "Only one of ./domus and ./domus-cli is present in ${PROJECT_ROOT}."
+        log_error "Provide both prebuilt binaries plus SHA256SUMS, or remove the stray binary to build from source."
+        exit 1
+    fi
+    verify_prebuilt_binaries "${PROJECT_ROOT}"
+    log_info "Using verified prebuilt binaries from ${PROJECT_ROOT}"
     STAGE_BIN="${PROJECT_ROOT}"
 else
     ensure_workdir
@@ -477,7 +515,7 @@ else
         # One prefer-offline pass uses cached tarballs and fetches only cache misses.
         export npm_config_cache="${DOMUS_BUILD_CACHE_DIR}/npm" npm_config_update_notifier=false
         mkdir -p "${npm_config_cache}"
-        npm ci --prefer-offline --ignore-scripts --no-audit --no-fund
+        npm ci --prefer-offline --ignore-scripts --no-fund
         npm run build
     )
     [[ -f "${WORK_DIR}/web/dist/index.html" ]] || { log_error "Frontend build produced no dist/index.html"; exit 1; }
@@ -861,6 +899,7 @@ ENV_FILE="${DOMUS_CONFIG_DIR}/domus.env"
 if [[ ! -f "${ENV_FILE}" ]]; then
     cat > "${ENV_FILE}" <<'EOF'
 # Optional runtime secrets. Remove the leading # and set strong random values.
+# DOMUS_SETUP_TOKEN is generated by the installer below (one-time first-boot token).
 # DOMUS_CLOUD_ASSISTANT_TOKEN=
 # DOMUS_FAILOVER_HEARTBEAT_TOKEN=
 #
@@ -877,6 +916,56 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 # DOMUS_PRESENCE_GEOFENCE_ENABLED=
 EOF
     log_success "Created optional environment file ${ENV_FILE}"
+fi
+chown root:"${DOMUS_GROUP}" "${ENV_FILE}"
+chmod 0640 "${ENV_FILE}"
+
+# One-time first-boot setup token (SEC-01). Without DOMUS_SETUP_TOKEN the
+# backend only accepts initial-admin setup from loopback, which makes LAN
+# onboarding impossible; so the installer always provisions a >=32 char
+# token into the systemd EnvironmentFile (root:domus 0640) before the
+# service starts. A token already present (previous run / operator-set) is
+# preserved and never re-displayed. A newly generated token is shown exactly
+# once at the end of the install, written directly to /dev/tty so it never
+# lands in the installer log (stdout/stderr are tee'd to INSTALL_LOG).
+setup_token_generated=0
+generated_setup_token=""
+stored_setup_token="$(awk -F= '$1 == "DOMUS_SETUP_TOKEN" { sub(/^[^=]*=/, ""); print; exit }' "${ENV_FILE}" | tr -d '\r')"
+if [[ -n "${DOMUS_SETUP_TOKEN:-}" ]]; then
+    if (( ${#DOMUS_SETUP_TOKEN} < 32 )); then
+        log_error "DOMUS_SETUP_TOKEN must be at least 32 characters"
+        exit 1
+    fi
+    if [[ "${stored_setup_token}" != "${DOMUS_SETUP_TOKEN}" ]]; then
+        if grep -q '^DOMUS_SETUP_TOKEN=' "${ENV_FILE}"; then
+            setup_tmp="$(mktemp "${DOMUS_CONFIG_DIR}/.domus-env.XXXXXX")"
+            DOMUS_SETUP_TOKEN_VALUE="${DOMUS_SETUP_TOKEN}" awk 'BEGIN { FS = OFS = "="; v = ENVIRON["DOMUS_SETUP_TOKEN_VALUE"] } $1 == "DOMUS_SETUP_TOKEN" { print "DOMUS_SETUP_TOKEN=" v; next } { print }' "${ENV_FILE}" > "${setup_tmp}"
+            cat "${setup_tmp}" > "${ENV_FILE}"
+            rm -f "${setup_tmp}"
+        else
+            printf 'DOMUS_SETUP_TOKEN=%s\n' "${DOMUS_SETUP_TOKEN}" >> "${ENV_FILE}"
+        fi
+    fi
+    log_info "One-time setup token configured from DOMUS_SETUP_TOKEN (value not displayed)"
+elif (( ${#stored_setup_token} >= 32 )); then
+    log_info "Preserving existing one-time setup token in ${ENV_FILE} (value not displayed)"
+else
+    generated_setup_token="$(openssl rand -hex 32)"
+    if [[ ! "${generated_setup_token}" =~ ^[0-9a-f]{64}$ ]]; then
+        log_error "Could not generate a one-time setup token with OpenSSL"
+        exit 1
+    fi
+    if grep -q '^DOMUS_SETUP_TOKEN=' "${ENV_FILE}"; then
+        # Replace a too-short stored token the backend would reject.
+        setup_tmp="$(mktemp "${DOMUS_CONFIG_DIR}/.domus-env.XXXXXX")"
+        DOMUS_SETUP_TOKEN_VALUE="${generated_setup_token}" awk 'BEGIN { FS = OFS = "="; v = ENVIRON["DOMUS_SETUP_TOKEN_VALUE"] } $1 == "DOMUS_SETUP_TOKEN" { print "DOMUS_SETUP_TOKEN=" v; next } { print }' "${ENV_FILE}" > "${setup_tmp}"
+        cat "${setup_tmp}" > "${ENV_FILE}"
+        rm -f "${setup_tmp}"
+    else
+        printf 'DOMUS_SETUP_TOKEN=%s\n' "${generated_setup_token}" >> "${ENV_FILE}"
+    fi
+    setup_token_generated=1
+    log_info "Generated one-time setup token in ${ENV_FILE}; it will be shown once at the end of the install"
 fi
 chown root:"${DOMUS_GROUP}" "${ENV_FILE}"
 chmod 0640 "${ENV_FILE}"
@@ -1218,3 +1307,21 @@ fi
 echo -e "Logs      : ${BOLD}journalctl -u domus -f${NC}"
 echo -e "Status    : ${BOLD}systemctl status domus${NC}"
 echo -e "CLI       : ${BOLD}domus-cli help${NC}"
+if (( setup_token_generated )); then
+    if [[ -w /dev/tty ]]; then
+        {
+            printf '\n%s\n' "=== One-time setup token (shown once, not written to the installer log) ==="
+            printf 'DOMUS_SETUP_TOKEN=%s\n' "${generated_setup_token}"
+            printf '%s\n' "Open the Web UI above and create the first administrator account:"
+            printf '%s\n' "paste this token into the setup form's one-time setup token field."
+            printf '%s\n' "It is required from any other device on the network (without it,"
+            printf '%s\n' "setup is loopback-only) and is consumed once the admin exists."
+            printf '%s\n' "After setup, remove the DOMUS_SETUP_TOKEN line from ${ENV_FILE}."
+        } > /dev/tty
+    else
+        log_warn "A one-time setup token was generated but no terminal is available to display it."
+        log_warn "Read it as root from ${ENV_FILE} (DOMUS_SETUP_TOKEN=...), paste it into the"
+        log_warn "Web UI setup form when creating the first admin, then remove that line."
+    fi
+    generated_setup_token=""
+fi

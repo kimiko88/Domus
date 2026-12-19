@@ -15,6 +15,10 @@ services:
       - DOMUS_SERVER_HOST=0.0.0.0
       - DOMUS_SERVER_PORT=8080
       - DOMUS_SERVER_WEB_DIR=/usr/local/share/domus/web
+      # One-time first-boot setup token (>=32 chars, e.g. `openssl rand -hex 32`).
+      # Required to create the first admin from the LAN; without it setup is
+      # loopback-only. Remove it after setup completes.
+      - DOMUS_SETUP_TOKEN=${DOMUS_SETUP_TOKEN:-}
       - DOMUS_DATABASE_PATH=/data/domus.db
       - DOMUS_LOG_LEVEL=info
       - DOMUS_LOG_FORMAT=json
@@ -90,7 +94,10 @@ services:
     container_name: domus-mqtt
     restart: unless-stopped
     ports:
-      - "1883:1883"
+      # SEC: Mosquitto runs without auth in this compose file, so it is bound
+      # to loopback only. LAN devices must not reach an unauthenticated
+      # broker; to expose it, configure password_file/acl_file first.
+      - "127.0.0.1:1883:1883"
     volumes:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
