@@ -22,7 +22,7 @@ jobs:
       - name: Resolve Go module graph and checksums
         run: go mod tidy
       - name: Upload resolved Go manifests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: go-manifests-resolved
           path: |
