@@ -685,11 +685,14 @@ a:hover {
   }
 }
 
-:root .modal-backdrop {
-  /* Keep the modal above the application chrome. The navigation is also
-     removed while a modal exists because it can belong to a separate
-     stacking context on iOS Safari. */
-  z-index: 1200;
+:root:root .modal-backdrop {
+  /* Component-scoped mobile rules used to reserve 66px for the bottom nav.
+     That left a strip of the page visible and pushed modal actions off-screen.
+     The overlay now always covers the complete visual viewport; the nav stays
+     mounted underneath it and is covered naturally by this higher layer. */
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1200 !important;
   box-sizing: border-box;
   width: 100%;
   max-width: 100vw;
@@ -698,19 +701,30 @@ a:hover {
   padding-right: max(12px, env(safe-area-inset-right));
   padding-bottom: max(12px, env(safe-area-inset-bottom));
   padding-left: max(12px, env(safe-area-inset-left));
-  overflow-x: hidden;
-  overflow-y: auto;
+  background: rgba(2, 6, 23, 0.84) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
   overscroll-behavior: contain;
 }
 
-/* A fixed bottom navigation must never compete with modal actions. Hiding it
-   also removes its top border, which otherwise remains visible through the
-   translucent backdrop as a distracting line at the bottom edge. :has() is
-   supported by current iOS Safari and keeps this state declarative. */
-:root:has(.modal-backdrop) .mobile-bottom-nav {
-  display: none !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
+/* Keep the dialog surface opaque so page content can never show through it. */
+:root:root .modal-backdrop > :is(.modal-dialog, .modal-card) {
+  position: relative;
+  z-index: 1;
+  background: var(--modal-bg, var(--bg-surface, #111827)) !important;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+}
+
+/* Long dialogs scroll internally while their action row remains reachable. */
+@media (max-width: 768px) {
+  :root:root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 21;
+    flex: 0 0 auto;
+    background: var(--modal-bg, var(--bg-surface, #111827));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
 }
 
 :root .modal-backdrop > :is(.modal-dialog, .modal-card) {
