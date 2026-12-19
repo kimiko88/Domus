@@ -141,6 +141,7 @@ func (c *Client) getJSON(ctx context.Context, path string, target interface{}) e
 		return err
 	}
 
+	c.authorize(req)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return err
@@ -170,6 +171,7 @@ func (c *Client) postJSON(ctx context.Context, path string, payload interface{},
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	c.authorize(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -186,4 +188,12 @@ func (c *Client) postJSON(ctx context.Context, path string, payload interface{},
 		return json.NewDecoder(resp.Body).Decode(target)
 	}
 	return nil
+}
+
+// authorize attaches the supervisor API token when configured (SEC-05).
+// Peer credentials (domus user) are the fallback on the Unix socket.
+func (c *Client) authorize(req *http.Request) {
+	if token := os.Getenv("DOMUS_SUPERVISOR_TOKEN"); token != "" {
+		req.Header.Set("X-Domus-Supervisor-Token", token)
+	}
 }

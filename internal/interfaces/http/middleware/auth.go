@@ -58,8 +58,40 @@ func GetSession(ctx context.Context) *user.Session {
 	return nil
 }
 
-// Authenticate extracts and validates the session cookie or Bearer token, attaching User & Session to context.
-func Authenticate(authService *auth.Service, secureCookie ...bool) func(http.Handler) http.Handler {
+// trustedProxy reports whether the direct peer is in the operator-configured
+// trusted proxy list (exact IPs or CIDRs). SEC-02: X-Forwarded-Proto is only
+// honoured from these peers.
+func trustedProxy(remoteAddr string, trusted []string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	ip := net.ParseIP(strings.TrimSpace(host))
+	if ip == nil {
+		return false
+	}
+	for _, entry := range trusted {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if _, network, err := net.ParseCIDR(entry); err == nil {
+			if network.Contains(ip) {
+				return true
+			}
+			continue
+		}
+		if trustedIP := net.ParseIP(entry); trustedIP != nil && trustedIP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// Authenticate extracts and validates the session cookie or Bearer token,
+// attaching User & Session to context. The optional trustedProxies list
+// (IPs/CIDRs) gates trust in X-Forwarded-Proto for the Secure cookie flag.
+func Authenticate(authService *auth.Service, secureCookie bool, trustedProxies ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token := ""
@@ -81,16 +113,23 @@ func Authenticate(authService *auth.Service, secureCookie ...bool) func(http.Han
 					// cookies itself and must not emit an earlier replacement cookie.
 					if cookieAuthenticated && !strings.HasSuffix(r.URL.Path, "/auth/logout") {
 						maxAge := int(time.Until(sess.ExpiresAt).Seconds())
-						if maxAge < 1 { maxAge = 1 }
-						secure := len(secureCookie) > 0 && secureCookie[0]
-						secure = secure || r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+						if maxAge < 1 {
+							maxAge = 1
+						}
+						secure := secureCookie || r.TLS != nil ||
+							(trustedProxy(r.RemoteAddr, trustedProxies) &&
+								strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
 						expires := sess.ExpiresAt.UTC()
 						http.SetCookie(w, &http.Cookie{Name: SessionCookieName, Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: maxAge, Expires: expires})
 						csrfValue := ""
-						if csrf, csrfErr := r.Cookie(CSRFCookieName); csrfErr == nil { csrfValue = csrf.Value }
+						if csrf, csrfErr := r.Cookie(CSRFCookieName); csrfErr == nil {
+							csrfValue = csrf.Value
+						}
 						if csrfValue == "" {
-							random := make([]byte, 32)
-							if _, randomErr := rand.Read(random); randomErr == nil { csrfValue = hex.EncodeToString(random) }
+							random := make([]byte, 16)
+							if _, randomErr := rand.Read(random); randomErr == nil {
+								csrfValue = hex.EncodeToString(random)
+							}
 						}
 						if csrfValue != "" {
 							http.SetCookie(w, &http.Cookie{Name: CSRFCookieName, Value: csrfValue, Path: "/", HttpOnly: false, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: maxAge, Expires: expires})

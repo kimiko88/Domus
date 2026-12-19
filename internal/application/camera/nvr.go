@@ -34,7 +34,7 @@ type MotionZone struct {
 
 // AIDetection represents an object detected by the local computer vision model.
 type AIDetection struct {
-	Label           string      `json:"label"` // "person", "vehicle", "animal", "package", "face"
+	Label           string      `json:"label"`      // "person", "vehicle", "animal", "package", "face"
 	Confidence      float64     `json:"confidence"` // 0.0 - 1.0
 	Box             BoundingBox `json:"box"`
 	Zone            string      `json:"zone,omitempty"`
@@ -60,7 +60,10 @@ type NVRCameraStats struct {
 
 // NVRSystemStatus contains aggregate metrics of the embedded NVR engine.
 type NVRSystemStatus struct {
-	Engine           string           `json:"engine"` // "Domus Local AI Vision"
+	Enabled          bool             `json:"enabled"`
+	State            string           `json:"state"` // "disabled" until a real pipeline exists
+	Reason           string           `json:"reason,omitempty"`
+	Engine           string           `json:"engine"`
 	TotalCameras     int              `json:"total_cameras"`
 	ActiveStreams    int              `json:"active_streams"`
 	DetectionFPS     float64          `json:"detection_fps"`
@@ -88,7 +91,7 @@ type FamilyFace struct {
 	Role       string    `json:"role,omitempty"` // e.g. "Amministratore", "Residente", "Ospite"
 	PhotoURL   string    `json:"photo_url,omitempty"`
 	EnrolledAt time.Time `json:"enrolled_at,omitempty"`
-	Embedding  []float32 `json:"embedding,omitempty"` // e.g. 512-D or 128-D normalized face vector
+	Embedding  []float32 `json:"-"` // biometric template: never serialized to API clients
 }
 
 // AuthorizedVehicle represents a resident vehicle for automatic gate/garage opening.
@@ -114,7 +117,9 @@ type NVRRepository interface {
 	GetEventClip(ctx context.Context, eventID string) (*EventClip, error)
 }
 
-// LocalNVR is the embedded computer vision engine that monitors RTSP/WebRTC streams and runs local AI inference.
+// LocalNVR holds camera-zone/face/plate configuration. It is not a running
+// NVR: no RTSP ingestion, recording or inference pipeline exists yet, so
+// detection/clip operations fail closed with ErrNotImplemented.
 type LocalNVR struct {
 	mu               sync.RWMutex
 	service          *Service
@@ -341,7 +346,7 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 			st = &NVRCameraStats{
 				CameraID:     c.ID,
 				CameraName:   c.Name,
-				StreamStatus: "unknown",
+				StreamStatus: "disabled",
 			}
 		}
 		camStats = append(camStats, *st)
@@ -356,7 +361,10 @@ func (n *LocalNVR) GetStatus(ctx context.Context) NVRSystemStatus {
 	}
 
 	return NVRSystemStatus{
-		Engine:           "Domus NVR",
+		Enabled:          false,
+		State:            "disabled",
+		Reason:           ErrNotImplemented.Error(),
+		Engine:           "Domus NVR (disabled)",
 		TotalCameras:     len(cams),
 		ActiveStreams:    activeCount,
 		DetectionFPS:     0,
@@ -383,7 +391,8 @@ func (n *LocalNVR) AddZone(zone MotionZone) {
 	}
 }
 
-// GetZones returns all detection zones configured for a camera.
+// GetZones returns only zones actually configured for a camera. No default
+// zone is invented when none exists.
 func (n *LocalNVR) GetZones(cameraID string) []MotionZone {
 	n.mu.RLock()
 	repo := n.repo
@@ -394,136 +403,27 @@ func (n *LocalNVR) GetZones(cameraID string) []MotionZone {
 		}
 	}
 	defer n.mu.RUnlock()
-
-	zones, ok := n.zones[cameraID]
-	if !ok {
-		return []MotionZone{
-			{
-				ID:          "zone_default",
-				CameraID:    cameraID,
-				Name:        "Zona Perimetrale Completa",
-				Sensitivity: 80,
-				Labels:      []string{"person", "vehicle", "package"},
-				Enabled:     true,
-			},
-		}
+	zones := n.zones[cameraID]
+	if zones == nil {
+		return []MotionZone{}
 	}
-	return zones
+	return append([]MotionZone(nil), zones...)
 }
 
-// ProcessDetection ingests a computer vision detection, persists it, and dispatches rich domain events.
+// ProcessDetection fails closed. Accepting a caller-supplied "detection"
+// and returning fabricated clip/thumbnail URLs would simulate an inference
+// pipeline that does not exist. External detectors integrate through their
+// own honest ingestion paths (e.g. Frigate events), not this endpoint.
 func (n *LocalNVR) ProcessDetection(ctx context.Context, cameraID string, det AIDetection) (*camera.DetectionEvent, error) {
-	cam, err := n.service.GetCamera(ctx, cameraID)
-	if err != nil {
+	if _, err := n.service.GetCamera(ctx, cameraID); err != nil {
 		return nil, fmt.Errorf("nvr: camera not found: %w", err)
 	}
-
-	evtID := "evt_" + uuid.NewString()[:8]
-	now := time.Now().UTC()
-
-	evt := &camera.DetectionEvent{
-		ID:           evtID,
-		CameraID:     cam.ID,
-		Label:        det.Label,
-		Score:        math.Round(det.Confidence*100) / 100,
-		ThumbnailURL: fmt.Sprintf("/api/v1/cameras/%s/events/%s/thumb.jpg", cam.ID, evtID),
-		DetectedAt:   now,
-	}
-
-	if err := n.service.repo.SaveEvent(ctx, evt); err != nil {
-		return nil, err
-	}
-
-	// Create event clip record
-	clip := &EventClip{
-		EventID:      evtID,
-		CameraID:     cam.ID,
-		DurationSec:  10.0,
-		ThumbnailURL: evt.ThumbnailURL,
-		ClipURL:      fmt.Sprintf("/api/v1/cameras/%s/events/%s/clip.mp4", cam.ID, evtID),
-		CreatedAt:    now,
-	}
-
-	n.mu.Lock()
-	n.clips[evtID] = clip
-	if st, ok := n.stats[cam.ID]; ok {
-		st.TotalEvents24h++
-		st.LastDetection = now
-	}
-	repo := n.repo
-	n.mu.Unlock()
-
-	if repo != nil {
-		_ = repo.SaveEventClip(ctx, clip)
-	}
-
-	// Auto-match face if embedding is present
-	if len(det.Embedding) > 0 && det.PersonName == "" {
-		if matchedName, conf := n.MatchFace(det.Embedding); matchedName != "" {
-			det.PersonName = matchedName
-			det.FaceRecognized = true
-			det.Label = "family_member"
-			det.Confidence = conf
-		}
-	}
-
-	// Auto-match license plate if plate text is present
-	if det.LicensePlate != "" {
-		if veh, ok := n.MatchPlate(det.LicensePlate); ok {
-			det.PlateAuthorized = true
-			if veh.OwnerName != "" {
-				det.PersonName = veh.OwnerName
-			}
-		}
-	}
-
-	// Dispatch enriched event for actionable mobile push notifications & automations
-	if n.bus != nil {
-		_ = n.bus.Publish(ctx, events.Event{
-			ID:         evtID,
-			Type:       events.CameraDetected,
-			OccurredAt: now,
-			Source:     "nvr.ai_vision",
-			Payload: map[string]any{
-				"event_id":         evt.ID,
-				"camera_id":        cam.ID,
-				"camera_name":      cam.Name,
-				"label":            det.Label,
-				"confidence":       evt.Score,
-				"zone":             det.Zone,
-				"bounding_box":     det.Box,
-				"person_name":      det.PersonName,
-				"face_recognized":  det.FaceRecognized,
-				"license_plate":    det.LicensePlate,
-				"plate_authorized": det.PlateAuthorized,
-				"thumbnail_url":    evt.ThumbnailURL,
-				"clip_url":         clip.ClipURL,
-			},
-		})
-	}
-
-	return evt, nil
+	return nil, ErrNotImplemented
 }
 
-// GetEventClip retrieves the recorded video clip metadata for an event.
+// GetEventClip fails closed: Domus records no clips, so no clip metadata or
+// URL can be served. Legacy rows pointing at non-existent files are not
+// resurrected.
 func (n *LocalNVR) GetEventClip(eventID string) (*EventClip, error) {
-	n.mu.RLock()
-	clip, ok := n.clips[eventID]
-	repo := n.repo
-	n.mu.RUnlock()
-
-	if ok {
-		return clip, nil
-	}
-
-	if repo != nil {
-		if c, err := repo.GetEventClip(context.Background(), eventID); err == nil && c != nil {
-			n.mu.Lock()
-			n.clips[eventID] = c
-			n.mu.Unlock()
-			return c, nil
-		}
-	}
-
-	return nil, fmt.Errorf("nvr: clip for event %s not found", eventID)
+	return nil, ErrNotImplemented
 }

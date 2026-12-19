@@ -108,6 +108,8 @@ func (m *AppManager) Install(ctx context.Context, manifestBytes []byte) (*AppMan
 		if err := os.MkdirAll(volDir, 0700); err != nil {
 			return nil, fmt.Errorf("failed to create storage volume %q: %w", vol.VolumeName, err)
 		}
+		// Apps run as nobody (65534); give that uid ownership of its volume.
+		_ = os.Chown(volDir, 65534, 65534)
 		containerMounts = append(containerMounts, MountConfig{
 			Source:   volDir,
 			Target:   vol.Path,
@@ -118,14 +120,16 @@ func (m *AppManager) Install(ctx context.Context, manifestBytes []byte) (*AppMan
 	// 3. Configure container
 	containerName := "domus-app-" + manifest.ID
 	cfg := ContainerConfig{
-		Image:         manifest.Image,
-		Command:       manifest.Entrypoint,
-		Environment:   manifest.Environment,
-		Mounts:        containerMounts,
-		NetworkMode:   manifest.Permissions.Network.Mode,
-		MemoryLimitMB: manifest.Resources.MemoryLimitMB,
-		CPULimit:      manifest.Resources.CPULimit,
-		ReadOnlyRoot:  true,
+		Image:            manifest.PinnedImage(), // SEC-05: digest enforced
+		Command:          manifest.Entrypoint,
+		Environment:      manifest.Environment,
+		Mounts:           containerMounts,
+		NetworkMode:      manifest.Permissions.Network.Mode,
+		AllowHostNetwork: manifest.Permissions.Network.Mode == "host", // already operator-gated in manifest validation
+		User:             "65534:65534",
+		MemoryLimitMB:    manifest.Resources.MemoryLimitMB,
+		CPULimit:         manifest.Resources.CPULimit,
+		ReadOnlyRoot:     true,
 	}
 
 	// Persist the manifest with owner-only permissions before registering the

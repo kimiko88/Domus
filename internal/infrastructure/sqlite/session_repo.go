@@ -3,7 +3,9 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -19,6 +21,15 @@ type SessionRepository struct {
 // NewSessionRepository constructs a SessionRepository.
 func NewSessionRepository(db *sql.DB) *SessionRepository {
 	return &SessionRepository{db: db}
+}
+
+// hashSessionToken derives the at-rest session identifier (SEC-08): the
+// database only ever stores SHA-256(token), so a leaked DB/backup does not
+// yield usable session tokens. Legacy plaintext sessions stop validating
+// after upgrade (fail closed; users simply log in again).
+func hashSessionToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // Create stores a new session record.
@@ -39,7 +50,7 @@ func (r *SessionRepository) Create(ctx context.Context, s *user.Session) error {
 	}
 
 	_, err := r.db.ExecContext(ctx, query,
-		s.ID,
+		hashSessionToken(s.ID),
 		s.UserID,
 		expiresAt,
 		createdAt,
@@ -59,7 +70,7 @@ func (r *SessionRepository) GetByID(ctx context.Context, id string) (*user.Sessi
 		FROM sessions
 		WHERE id = ?;
 	`
-	row := r.db.QueryRowContext(ctx, query, id)
+	row := r.db.QueryRowContext(ctx, query, hashSessionToken(id))
 
 	var (
 		s         user.Session
@@ -84,6 +95,7 @@ func (r *SessionRepository) GetByID(ctx context.Context, id string) (*user.Sessi
 		return nil, fmt.Errorf("sqlite: scan session: %w", err)
 	}
 
+	s.ID = id // present the caller's token, never the stored hash
 	if ip.Valid {
 		s.IPAddress = ip.String
 	}
@@ -103,7 +115,7 @@ func (r *SessionRepository) GetByID(ctx context.Context, id string) (*user.Sessi
 // Delete removes an active session by ID.
 func (r *SessionRepository) Delete(ctx context.Context, id string) error {
 	query := `DELETE FROM sessions WHERE id = ?;`
-	_, err := r.db.ExecContext(ctx, query, id)
+	_, err := r.db.ExecContext(ctx, query, hashSessionToken(id))
 	if err != nil {
 		return fmt.Errorf("sqlite: failed to delete session: %w", err)
 	}
@@ -130,13 +142,18 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, before time.Time)
 	return nil
 }
 
-
 // UpdateExpiration extends the idle expiry of an active session.
 func (r *SessionRepository) UpdateExpiration(ctx context.Context, id string, expiresAt time.Time) error {
-	result, err := r.db.ExecContext(ctx, "UPDATE sessions SET expires_at = ? WHERE id = ?", expiresAt.UTC().Format(time.RFC3339Nano), id)
-	if err != nil { return fmt.Errorf("sqlite: failed to refresh session expiration: %w", err) }
+	result, err := r.db.ExecContext(ctx, "UPDATE sessions SET expires_at = ? WHERE id = ?", expiresAt.UTC().Format(time.RFC3339Nano), hashSessionToken(id))
+	if err != nil {
+		return fmt.Errorf("sqlite: failed to refresh session expiration: %w", err)
+	}
 	rows, err := result.RowsAffected()
-	if err != nil { return fmt.Errorf("sqlite: inspect refreshed session rows: %w", err) }
-	if rows == 0 { return user.ErrSessionNotFound }
+	if err != nil {
+		return fmt.Errorf("sqlite: inspect refreshed session rows: %w", err)
+	}
+	if rows == 0 {
+		return user.ErrSessionNotFound
+	}
 	return nil
 }

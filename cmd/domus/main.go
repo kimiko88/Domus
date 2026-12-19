@@ -19,12 +19,11 @@ import (
 	appauto "github.com/domus-hub/domus/internal/application/automation"
 	appbackup "github.com/domus-hub/domus/internal/application/backup"
 	appchore "github.com/domus-hub/domus/internal/application/chore"
+	appclimatehistory "github.com/domus-hub/domus/internal/application/climate_history"
 	appenergy "github.com/domus-hub/domus/internal/application/energy"
 	apphistory "github.com/domus-hub/domus/internal/application/history"
-	appclimatehistory "github.com/domus-hub/domus/internal/application/climate_history"
 	appnotification "github.com/domus-hub/domus/internal/application/notification"
 	apppresence "github.com/domus-hub/domus/internal/application/presence"
-	"github.com/domus-hub/domus/internal/application/safety"
 	appscene "github.com/domus-hub/domus/internal/application/scene"
 	"github.com/domus-hub/domus/internal/domain/events"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
@@ -163,14 +162,14 @@ func run() int {
 			}
 			backupOutputDir := filepath.Join(filepath.Dir(cfg.Database.Path), "backups")
 			backupScheduler = appbackup.NewScheduler(appbackup.NewService(), appbackup.SchedulerConfig{
-				Enabled: backupConfig.Enabled,
-				Interval: time.Duration(backupConfig.IntervalMinutes) * time.Minute,
-				DBPath: cfg.Database.Path,
-				ConfigPath: *configPath,
-				OutputDir: backupOutputDir,
-				Passphrase: backupPassphrase,
+				Enabled:       backupConfig.Enabled,
+				Interval:      time.Duration(backupConfig.IntervalMinutes) * time.Minute,
+				DBPath:        cfg.Database.Path,
+				ConfigPath:    *configPath,
+				OutputDir:     backupOutputDir,
+				Passphrase:    backupPassphrase,
 				RetentionDays: backupConfig.RetentionDays,
-				Offsite: &backupConfig.Destination,
+				Offsite:       &backupConfig.Destination,
 			}, bus, slog.Default())
 		}
 	}
@@ -180,11 +179,11 @@ func run() int {
 	var ocppController *appocpp.Controller
 	if strings.TrimSpace(os.Getenv("DOMUS_OCPP_PASSWORD")) != "" {
 		ocppController = appocpp.NewController(bus, appocpp.ControllerConfig{
-			GridVoltage: 230,
+			GridVoltage:      230,
 			MaxContractWatts: 6000,
-			MaxCurrentAmps: 32,
-			MinCurrentAmps: 6,
-			DefaultMode: appocpp.ModeSolarOptimized,
+			MaxCurrentAmps:   32,
+			MinCurrentAmps:   6,
+			DefaultMode:      appocpp.ModeSolarOptimized,
 		})
 	}
 
@@ -196,9 +195,8 @@ func run() int {
 		slog.Warn("failed to start plugin supervisor", "error", err)
 	}
 
-	// 5.2 Initialize High-Priority Life-Safety Safe-Stop Pipeline (<50ms reaction)
-	safetyService := safety.NewService(bus)
-	defer safetyService.Stop()
+	// SafeStop is constructed once, with its repository, by the HTTP server
+	// wiring. There is no second, disconnected instance here.
 
 	// 5.3 Initialize SQLite Storage Maintenance & Flash Wear Protection
 	maintService := sqlite.NewMaintenanceService(pool, sqlite.MaintenanceConfig{
@@ -311,6 +309,17 @@ func run() int {
 	}
 	autoEngine.SetSunEngine(sunEngine)
 
+	// Start the automation engine: this subscribes it to the event bus and
+	// starts the time/sun scheduler. Without this call no event, time, sun or
+	// geofence automation would ever run. Fail startup rather than silently
+	// serving a hub whose headline feature is switched off.
+	automationCtx, cancelAutomation := context.WithCancel(context.Background())
+	defer cancelAutomation()
+	if err := autoEngine.Start(automationCtx); err != nil {
+		slog.Error("failed to start automation engine; refusing to start", "error", err)
+		return 1
+	}
+
 	// 11. Telemetry Downsampler (Nightly compaction of telemetry > 30 days old into hourly buckets)
 	downsampler := apphistory.NewDownsampler(db)
 	ctxDownsample, cancelDownsample := context.WithCancel(context.Background())
@@ -397,6 +406,12 @@ func run() int {
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("error during http server shutdown", "error", err)
+	}
+
+	// Stop automations while the event bus is still open so in-flight runs can
+	// publish their terminal state and climate overrides can be restored.
+	if err := autoEngine.Stop(shutdownCtx); err != nil {
+		slog.Error("error during automation engine shutdown", "error", err)
 	}
 
 	if err := pluginSupervisor.Stop(shutdownCtx); err != nil {

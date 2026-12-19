@@ -2,10 +2,12 @@ package cloud_assistant
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -21,23 +23,133 @@ var (
 	ErrUnsupportedIntent = errors.New("unsupported directive or intent")
 )
 
+// MinTokenLength is the minimum cloud-assistant bearer token length (SEC-06).
+// Generate one with e.g. `openssl rand -hex 32`.
+const MinTokenLength = 32
+
+// DefaultAllowedDomains is the default cloud scope: lock/alarm/cover and any
+// other domain are never reachable unless explicitly allowlisted.
+var DefaultAllowedDomains = []string{"light", "switch", "climate"}
+
 // Service translates Amazon Alexa directives and Google Assistant Smart Home actions.
 type Service struct {
-	entities    entity.Repository
-	bus         events.Bus
-	bearerToken string
-	enabled     bool
+	entities        entity.Repository
+	bus             events.Bus
+	tokenHash       [sha256.Size]byte
+	nextTokenHash   [sha256.Size]byte
+	hasNextToken    bool
+	enabled         bool
+	allowedDomains  map[string]bool
+	allowedEntities map[string]bool // nil = all entities in allowed domains
+	tokenExpiresAt  time.Time       // zero = no expiry configured
 }
 
-// NewService constructs a cloud voice assistant service.
+// validCloudToken enforces minimum length and crude entropy (SEC-06).
+func validCloudToken(token string) bool {
+	if len(token) < MinTokenLength {
+		return false
+	}
+	distinct := make(map[rune]bool)
+	for _, r := range token {
+		distinct[r] = true
+	}
+	return len(distinct) >= 12
+}
+
+// NewService constructs a cloud voice assistant service. SEC-06: weak tokens
+// disable the integration (fail closed). Scope defaults to
+// light/switch/climate and can be narrowed/widened explicitly via
+// DOMUS_CLOUD_ASSISTANT_ALLOWED_DOMAINS (comma list) and
+// DOMUS_CLOUD_ASSISTANT_ALLOWED_ENTITIES (comma list of entity IDs).
+// Rotation: set DOMUS_CLOUD_ASSISTANT_TOKEN_NEXT to the new token, switch the
+// provider to it, then promote it to DOMUS_CLOUD_ASSISTANT_TOKEN and unset
+// _NEXT. DOMUS_CLOUD_ASSISTANT_TOKEN_EXPIRES_AT (RFC3339) hard-expires tokens.
 func NewService(entities entity.Repository, bus events.Bus, bearerToken string, enabled bool) *Service {
 	token := strings.TrimSpace(bearerToken)
-	return &Service{
-		entities:    entities,
-		bus:         bus,
-		bearerToken: token,
-		enabled:     enabled && token != "",
+	s := &Service{
+		entities:       entities,
+		bus:            bus,
+		enabled:        enabled && validCloudToken(token),
+		allowedDomains: make(map[string]bool),
 	}
+	if validCloudToken(token) {
+		s.tokenHash = sha256.Sum256([]byte(token))
+	}
+	if next := strings.TrimSpace(os.Getenv("DOMUS_CLOUD_ASSISTANT_TOKEN_NEXT")); validCloudToken(next) {
+		s.nextTokenHash = sha256.Sum256([]byte(next))
+		s.hasNextToken = true
+	}
+	domains := DefaultAllowedDomains
+	if v := strings.TrimSpace(os.Getenv("DOMUS_CLOUD_ASSISTANT_ALLOWED_DOMAINS")); v != "" {
+		domains = strings.Split(v, ",")
+	}
+	for _, d := range domains {
+		if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
+			s.allowedDomains[d] = true
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DOMUS_CLOUD_ASSISTANT_ALLOWED_ENTITIES")); v != "" {
+		s.allowedEntities = make(map[string]bool)
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				s.allowedEntities[id] = true
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("DOMUS_CLOUD_ASSISTANT_TOKEN_EXPIRES_AT")); v != "" {
+		if parsed, err := time.Parse(time.RFC3339, v); err == nil {
+			s.tokenExpiresAt = parsed
+		} else {
+			s.enabled = false // unparsable expiry fails closed
+		}
+	}
+	return s
+}
+
+// WithScope overrides the domain/entity allowlists (tests, explicit wiring).
+func (s *Service) WithScope(domains, entities []string) *Service {
+	s.allowedDomains = make(map[string]bool)
+	for _, d := range domains {
+		s.allowedDomains[strings.ToLower(strings.TrimSpace(d))] = true
+	}
+	if entities != nil {
+		s.allowedEntities = make(map[string]bool)
+		for _, id := range entities {
+			s.allowedEntities[id] = true
+		}
+	}
+	return s
+}
+
+// inScope reports whether an entity may be exposed/commanded via cloud.
+func (s *Service) inScope(ent *entity.Entity) bool {
+	if ent == nil || !s.allowedDomains[strings.ToLower(ent.Domain)] {
+		return false
+	}
+	if s.allowedEntities != nil && !s.allowedEntities[ent.ID] {
+		return false
+	}
+	return true
+}
+
+// requireScopedEntity resolves an entity and enforces existence + scope.
+func (s *Service) requireScopedEntity(ctx context.Context, entityID string, domains ...string) (*entity.Entity, error) {
+	ent, err := s.entities.GetByID(ctx, entityID)
+	if err != nil {
+		return nil, fmt.Errorf("entity %q not found", entityID)
+	}
+	if !s.inScope(ent) {
+		return nil, fmt.Errorf("entity %q is outside the cloud assistant scope", entityID)
+	}
+	if len(domains) > 0 {
+		for _, d := range domains {
+			if strings.EqualFold(ent.Domain, d) {
+				return ent, nil
+			}
+		}
+		return nil, fmt.Errorf("entity %q domain %q cannot perform this action", entityID, ent.Domain)
+	}
+	return ent, nil
 }
 
 // IsEnabled returns whether cloud voice integration is active.
@@ -45,10 +157,13 @@ func (s *Service) IsEnabled() bool {
 	return s.enabled
 }
 
-// ValidateToken verifies the Authorization header.
+// ValidateToken verifies the Authorization header against the current (or
+// rotation-next) token hash, honouring the configured expiry.
 func (s *Service) ValidateToken(authHeader string) bool {
-	// An enabled integration without a secret is never authenticated.
-	if !s.enabled || s.bearerToken == "" {
+	if !s.enabled {
+		return false
+	}
+	if !s.tokenExpiresAt.IsZero() && time.Now().After(s.tokenExpiresAt) {
 		return false
 	}
 	candidate := strings.TrimSpace(authHeader)
@@ -56,8 +171,14 @@ func (s *Service) ValidateToken(authHeader string) bool {
 	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 		candidate = parts[1]
 	}
-	return len(candidate) == len(s.bearerToken) &&
-		subtle.ConstantTimeCompare([]byte(candidate), []byte(s.bearerToken)) == 1
+	if candidate == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(candidate))
+	if subtle.ConstantTimeCompare(sum[:], s.tokenHash[:]) == 1 {
+		return true
+	}
+	return s.hasNextToken && subtle.ConstantTimeCompare(sum[:], s.nextTokenHash[:]) == 1
 }
 
 // HandleAlexa processes an Alexa Smart Home directive.
@@ -204,12 +325,9 @@ func alexaClimateModes(attrs map[string]any) []map[string]string {
 }
 
 func (s *Service) requireClimateMode(ctx context.Context, entityID, mode string) error {
-	ent, err := s.entities.GetByID(ctx, entityID)
+	ent, err := s.requireScopedEntity(ctx, entityID, "climate")
 	if err != nil {
-		return fmt.Errorf("resolve thermostat %q: %w", entityID, err)
-	}
-	if ent.Domain != "climate" {
-		return fmt.Errorf("entity %q is not a climate entity", entityID)
+		return err
 	}
 	for _, supported := range climateModeValues(parseEntityAttributes(ent)) {
 		if supported == mode {
@@ -234,12 +352,9 @@ func climateTemperatureRange(attrs map[string]any) (float64, float64) {
 }
 
 func (s *Service) requireClimateSetpoint(ctx context.Context, entityID string, temperature float64) error {
-	ent, err := s.entities.GetByID(ctx, entityID)
+	ent, err := s.requireScopedEntity(ctx, entityID, "climate")
 	if err != nil {
-		return fmt.Errorf("resolve thermostat %q: %w", entityID, err)
-	}
-	if ent.Domain != "climate" {
-		return fmt.Errorf("entity %q is not a climate entity", entityID)
+		return err
 	}
 	minTemp, maxTemp := climateTemperatureRange(parseEntityAttributes(ent))
 	if temperature < minTemp || temperature > maxTemp {
@@ -256,6 +371,9 @@ func (s *Service) handleAlexaDiscovery(ctx context.Context, correlationToken str
 
 	endpoints := make([]cloud_assistant.AlexaDiscoveredEndpoint, 0)
 	for _, ent := range allEntities {
+		if !s.inScope(ent) {
+			continue
+		}
 		category := "OTHER"
 		capabilities := []cloud_assistant.AlexaCapability{
 			{
@@ -315,7 +433,7 @@ func (s *Service) handleAlexaDiscovery(ctx context.Context, correlationToken str
 					},
 					Configuration: map[string]any{
 						"supportsScheduling": false,
-						"supportedModes": alexaClimateModes(parseEntityAttributes(ent)),
+						"supportedModes":     alexaClimateModes(parseEntityAttributes(ent)),
 					},
 				},
 				cloud_assistant.AlexaCapability{
@@ -364,11 +482,11 @@ func (s *Service) handleAlexaPower(ctx context.Context, dir cloud_assistant.Alex
 		serviceName = "turn_on"
 	}
 
-	parts := strings.Split(entID, ".")
-	domain := "switch"
-	if len(parts) > 0 {
-		domain = parts[0]
+	ent, err := s.requireScopedEntity(ctx, entID, "light", "switch")
+	if err != nil {
+		return nil, err
 	}
+	domain := ent.Domain
 
 	if s.bus != nil {
 		_ = s.bus.Publish(ctx, events.Event{
@@ -416,6 +534,12 @@ func (s *Service) handleAlexaBrightness(ctx context.Context, dir cloud_assistant
 	}
 	_ = json.Unmarshal(dir.Payload, &payload)
 
+	if _, err := s.requireScopedEntity(ctx, entID, "light"); err != nil {
+		return nil, err
+	}
+	if payload.Brightness < 0 || payload.Brightness > 100 {
+		return nil, fmt.Errorf("brightness must be between 0 and 100")
+	}
 	scaledBrightness := int(float64(payload.Brightness) * 2.55)
 
 	if s.bus != nil {
@@ -515,15 +639,21 @@ func (s *Service) handleAlexaThermostat(ctx context.Context, dir cloud_assistant
 }
 
 func (s *Service) handleAlexaThermostatMode(ctx context.Context, dir cloud_assistant.AlexaDirective) (*cloud_assistant.AlexaResponseEnvelope, error) {
-	if dir.Endpoint == nil { return nil, errors.New("missing endpoint in alexa directive") }
+	if dir.Endpoint == nil {
+		return nil, errors.New("missing endpoint in alexa directive")
+	}
 	var payload struct {
-		ThermostatMode struct { Value string `json:"value"` } `json:"thermostatMode"`
+		ThermostatMode struct {
+			Value string `json:"value"`
+		} `json:"thermostatMode"`
 	}
 	if err := json.Unmarshal(dir.Payload, &payload); err != nil {
 		return nil, fmt.Errorf("decode thermostat mode: %w", err)
 	}
 	mode := strings.ToLower(strings.TrimSpace(payload.ThermostatMode.Value))
-	switch mode { case "off", "heat", "cool", "auto": default:
+	switch mode {
+	case "off", "heat", "cool", "auto":
+	default:
 		return nil, fmt.Errorf("unsupported thermostat mode %q", payload.ThermostatMode.Value)
 	}
 	if err := s.requireClimateMode(ctx, dir.Endpoint.EndpointID, mode); err != nil {
@@ -536,16 +666,18 @@ func (s *Service) handleAlexaThermostatMode(ctx context.Context, dir cloud_assis
 				"entity_id": dir.Endpoint.EndpointID, "domain": "climate",
 				"service": "set_hvac_mode", "hvac_mode": mode,
 			},
-		}); err != nil { return nil, err }
+		}); err != nil {
+			return nil, err
+		}
 	}
 	return &cloud_assistant.AlexaResponseEnvelope{
 		Event: cloud_assistant.AlexaEvent{
-			Header: cloud_assistant.NewAlexaHeader("Alexa", "Response", dir.Header.CorrelationToken),
+			Header:   cloud_assistant.NewAlexaHeader("Alexa", "Response", dir.Header.CorrelationToken),
 			Endpoint: dir.Endpoint, Payload: map[string]any{},
 		},
 		Context: &cloud_assistant.AlexaResponseCtx{Properties: []cloud_assistant.AlexaResponseContextProperty{{
 			Namespace: "Alexa.ThermostatController", Name: "thermostatMode",
-			Value: map[string]any{"value": strings.ToUpper(mode)},
+			Value:        map[string]any{"value": strings.ToUpper(mode)},
 			TimeOfSample: time.Now().UTC().Format(time.RFC3339), UncertaintyInMilliseconds: 50,
 		}}},
 	}, nil
@@ -557,7 +689,7 @@ func (s *Service) handleAlexaReportState(ctx context.Context, dir cloud_assistan
 	}
 	entID := dir.Endpoint.EndpointID
 
-	ent, err := s.entities.GetByID(ctx, entID)
+	ent, err := s.requireScopedEntity(ctx, entID)
 	if err != nil {
 		return nil, err
 	}
@@ -568,19 +700,19 @@ func (s *Service) handleAlexaReportState(ctx context.Context, dir cloud_assistan
 		attrs := parseEntityAttributes(ent)
 		if setpoint, ok := climateSetpoint(attrs); ok {
 			properties = append(properties, cloud_assistant.AlexaResponseContextProperty{
-				Namespace: "Alexa.ThermostatController",
-				Name: "targetSetpoint",
-				Value: map[string]any{"value": setpoint, "scale": "CELSIUS"},
-				TimeOfSample: nowISO,
+				Namespace:                 "Alexa.ThermostatController",
+				Name:                      "targetSetpoint",
+				Value:                     map[string]any{"value": setpoint, "scale": "CELSIUS"},
+				TimeOfSample:              nowISO,
 				UncertaintyInMilliseconds: 1000,
 			})
 		}
 		if ambient, ok := climateAmbientTemperature(attrs); ok {
 			properties = append(properties, cloud_assistant.AlexaResponseContextProperty{
-				Namespace: "Alexa.TemperatureSensor",
-				Name: "temperature",
-				Value: map[string]any{"value": ambient, "scale": "CELSIUS"},
-				TimeOfSample: nowISO,
+				Namespace:                 "Alexa.TemperatureSensor",
+				Name:                      "temperature",
+				Value:                     map[string]any{"value": ambient, "scale": "CELSIUS"},
+				TimeOfSample:              nowISO,
 				UncertaintyInMilliseconds: 1000,
 			})
 		}
@@ -591,13 +723,16 @@ func (s *Service) handleAlexaReportState(ctx context.Context, dir cloud_assistan
 		switch strings.ToLower(strings.TrimSpace(mode)) {
 		case "off", "heat", "heating", "cool", "cooling", "auto", "automatic":
 			switch strings.ToLower(strings.TrimSpace(mode)) {
-			case "heating": mode = "heat"
-			case "cooling": mode = "cool"
-			case "automatic": mode = "auto"
+			case "heating":
+				mode = "heat"
+			case "cooling":
+				mode = "cool"
+			case "automatic":
+				mode = "auto"
 			}
 			properties = append(properties, cloud_assistant.AlexaResponseContextProperty{
 				Namespace: "Alexa.ThermostatController", Name: "thermostatMode",
-				Value: map[string]any{"value": strings.ToUpper(mode)},
+				Value:        map[string]any{"value": strings.ToUpper(mode)},
 				TimeOfSample: nowISO, UncertaintyInMilliseconds: 1000,
 			})
 		}
@@ -607,10 +742,10 @@ func (s *Service) handleAlexaReportState(ctx context.Context, dir cloud_assistan
 			powerVal = "ON"
 		}
 		properties = append(properties, cloud_assistant.AlexaResponseContextProperty{
-			Namespace: "Alexa.PowerController",
-			Name: "powerState",
-			Value: powerVal,
-			TimeOfSample: nowISO,
+			Namespace:                 "Alexa.PowerController",
+			Name:                      "powerState",
+			Value:                     powerVal,
+			TimeOfSample:              nowISO,
 			UncertaintyInMilliseconds: 50,
 		})
 	}
@@ -661,6 +796,9 @@ func (s *Service) handleGoogleSync(ctx context.Context, reqID string) (*cloud_as
 
 	devices := make([]cloud_assistant.GoogleDevice, 0)
 	for _, ent := range allEntities {
+		if !s.inScope(ent) {
+			continue
+		}
 		var devType string
 		var traits []string
 
@@ -682,7 +820,7 @@ func (s *Service) handleGoogleSync(ctx context.Context, reqID string) (*cloud_as
 		if ent.Domain == "climate" {
 			attributes = map[string]any{
 				"thermostatTemperatureUnit": "C",
-				"availableThermostatModes": climateModeValues(parseEntityAttributes(ent)),
+				"availableThermostatModes":  climateModeValues(parseEntityAttributes(ent)),
 				"thermostatTemperatureRange": func() map[string]any {
 					minTemp, maxTemp := climateTemperatureRange(parseEntityAttributes(ent))
 					return map[string]any{"minThresholdCelsius": minTemp, "maxThresholdCelsius": maxTemp}
@@ -725,7 +863,7 @@ func (s *Service) handleGoogleQuery(ctx context.Context, reqID string, payloadBy
 
 	devicesMap := make(map[string]any)
 	for _, target := range payload.Devices {
-		ent, err := s.entities.GetByID(ctx, target.ID)
+		ent, err := s.requireScopedEntity(ctx, target.ID)
 		if err != nil {
 			devicesMap[target.ID] = map[string]any{"online": false, "status": "ERROR"}
 			continue
@@ -814,11 +952,11 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 				states["on"] = turnOn
 
 				for _, id := range targetIDs {
-					parts := strings.Split(id, ".")
-					domain := "switch"
-					if len(parts) > 0 {
-						domain = parts[0]
+					ent, err := s.requireScopedEntity(ctx, id, "light", "switch")
+					if err != nil {
+						return nil, err
 					}
+					domain := ent.Domain
 					if s.bus != nil {
 						_ = s.bus.Publish(ctx, events.Event{
 							ID:         uuid.NewString(),
@@ -836,6 +974,14 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 
 			case "action.devices.commands.BrightnessAbsolute":
 				br, _ := exec.Params["brightness"].(float64)
+				if br < 0 || br > 100 {
+					return nil, fmt.Errorf("brightness must be between 0 and 100")
+				}
+				for _, id := range targetIDs {
+					if _, err := s.requireScopedEntity(ctx, id, "light"); err != nil {
+						return nil, err
+					}
+				}
 				states["brightness"] = int(br)
 				scaled := int(br * 2.55)
 
@@ -876,7 +1022,9 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 								"entity_id": id, "domain": "climate",
 								"service": "set_hvac_mode", "hvac_mode": mode,
 							},
-						}); err != nil { return nil, err }
+						}); err != nil {
+							return nil, err
+						}
 					}
 				}
 
@@ -900,7 +1048,9 @@ func (s *Service) handleGoogleExecute(ctx context.Context, reqID string, payload
 								"entity_id": id, "domain": "climate",
 								"service": "set_temperature", "temperature": temp,
 							},
-						}); err != nil { return nil, err }
+						}); err != nil {
+							return nil, err
+						}
 					}
 				}
 			}

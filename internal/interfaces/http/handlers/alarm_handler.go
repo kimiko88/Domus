@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/domus-hub/domus/internal/application/alarm"
@@ -92,6 +93,12 @@ func (h *AlarmHandler) Disarm(w http.ResponseWriter, r *http.Request) {
 
 	user := alarmActor(r)
 	panel, err := h.svc.Disarm(r.Context(), req.Pin, user)
+	if err != nil && panel != nil && errors.Is(err, alarm.ErrSirenUnavailable) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"panel": panel, "error": err.Error()})
+		return
+	}
 	if err != nil {
 		if err == domainAlarm.ErrInvalidPin {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
@@ -125,6 +132,12 @@ func (h *AlarmHandler) Trigger(w http.ResponseWriter, r *http.Request) {
 	}
 
 	panel, err := h.svc.Trigger(r.Context(), req.Reason)
+	if err != nil && panel != nil && errors.Is(err, alarm.ErrSirenUnavailable) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"panel": panel, "error": err.Error()})
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

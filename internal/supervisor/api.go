@@ -2,18 +2,30 @@ package supervisor
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
-// APIServer exposes the local Unix domain socket and loopback API for the supervisor.
+type peerConnContextKey struct{}
+
+// APIServer exposes the local Unix domain socket API for the supervisor.
+// SEC-05: every endpoint except ping/health requires authentication, either
+// a >=32 character bearer token (DOMUS_SUPERVISOR_TOKEN, header
+// X-Domus-Supervisor-Token or Authorization: Bearer) or Unix peer credentials
+// for root/the domus user. With neither, management endpoints fail closed.
 type APIServer struct {
-	engine *Engine
-	mux    *http.ServeMux
+	engine    *Engine
+	mux       *http.ServeMux
+	tokenHash [sha256.Size]byte
+	hasToken  bool
 }
 
 // NewAPIServer creates and registers all supervisor management endpoints.
@@ -22,13 +34,55 @@ func NewAPIServer(engine *Engine) *APIServer {
 		engine: engine,
 		mux:    http.NewServeMux(),
 	}
+	if token := strings.TrimSpace(os.Getenv("DOMUS_SUPERVISOR_TOKEN")); len(token) >= 32 {
+		s.tokenHash = sha256.Sum256([]byte(token))
+		s.hasToken = true
+	}
 	s.registerRoutes()
 	return s
 }
 
-// Handler returns the HTTP handler for testing and serving.
+// WithToken configures the supervisor API token explicitly (tests/wiring).
+func (s *APIServer) WithToken(token string) *APIServer {
+	if len(strings.TrimSpace(token)) >= 32 {
+		s.tokenHash = sha256.Sum256([]byte(strings.TrimSpace(token)))
+		s.hasToken = true
+	}
+	return s
+}
+
+// Handler returns the authenticated HTTP handler for testing and serving.
 func (s *APIServer) Handler() http.Handler {
-	return s.mux
+	return s.authenticate(s.mux)
+}
+
+func (s *APIServer) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/supervisor/ping" || r.URL.Path == "/api/v1/supervisor/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if conn, ok := r.Context().Value(peerConnContextKey{}).(net.Conn); ok && peerAuthorized(conn) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if s.hasToken {
+			candidate := strings.TrimSpace(r.Header.Get("X-Domus-Supervisor-Token"))
+			if candidate == "" {
+				if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+					candidate = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+				}
+			}
+			if candidate != "" {
+				sum := sha256.Sum256([]byte(candidate))
+				if subtle.ConstantTimeCompare(sum[:], s.tokenHash[:]) == 1 {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "supervisor authentication required"})
+	})
 }
 
 func (s *APIServer) registerRoutes() {
@@ -123,7 +177,7 @@ func (s *APIServer) handleGetApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *APIServer) handleInstallApp(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
 	if err != nil || len(body) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body with manifest is required"})
 		return
@@ -190,7 +244,7 @@ func (s *APIServer) handleMaintenanceStatus(w http.ResponseWriter, r *http.Reque
 func (s *APIServer) handleMaintenanceEnable(w http.ResponseWriter, r *http.Request) {
 	var req EnableMaintenanceRequest
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req)
 	}
 	status, err := s.engine.GetMaintenanceManager().Enable(r.Context(), req)
 	if err != nil {
@@ -211,6 +265,10 @@ func (s *APIServer) handleMaintenanceDisable(w http.ResponseWriter, r *http.Requ
 
 // ServeUnix binds the HTTP server to a Unix Domain Socket with proper permissions.
 func (s *APIServer) ServeUnix(ctx context.Context, socketPath string) error {
+	if err := os.MkdirAll(filepath.Dir(socketPath), 0750); err != nil {
+		return err
+	}
+	_ = os.Chmod(filepath.Dir(socketPath), 0750)
 	_ = os.Remove(socketPath)
 
 	listener, err := net.Listen("unix", socketPath)
@@ -223,7 +281,14 @@ func (s *APIServer) ServeUnix(ctx context.Context, socketPath string) error {
 	_ = os.Chmod(socketPath, 0660)
 
 	server := &http.Server{
-		Handler: s.mux,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			return context.WithValue(ctx, peerConnContextKey{}, conn)
+		},
 	}
 
 	go func() {

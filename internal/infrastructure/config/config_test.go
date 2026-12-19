@@ -219,7 +219,6 @@ func writeTempConfig(t *testing.T, content string) string {
 	return path
 }
 
-
 func TestLoad_PresenceEnvironmentOverrides(t *testing.T) {
 	t.Setenv("DOMUS_PRESENCE_HOME_LATITUDE", "45.4642")
 	t.Setenv("DOMUS_PRESENCE_HOME_LONGITUDE", "9.1900")
@@ -234,7 +233,6 @@ func TestLoad_PresenceEnvironmentOverrides(t *testing.T) {
 	assert.True(t, cfg.Presence.GeofenceEnabled)
 }
 
-
 func TestLoad_RejectsInvalidConfiguredGeofence(t *testing.T) {
 	t.Setenv("DOMUS_PRESENCE_GEOFENCE_ENABLED", "true")
 	t.Setenv("DOMUS_PRESENCE_HOME_LATITUDE", "91")
@@ -245,9 +243,8 @@ func TestLoad_RejectsInvalidConfiguredGeofence(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid presence home coordinates")
 }
 
-
 func TestLoad_AuthAndRetentionEnvironmentOverrides(t *testing.T) {
-	t.Setenv("DOMUS_AUTH_SESSION_TTL", "2160h")
+	t.Setenv("DOMUS_AUTH_SESSION_TTL", "720h")
 	t.Setenv("DOMUS_AUTH_RATE_LIMIT_LOGIN_PER_MIN", "12")
 	t.Setenv("DOMUS_RETENTION_STATE_HISTORY_DAYS", "45")
 	t.Setenv("DOMUS_RETENTION_AUDIT_LOG_DAYS", "120")
@@ -255,7 +252,7 @@ func TestLoad_AuthAndRetentionEnvironmentOverrides(t *testing.T) {
 
 	cfg, err := config.Load("")
 	require.NoError(t, err)
-	assert.Equal(t, 2160*time.Hour, cfg.Auth.SessionTTL.Duration)
+	assert.Equal(t, 720*time.Hour, cfg.Auth.SessionTTL.Duration)
 	assert.Equal(t, 12, cfg.Auth.RateLimitLoginPerMin)
 	assert.Equal(t, 45, cfg.Retention.StateHistoryDays)
 	assert.Equal(t, 120, cfg.Retention.AuditLogDays)

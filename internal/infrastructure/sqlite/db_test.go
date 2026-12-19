@@ -209,7 +209,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To43(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27To44(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -226,9 +226,27 @@ func TestMigrate_UpgradesSchemaVersion27To43(t *testing.T) {
 		);
 	`)
 	require.NoError(t, err)
-	// Seed the tables expected in a valid v27 database; migrations 29 and 30
-	// alter these existing tables in-place.
+	// Seed the tables expected in a valid v27 database; migrations 29, 30 and
+	// 44 alter these existing tables in-place (safety_valves exists since v18,
+	// alarm_control_panels since v9).
 	_, err = db.ExecContext(ctx, `
+		CREATE TABLE safety_valves (
+			id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL,
+			location TEXT NOT NULL, timeout_ms INTEGER NOT NULL DEFAULT 35,
+			created_at DATETIME NOT NULL
+		);
+		CREATE TABLE alarm_control_panels (
+			id TEXT PRIMARY KEY, name TEXT NOT NULL,
+			state TEXT NOT NULL DEFAULT 'disarmed', pin_hash TEXT,
+			entry_delay_seconds INTEGER NOT NULL DEFAULT 30,
+			exit_delay_seconds INTEGER NOT NULL DEFAULT 60,
+			trigger_delay_seconds INTEGER NOT NULL DEFAULT 0,
+			perimeter_sensors_json TEXT NOT NULL DEFAULT '[]',
+			interior_sensors_json TEXT NOT NULL DEFAULT '[]',
+			siren_entities_json TEXT NOT NULL DEFAULT '[]',
+			last_changed_by TEXT, last_triggered_reason TEXT,
+			triggered_at TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		);
 		CREATE TABLE pantry_items (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -335,7 +353,7 @@ func TestMigrate_UpgradesSchemaVersion27To43(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 43, maxVersion)
+	assert.Equal(t, 44, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")

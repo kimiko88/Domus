@@ -3,7 +3,10 @@ package camera
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -11,6 +14,13 @@ import (
 	"github.com/domus-hub/domus/internal/domain/events"
 	"github.com/google/uuid"
 )
+
+// ErrNotImplemented is returned by every streaming/recording/inference
+// operation. Domus has no RTSP ingestion, clip recording, WebRTC media
+// pipeline or inference runtime wired in production, so these operations
+// fail closed (HTTP 501) instead of returning fabricated SDP, clips or
+// thumbnails.
+var ErrNotImplemented = errors.New("camera: streaming/NVR not implemented (no RTSP ingestion, recording, WebRTC media pipeline or inference runtime is configured)")
 
 type Repository interface {
 	SaveCamera(ctx context.Context, cam *camera.Camera) error
@@ -106,14 +116,21 @@ func NewService(repo Repository, bus events.Bus) *Service {
 }
 
 func (s *Service) RegisterCamera(ctx context.Context, name, streamURL, snapshotURL string, areaID *string) (*camera.Camera, error) {
+	// Record only what was configured: the stream type is derived from the
+	// URL scheme and detection stays disabled until an inference runtime
+	// exists. Registering a camera does not start any stream.
+	streamType := camera.StreamType("")
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(streamURL)), "rtsp://") {
+		streamType = camera.StreamTypeRTSP
+	}
 	cam := &camera.Camera{
-		ID:               "cam_" + uuid.NewString()[:8],
+		ID:               "cam_" + uuid.NewString(),
 		Name:             name,
 		AreaID:           areaID,
 		StreamURL:        streamURL,
 		SnapshotURL:      snapshotURL,
-		StreamType:       camera.StreamTypeWebRTC,
-		DetectionEnabled: true,
+		StreamType:       streamType,
+		DetectionEnabled: false,
 		CreatedAt:        time.Now().UTC(),
 		UpdatedAt:        time.Now().UTC(),
 	}
@@ -131,22 +148,14 @@ func (s *Service) GetCamera(ctx context.Context, id string) (*camera.Camera, err
 	return s.repo.GetCamera(ctx, id)
 }
 
-// NegotiateWebRTC performs SDP offer/answer exchange for sub-200ms WebRTC streaming.
+// NegotiateWebRTC fails closed: there is no WebRTC media pipeline (no ICE,
+// DTLS or RTP source), so returning an SDP answer would fabricate a stream
+// no browser could ever receive.
 func (s *Service) NegotiateWebRTC(ctx context.Context, cameraID, offerSDP string) (*camera.WebRTCSession, error) {
-	cam, err := s.repo.GetCamera(ctx, cameraID)
-	if err != nil {
+	if _, err := s.repo.GetCamera(ctx, cameraID); err != nil {
 		return nil, err
 	}
-
-	// Generate SDP answer responding to offer
-	answerSDP := fmt.Sprintf("v=0\r\no=DomusCamera %d 2 IN IP4 127.0.0.1\r\ns=%s WebRTC Stream\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 127.0.0.1\r\na=rtcp:9 IN IP4 127.0.0.1\r\na=sendonly\r\na=rtpmap:96 H264/90000\r\n", time.Now().Unix(), cam.Name)
-
-	session := &camera.WebRTCSession{
-		CameraID:  cameraID,
-		OfferSDP:  offerSDP,
-		AnswerSDP: answerSDP,
-	}
-	return session, nil
+	return nil, ErrNotImplemented
 }
 
 type FrigatePayload struct {
@@ -184,12 +193,17 @@ func (s *Service) HandleFrigateEvent(ctx context.Context, raw []byte) (*camera.D
 		score = p.Before.Score
 	}
 
+	if camID == "" || label == "" || math.IsNaN(score) || math.IsInf(score, 0) || score < 0 || score > 1 {
+		return nil, fmt.Errorf("camera: invalid frigate detection (camera, label and score in [0,1] are required)")
+	}
+	// External (Frigate) detection metadata is recorded as-is. Domus does not
+	// serve Frigate thumbnails, so no thumbnail URL is invented.
 	evt := &camera.DetectionEvent{
-		ID:           "det_" + uuid.NewString()[:8],
+		ID:           "det_" + uuid.NewString(),
 		CameraID:     camID,
 		Label:        label,
 		Score:        score,
-		ThumbnailURL: fmt.Sprintf("/api/v1/cameras/%s/events/%s/thumbnail.jpg", camID, p.After.ID),
+		ThumbnailURL: "",
 		DetectedAt:   time.Now().UTC(),
 	}
 

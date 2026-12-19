@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCameraService_RegisterAndWebRTC(t *testing.T) {
+func TestCameraService_RegisterAndWebRTCFailsClosed(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 1})
 	repo := camera.NewMemoryRepository()
 	svc := camera.NewService(repo, bus)
@@ -21,11 +21,13 @@ func TestCameraService_RegisterAndWebRTC(t *testing.T) {
 	assert.NotEmpty(t, cam.ID)
 	assert.Equal(t, "Ingresso Giardino", cam.Name)
 
-	// WebRTC SDP negotiation
+	assert.Equal(t, "rtsp", string(cam.StreamType))
+	assert.False(t, cam.DetectionEnabled, "no inference runtime exists")
+
+	// No WebRTC media pipeline: negotiation fails closed, no fabricated SDP.
 	session, err := svc.NegotiateWebRTC(ctx, cam.ID, "v=0\r\no=- 12345 2 IN IP4 127.0.0.1\r\ns=-\r\n")
-	require.NoError(t, err)
-	assert.Equal(t, cam.ID, session.CameraID)
-	assert.Contains(t, session.AnswerSDP, "Ingresso Giardino")
+	require.ErrorIs(t, err, camera.ErrNotImplemented)
+	assert.Nil(t, session)
 }
 
 func TestCameraService_FrigateEventDetection(t *testing.T) {
@@ -49,6 +51,7 @@ func TestCameraService_FrigateEventDetection(t *testing.T) {
 	assert.Equal(t, "cam_front_yard", evt.CameraID)
 	assert.Equal(t, "person", evt.Label)
 	assert.InDelta(t, 0.892, evt.Score, 0.001)
+	assert.Empty(t, evt.ThumbnailURL, "no fabricated thumbnail URL")
 
 	eventsList, err := svc.ListEvents(ctx, "cam_front_yard", 10)
 	require.NoError(t, err)

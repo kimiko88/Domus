@@ -16,7 +16,7 @@ var (
 // FamilyInvite represents an invitation link allowing a new member to join the family.
 type FamilyInvite struct {
 	ID              string     `json:"id"`
-	Token           string     `json:"token"`
+	Token           string     `json:"token,omitempty"`
 	Role            Role       `json:"role"`
 	CreatedByUserID string     `json:"created_by_user_id"`
 	ExpiresAt       time.Time  `json:"expires_at"`

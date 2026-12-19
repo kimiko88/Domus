@@ -116,15 +116,59 @@ func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*u
 	return r.scanUser(row)
 }
 
-// GetByPinCode finds an active user or guest by their numeric PIN code.
+// GetByPinCode is retained for interface compatibility but is fail-closed:
+// PINs are Argon2id hashes at rest (SEC-04) and cannot be looked up by value.
+// Callers must list users and verify the PIN against each hash.
 func (r *UserRepository) GetByPinCode(ctx context.Context, pin string) (*user.User, error) {
-	query := `
-		SELECT id, username, email, password_hash, role, enabled, is_guest, guest_expires_at, pin_code, kiosk_mode, created_at, updated_at, permissions_json
-		FROM users
-		WHERE pin_code = ? AND pin_code IS NOT NULL AND pin_code != '';
-	`
-	row := r.db.QueryRowContext(ctx, query, pin)
-	return r.scanUser(row)
+	return nil, user.ErrUserNotFound
+}
+
+// CreateFirstUser inserts u only if the users table is still empty, inside a
+// single write transaction (SEC-01). It reports whether the row was created,
+// so concurrent first-boot setup requests cannot both become admin even
+// across processes sharing the database.
+func (r *UserRepository) CreateFirstUser(ctx context.Context, u *user.User) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: begin first-user creation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		return false, fmt.Errorf("sqlite: count users for first-user creation: %w", err)
+	}
+	if count > 0 {
+		return false, nil
+	}
+
+	permissions := u.Permissions
+	if permissions == nil {
+		permissions = user.DefaultPermissions(u.ID, u.Role)
+	}
+	permissions.UserID = u.ID
+	permissions.Role = u.Role
+	u.Permissions = permissions
+	permissionsJSON, err := json.Marshal(permissions)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: marshal user permissions: %w", err)
+	}
+	var email *string
+	if u.Email != "" {
+		email = &u.Email
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO users (id, username, email, password_hash, role, enabled, is_guest, guest_expires_at, pin_code, kiosk_mode, created_at, updated_at, permissions_json)
+		VALUES (?, ?, ?, ?, ?, 1, 0, NULL, NULL, 0, ?, ?, ?);
+	`, u.ID, u.Username, email, u.PasswordHash, string(u.Role),
+		u.CreatedAt.UTC().Format(time.RFC3339), u.UpdatedAt.UTC().Format(time.RFC3339),
+		string(permissionsJSON)); err != nil {
+		return false, fmt.Errorf("sqlite: insert first user: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("sqlite: commit first-user creation: %w", err)
+	}
+	return true, nil
 }
 
 // Count returns the total number of registered users.
@@ -153,16 +197,16 @@ func (r *UserRepository) List(ctx context.Context) ([]*user.User, error) {
 	var users []*user.User
 	for rows.Next() {
 		var (
-			u              user.User
-			email          sql.NullString
-			roleStr        string
-			enabled        int
-			isGuest        int
-			guestExpiresAt sql.NullString
-			pinCode        sql.NullString
-			kioskMode      int
-			createdAt      string
-			updatedAt      string
+			u               user.User
+			email           sql.NullString
+			roleStr         string
+			enabled         int
+			isGuest         int
+			guestExpiresAt  sql.NullString
+			pinCode         sql.NullString
+			kioskMode       int
+			createdAt       string
+			updatedAt       string
 			permissionsJSON string
 		)
 		if err := rows.Scan(
@@ -282,16 +326,16 @@ func (r *UserRepository) Delete(ctx context.Context, id string) error {
 
 func (r *UserRepository) scanUser(row *sql.Row) (*user.User, error) {
 	var (
-		u              user.User
-		email          sql.NullString
-		roleStr        string
-		enabled        int
-		isGuest        int
-		guestExpiresAt sql.NullString
-		pinCode        sql.NullString
-		kioskMode      int
-		createdAt      string
-		updatedAt      string
+		u               user.User
+		email           sql.NullString
+		roleStr         string
+		enabled         int
+		isGuest         int
+		guestExpiresAt  sql.NullString
+		pinCode         sql.NullString
+		kioskMode       int
+		createdAt       string
+		updatedAt       string
 		permissionsJSON string
 	)
 

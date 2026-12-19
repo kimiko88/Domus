@@ -2,6 +2,7 @@ package failover
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -20,73 +21,50 @@ func (m *mockFailoverBus) Subscribe(t events.EventType, h events.Handler) func()
 func (m *mockFailoverBus) SubscribeAll(h events.Handler) func()                  { return func() {} }
 func (m *mockFailoverBus) Close() error                                          { return nil }
 
-func TestFailoverService_HeartbeatAndPromotion(t *testing.T) {
+// HA has no heartbeat sender, VIP, WAL replication or fencing in production
+// wiring, so status must say "disabled" and every operation must fail closed
+// instead of simulating leadership.
+func TestFailoverDisabledFailsClosed(t *testing.T) {
 	bus := &mockFailoverBus{}
-	svc := NewService("hub_primary", RoleLeader, "192.168.1.101:8080", bus)
-
-	status := svc.GetStatus()
-	if status.Role != RoleLeader {
-		t.Errorf("expected role leader, got %s", status.Role)
+	for _, svc := range []*Service{
+		NewService("hub_primary", RoleLeader, "", bus),
+		NewService("hub_secondary", RoleStandby, "192.168.1.100:8080", bus),
+		NewService("", "", "", nil),
+	} {
+		status := svc.GetStatus()
+		if status.Health != HealthDisabled || status.Enabled {
+			t.Fatalf("expected disabled HA, got health=%s enabled=%v", status.Health, status.Enabled)
+		}
+		if status.Role != RoleSingleNode {
+			t.Fatalf("expected single_node role, got %s", status.Role)
+		}
+		if status.ReplicationEnabled || status.FencingEnabled {
+			t.Fatalf("replication/fencing must not be claimed: %+v", status)
+		}
+		if status.ReplicationLagMs != nil {
+			t.Fatalf("unknown replication lag must be null, got %d", *status.ReplicationLagMs)
+		}
+		if status.VirtualIP != "" || !status.LastHeartbeat.IsZero() || status.WALSequenceNumber != 0 {
+			t.Fatalf("no VIP/heartbeat/WAL state may be invented: %+v", status)
+		}
+		if _, err := svc.ReceiveHeartbeat(HeartbeatPacket{SenderNodeID: "peer", SentAt: time.Now().UTC()}); !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("heartbeat must fail closed, got %v", err)
+		}
+		if err := svc.PromoteToLeader("manual"); !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("promotion must fail closed, got %v", err)
+		}
+		if err := svc.DemoteToStandby(); !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("demotion must fail closed, got %v", err)
+		}
+		// Missed-heartbeat ticks must never auto-promote an unfenced node.
+		for i := 0; i < 5; i++ {
+			svc.CheckHeartbeatTick()
+		}
+		if svc.GetStatus().Role != RoleSingleNode {
+			t.Fatal("heartbeat ticks must not change the role while HA is disabled")
+		}
 	}
-
-	// 1. Inbound Heartbeat from standby
-	resp := svc.ReceiveHeartbeat(HeartbeatPacket{
-		SenderNodeID:      "hub_secondary",
-		SenderRole:        RoleStandby,
-		WALSequenceNumber: 2000000,
-		SentAt:            time.Now().UTC(),
-	})
-	if resp.SenderNodeID != "hub_primary" {
-		t.Errorf("expected sender node hub_primary, got %s", resp.SenderNodeID)
-	}
-
-	// 2. Standby node test & Auto-failover
-	standby := NewService("hub_secondary", RoleStandby, "192.168.1.100:8080", bus)
-	if standby.GetStatus().Role != RoleStandby {
-		t.Errorf("expected standby role")
-	}
-
-	// Simulate missed ticks
-	standby.CheckHeartbeatTick()
-	if standby.GetStatus().Role != RoleStandby {
-		t.Errorf("still standby after 1 tick")
-	}
-
-	// Second missed tick triggers promotion
-	standby.CheckHeartbeatTick()
-	if standby.GetStatus().Role != RoleLeader {
-		t.Errorf("expected promotion to leader after 2 missed ticks, got %s", standby.GetStatus().Role)
-	}
-}
-
-func TestFailoverStatusDoesNotInventPeerHealthOrReplication(t *testing.T) {
-	svc := NewService("hub_primary", RoleLeader, "192.168.1.101:8080", nil)
-	status := svc.GetStatus()
-
-	if status.Health != HealthDegraded {
-		t.Fatalf("expected degraded status until first peer heartbeat, got %s", status.Health)
-	}
-	if !status.LastHeartbeat.IsZero() {
-		t.Fatalf("expected no heartbeat timestamp before a packet arrives, got %s", status.LastHeartbeat)
-	}
-	if status.VirtualIP != "" {
-		t.Fatalf("expected no virtual IP to be reported before takeover, got %q", status.VirtualIP)
-	}
-	if status.ReplicationLagMs != 0 || status.WALSequenceNumber != 0 {
-		t.Fatalf("expected unknown replication metrics to remain zero, got lag=%d WAL=%d", status.ReplicationLagMs, status.WALSequenceNumber)
-	}
-
-	svc.ReceiveHeartbeat(HeartbeatPacket{
-		SenderNodeID:      "hub_secondary",
-		SenderRole:        RoleStandby,
-		WALSequenceNumber: 2000000,
-		SentAt:            time.Now().UTC(),
-	})
-	status = svc.GetStatus()
-	if status.Health != HealthSynced {
-		t.Fatalf("expected a fresh real heartbeat to mark peer as synced, got %s", status.Health)
-	}
-	if status.LastHeartbeat.IsZero() {
-		t.Fatal("expected received heartbeat timestamp to be populated")
+	if len(bus.events) != 0 {
+		t.Fatalf("disabled HA must not publish promotion events, got %d", len(bus.events))
 	}
 }

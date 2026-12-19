@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path"
 	"regexp"
 	"strings"
 
@@ -14,7 +16,42 @@ var (
 	appIDRegex      = regexp.MustCompile(`^[a-z0-9][a-z0-9-_]{1,63}$`)
 	volumeNameRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	validDeviceReg  = regexp.MustCompile(`^/dev/(ttyUSB[0-9]+|ttyACM[0-9]+|serial[0-9]*|gpiochip[0-9]*)$`)
+	digestRegex     = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	imageRegex      = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9][A-Za-z0-9._-]*)?$`)
+	envKeyRegex     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
+
+// PinnedImage returns the digest-pinned image reference (SEC-05): the tag is
+// informational only, execution always resolves repo@sha256:<digest>.
+func (m *AppManifest) PinnedImage() string {
+	repo := m.Image
+	if idx := strings.LastIndex(repo, ":"); idx > strings.LastIndex(repo, "/") {
+		repo = repo[:idx]
+	}
+	return repo + "@" + m.ImageDigest
+}
+
+// sensitiveMountPrefixes are container paths an app volume may never shadow.
+var sensitiveMountPrefixes = []string{
+	"/", "/etc", "/bin", "/sbin", "/usr", "/proc", "/sys", "/dev",
+	"/run", "/boot", "/root", "/var/run", "/lib", "/lib64",
+}
+
+func validateMountTarget(target string) error {
+	if target == "" || strings.ContainsAny(target, ",\x00\n\r") || !path.IsAbs(target) {
+		return fmt.Errorf("forbidden storage mount path: %q", target)
+	}
+	clean := path.Clean(target)
+	if clean != target {
+		return fmt.Errorf("forbidden storage mount path: %q", target)
+	}
+	for _, prefix := range sensitiveMountPrefixes {
+		if clean == prefix || strings.HasPrefix(clean, prefix+"/") {
+			return fmt.Errorf("forbidden storage mount path: %s", target)
+		}
+	}
+	return nil
+}
 
 // AppManifest represents a verified Domus App configuration.
 type AppManifest struct {
@@ -122,11 +159,38 @@ func ParseAndValidateManifest(data []byte) (*AppManifest, error) {
 		return nil, errors.New("app image is required")
 	}
 
-	// 3. Validate network mode
+	// 3. Validate network mode. SEC-05: host networking is never a manifest
+	// default; it requires explicit operator opt-in on the supervisor host.
 	switch m.Permissions.Network.Mode {
-	case "bridge", "host", "none":
+	case "bridge", "none":
+	case "host":
+		if os.Getenv("DOMUS_SUPERVISOR_ALLOW_HOST_NETWORK") != "1" {
+			return nil, fmt.Errorf("network mode host is forbidden unless the operator sets DOMUS_SUPERVISOR_ALLOW_HOST_NETWORK=1")
+		}
 	default:
 		return nil, fmt.Errorf("invalid network mode %q: must be bridge, host, or none", m.Permissions.Network.Mode)
+	}
+	for _, port := range m.Permissions.Network.InboundPorts {
+		if port.ContainerPort < 1 || port.ContainerPort > 65535 ||
+			port.HostPort < 0 || port.HostPort > 65535 ||
+			(port.HostPort > 0 && port.HostPort < 1024) {
+			return nil, fmt.Errorf("invalid inbound port mapping container=%d host=%d", port.ContainerPort, port.HostPort)
+		}
+		switch strings.ToLower(port.Protocol) {
+		case "", "tcp", "udp":
+		default:
+			return nil, fmt.Errorf("invalid inbound port protocol %q", port.Protocol)
+		}
+	}
+	for key := range m.Environment {
+		if !envKeyRegex.MatchString(key) {
+			return nil, fmt.Errorf("invalid environment variable name %q", key)
+		}
+	}
+	for _, arg := range m.Entrypoint {
+		if arg == "" || strings.ContainsRune(arg, 0) {
+			return nil, fmt.Errorf("invalid entrypoint argument")
+		}
 	}
 
 	// 4. Validate device permissions (strict sandboxing)
@@ -151,8 +215,8 @@ func ParseAndValidateManifest(data []byte) (*AppManifest, error) {
 		if !volumeNameRegex.MatchString(vol.VolumeName) {
 			return nil, fmt.Errorf("invalid storage volume_name %q: use 1-64 lowercase letters, digits, underscore or hyphen", vol.VolumeName)
 		}
-		if vol.Path == "/" || vol.Path == "/etc" || vol.Path == "/bin" || vol.Path == "/sbin" {
-			return nil, fmt.Errorf("forbidden storage mount path: %s", vol.Path)
+		if err := validateMountTarget(vol.Path); err != nil {
+			return nil, err
 		}
 	}
 
@@ -162,6 +226,15 @@ func ParseAndValidateManifest(data []byte) (*AppManifest, error) {
 	}
 	if m.Resources.CPULimit < 0 || m.Resources.CPULimit > 4.0 {
 		return nil, fmt.Errorf("cpu_limit (%.1f) must be between 0.1 and 4.0 cores", m.Resources.CPULimit)
+	}
+
+	// 7. SEC-05: image digest is mandatory and enforced at runtime via
+	// PinnedImage(); a mutable tag alone is never executed.
+	if !imageRegex.MatchString(m.Image) || strings.Contains(m.Image, "@") {
+		return nil, fmt.Errorf("invalid image reference %q", m.Image)
+	}
+	if !digestRegex.MatchString(m.ImageDigest) {
+		return nil, fmt.Errorf("image_digest is required and must be sha256:<64 hex chars>")
 	}
 
 	return &m, nil

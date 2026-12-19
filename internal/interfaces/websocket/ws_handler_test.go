@@ -127,8 +127,15 @@ func TestWebSocketHandler_WithAuth(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	})
 
-	t.Run("valid session via query param connects", func(t *testing.T) {
-		conn, resp, err := gorilla.DefaultDialer.Dial(wsURL+"?session="+sess.ID, nil)
+	t.Run("session via query param is rejected (SEC-08)", func(t *testing.T) {
+		_, resp, err := gorilla.DefaultDialer.Dial(wsURL+"?session="+sess.ID, nil)
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	})
+
+	t.Run("valid session via subprotocol connects", func(t *testing.T) {
+		dialer := gorilla.Dialer{Subprotocols: []string{"domus.session." + sess.ID}}
+		conn, resp, err := dialer.Dial(wsURL, nil)
 		require.NoError(t, err)
 		defer conn.Close()
 		assert.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)

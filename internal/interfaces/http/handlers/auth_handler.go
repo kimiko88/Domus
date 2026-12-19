@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/domus-hub/domus/internal/application/auth"
@@ -41,9 +42,23 @@ func (h *AuthHandler) WithSecurity(twoFactorRepo domauth.TwoFactorRepository, ba
 	return h
 }
 
+// AuthModeHeader lets a native client explicitly opt in to receiving the
+// session token as a bearer token in the JSON body. Browsers never send it:
+// for them the session is delivered only via the HttpOnly cookie (SEC-08),
+// so page JavaScript can never read it. Native apps cannot use the cookie
+// jar the same way and store the token in the platform keychain/keystore.
+const AuthModeHeader = "X-Domus-Auth-Mode"
+
+// bearerTokenRequested reports whether the client explicitly asked for the
+// bearer-token JSON contract (header value "bearer", case-insensitive).
+func bearerTokenRequested(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get(AuthModeHeader)), "bearer")
+}
+
 type setupRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	SetupToken string `json:"setup_token,omitempty"`
 }
 
 // Setup handles initial administrator account creation on first boot.
@@ -54,8 +69,20 @@ func (h *AuthHandler) Setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	admin, err := h.authService.SetupInitialAdmin(r.Context(), req.Username, req.Password)
+	// SEC-01: one-time setup token (header preferred) or loopback-only.
+	setupToken := r.Header.Get("X-Domus-Setup-Token")
+	if setupToken == "" {
+		setupToken = req.SetupToken
+	}
+	admin, err := h.authService.SetupInitialAdmin(r.Context(), req.Username, req.Password, auth.SetupCredentials{
+		Token:    setupToken,
+		RemoteIP: extractClientIP(r),
+	})
 	if err != nil {
+		if errors.Is(err, auth.ErrSetupForbidden) {
+			h.writeError(w, http.StatusForbidden, "setup_forbidden", "setup requires a valid one-time setup token")
+			return
+		}
 		if errors.Is(err, auth.ErrSetupAlreadyCompleted) {
 			h.writeError(w, http.StatusConflict, "conflict", "setup has already been completed")
 			return
@@ -213,15 +240,21 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAge,
 	})
-	h.writeJSON(w, http.StatusOK, map[string]any{
-		"token": sess.ID,
+	// SEC-08: browsers get the session only via the HttpOnly cookie; the
+	// token is echoed in JSON only for native clients that explicitly opt
+	// in with X-Domus-Auth-Mode: bearer.
+	resp := map[string]any{
 		"user": map[string]any{
 			"id":       u.ID,
 			"username": u.Username,
 			"role":     u.Role,
 			"email":    u.Email,
 		},
-	})
+	}
+	if bearerTokenRequested(r) {
+		resp["token"] = sess.ID
+	}
+	h.writeJSON(w, http.StatusOK, resp)
 }
 
 // KioskLogin handles quick PIN authentication for wall tablets and dashboard displays.
@@ -242,10 +275,35 @@ func (h *AuthHandler) KioskLogin(w http.ResponseWriter, r *http.Request) {
 	ip := extractClientIP(r)
 	ua := r.UserAgent()
 
+	if h.bannedRepo != nil {
+		banned, banErr := h.bannedRepo.Get(r.Context(), ip)
+		if banErr != nil {
+			h.writeError(w, http.StatusServiceUnavailable, "BRUTE_FORCE_PROTECTION_UNAVAILABLE", "impossibile verificare lo stato di protezione accessi")
+			return
+		}
+		if banned != nil && banned.IsBanned() {
+			h.writeError(w, http.StatusForbidden, "IP_BANNED", "Indirizzo IP bloccato per troppi tentativi falliti")
+			return
+		}
+	}
+
 	sess, u, err := h.authService.KioskLogin(r.Context(), req.PIN, ip, ua)
 	if err != nil {
+		if h.bannedRepo != nil {
+			if _, recordErr := h.bannedRepo.RecordFailedAttempt(r.Context(), ip, 5, 15*time.Minute); recordErr != nil {
+				h.writeError(w, http.StatusServiceUnavailable, "BRUTE_FORCE_PROTECTION_UNAVAILABLE", "impossibile registrare il tentativo di accesso")
+				return
+			}
+		}
+		if errors.Is(err, auth.ErrPinLocked) {
+			h.writeError(w, http.StatusTooManyRequests, "pin_locked", "too many failed PIN attempts, try again later")
+			return
+		}
 		h.writeError(w, http.StatusUnauthorized, "invalid_pin", "invalid kiosk PIN")
 		return
+	}
+	if h.bannedRepo != nil {
+		_ = h.bannedRepo.ResetAttempts(r.Context(), ip)
 	}
 
 	maxAge := int(sess.ExpiresAt.Sub(sess.CreatedAt).Seconds())
@@ -263,15 +321,20 @@ func (h *AuthHandler) KioskLogin(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: false, Secure: h.cookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: maxAge,
 	})
 
-	h.writeJSON(w, http.StatusOK, map[string]any{
-		"token": sess.ID,
+	// Same contract as Login: cookie-only unless a native client
+	// explicitly requests the bearer token in JSON.
+	resp := map[string]any{
 		"user": map[string]any{
 			"id":         u.ID,
 			"username":   u.Username,
 			"role":       u.Role,
 			"kiosk_mode": true,
 		},
-	})
+	}
+	if bearerTokenRequested(r) {
+		resp["token"] = sess.ID
+	}
+	h.writeJSON(w, http.StatusOK, resp)
 }
 
 // Logout terminates the current user session and clears authentication cookies.
@@ -446,7 +509,7 @@ func (h *AuthHandler) Disable2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Password string `json:"password"`
+		Password      string `json:"password"`
 		TwoFactorCode string `json:"two_factor_code"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
@@ -486,7 +549,7 @@ func (h *AuthHandler) Disable2FA(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "impossibile disattivare la 2FA")
 		return
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"status":"success", "message":"Autenticazione a due fattori disattivata"})
+	h.writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "Autenticazione a due fattori disattivata"})
 }
 
 // ListBannedIPs handles GET /api/v1/security/banned-ips.

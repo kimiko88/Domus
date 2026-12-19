@@ -51,7 +51,7 @@ func TestInviteRepository(t *testing.T) {
 	// 4. GetByID
 	fetchedByID, err := repos.Invites.GetByID(ctx, inv.ID)
 	require.NoError(t, err)
-	assert.Equal(t, inv.Token, fetchedByID.Token)
+	assert.Empty(t, fetchedByID.Token, "SEC-09: token hashed at rest, never returned")
 
 	// 5. ListActive
 	activeList, err := repos.Invites.ListActive(ctx)

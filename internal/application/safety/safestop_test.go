@@ -80,7 +80,7 @@ func (b *mockBus) Close() error {
 	return nil
 }
 
-func TestSafeStop_Sub50MsLatencyAndSelectiveShutoff(t *testing.T) {
+func TestSafeStop_SelectiveShutoffWithDirectActuator(t *testing.T) {
 	bus := &mockBus{}
 	svc := safety.NewService(bus)
 	defer svc.Stop()
@@ -131,9 +131,12 @@ func TestSafeStop_Sub50MsLatencyAndSelectiveShutoff(t *testing.T) {
 		t.Fatalf("unexpected TriggerSafeStop error: %v", err)
 	}
 
-	// Verify ultra-low latency requirement (MUST BE < 50ms)
-	if result.DurationMs >= 50.0 {
-		t.Errorf("expected reaction latency < 50ms, got %.2fms", result.DurationMs)
+	// Mock actuators answer in ~8ms; no sub-50ms product guarantee is claimed.
+	if result.DurationMs >= 1000.0 {
+		t.Errorf("expected mock actuation to complete promptly, got %.2fms", result.DurationMs)
+	}
+	if result.Confirmation != "actuator_acknowledged" || result.Simulated {
+		t.Errorf("expected acknowledged, non-simulated closure, got %+v", result)
 	}
 	if !result.Success {
 		t.Errorf("expected success, got errors: %v", result.ValvesFailed)
@@ -386,5 +389,68 @@ func TestSafeStop_ResetStopsPendingEscalations(t *testing.T) {
 	notifications = collectEmergencyNotifications(bus)
 	if len(notifications) != 1 {
 		t.Fatalf("expected no escalation after reset, got %d notifications", len(notifications))
+	}
+}
+
+func TestSafeStop_NoActuatorFailsClosed(t *testing.T) {
+	bus := &mockBus{}
+	svc := safety.NewService(bus)
+	defer svc.Stop()
+
+	// Registration without a real actuator/entity binding is rejected.
+	if err := svc.RegisterValve(safety.ValveRegistration{ID: "valve.unbound", Type: safety.ValveWater}); err == nil {
+		t.Fatal("registering a valve without actuator/entity_key must fail")
+	}
+	// The simulated loopback actuator is rejected too.
+	if err := svc.RegisterValve(safety.ValveRegistration{ID: "valve.sim", Type: safety.ValveWater, Actuator: &safety.DefaultLoopbackActuator{}}); err == nil {
+		t.Fatal("registering a simulated actuator must fail")
+	}
+	if !svc.Status().Degraded {
+		t.Fatal("status must be degraded with no actuable valve")
+	}
+
+	// Trigger with nothing to shut off is a failure, never a success.
+	res, err := svc.TriggerSafeStop(context.Background(), safety.EmergencyAlert{Hazard: safety.HazardWaterLeak})
+	if err != nil {
+		t.Fatalf("TriggerSafeStop error: %v", err)
+	}
+	if res.Success || res.Simulated || len(res.ValvesClosed) != 0 || res.FailureReason == "" {
+		t.Fatalf("expected fail-closed result, got %+v", res)
+	}
+}
+
+func TestSafeStop_EntityKeyDispatchesRealCommandUnconfirmed(t *testing.T) {
+	bus := &mockBus{}
+	svc := safety.NewService(bus)
+	defer svc.Stop()
+
+	if err := svc.RegisterValve(safety.ValveRegistration{
+		ID: "valve.water_main", Type: safety.ValveWater, EntityKey: "switch.water_valve",
+	}); err != nil {
+		t.Fatalf("RegisterValve: %v", err)
+	}
+	res, err := svc.TriggerSafeStop(context.Background(), safety.EmergencyAlert{Hazard: safety.HazardWaterLeak})
+	if err != nil {
+		t.Fatalf("TriggerSafeStop: %v", err)
+	}
+	if !res.Success || res.Confirmation != "unconfirmed_command_dispatch" {
+		t.Fatalf("expected dispatched-unconfirmed success, got %+v", res)
+	}
+	if len(res.ValvesClosed) != 0 || len(res.ValvesCommanded) != 1 {
+		t.Fatalf("dispatch must not be reported as closed: %+v", res)
+	}
+	bus.mu.Lock()
+	defer bus.mu.Unlock()
+	found := false
+	for _, e := range bus.events {
+		if e.Type == events.CommandRequested {
+			payload := e.Payload.(map[string]any)
+			if payload["entity_key"] == "switch.water_valve" && payload["service"] == "turn_off" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("expected CommandRequested turn_off for switch.water_valve on the bus")
 	}
 }

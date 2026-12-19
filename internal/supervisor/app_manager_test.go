@@ -18,6 +18,7 @@ name: Zigbee2MQTT
 version: "1.36.0"
 description: "Universal local Zigbee coordinator"
 image: "ghcr.io/domus-hub/apps-zigbee2mqtt:1.36.0"
+image_digest: "sha256:d8b74c2f1e687895bc4935e5d3fa9bc7468128913ac839352e0081d6049281a8"
 permissions:
   network:
     mode: "bridge"
@@ -234,7 +235,11 @@ func TestAppManager_API_Endpoints(t *testing.T) {
 	cfg := supervisor.DefaultConfig()
 	cfg.DataDir = tempDir
 	engine := supervisor.NewEngine(cfg, runtime, rauc, health)
-	apiHandler := supervisor.NewAPIServer(engine).Handler()
+	apiServer := supervisor.NewAPIServer(engine).WithToken("test-supervisor-token-0123456789")
+	apiHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("X-Domus-Supervisor-Token", "test-supervisor-token-0123456789")
+		apiServer.Handler().ServeHTTP(w, r)
+	})
 
 	// 1. Install app via POST /api/v1/apps/install
 	t.Run("POST /api/v1/apps/install", func(t *testing.T) {

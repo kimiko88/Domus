@@ -2,9 +2,9 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,8 +12,8 @@ import (
 	"github.com/domus-hub/domus/internal/application/alarm"
 	domainAlarm "github.com/domus-hub/domus/internal/domain/alarm"
 	"github.com/domus-hub/domus/internal/domain/user"
-	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/domus-hub/domus/internal/infrastructure/crypto"
+	"github.com/domus-hub/domus/internal/infrastructure/eventbus"
 	"github.com/domus-hub/domus/internal/interfaces/http/handlers"
 	domusmw "github.com/domus-hub/domus/internal/interfaces/http/middleware"
 	"github.com/go-chi/chi/v5"
@@ -41,7 +41,9 @@ func setupAlarmHandlerTest(t *testing.T) (*handlers.AlarmHandler, *sql.DB) {
 			last_changed_by TEXT,
 			last_triggered_reason TEXT,
 			triggered_at TIMESTAMP,
-			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			pending_ends_at TIMESTAMP,
+			pending_target_state TEXT NOT NULL DEFAULT ''
 		);
 	`)
 	require.NoError(t, err)
@@ -113,5 +115,7 @@ func TestAlarmHandler_Routes(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/alarm/trigger", bytes.NewReader(trigBody))
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
-	assert.Equal(t, http.StatusOK, rr.Code)
+	// No siren entities are configured in this fixture: the panel triggers
+	// but the response must fail closed (503) instead of implying sound.
+	assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
 }

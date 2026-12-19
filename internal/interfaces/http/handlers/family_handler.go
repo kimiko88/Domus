@@ -54,6 +54,10 @@ func (h *FamilyHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 
 	ttl := 7 * 24 * time.Hour
 	if req.ExpiresInHours > 0 {
+		if req.ExpiresInHours > 7*24 {
+			writeError(w, http.StatusBadRequest, "invalid_expiry", "invite expiry must not exceed 7 days")
+			return
+		}
 		ttl = time.Duration(req.ExpiresInHours) * time.Hour
 	}
 
@@ -329,15 +333,15 @@ func (h *FamilyHandler) UpdateMemberPermissions(w http.ResponseWriter, r *http.R
 		return
 	}
 	permissions := &user.UserPermissions{
-		UserID: targetID,
-		AllowedAreaIDs: req.AllowedAreaIDs,
-		AllowedEntityIDs: req.AllowedEntityIDs,
-		AllowedDashboardIDs: req.AllowedDashboardIDs,
-		AllowedViews: req.AllowedViews,
-		CanControlDevices: req.CanControlDevices,
+		UserID:               targetID,
+		AllowedAreaIDs:       req.AllowedAreaIDs,
+		AllowedEntityIDs:     req.AllowedEntityIDs,
+		AllowedDashboardIDs:  req.AllowedDashboardIDs,
+		AllowedViews:         req.AllowedViews,
+		CanControlDevices:    req.CanControlDevices,
 		CanManageAutomations: req.CanManageAutomations,
-		CanManageSettings: req.CanManageSettings,
-		CanViewCameras: req.CanViewCameras,
+		CanManageSettings:    req.CanManageSettings,
+		CanViewCameras:       req.CanViewCameras,
 	}
 	if err := h.authService.UpdateFamilyMemberPermissions(r.Context(), admin.ID, targetID, permissions); err != nil {
 		if errors.Is(err, user.ErrUserNotFound) {
@@ -405,7 +409,15 @@ func (h *FamilyHandler) CreateGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, guest)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":               guest.ID,
+		"username":         guest.Username,
+		"role":             string(guest.Role),
+		"is_guest":         guest.IsGuest,
+		"guest_expires_at": guest.GuestExpiresAt,
+		"kiosk_mode":       guest.KioskMode,
+		"created_at":       guest.CreatedAt,
+	})
 }
 
 // ListGuests handles GET /api/v1/family/guests.

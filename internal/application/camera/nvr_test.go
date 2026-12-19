@@ -52,40 +52,26 @@ func TestLocalNVR_StatusAndDetection(t *testing.T) {
 		t.Errorf("expected Portone zone, got %+v", zones)
 	}
 
-	// 3. Process AI Detection
-	det := AIDetection{
-		Label:      "person",
-		Confidence: 0.94,
-		Box: BoundingBox{
-			X:      0.25,
-			Y:      0.30,
-			Width:  0.20,
-			Height: 0.50,
-		},
-		Zone: "Portone",
-	}
-
+	// 3. Detection/clip operations fail closed: no RTSP ingestion, recording
+	// or inference pipeline exists, so nothing may be fabricated.
+	det := AIDetection{Label: "person", Confidence: 0.94, Zone: "Portone"}
 	evt, err := nvr.ProcessDetection(ctx, cam.ID, det)
-	if err != nil {
-		t.Fatalf("ProcessDetection failed: %v", err)
+	if err == nil || evt != nil {
+		t.Fatalf("ProcessDetection must fail closed, got evt=%+v err=%v", evt, err)
 	}
-
-	if evt.Label != "person" || evt.Score != 0.94 {
-		t.Errorf("unexpected event data: %+v", evt)
+	clip, err := nvr.GetEventClip("evt_anything")
+	if err == nil || clip != nil {
+		t.Fatalf("GetEventClip must fail closed, got clip=%+v err=%v", clip, err)
 	}
-
-	// Verify event bus publication
-	if len(bus.published) == 0 {
-		t.Errorf("expected event published on bus")
+	if status.Enabled || status.State != "disabled" || status.Reason == "" {
+		t.Fatalf("NVR status must report disabled with a reason: %+v", status)
 	}
-
-	// 4. Get Event Clip
-	clip, err := nvr.GetEventClip(evt.ID)
-	if err != nil {
-		t.Fatalf("GetEventClip failed: %v", err)
+	if len(bus.published) != 0 {
+		t.Fatalf("fail-closed detection must not publish events, got %d", len(bus.published))
 	}
-	if clip.CameraID != cam.ID {
-		t.Errorf("expected camera ID %s in clip, got %s", cam.ID, clip.CameraID)
+	// No invented default zone for an unconfigured camera.
+	if zones := nvr.GetZones("cam_unconfigured"); len(zones) != 0 {
+		t.Fatalf("expected no invented default zone, got %+v", zones)
 	}
 }
 
@@ -140,42 +126,10 @@ func TestLocalNVR_FaceRecognitionAndALPR(t *testing.T) {
 		t.Errorf("expected unknown plate to return false")
 	}
 
-	// 3. Process Detection with Face & Plate
-	det := AIDetection{
-		Label:        "vehicle",
-		Confidence:   0.98,
-		Embedding:    marcoEmbedding,
-		LicensePlate: "ab123cd",
-		Zone:         "Ingresso",
-	}
-
-	evt, err := nvr.ProcessDetection(ctx, cam.ID, det)
-	if err != nil {
-		t.Fatalf("ProcessDetection failed: %v", err)
-	}
-
-	if evt == nil {
-		t.Fatalf("expected non-nil event")
-	}
-
-	// Verify last event on bus
-	if len(bus.published) == 0 {
-		t.Fatalf("no events published on bus")
-	}
-	lastEvent := bus.published[len(bus.published)-1]
-	payload, ok := lastEvent.Payload.(map[string]any)
-	if !ok {
-		t.Fatalf("expected map[string]any payload, got %T", lastEvent.Payload)
-	}
-
-	if payload["person_name"] != "Marco Rossi" {
-		t.Errorf("expected person_name Marco Rossi, got %v", payload["person_name"])
-	}
-	if payload["face_recognized"] != true {
-		t.Errorf("expected face_recognized true, got %v", payload["face_recognized"])
-	}
-	if payload["plate_authorized"] != true {
-		t.Errorf("expected plate_authorized true, got %v", payload["plate_authorized"])
+	// Face/plate matching helpers are real, but detection ingestion itself
+	// fails closed until a stream/inference pipeline exists.
+	if _, err := nvr.ProcessDetection(ctx, cam.ID, AIDetection{Label: "vehicle", Confidence: 0.98, Embedding: marcoEmbedding, LicensePlate: "ab123cd"}); err == nil {
+		t.Fatal("ProcessDetection must fail closed")
 	}
 }
 
@@ -218,7 +172,7 @@ func TestLocalNVR_StatusDoesNotInventLiveCameraMetrics(t *testing.T) {
 	if status.ActiveStreams != 0 || status.DetectionFPS != 0 || status.AverageLatencyMs != 0 {
 		t.Fatalf("unavailable live metrics must not be fabricated: %+v", status)
 	}
-	if status.Cameras[0].StreamStatus != "unknown" {
-		t.Fatalf("expected unknown stream status before a real stream starts, got %q", status.Cameras[0].StreamStatus)
+	if status.Cameras[0].StreamStatus != "disabled" {
+		t.Fatalf("expected disabled stream status while no stream pipeline exists, got %q", status.Cameras[0].StreamStatus)
 	}
 }

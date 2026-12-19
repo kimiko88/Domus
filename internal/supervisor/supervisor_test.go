@@ -270,7 +270,11 @@ func TestSupervisor_API_Endpoints(t *testing.T) {
 
 	time.Sleep(30 * time.Millisecond)
 
-	apiHandler := supervisor.NewAPIServer(engine).Handler()
+	apiServer := supervisor.NewAPIServer(engine).WithToken("test-supervisor-token-0123456789")
+	apiHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("X-Domus-Supervisor-Token", "test-supervisor-token-0123456789")
+		apiServer.Handler().ServeHTTP(w, r)
+	})
 
 	// 1. Test /api/v1/supervisor/ping
 	t.Run("GET /api/v1/supervisor/ping", func(t *testing.T) {
@@ -416,9 +420,8 @@ func TestSupervisor_API_Endpoints(t *testing.T) {
 	})
 }
 
-
 type mockSSHServiceManager struct{}
 
-func (*mockSSHServiceManager) StartSSH(context.Context) error { return nil }
-func (*mockSSHServiceManager) StopSSH(context.Context) error { return nil }
+func (*mockSSHServiceManager) StartSSH(context.Context) error             { return nil }
+func (*mockSSHServiceManager) StopSSH(context.Context) error              { return nil }
 func (*mockSSHServiceManager) IsSSHRunning(context.Context) (bool, error) { return true, nil }

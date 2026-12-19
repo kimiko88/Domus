@@ -34,6 +34,10 @@ func (s *Service) CreateFamilyInvite(ctx context.Context, creatorID string, role
 	if ttl <= 0 {
 		ttl = 7 * 24 * time.Hour // default 7 days
 	}
+	// SEC-09: invite lifetime is capped; long-lived bearer links are refused.
+	if ttl > 7*24*time.Hour {
+		return nil, fmt.Errorf("auth: invite expiry must not exceed 7 days")
+	}
 
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
@@ -80,12 +84,21 @@ func (s *Service) GetInviteByToken(ctx context.Context, token string) (*user.Fam
 	return s.inviteRepo.GetByToken(ctx, trimmed)
 }
 
-// ListFamilyInvites retrieves all pending active invitations.
+// ListFamilyInvites retrieves all pending active invitations. Tokens are
+// hashed at rest (SEC-09) and never returned by list endpoints: the plaintext
+// is shown exactly once, at creation.
 func (s *Service) ListFamilyInvites(ctx context.Context) ([]*user.FamilyInvite, error) {
 	if s.inviteRepo == nil {
 		return nil, ErrInviteRepoNotSet
 	}
-	return s.inviteRepo.ListActive(ctx)
+	invites, err := s.inviteRepo.ListActive(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, inv := range invites {
+		inv.Token = ""
+	}
+	return invites, nil
 }
 
 // RevokeFamilyInvite removes an active invitation.
@@ -134,8 +147,8 @@ func (s *Service) RegisterWithInvite(
 	if len(trimmedUser) < 3 || len(trimmedUser) > 64 {
 		return nil, nil, user.ErrInvalidUsername
 	}
-	if len(password) < 8 {
-		return nil, nil, user.ErrInvalidPassword
+	if err := ValidatePasswordPolicy(trimmedUser, password); err != nil {
+		return nil, nil, err
 	}
 
 	// Verify username availability
@@ -163,13 +176,24 @@ func (s *Service) RegisterWithInvite(
 	}
 
 	newUser.Permissions.UserID = newUser.ID
-	if err := s.userRepo.Create(ctx, newUser); err != nil {
-		return nil, nil, fmt.Errorf("auth: create user: %w", err)
-	}
-
-	// Mark invite as used
-	if err := s.inviteRepo.MarkUsed(ctx, invite.ID, newUser.ID, now); err != nil {
-		return nil, nil, fmt.Errorf("auth: consume invite: %w", err)
+	// SEC-09: consume the invite and create the account atomically. With the
+	// SQLite repository both happen in one transaction, so a losing racer
+	// never gets an account. The fallback compensates by deleting the user
+	// if consumption fails.
+	if consumer, ok := s.inviteRepo.(interface {
+		ConsumeInviteAndCreateUser(context.Context, string, *user.User, time.Time) error
+	}); ok {
+		if err := consumer.ConsumeInviteAndCreateUser(ctx, invite.ID, newUser, now); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		if err := s.userRepo.Create(ctx, newUser); err != nil {
+			return nil, nil, fmt.Errorf("auth: create user: %w", err)
+		}
+		if err := s.inviteRepo.MarkUsed(ctx, invite.ID, newUser.ID, now); err != nil {
+			_ = s.userRepo.Delete(ctx, newUser.ID)
+			return nil, nil, fmt.Errorf("auth: consume invite: %w", err)
+		}
 	}
 
 	// Create active session immediately
@@ -283,11 +307,11 @@ func (s *Service) UpdateFamilyMemberPermissions(ctx context.Context, adminID, ta
 		return fmt.Errorf("auth: update member permissions: %w", err)
 	}
 	_ = s.auditRepo.Record(ctx, &audit.Entry{
-		ActorType: audit.ActorLocalUser,
-		ActorID: adminID,
-		Action: "family.permissions_updated",
+		ActorType:  audit.ActorLocalUser,
+		ActorID:    adminID,
+		Action:     "family.permissions_updated",
 		TargetType: "user",
-		TargetID: targetUserID,
+		TargetID:   targetUserID,
 		Payload: fmt.Sprintf(`{"role":%q,"allowed_areas":%d,"allowed_entities":%d,"allowed_views":%d,"can_control_devices":%t,"can_manage_automations":%t,"can_manage_settings":%t,"can_view_cameras":%t}`,
 			string(target.Role), len(permissions.AllowedAreaIDs), len(permissions.AllowedEntityIDs), len(permissions.AllowedViews),
 			permissions.CanControlDevices, permissions.CanManageAutomations, permissions.CanManageSettings, permissions.CanViewCameras),
