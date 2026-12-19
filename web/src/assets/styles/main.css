@@ -749,3 +749,18 @@ a:hover {
     overscroll-behavior-x: contain;
   }
 }
+
+/* Keep modal titles and close controls visible while the modal body scrolls.
+   Mobile bottom sheets can be taller than the visual viewport (or auto-scroll
+   when a field receives focus); a sticky header prevents the title/X from
+   disappearing above the scrollport. */
+@media (max-width: 768px) {
+  :root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    flex: 0 0 auto;
+    background: var(--modal-bg, var(--bg-surface));
+    scroll-margin-top: 0;
+  }
+}
