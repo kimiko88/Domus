@@ -81,6 +81,7 @@ func run() int {
 		"version", Version,
 		"build_time", BuildTime,
 		"config_path", *configPath,
+		"config_toml_loaded", cfg.TOMLLoaded(),
 		"config_source_precedence", "environment > TOML file > built-in defaults",
 		"config_env_overrides", cfg.EnvOverrides(),
 		"server_addr", cfg.Server.Addr(),
