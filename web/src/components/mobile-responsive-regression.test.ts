@@ -33,6 +33,31 @@ describe('mobile modal layout regressions', () => {
   })
 })
 
+
+describe('global PWA viewport and modal overflow guardrails', () => {
+  const styles = readFileSync(resolve(process.cwd(), 'src/assets/styles/main.css'), 'utf8')
+
+  it('keeps page content inset from mobile screen and safe-area edges', () => {
+    expect(styles).toContain('#app .page-content')
+    expect(styles).toContain('padding-inline: max(14px, env(safe-area-inset-left))')
+    expect(styles).toContain('env(safe-area-inset-right)')
+  })
+
+  it('clamps shared modal surfaces to the dynamic viewport and safe areas', () => {
+    expect(styles).toContain(':root .modal-backdrop')
+    expect(styles).toContain('max-width: 100dvw')
+    expect(styles).toContain('calc(100dvh - env(safe-area-inset-top)')
+    expect(styles).toContain('overflow-x: hidden')
+    expect(styles).toContain('overscroll-behavior: contain')
+  })
+
+  it('allows long modal content to scroll without widening the viewport', () => {
+    expect(styles).toContain(':root .modal-backdrop > :is(.modal-dialog, .modal-card)')
+    expect(styles).toContain('flex-wrap: wrap')
+    expect(styles).toContain('overflow-x: auto')
+  })
+})
+
 describe('mobile first-run and manual archive journeys', () => {
   const appShell = readFileSync(resolve(process.cwd(), 'src', 'App.vue'), 'utf8')
   const sidebar = readFileSync(resolve(process.cwd(), 'src', 'components/layout/AppSidebar.vue'), 'utf8')
