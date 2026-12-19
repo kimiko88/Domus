@@ -39,7 +39,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Run Android Unit & Contract Tests
         working-directory: mobile/android
@@ -85,7 +85,7 @@ jobs:
 
       - name: Setup Gradle
         if: steps.check_secrets.outputs.has_secrets == 'true'
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Decode Keystore & Service Account Credentials
         if: steps.check_secrets.outputs.has_secrets == 'true'
