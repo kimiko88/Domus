@@ -298,13 +298,19 @@ func registerBuiltins(registry *plugins.Registry, host builtinHost) error {
 
 	if err := register(plugins.Manifest{
 		APIVersion: plugins.ManifestAPIVersion, ID: "voice_satellite", Name: "Domus Voice Satellite",
-		Version: "1.0.0", Description: "Linux microphone/speaker satellite with local Wyoming wake-word detection.",
+		Version: "1.0.0", Description: "Linux microphone/speaker satellite with on-device local wake-word model or external Wyoming detection (egress opt-in).",
 		MultiInstance: true,
 		Capabilities: []plugins.Capability{plugins.CapabilityNetworkLAN, plugins.CapabilityAudioCapture},
 		Config: []plugins.ConfigField{
 			{Name: "server_url", Type: "url", Required: true, Description: "Domus local HTTP(S) base URL"},
 			{Name: "bearer_token", Type: "string", Required: true, Secret: true, Description: "Dedicated token for this voice satellite"},
-			{Name: "wake_address", Type: "string", Required: true, Description: "Wyoming wake-word service host:port"},
+			{Name: "wake_mode", Type: "string", Description: "local (on-device model, no wake egress) or wyoming (external service)"},
+			{Name: "local_wake_model_path", Type: "string", Description: "Enrolled local wake model file (domus-wake-enroll); required in local mode"},
+			{Name: "local_wake_threshold", Type: "number", Description: "Override local model threshold (0,1)"},
+			{Name: "allow_wake_egress", Type: "boolean", Description: "Consent to stream microphone audio to the Wyoming wake service"},
+			{Name: "allow_command_egress", Type: "boolean", Description: "Consent to upload captured command audio to the Domus hub"},
+			{Name: "privacy_mute_file", Type: "string", Description: "When this file exists the microphone is hard-muted"},
+			{Name: "wake_address", Type: "string", Description: "Wyoming wake-word service host:port (wyoming mode)"},
 			{Name: "wake_words", Type: "json", Description: "One to eight Wyoming wake-word model names"},
 			{Name: "audio_device", Type: "string", Description: "ALSA capture device; defaults to default"},
 			{Name: "speaker_device", Type: "string", Description: "ALSA playback device"},
@@ -319,6 +325,13 @@ func registerBuiltins(registry *plugins.Registry, host builtinHost) error {
 		wire, err := plugins.DecodeConfig[struct {
 			ServerURL string `json:"server_url"`
 			BearerToken string `json:"bearer_token"`
+			WakeMode string `json:"wake_mode"`
+			LocalWakeModelPath string `json:"local_wake_model_path"`
+			LocalWakeThreshold float64 `json:"local_wake_threshold"`
+			AllowWakeEgress bool `json:"allow_wake_egress"`
+			AllowCommandEgress bool `json:"allow_command_egress"`
+			PrivacyMuteFile string `json:"privacy_mute_file"`
+			PreRollDuration string `json:"pre_roll_duration"`
 			WakeAddress string `json:"wake_address"`
 			WakeWords []string `json:"wake_words"`
 			AudioDevice string `json:"audio_device"`
@@ -341,8 +354,13 @@ func registerBuiltins(registry *plugins.Registry, host builtinHost) error {
 		silence, err := parseDuration("silence_duration", wire.SilenceDuration); if err != nil { return nil, err }
 		maxCommand, err := parseDuration("max_command_duration", wire.MaxCommandDuration); if err != nil { return nil, err }
 		httpTimeout, err := parseDuration("http_timeout", wire.HTTPTimeout); if err != nil { return nil, err }
+		preRoll, err := parseDuration("pre_roll_duration", wire.PreRollDuration); if err != nil { return nil, err }
 		return voice_satellite.NewAdapter(voice_satellite.Config{
 			SatelliteID: instanceID, ServerURL: wire.ServerURL, BearerToken: wire.BearerToken,
+			WakeMode: wire.WakeMode, LocalWakeModelPath: wire.LocalWakeModelPath,
+			LocalWakeThreshold: wire.LocalWakeThreshold,
+			AllowWakeEgress: wire.AllowWakeEgress, AllowCommandEgress: wire.AllowCommandEgress,
+			PrivacyMuteFile: wire.PrivacyMuteFile, PreRollDuration: preRoll,
 			WakeAddress: wire.WakeAddress, WakeWords: wire.WakeWords, AudioDevice: wire.AudioDevice,
 			SpeakerDevice: wire.SpeakerDevice, SampleRate: wire.SampleRate, FrameDuration: frame,
 			SpeechThreshold: wire.SpeechThreshold, SilenceDuration: silence,

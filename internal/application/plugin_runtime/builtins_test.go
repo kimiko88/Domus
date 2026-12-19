@@ -60,7 +60,7 @@ func TestRegisterBuiltinsCreatesTypedAdapters(t *testing.T) {
 		{"tuya_local", "tuya_local_flat", `{}`},
 		{"broadlink_local", "broadlink_living_room", `{}`},
 		{"open_display", "open_display", `{"bridge_url":"http://127.0.0.1:10320","token":"test-bridge-token-0123456789abcdef0123456789"}`},
-		{"voice_satellite", "voice_kitchen", `{"server_url":"http://127.0.0.1:8080","bearer_token":"voice-satellite-test-token-0123456789abcdef","wake_address":"127.0.0.1:10400","wake_words":["hey_jarvis"]}`},
+		{"voice_satellite", "voice_kitchen", `{"server_url":"http://127.0.0.1:8080","bearer_token":"voice-satellite-test-token-0123456789abcdef","wake_address":"127.0.0.1:10400","wake_words":["hey_jarvis"],"allow_wake_egress":true,"allow_command_egress":true}`},
 		{"imou_life", "integration_imou_life", `{"access_key":"project-key","secret_key":"project-secret","data_center":"eu","authorization_url":"https://auth.example/imou","public_base_url":"https://domus.example"}`},
 		{"vesync_cloud", "integration_vesync_cloud", `{"session":{"account_id":"ve-account","token":"ve-private-token","country_code":"IT","region":"EU","time_zone":"Europe/Rome"}}`},
 		{"xiaomi_miio_transport", "xiaomi_miio_transport", `{}`},

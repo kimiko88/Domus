@@ -22,12 +22,23 @@ func main() {
 }
 
 func run() error {
+	wakeMode := strings.ToLower(strings.TrimSpace(os.Getenv("DOMUS_VOICE_SATELLITE_WAKE_MODE")))
+	wakeAddress := os.Getenv("DOMUS_VOICE_SATELLITE_WAKE_ADDR")
+	if wakeMode != voice_satellite.WakeModeLocal && wakeAddress == "" {
+		wakeAddress = "127.0.0.1:10400"
+	}
 	cfg := voice_satellite.Config{
 		SatelliteID:        os.Getenv("DOMUS_VOICE_SATELLITE_ID"),
 		ServerURL:          os.Getenv("DOMUS_VOICE_SATELLITE_SERVER_URL"),
 		BearerToken:        os.Getenv("DOMUS_VOICE_SATELLITE_TOKEN"),
-		WakeAddress:        envOr("DOMUS_VOICE_SATELLITE_WAKE_ADDR", "127.0.0.1:10400"),
-		WakeWords:          splitCSV(os.Getenv("DOMUS_VOICE_SATELLITE_WAKE_WORDS")), // required: no bundled model
+		WakeMode:           wakeMode,
+		LocalWakeModelPath: os.Getenv("DOMUS_VOICE_SATELLITE_LOCAL_WAKE_MODEL"),
+		LocalWakeThreshold: floatEnv("DOMUS_VOICE_SATELLITE_LOCAL_WAKE_THRESHOLD", 0),
+		// Audio egress is explicit consent, never implied by an address.
+		AllowWakeEgress:    boolEnv("DOMUS_VOICE_SATELLITE_ALLOW_WAKE_EGRESS"),
+		AllowCommandEgress: boolEnv("DOMUS_VOICE_SATELLITE_ALLOW_COMMAND_EGRESS"),
+		WakeAddress:        wakeAddress,
+		WakeWords:          splitCSV(os.Getenv("DOMUS_VOICE_SATELLITE_WAKE_WORDS")), // wyoming mode: no bundled model
 		PrivacyMuteFile:    os.Getenv("DOMUS_VOICE_SATELLITE_PRIVACY_MUTE_FILE"),
 		AudioDevice:        envOr("DOMUS_VOICE_SATELLITE_AUDIO_DEVICE", "default"),
 		SpeakerDevice:      os.Getenv("DOMUS_VOICE_SATELLITE_SPEAKER_DEVICE"),
@@ -93,4 +104,9 @@ func floatEnv(key string, fallback float64) float64 {
 		return fallback
 	}
 	return parsed
+}
+
+func boolEnv(key string) bool {
+	value, _ := strconv.ParseBool(strings.TrimSpace(os.Getenv(key)))
+	return value
 }
