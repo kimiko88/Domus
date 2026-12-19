@@ -22,6 +22,7 @@ func TestLoad_Defaults(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.Equal(t, "0.0.0.0", cfg.Server.Host)
+		assert.False(t, cfg.TOMLLoaded())
 		assert.Equal(t, 8080, cfg.Server.Port)
 		assert.False(t, cfg.Server.CookieSecure)
 
@@ -56,6 +57,7 @@ host = "127.0.0.1"
 		require.NoError(t, err)
 
 		assert.Equal(t, 9090, cfg.Server.Port)
+		assert.True(t, cfg.TOMLLoaded())
 		assert.Equal(t, "127.0.0.1", cfg.Server.Host)
 		// Unspecified fields keep defaults
 		assert.Equal(t, "./data/domus.db", cfg.Database.Path)
