@@ -51,9 +51,10 @@ public final class NotificationManager: NSObject, ObservableObject {
             setupNotificationCategories()
             checkAuthorizationStatus()
         } else {
-            // Modalità mock per test unitari e preview
-            self.authorizationStatus = .authorized
-            self.criticalAlertsAllowed = true
+            // Unsupported environment (tests/preview): report not-determined,
+            // never claim notification authorization we do not have.
+            self.authorizationStatus = .notDetermined
+            self.criticalAlertsAllowed = false
         }
     }
 
@@ -70,7 +71,7 @@ public final class NotificationManager: NSObject, ObservableObject {
 
     /// Richiede autorizzazione per notifiche push, badge, suoni e Allarmi Critici.
     public func requestAuthorization() async -> Bool {
-        guard let center else { return true }
+        guard let center else { return false }
         do {
             var options: UNAuthorizationOptions = [.alert, .badge, .sound]
             #if os(iOS)

@@ -2,7 +2,11 @@ package assistant_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
+
+	"github.com/domus-hub/domus/internal/domain/entity"
 
 	"github.com/domus-hub/domus/internal/application/assistant"
 	"github.com/domus-hub/domus/internal/domain/events"
@@ -11,12 +15,63 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type fakeEntityRepo struct{ items map[string]*entity.Entity }
+
+func newFakeRepo(ents ...*entity.Entity) *fakeEntityRepo {
+	r := &fakeEntityRepo{items: map[string]*entity.Entity{}}
+	for _, e := range ents {
+		r.items[e.EntityKey] = e
+	}
+	return r
+}
+func (r *fakeEntityRepo) Create(context.Context, *entity.Entity) error { return nil }
+func (r *fakeEntityRepo) GetByID(_ context.Context, id string) (*entity.Entity, error) {
+	for _, e := range r.items {
+		if e.ID == id {
+			return e, nil
+		}
+	}
+	return nil, fmt.Errorf("not found")
+}
+func (r *fakeEntityRepo) GetByKey(_ context.Context, key string) (*entity.Entity, error) {
+	if e, ok := r.items[key]; ok {
+		return e, nil
+	}
+	return nil, fmt.Errorf("not found")
+}
+func (r *fakeEntityRepo) List(_ context.Context, f entity.ListFilter) ([]*entity.Entity, error) {
+	var out []*entity.Entity
+	for _, e := range r.items {
+		if f.Domain == "" || e.Domain == f.Domain {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+func (r *fakeEntityRepo) Update(context.Context, *entity.Entity) error { return nil }
+func (r *fakeEntityRepo) UpdateState(context.Context, string, string, string, bool, time.Time) error {
+	return nil
+}
+func (r *fakeEntityRepo) Delete(context.Context, string) error { return nil }
+
+func testRepo() *fakeEntityRepo {
+	return newFakeRepo(
+		&entity.Entity{ID: "1", EntityKey: "light.cucina", Domain: "light", Name: "Luce cucina", Writable: true, Available: true, State: "off"},
+		&entity.Entity{ID: "2", EntityKey: "light.salotto", Domain: "light", Name: "Luce salotto", Writable: true, Available: true, State: "off"},
+		&entity.Entity{ID: "3", EntityKey: "light.studio", Domain: "light", Name: "Luce studio", Writable: true, Available: true, State: "off"},
+		&entity.Entity{ID: "4", EntityKey: "climate.salotto", Domain: "climate", Name: "Termostato salotto", Writable: true, Available: true, State: "heat", Attributes: `{"current_temperature":20.0}`},
+		&entity.Entity{ID: "5", EntityKey: "climate.camera", Domain: "climate", Name: "Termostato camera", Writable: true, Available: true, State: "heat", Attributes: `{"current_temperature":19.0}`},
+		&entity.Entity{ID: "6", EntityKey: "scene.buonanotte", Domain: "scene", Name: "Buonanotte", Writable: true, Available: true},
+		&entity.Entity{ID: "7", EntityKey: "scene.cinema", Domain: "scene", Name: "Cinema", Writable: true, Available: true},
+	)
+}
+
 func TestAssistantService_HeuristicNLP(t *testing.T) {
 	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 2})
 	cfg := assistant.Config{
 		Enabled: false, // force heuristic engine for deterministic testing
 	}
-	svc := assistant.NewService(cfg, bus, nil)
+	svc := assistant.NewService(cfg, bus, testRepo())
 	ctx := context.Background()
 
 	// Capture CommandRequested on bus
@@ -40,12 +95,19 @@ func TestAssistantService_HeuristicNLP(t *testing.T) {
 	captured := <-cmdCh
 	assert.Equal(t, "light.cucina", captured["entity_key"])
 
-	// 2. Spegni tutto
+	// 2. Spegni tutto: dispatch to every real light, no invented group
 	res, err = svc.ProcessPrompt(ctx, "spegni tutto")
 	require.NoError(t, err)
-	assert.Contains(t, res.ResponseText, "spento tutte le luci")
-	assert.Equal(t, "group.all_lights", res.ActionsExecuted[0].EntityKey)
-	assert.Equal(t, "turn_off", res.ActionsExecuted[0].Service)
+	assert.Contains(t, res.ResponseText, "spegnimento")
+	assert.Len(t, res.ActionsExecuted, 3)
+	for _, a := range res.ActionsExecuted {
+		assert.Equal(t, "turn_off", a.Service)
+		assert.True(t, a.Success)
+		assert.NotEqual(t, "group.all_lights", a.EntityKey)
+	}
+	for range res.ActionsExecuted {
+		<-cmdCh
+	}
 
 	// 3. Regola termostato
 	res, err = svc.ProcessPrompt(ctx, "imposta la temperatura a 21.5 gradi in salotto")
@@ -78,7 +140,7 @@ func TestAssistantService_ToolCalling(t *testing.T) {
 	cfg := assistant.Config{
 		Enabled: true,
 	}
-	svc := assistant.NewService(cfg, bus, nil)
+	svc := assistant.NewService(cfg, bus, testRepo())
 	ctx := context.Background()
 
 	// 1. Verify schema definition
@@ -127,7 +189,6 @@ func TestAssistantService_ToolCalling(t *testing.T) {
 	assert.Equal(t, "scene.cinema", capturedScene["entity_key"])
 }
 
-
 func TestConfigureSatellitesJSONRegistersRoomContext(t *testing.T) {
 	svc := assistant.NewService(assistant.Config{}, nil, nil)
 	err := svc.ConfigureSatellitesJSON(`[{"id":"sat_kitchen","name":"Microfono cucina","area_name":"Cucina","wake_word":"hey_jarvis"}]`)
@@ -158,4 +219,41 @@ func TestConfigureSatellitesJSONRejectsUnsafeAndInvalidConfiguration(t *testing.
 	}
 	require.NoError(t, svc.ConfigureSatellitesJSON(""))
 	require.NoError(t, svc.ConfigureSatellitesJSON("[]"))
+}
+
+func TestAssistantService_HonestFailures(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 2})
+	ctx := context.Background()
+	// No entities at all: no fabricated temperature/success.
+	svc := assistant.NewService(assistant.Config{Enabled: false}, bus, newFakeRepo())
+	res, err := svc.ProcessPrompt(ctx, "quanti gradi ci sono?")
+	require.NoError(t, err)
+	assert.NotContains(t, res.ResponseText, "21.5")
+	assert.Empty(t, res.ActionsExecuted)
+	res, err = svc.ProcessPrompt(ctx, "accendi la luce in cucina")
+	require.NoError(t, err)
+	assert.Empty(t, res.ActionsExecuted)
+	assert.Contains(t, res.ResponseText, "non ho eseguito nulla")
+	// Negation and out-of-range must not dispatch.
+	svc2 := assistant.NewService(assistant.Config{Enabled: false}, bus, testRepo())
+	for _, prompt := range []string{"non accendere la luce in cucina", "accendi la luce in cucina al 150%", "imposta la temperatura a 40 gradi in salotto", "accendi e spegni la luce in cucina"} {
+		res, err = svc2.ProcessPrompt(ctx, prompt)
+		require.NoError(t, err, prompt)
+		assert.Empty(t, res.ActionsExecuted, prompt)
+	}
+	// Real temperature query averages real readings (20 and 19 -> 19.5).
+	res, err = svc2.ProcessPrompt(ctx, "quanti gradi ci sono?")
+	require.NoError(t, err)
+	assert.Contains(t, res.ResponseText, "19.5°C")
+	// Tool calls to nonexistent / wrong-domain entities fail.
+	_, err = svc2.ExecuteToolCall(ctx, "control_device", []byte(`{"entity_key":"light.inesistente","service":"turn_on"}`))
+	assert.Error(t, err)
+	_, err = svc2.ExecuteToolCall(ctx, "control_device", []byte(`{"entity_key":"climate.salotto","service":"turn_on"}`))
+	assert.Error(t, err)
+	_, err = svc2.ExecuteToolCall(ctx, "query_entity_state", []byte(`{"entity_key":"lock.portone"}`))
+	assert.Error(t, err)
+	_, err = svc2.ExecuteToolCall(ctx, "set_climate", []byte(`{"entity_key":"climate.salotto","temperature":99}`))
+	assert.Error(t, err)
+	// No fake default satellite.
+	assert.Empty(t, svc2.ListSatellites())
 }

@@ -287,3 +287,58 @@ func findRepoRoot(t *testing.T) string {
 		dir = parent
 	}
 }
+
+// TestOSImageShipsProductBinariesOrFailsClosed (audit P6): the defconfig must
+// select containerd/runc, post-build must install domus-supervisor and the
+// operator RAUC CA and fail when they are missing, and the update agent must
+// refuse plain HTTP and missing rauc.
+func TestOSImageShipsProductBinariesOrFailsClosed(t *testing.T) {
+	baseDir := findRepoRoot(t)
+	read := func(rel string) string {
+		data, err := os.ReadFile(filepath.Join(baseDir, rel))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		return string(data)
+	}
+	defconfig := read("os/configs/domus_rpi4_defconfig")
+	for _, want := range []string{"BR2_PACKAGE_CONTAINERD=y", "BR2_PACKAGE_RUNC=y"} {
+		if !strings.Contains(defconfig, want) {
+			t.Errorf("defconfig missing %s", want)
+		}
+	}
+	postBuild := read("os/board/raspberrypi4-64/post-build.sh")
+	for _, want := range []string{
+		`cp -f "${SUPERVISOR_BIN}" "${TARGET_DIR}/usr/bin/domus-supervisor"`,
+		"RAUC CA certificate missing",
+		"/usr/bin/containerd missing",
+	} {
+		if !strings.Contains(postBuild, want) {
+			t.Errorf("post-build.sh missing fail-closed/product-binary logic %q", want)
+		}
+	}
+	build := read("os/scripts/build.sh")
+	for _, want := range []string{"GOARCH=arm64", "./cmd/domus-supervisor", "DOMUS_RAUC_CA_CERT"} {
+		if !strings.Contains(build, want) {
+			t.Errorf("build.sh missing %q", want)
+		}
+	}
+	if strings.Contains(build, `"${OS_DIR}/rauc/certs/ca.cert.pem"`+"\n") && strings.Contains(build, "required_files") {
+		// CA must not be a validate-only requirement on a clean clone.
+		if idx := strings.Index(build, "required_files=("); idx >= 0 {
+			end := strings.Index(build[idx:], ")")
+			if strings.Contains(build[idx:idx+end], "ca.cert.pem") {
+				t.Errorf("validate-only must not require the operator RAUC CA")
+			}
+		}
+	}
+	agent := read("os/scripts/domus-update-agent.sh")
+	for _, want := range []string{"plain HTTP update bundles are refused", "mktemp", "exit 1"} {
+		if !strings.Contains(agent, want) {
+			t.Errorf("domus-update-agent.sh missing %q", want)
+		}
+	}
+	if strings.Contains(agent, "/tmp/update.raucb") || strings.Contains(agent, "^https?://") {
+		t.Errorf("update agent still accepts http or predictable temp path")
+	}
+}

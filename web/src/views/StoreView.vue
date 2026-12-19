@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { safeExternalUrl } from '../utils/safeUrl'
 import {
   ShoppingBag,
   Download,
@@ -482,7 +483,7 @@ onMounted(async () => {
         <article v-for="source in marketplaceSources" :key="source.id" class="repository-row">
           <div class="repository-details">
             <strong>{{ source.name || source.url }}</strong>
-            <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.url }}</a>
+            <a :href="safeExternalUrl(source.url)" target="_blank" rel="noopener noreferrer">{{ source.url }}</a>
             <span :class="['repository-trust', source.trusted ? 'trusted' : 'untrusted']">
               {{ source.trusted ? t('store.marketplace.signedRepository') : t('store.marketplace.unsignedRepository') }}
             </span>
@@ -602,7 +603,7 @@ onMounted(async () => {
           <!-- Open Source Code Link -->
           <div v-if="pkg.repository_url" class="source-link-box">
             <a
-              :href="pkg.repository_url"
+              :href="safeExternalUrl(pkg.repository_url)"
               target="_blank"
               rel="noopener noreferrer"
               class="source-link"
@@ -877,7 +878,7 @@ onMounted(async () => {
           <div v-if="selectedPackage.repository_url" class="info-row">
             <span class="info-label">{{ t('store.view.sourceCode') }}:</span>
             <a
-              :href="selectedPackage.repository_url"
+              :href="safeExternalUrl(selectedPackage.repository_url)"
               target="_blank"
               rel="noopener noreferrer"
               class="source-link"

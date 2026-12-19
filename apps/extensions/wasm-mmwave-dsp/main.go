@@ -32,11 +32,13 @@ func domus_process_radar_frame(ptr unsafe.Pointer, size int) uint64 {
 		return 0
 	}
 
+	// No DSP implementation: report unknown presence, never fabricate it.
+	_ = frame
 	event := RadarPresenceEvent{
-		Occupied:        true,
-		MotionState:     "micro_breathing",
-		TargetDistanceM: 2.15,
-		Confidence:      0.97,
+		Occupied:        false,
+		MotionState:     "unknown",
+		TargetDistanceM: 0,
+		Confidence:      0,
 	}
 
 	out, err := json.Marshal(event)

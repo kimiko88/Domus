@@ -55,6 +55,11 @@ BR2_PACKAGE_UTIL_LINUX_LSBLK=y
 BR2_PACKAGE_CA_CERTIFICATES=y
 BR2_PACKAGE_HAVEGED=y
 
+# Container runtime for the supervisor-managed Domus Core/apps.
+# Without these the containerd/domus-supervisor units have no binaries.
+BR2_PACKAGE_CONTAINERD=y
+BR2_PACKAGE_RUNC=y
+
 # mDNS Discovery & Zero-Configuration Networking (domus.local)
 BR2_PACKAGE_AVAHI=y
 BR2_PACKAGE_AVAHI_DAEMON=y

@@ -60,8 +60,14 @@ func TestWasmParserAndSandbox(t *testing.T) {
 		Type:       events.EntityStateChanged,
 		OccurredAt: time.Now(),
 	})
-	if err != nil {
-		t.Errorf("DispatchEvent failed: %v", err)
+	if err != wasm.ErrRuntimeUnavailable {
+		t.Errorf("DispatchEvent must fail closed with ErrRuntimeUnavailable, got %v", err)
+	}
+	if err := sandbox.Start(ctx); err != wasm.ErrRuntimeUnavailable {
+		t.Errorf("Start must fail closed, got %v", err)
+	}
+	if err := sandbox.HealthCheck(ctx); err == nil {
+		t.Errorf("HealthCheck must not report healthy for a non-executing runtime")
 	}
 
 	// 4. Test capability violation
@@ -138,19 +144,14 @@ func TestWasiDetectionAndCapabilities(t *testing.T) {
 		t.Errorf("expected Type 'wasm_plugin', got %s", sandbox.Type())
 	}
 	ctx := context.Background()
-	if err := sandbox.HealthCheck(ctx); err != nil {
-		t.Errorf("expected HealthCheck to pass, got %v", err)
+	// No execution engine exists: lifecycle must fail closed, never healthy.
+	if err := sandbox.HealthCheck(ctx); err == nil {
+		t.Errorf("expected HealthCheck to fail: runtime unavailable")
 	}
 	if err := sandbox.Stop(ctx); err != nil {
 		t.Errorf("Stop failed: %v", err)
 	}
-	if err := sandbox.HealthCheck(ctx); err == nil {
-		t.Errorf("expected HealthCheck to fail after Stop()")
-	}
-	if err := sandbox.Start(ctx); err != nil {
-		t.Errorf("Start failed: %v", err)
-	}
-	if err := sandbox.HealthCheck(ctx); err != nil {
-		t.Errorf("expected HealthCheck to pass after Start()")
+	if err := sandbox.Start(ctx); err != wasm.ErrRuntimeUnavailable {
+		t.Errorf("expected Start to fail closed, got %v", err)
 	}
 }

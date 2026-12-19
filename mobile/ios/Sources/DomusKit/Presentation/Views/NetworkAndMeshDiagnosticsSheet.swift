@@ -45,7 +45,7 @@ public struct MeshNodeDiagnostic: Identifiable, Sendable {
         return .red
     }
 
-    public static let sampleNodes: [MeshNodeDiagnostic] = [
+ = [
         MeshNodeDiagnostic(id: "zigbee.pir_corridor", name: "Sensore PIR Corridoio", room: "Corridoio", protocolType: "Zigbee 3.0", lqi: 235, rssi: -58, batteryLevel: 12, isRouter: false),
         MeshNodeDiagnostic(id: "zigbee.temp_bedroom", name: "Termo-Igrometro Letto", room: "Camera Padronale", protocolType: "Zigbee 3.0", lqi: 190, rssi: -68, batteryLevel: 14, isRouter: false),
         MeshNodeDiagnostic(id: "thread.door_sensor", name: "Sensore Finestra Studio", room: "Studio", protocolType: "Thread / Matter", lqi: 248, rssi: -52, batteryLevel: 88, isRouter: false),

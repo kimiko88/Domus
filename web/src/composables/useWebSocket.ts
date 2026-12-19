@@ -7,6 +7,8 @@ export interface WebSocketOptions {
   reconnectInterval?: number
   maxReconnectInterval?: number
   heartbeatInterval?: number
+  /** Give up after this many consecutive failed reconnects (default 10). */
+  maxReconnectAttempts?: number
 }
 
 export type MessageHandler<T = any> = (payload: T, raw: WsMessage<T>) => void
@@ -17,7 +19,8 @@ export function useWebSocket(options: WebSocketOptions = {}) {
     autoConnect = true,
     reconnectInterval = 2000,
     maxReconnectInterval = 30000,
-    heartbeatInterval = 30000
+    heartbeatInterval = 30000,
+    maxReconnectAttempts = 10
   } = options
 
   const isConnected = ref(false)
@@ -29,6 +32,8 @@ export function useWebSocket(options: WebSocketOptions = {}) {
   let heartbeatTimer: any = null
   let currentBackoff = reconnectInterval
   let explicitlyClosed = false
+  let reconnectAttempts = 0
+  let lastMessageAt = 0
 
   const listeners = new Map<string, Set<MessageHandler>>()
 
@@ -118,9 +123,15 @@ export function useWebSocket(options: WebSocketOptions = {}) {
   const startHeartbeat = () => {
     stopHeartbeat()
     heartbeatTimer = setInterval(() => {
-      if (isConnected.value) {
-        send({ type: 'ping' })
+      if (!isConnected.value) return
+      // Pong watchdog: a half-open connection that stopped answering is
+      // closed so the bounded reconnect logic can re-establish it.
+      if (lastMessageAt > 0 && Date.now() - lastMessageAt > heartbeatInterval * 2.5) {
+        error.value = 'WebSocket heartbeat timeout'
+        ws?.close()
+        return
       }
+      send({ type: 'ping' })
     }, heartbeatInterval)
   }
 
@@ -134,6 +145,11 @@ export function useWebSocket(options: WebSocketOptions = {}) {
   const scheduleReconnect = () => {
     if (explicitlyClosed) return
     if (reconnectTimer) return
+    if (reconnectAttempts >= maxReconnectAttempts) {
+      error.value = 'WebSocket reconnect limit reached'
+      return
+    }
+    reconnectAttempts++
 
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
@@ -144,6 +160,7 @@ export function useWebSocket(options: WebSocketOptions = {}) {
 
   const connect = () => {
     if (typeof window === 'undefined' && typeof WebSocket === 'undefined') return
+    if (!reconnectTimer) reconnectAttempts = Math.min(reconnectAttempts, maxReconnectAttempts)
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return
     }
@@ -159,6 +176,8 @@ export function useWebSocket(options: WebSocketOptions = {}) {
         isConnected.value = true
         isConnecting.value = false
         currentBackoff = reconnectInterval
+        reconnectAttempts = 0
+        lastMessageAt = Date.now()
         error.value = null
         startHeartbeat()
       }
@@ -167,8 +186,12 @@ export function useWebSocket(options: WebSocketOptions = {}) {
         isConnected.value = false
         isConnecting.value = false
         stopHeartbeat()
-        // Normal closure codes (1000 = normal, 1001 = going away) from server side
-        // are still treated as unexpected if the client did not explicitly close.
+        // Auth/policy closures (1008, app codes 4401/4403): the session is
+        // gone; reconnecting forever would just hammer the hub.
+        if (event?.code === 1008 || event?.code === 4401 || event?.code === 4403) {
+          error.value = 'WebSocket closed: authentication required'
+          return
+        }
         if (!explicitlyClosed) {
           scheduleReconnect()
         }
@@ -180,7 +203,10 @@ export function useWebSocket(options: WebSocketOptions = {}) {
 
       ws.onmessage = (event) => {
         try {
+          if (typeof event.data !== 'string' || event.data.length > 262144) return
           const msg = JSON.parse(event.data) as WsMessage
+          if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return
+          lastMessageAt = Date.now()
           if (msg.type === 'event' && msg.event_type) {
             dispatchEvent(msg.event_type, msg.payload, msg)
           } else if (msg.type === 'pong') {

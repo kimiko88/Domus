@@ -896,30 +896,7 @@ fun PantryReceiptScannerTabContent(
     var autoAddToFinance by remember { mutableStateOf(true) }
     var autoUpdatePantry by remember { mutableStateOf(true) }
 
-    val sampleEsselunga = """
-        ESSELUNGA S.P.A.
-        VIA CASILINA 100 - MILANO
-        DATA: 17/10/2026 ORE: 18:30
 
-        PASTA BARILLA 500G        1.20
-        LATTE INTERO 1L           1.50
-        MELE FUJI KG 1.500        3.45
-        CAFFE LAVAZZA 250G        3.80
-        PETTO DI POLLO KG 0.800   7.60
-
-        TOTALE COMPLESSIVO       17.55
-        PAGAMENTO: CARTA CREDITO
-    """.trimIndent()
-
-    val sampleConad = """
-        CONAD CITY - ROMA
-        17/10/2026
-        UOVA BIO 6PZ              2.40
-        OLIO EVO 1L               7.90
-        PARMIGIANO REGGIANO 300G  5.50
-        BANANE KG 1.200           1.90
-        TOTALE EURO              17.70
-    """.trimIndent()
 
     LazyColumn(
         modifier = Modifier
@@ -941,25 +918,6 @@ fun PantryReceiptScannerTabContent(
             )
         }
 
-        // Demo sample buttons
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { rawText = sampleEsselunga },
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                    border = BorderStroke(1.dp, Slate700)
-                ) {
-                    Text("Campione Esselunga", fontSize = 11.sp, color = CyanAccent)
-                }
-                Button(
-                    onClick = { rawText = sampleConad },
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                    border = BorderStroke(1.dp, Slate700)
-                ) {
-                    Text("Campione Conad", fontSize = 11.sp, color = CyanAccent)
-                }
-            }
-        }
 
         // Raw Text Input
         item {

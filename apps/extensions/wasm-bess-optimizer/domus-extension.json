@@ -7,11 +7,10 @@
   "author": "Domus Energy Labs",
   "license": "Apache-2.0",
   "homepage": "https://github.com/domus-hub/extensions/tree/main/wasm-bess-optimizer",
-  "description": "Ottimizzatore predittivo dell'accumulo fotovoltaico in WebAssembly: forza la carica della batteria domestica durante le ore di prezzo PUN/Nord Pool negativo o minimo e blocca il prelievo nei picchi serali.",
+  "description": "[EXPERIMENTAL, not executable in Domus: no plugin.wasm artifact and no WASM runtime] Ottimizzatore predittivo dell'accumulo fotovoltaico in WebAssembly: forza la carica della batteria domestica durante le ore di prezzo PUN/Nord Pool negativo o minimo e blocca il prelievo nei picchi serali.",
   "entrypoint": "plugin.wasm",
   "capabilities": [
     "energy:read",
-    "energy:control",
     "tariffs:dynamic",
     "event_bus:subscribe"
   ],
@@ -36,5 +35,7 @@
       "default": 0.28,
       "description": "Soglia minima prezzo energia (€/kWh) sopra la quale forzare l'autoconsumo da batteria"
     }
-  }
+  },
+  "tier": "experimental",
+  "status": "experimental_not_executable"
 }

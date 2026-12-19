@@ -2,11 +2,18 @@
 # ─── Domus OS - Generate RAUC x.509 PKI Signing Keys ──────────────────────────
 # Generates a Certificate Authority (CA) and a release signing certificate/key
 # for signing and verifying atomic OTA / offline update bundles (.raucb).
-set -e
+set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CERTS_DIR="${DOMUS_RAUC_CERTS_DIR:-${SCRIPT_DIR}/../rauc/certs}"
 mkdir -p "${CERTS_DIR}"
+chmod 700 "${CERTS_DIR}"
+if [ -e "${CERTS_DIR}/ca.key.pem" ] && [ "${DOMUS_RAUC_FORCE:-}" != "1" ]; then
+    echo "ERROR: ${CERTS_DIR}/ca.key.pem already exists; refusing to overwrite a CA (set DOMUS_RAUC_FORCE=1 to replace it and invalidate existing images)" >&2
+    exit 1
+fi
+echo "WARNING: development PKI only. Images built with this CA trust only bundles signed by whoever holds these keys; there is no project release CA." >&2
 
 DAYS=3650
 KEY_SIZE="${DOMUS_RAUC_KEY_SIZE:-4096}"
@@ -54,6 +61,8 @@ openssl x509 -req \
 # Cleanup temporary CSR and config
 rm -f "${CERTS_DIR}/development.csr.pem" "${CERTS_DIR}/rauc-ext.cnf" "${CERTS_DIR}/ca.cert.srl"
 
+chmod 600 "${CERTS_DIR}/ca.key.pem" "${CERTS_DIR}/development.key.pem"
+chmod 644 "${CERTS_DIR}/ca.cert.pem" "${CERTS_DIR}/development.cert.pem"
 echo "=== RAUC Keys Generated Successfully ==="
 echo "  CA Certificate:   ${CERTS_DIR}/ca.cert.pem"
 echo "  Signing Cert:     ${CERTS_DIR}/development.cert.pem"

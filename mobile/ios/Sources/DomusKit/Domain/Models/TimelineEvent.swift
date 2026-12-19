@@ -101,7 +101,7 @@ public struct TimelineEvent: Identifiable, Codable, Hashable, Sendable {
         return formatter.string(from: timestamp)
     }
 
-    public static let sampleTimeline: [TimelineEvent] = [
+ = [
         TimelineEvent(
             entityId: "lock.garage_door",
             entityName: "Porta Garage",

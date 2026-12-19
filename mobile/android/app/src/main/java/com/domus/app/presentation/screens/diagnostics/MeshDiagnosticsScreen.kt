@@ -329,7 +329,7 @@ fun MeshNodeCard(node: MeshNodeDiagnostic) {
                         color = Color.White
                     )
                     Text(
-                        text = "${node.rssi} dBm",
+                        text = node.rssi?.let { "$it dBm" } ?: "RSSI n/d",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = node.signalColor

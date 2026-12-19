@@ -32,6 +32,15 @@ func domus_build_at_sms_command(ptr unsafe.Pointer, size int) uint64 {
 		return 0
 	}
 
+	// Reject AT-command injection via quotes/control characters.
+	for _, r := range dispatch.Recipient + dispatch.Message {
+		if r == '"' || r == '\r' || r == '\n' || r == 0x1A || r < 0x20 {
+			return 0
+		}
+	}
+	if dispatch.Recipient == "" || dispatch.Message == "" {
+		return 0
+	}
 	atCommand := fmt.Sprintf("AT+CMGS=\"%s\"\r%s\x1A", dispatch.Recipient, dispatch.Message)
 	outBytes := []byte(atCommand)
 

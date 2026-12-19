@@ -55,9 +55,15 @@ class SharedPreferencesTokenStorage(
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
+            }.onFailure {
+                // Never degrade silently: a token that only lives in memory
+                // must be visible in logs/diagnostics.
+                android.util.Log.e("DomusSecureStorage", "Encrypted storage unavailable; session will not persist", it)
             }.getOrNull()
         }
     }
+    /** True when encrypted persistent storage is actually available. */
+    fun isPersistentStorageAvailable(): Boolean = prefs != null
     override fun getToken(): String? = prefs?.getString("jwt_token", null) ?: fallbackStorage.getToken()
     override fun saveToken(token: String?) {
         fallbackStorage.saveToken(token)
