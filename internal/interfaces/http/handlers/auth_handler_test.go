@@ -46,6 +46,8 @@ func setupAuthHandler(t *testing.T) (*handlers.AuthHandler, *auth.Service, *sqli
 	})
 
 	repos := sqlite.NewRepositories(db)
+	cipher, _ := crypto.NewEnvelopeCipher(make([]byte, 32))
+	repos.WithCipher(cipher)
 	hasher := crypto.NewArgon2Hasher(crypto.Argon2Params{
 		Memory:      32 * 1024,
 		Iterations:  1,

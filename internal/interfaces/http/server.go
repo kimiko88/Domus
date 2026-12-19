@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -235,6 +236,7 @@ type Server struct {
 	waterMonitor           *appanomaly.WaterMonitor
 	waterMonitorCancel     context.CancelFunc
 	intelligence           *appintelligence.Correlator
+	failoverSvc            *appfailover.Service
 }
 
 // initializeVacationSimulator restores persisted routines before HTTP routes are exposed.
@@ -661,6 +663,8 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 		tuyaOAuthHandler.WithLocalAdapter(srv.tuyaLocalAdapter)
 	}
 
+	srv.failoverSvc = appfailover.NewService(strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_NODE_ID")), appfailover.RoleStandby, "", srv.bus).WithHAConfig(appfailover.HAConfig{PeerURL: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_PEER_URL")), Token: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_TOKEN")), LeasePath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_LEASE_PATH"))})
+	srv.failoverSvc.Start(context.Background())
 	r := chi.NewRouter()
 
 	// Global standard middlewares
@@ -716,6 +720,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	r.Route("/api/v1", func(api chi.Router) {
 		// Chi requires middleware to be registered before the first route.
 		api.Use(domusmw.Idempotency(nil))
+		api.Use(domusmw.FailoverFence(srv.failoverSvc))
 
 		if srv.repos != nil && srv.repos.BannedIPs != nil {
 			api.Use(domusmw.IPBanMiddleware(srv.repos.BannedIPs))
@@ -1367,15 +1372,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				// HA base (heartbeat/lease/fencing) is opt-in via env; without
 				// peer+token+lease it stays disabled and fail-closed. VIP and
 				// WAL replication are not implemented and not claimed.
-				failoverSvc := appfailover.NewService(
-					strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_NODE_ID")),
-					appfailover.RoleStandby, "", srv.bus,
-				).WithHAConfig(appfailover.HAConfig{
-					PeerURL:   strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_PEER_URL")),
-					Token:     strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_HEARTBEAT_TOKEN")),
-					LeasePath: strings.TrimSpace(os.Getenv("DOMUS_FAILOVER_LEASE_PATH")),
-				})
-				failoverSvc.Start(context.Background())
+				failoverSvc := srv.failoverSvc
 
 				ecoH := handlers.NewEcosystemHandler(camSvc, tagSvc, notifMgr, calSvc, mediaSvc, weatherCli, meshSvc, otaSvc, storeSvc).
 					WithFailover(failoverSvc).
@@ -1967,7 +1964,17 @@ func (s *Server) Start() error {
 			}
 		}()
 	}
-	return <-errCh
+	serveErr := <-errCh
+	if serveErr != nil {
+		// One endpoint died: do not leave the others serving a half-dead
+		// hub until main happens to call Shutdown.
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		for _, ep := range endpoints {
+			_ = ep.server.Shutdown(shutdownCtx)
+		}
+		cancel()
+	}
+	return serveErr
 }
 
 func (s *Server) startPredictiveClimateScheduler() {
@@ -2071,19 +2078,24 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			}
 		}
 	}
-	var shutdownErr error
-	if s.ocppHTTPServer != nil {
-		if err := s.ocppHTTPServer.Shutdown(ctx); err != nil {
-			shutdownErr = err
-		}
-	}
+	// Shut every listener down concurrently: sequentially sharing one ctx
+	// let the first slow listener starve the others of their budget.
+	servers := []*http.Server{s.httpServer}
 	if s.lanHTTPServer != nil {
-		if err := s.lanHTTPServer.Shutdown(ctx); err != nil {
-			shutdownErr = err
-		}
+		servers = append(servers, s.lanHTTPServer)
 	}
-	if err := s.httpServer.Shutdown(ctx); err != nil && shutdownErr == nil {
-		shutdownErr = err
+	if s.ocppHTTPServer != nil {
+		servers = append(servers, s.ocppHTTPServer)
+	}
+	errCh := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func(srv *http.Server) { errCh <- srv.Shutdown(ctx) }(srv)
+	}
+	var shutdownErr error
+	for range servers {
+		if err := <-errCh; err != nil {
+			shutdownErr = errors.Join(shutdownErr, err)
+		}
 	}
 	return shutdownErr
 }

@@ -264,16 +264,15 @@ func TestEcosystem_RealSQLite_E2E_Flow(t *testing.T) {
 		assert.Len(t, pkgs, 1)
 		assert.False(t, pkgs[0].Installed)
 
-		// Install package via HTTP
+		// WASM install fails closed: no sandbox runtime is bundled, so
+		// it must not report success or mark the package installed.
 		req = httptest.NewRequest(http.MethodPost, "/api/v1/store/packages/pkg_aqara_cube/install", nil)
 		rr = httptest.NewRecorder()
 		r.ServeHTTP(rr, req)
-		assert.Equal(t, http.StatusOK, rr.Code)
-
-		// Verify in SQLite that package is marked installed
+		assert.NotEqual(t, http.StatusOK, rr.Code)
 		dbPkg, err := repos.Store.GetPackage(ctx, "pkg_aqara_cube")
 		require.NoError(t, err)
-		assert.True(t, dbPkg.Installed)
+		assert.False(t, dbPkg.Installed)
 
 		// Uninstall package via HTTP
 		req = httptest.NewRequest(http.MethodPost, "/api/v1/store/packages/pkg_aqara_cube/uninstall", nil)

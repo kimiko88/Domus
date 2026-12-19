@@ -703,7 +703,7 @@ onMounted(async () => {
         <!-- Scrubbed Event Detail Card -->
         <div v-if="activeScrubbedEvent" class="scrubbed-event-card">
           <div class="scrubbed-event-thumb">
-            <img :src="activeScrubbedEvent.thumbnail_url" class="scrub-img" />
+            <img :src="activeScrubbedEvent.thumbnail_url" :alt="getDetectionLabel(activeScrubbedEvent.label)" class="scrub-img" />
             <div class="scrub-badge" :class="activeScrubbedEvent.label">
               {{ getDetectionLabel(activeScrubbedEvent.label) }}
             </div>
@@ -1120,7 +1120,7 @@ onMounted(async () => {
           <button class="close-btn" :aria-label="t('common.close')" @click="isLiveModalOpen = false">✕</button>
         </div>
         <div class="video-container">
-          <img :src="activeCamera.snapshot_url" class="fullscreen-video" />
+          <img :src="activeCamera.snapshot_url" :alt="activeCamera.name" class="fullscreen-video" />
         </div>
       </div>
     </div>
@@ -1136,7 +1136,7 @@ onMounted(async () => {
           <button class="close-btn" :aria-label="t('common.close')" @click="previewClipModal.isOpen = false">✕</button>
         </div>
         <div class="clip-media-wrapper">
-          <img :src="previewClipModal.event.thumbnail_url" class="clip-img" />
+          <img :src="previewClipModal.event.thumbnail_url" :alt="getDetectionLabel(previewClipModal.event.label)" class="clip-img" />
           <div class="clip-overlay-tag">
             <span class="tag-label">{{ getDetectionLabel(previewClipModal.event.label) }} ({{ (previewClipModal.event.score * 100).toFixed(0) }}%)</span>
             <span class="tag-time">{{ formatDetectionDate(previewClipModal.event.detected_at) }}</span>
@@ -1168,7 +1168,7 @@ onMounted(async () => {
 
         <div class="zones-modal-body">
           <div class="zones-cam-preview">
-            <img :src="selectedCameraForZones.snapshot_url" class="zone-preview-img" />
+            <img :src="selectedCameraForZones.snapshot_url" :alt="selectedCameraForZones.name" class="zone-preview-img" />
             <div class="zone-box-overlay zone-1">
               <span>{{ t('cameras.view.porchDelivery') }}</span>
             </div>

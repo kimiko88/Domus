@@ -106,3 +106,17 @@ func TestRetentionService_RunCleanup(t *testing.T) {
 		t.Fatalf("auto cutoff too recent: %v", autoRepo.purgedCutoff)
 	}
 }
+
+// C28: non-positive interval must not panic, and Stop+Start must work
+// (previously NewTicker panicked and restart closed an already-closed channel).
+func TestRetentionService_LifecycleRestart(t *testing.T) {
+	service := apphistory.NewRetentionService(&mockHistoryRetentionRepo{}, &mockAuditRepo{}, &mockAutoRepo{},
+		apphistory.RetentionConfig{StateHistoryDays: 30})
+	ctx := context.Background()
+	service.Start(ctx, 0)
+	service.Start(ctx, -time.Second) // already running: no-op
+	service.Stop()
+	service.Stop() // idempotent
+	service.Start(ctx, time.Hour)
+	service.Stop()
+}

@@ -10,10 +10,10 @@ import (
 func FuzzDecodeMBAP(f *testing.F) {
 	// Seed valid and edge-case frames
 	f.Add([]byte{0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01}) // Standard valid 7-byte header
-	f.Add([]byte{})                                           // Empty
-	f.Add([]byte{0x00, 0x01, 0x00})                           // Truncated (3 bytes)
+	f.Add([]byte{})                                         // Empty
+	f.Add([]byte{0x00, 0x01, 0x00})                         // Truncated (3 bytes)
 	f.Add([]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}) // Max values
-	f.Add(make([]byte, 256))                                 // Oversized buffer
+	f.Add(make([]byte, 256))                                // Oversized buffer
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		hdr, err := modbus_tcp.DecodeMBAP(data)

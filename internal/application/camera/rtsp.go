@@ -46,6 +46,9 @@ type RTSPStats struct {
 	BytesReceived   uint64      `json:"bytes_received"`
 	StartedAt       time.Time   `json:"started_at"`
 	LastPacketAt    time.Time   `json:"last_packet_at,omitempty"`
+	Reconnects      uint64      `json:"reconnects,omitempty"`
+	Recording       bool        `json:"recording,omitempty"`
+	RecordedBytes   int64       `json:"recorded_bytes,omitempty"`
 }
 
 type rtspSession struct {

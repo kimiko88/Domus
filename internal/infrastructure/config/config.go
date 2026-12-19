@@ -145,34 +145,112 @@ func (d Duration) MarshalText() ([]byte, error) {
 // ─── Loader ───────────────────────────────────────────────────────────────────
 
 // Load loads configuration from the given TOML file path, then applies
-// environment variable overrides on top.
-// If path is empty or the file does not exist, built-in defaults are used.
-func Load(path string) (Config, error) {
+// environment variable overrides on top. An empty path, or a path that does
+// not exist, yields built-in defaults; use LoadExplicit when the operator
+// named the file and a typo must not silently boot with defaults (C16).
+// Unknown TOML keys and malformed DOMUS_* values are errors, never ignored.
+func Load(path string) (Config, error) { return load(path, false) }
+
+// LoadExplicit is Load but a missing file is an error.
+func LoadExplicit(path string) (Config, error) { return load(path, true) }
+
+func load(path string, explicit bool) (Config, error) {
 	cfg := defaults()
 
 	if path != "" {
-		if _, err := os.Stat(path); err == nil {
-			if _, err := toml.DecodeFile(path, &cfg); err != nil {
+		if _, err := os.Stat(path); err != nil {
+			if explicit {
+				return Config{}, fmt.Errorf("config file %q: %w", path, err)
+			}
+			// not explicit: silently use defaults (documented behaviour)
+		} else {
+			md, err := toml.DecodeFile(path, &cfg)
+			if err != nil {
 				return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 			}
+			if undecoded := md.Undecoded(); len(undecoded) > 0 {
+				keys := make([]string, len(undecoded))
+				for i, k := range undecoded {
+					keys[i] = k.String()
+				}
+				return Config{}, fmt.Errorf("parse config %q: unknown key(s) %s", path, strings.Join(keys, ", "))
+			}
 		}
-		// file not found → silently use defaults (not an error)
 	}
 
-	applyEnvOverrides(&cfg)
-	if err := validateAuthConfig(&cfg); err != nil {
+	if err := applyEnvOverrides(&cfg); err != nil {
 		return Config{}, err
 	}
-	if err := validatePresenceConfig(cfg.Presence); err != nil {
-		return Config{}, err
-	}
-	if err := validateLANServerConfig(cfg.Server); err != nil {
-		return Config{}, err
-	}
-	if err := validateEnergyConfig(cfg.Energy); err != nil {
+	if err := validateConfig(&cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// validateConfig rejects values that would otherwise fail obscurely at
+// runtime (bad ports, Argon2 parameters that panic or hash weakly, negative
+// retention interpreted inconsistently, ...).
+func validateConfig(cfg *Config) error {
+	if strings.TrimSpace(cfg.Server.Host) == "" {
+		return fmt.Errorf("server.host must not be empty")
+	}
+	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
+		return fmt.Errorf("server.port must be between 1 and 65535, got %d", cfg.Server.Port)
+	}
+	if strings.TrimSpace(cfg.Database.Path) == "" {
+		return fmt.Errorf("database.path must not be empty")
+	}
+	if cfg.Database.BusyTimeoutMs < 0 || cfg.Database.BusyTimeoutMs > 600000 {
+		return fmt.Errorf("database.busy_timeout_ms must be between 0 and 600000, got %d", cfg.Database.BusyTimeoutMs)
+	}
+	if cfg.Database.MaxOpenConns < 1 || cfg.Database.MaxOpenConns > 64 {
+		return fmt.Errorf("database.max_open_conns must be between 1 and 64, got %d", cfg.Database.MaxOpenConns)
+	}
+	if cfg.Auth.RateLimitLoginPerMin < 1 || cfg.Auth.RateLimitLoginPerMin > 10000 {
+		return fmt.Errorf("auth.rate_limit_login_per_min must be between 1 and 10000, got %d", cfg.Auth.RateLimitLoginPerMin)
+	}
+	if cfg.Auth.Argon2Time < 1 || cfg.Auth.Argon2Time > 10 {
+		return fmt.Errorf("auth.argon2_time must be between 1 and 10, got %d", cfg.Auth.Argon2Time)
+	}
+	if cfg.Auth.Argon2Threads < 1 || cfg.Auth.Argon2Threads > 32 {
+		return fmt.Errorf("auth.argon2_threads must be between 1 and 32, got %d", cfg.Auth.Argon2Threads)
+	}
+	// Argon2 requires at least 8*parallelism KiB; cap at 1 GiB so a typo
+	// cannot OOM the hub on every login.
+	if min := 8 * uint32(cfg.Auth.Argon2Threads); cfg.Auth.Argon2Memory < min || cfg.Auth.Argon2Memory > 1024*1024 {
+		return fmt.Errorf("auth.argon2_memory must be between %d and %d KiB, got %d", min, 1024*1024, cfg.Auth.Argon2Memory)
+	}
+	for name, days := range map[string]int{
+		"retention.state_history_days":  cfg.Retention.StateHistoryDays,
+		"retention.audit_log_days":      cfg.Retention.AuditLogDays,
+		"retention.automation_run_days": cfg.Retention.AutomationRunDays,
+	} {
+		if days < 0 || days > 3650 {
+			return fmt.Errorf("%s must be between 0 (disabled) and 3650, got %d", name, days)
+		}
+	}
+	cfg.Logging.Level = strings.ToLower(strings.TrimSpace(cfg.Logging.Level))
+	switch cfg.Logging.Level {
+	case "debug", "info", "warn", "warning", "error":
+	default:
+		return fmt.Errorf("logging.level must be debug|info|warn|error, got %q", cfg.Logging.Level)
+	}
+	cfg.Logging.Format = strings.ToLower(strings.TrimSpace(cfg.Logging.Format))
+	switch cfg.Logging.Format {
+	case "json", "text":
+	default:
+		return fmt.Errorf("logging.format must be json|text, got %q", cfg.Logging.Format)
+	}
+	if err := validateAuthConfig(cfg); err != nil {
+		return err
+	}
+	if err := validatePresenceConfig(cfg.Presence); err != nil {
+		return err
+	}
+	if err := validateLANServerConfig(cfg.Server); err != nil {
+		return err
+	}
+	return validateEnergyConfig(cfg.Energy)
 }
 
 // defaults returns the built-in default configuration.
@@ -307,156 +385,122 @@ func validateEnergyConfig(cfg EnergyConfig) error {
 	if len(cfg.LoadSheddingPriorityLoads) == 0 {
 		return fmt.Errorf("energy.load_shedding_priority_loads must not be empty when load shedding is enabled")
 	}
-	if cfg.LoadSheddingMaxPowerWatts <= 0 || math.IsNaN(cfg.LoadSheddingMaxPowerWatts) {
+	if cfg.LoadSheddingMaxPowerWatts <= 0 || math.IsNaN(cfg.LoadSheddingMaxPowerWatts) || math.IsInf(cfg.LoadSheddingMaxPowerWatts, 0) {
 		return fmt.Errorf("energy.load_shedding_max_power_watts must be positive")
 	}
-	if cfg.LoadSheddingRecoveryWatts < 0 || cfg.LoadSheddingRecoveryWatts >= cfg.LoadSheddingMaxPowerWatts {
+	if cfg.LoadSheddingRecoveryWatts < 0 || math.IsNaN(cfg.LoadSheddingRecoveryWatts) || math.IsInf(cfg.LoadSheddingRecoveryWatts, 0) || cfg.LoadSheddingRecoveryWatts >= cfg.LoadSheddingMaxPowerWatts {
 		return fmt.Errorf("energy.load_shedding_recovery_watts must be below load_shedding_max_power_watts")
 	}
-	if cfg.LoadSheddingOverloadSeconds < 0 || cfg.LoadSheddingRecoveryDelaySec < 0 {
+	if cfg.LoadSheddingOverloadSeconds < 0 || cfg.LoadSheddingOverloadSeconds > 86400 || cfg.LoadSheddingRecoveryDelaySec < 0 || cfg.LoadSheddingRecoveryDelaySec > 86400 {
 		return fmt.Errorf("energy load shedding durations must not be negative")
 	}
 	return nil
 }
 
 // applyEnvOverrides applies DOMUS_* environment variables on top of cfg.
-// Invalid values are silently ignored (keeping the existing value).
-func applyEnvOverrides(cfg *Config) {
-	if v := os.Getenv("DOMUS_SERVER_HOST"); v != "" {
-		cfg.Server.Host = v
-	}
-	if v := os.Getenv("DOMUS_SERVER_PORT"); v != "" {
-		if port, err := strconv.Atoi(v); err == nil {
-			cfg.Server.Port = port
+// A malformed value is an error naming the variable: silently ignoring it
+// booted hubs on the wrong port/DB after an operator typo (C16).
+func applyEnvOverrides(cfg *Config) error {
+	str := func(name string, dst *string) {
+		if v := os.Getenv(name); v != "" {
+			*dst = v
 		}
 	}
-	if v := os.Getenv("DOMUS_LAN_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Server.LAN.Enabled = b
+	boolean := func(name string, dst *bool) error {
+		v := os.Getenv(name)
+		if v == "" {
+			return nil
 		}
-	}
-	if v := os.Getenv("DOMUS_LAN_HOST"); v != "" {
-		cfg.Server.LAN.Host = v
-	}
-	if v := os.Getenv("DOMUS_LAN_PORT"); v != "" {
-		if port, err := strconv.Atoi(v); err == nil {
-			cfg.Server.LAN.Port = port
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("environment %s=%q is not a boolean", name, v)
 		}
+		*dst = b
+		return nil
 	}
-	if v := os.Getenv("DOMUS_LAN_TLS_CERT_FILE"); v != "" {
-		cfg.Server.LAN.TLSCertFile = v
-	}
-	if v := os.Getenv("DOMUS_LAN_TLS_KEY_FILE"); v != "" {
-		cfg.Server.LAN.TLSKeyFile = v
-	}
-	if v := os.Getenv("DOMUS_LAN_MDNS_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Server.LAN.MDNSEnabled = b
+	integer := func(name string, dst *int) error {
+		v := os.Getenv(name)
+		if v == "" {
+			return nil
 		}
-	}
-	if v := os.Getenv("DOMUS_SERVER_COOKIE_SECURE"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Server.CookieSecure = b
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("environment %s=%q is not an integer", name, v)
 		}
+		*dst = n
+		return nil
 	}
-	if v := os.Getenv("DOMUS_SERVER_WEB_DIR"); v != "" {
-		cfg.Server.WebDir = v
-	}
-	if v := os.Getenv("DOMUS_DATABASE_PATH"); v != "" {
-		cfg.Database.Path = v
-	}
-	if v := os.Getenv("DOMUS_DATABASE_WAL_MODE"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Database.WALMode = b
+	float := func(name string, dst *float64) error {
+		v := os.Getenv(name)
+		if v == "" {
+			return nil
 		}
-	}
-	if v := os.Getenv("DOMUS_LOG_LEVEL"); v != "" {
-		cfg.Logging.Level = v
-	}
-	if v := os.Getenv("DOMUS_LOG_FORMAT"); v != "" {
-		cfg.Logging.Format = v
-	}
-	if v := os.Getenv("DOMUS_LOAD_SHEDDING_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Energy.LoadSheddingEnabled = b
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("environment %s=%q is not a finite number", name, v)
 		}
+		*dst = f
+		return nil
 	}
-	if v := os.Getenv("DOMUS_LOAD_SHEDDING_METER_ENTITY_KEY"); v != "" {
-		cfg.Energy.LoadSheddingMeterEntityKey = v
-	}
-	if v := os.Getenv("DOMUS_LOAD_SHEDDING_PRIORITY_LOADS"); v != "" {
-		cfg.Energy.LoadSheddingPriorityLoads = nil
+	csv := func(name string, dst *[]string) {
+		v := os.Getenv(name)
+		if v == "" {
+			return
+		}
+		*dst = nil
 		for _, part := range strings.Split(v, ",") {
 			if part = strings.TrimSpace(part); part != "" {
-				cfg.Energy.LoadSheddingPriorityLoads = append(cfg.Energy.LoadSheddingPriorityLoads, part)
+				*dst = append(*dst, part)
 			}
-		}
-	}
-	if v := os.Getenv("DOMUS_LOAD_SHEDDING_MAX_POWER_WATTS"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Energy.LoadSheddingMaxPowerWatts = f
-		}
-	}
-	if v := os.Getenv("DOMUS_LOAD_SHEDDING_RECOVERY_WATTS"); v != "" {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Energy.LoadSheddingRecoveryWatts = f
 		}
 	}
 
-	if v := os.Getenv("DOMUS_SETUP_TOKEN"); v != "" {
-		cfg.Auth.SetupToken = v
-	}
-	if v := os.Getenv("DOMUS_TRUSTED_PROXIES"); v != "" {
-		cfg.Server.TrustedProxies = nil
-		for _, part := range strings.Split(v, ",") {
-			if part = strings.TrimSpace(part); part != "" {
-				cfg.Server.TrustedProxies = append(cfg.Server.TrustedProxies, part)
-			}
+	str("DOMUS_SERVER_HOST", &cfg.Server.Host)
+	str("DOMUS_SERVER_WEB_DIR", &cfg.Server.WebDir)
+	str("DOMUS_LAN_HOST", &cfg.Server.LAN.Host)
+	str("DOMUS_LAN_TLS_CERT_FILE", &cfg.Server.LAN.TLSCertFile)
+	str("DOMUS_LAN_TLS_KEY_FILE", &cfg.Server.LAN.TLSKeyFile)
+	str("DOMUS_DATABASE_PATH", &cfg.Database.Path)
+	str("DOMUS_LOG_LEVEL", &cfg.Logging.Level)
+	str("DOMUS_LOG_FORMAT", &cfg.Logging.Format)
+	str("DOMUS_LOAD_SHEDDING_METER_ENTITY_KEY", &cfg.Energy.LoadSheddingMeterEntityKey)
+	str("DOMUS_SETUP_TOKEN", &cfg.Auth.SetupToken)
+	csv("DOMUS_LOAD_SHEDDING_PRIORITY_LOADS", &cfg.Energy.LoadSheddingPriorityLoads)
+	csv("DOMUS_TRUSTED_PROXIES", &cfg.Server.TrustedProxies)
+
+	for _, step := range []func() error{
+		func() error { return integer("DOMUS_SERVER_PORT", &cfg.Server.Port) },
+		func() error { return integer("DOMUS_LAN_PORT", &cfg.Server.LAN.Port) },
+		func() error { return integer("DOMUS_AUTH_RATE_LIMIT_LOGIN_PER_MIN", &cfg.Auth.RateLimitLoginPerMin) },
+		func() error { return integer("DOMUS_RETENTION_STATE_HISTORY_DAYS", &cfg.Retention.StateHistoryDays) },
+		func() error { return integer("DOMUS_RETENTION_AUDIT_LOG_DAYS", &cfg.Retention.AuditLogDays) },
+		func() error { return integer("DOMUS_RETENTION_AUTOMATION_RUN_DAYS", &cfg.Retention.AutomationRunDays) },
+		func() error { return boolean("DOMUS_LAN_ENABLED", &cfg.Server.LAN.Enabled) },
+		func() error { return boolean("DOMUS_LAN_MDNS_ENABLED", &cfg.Server.LAN.MDNSEnabled) },
+		func() error { return boolean("DOMUS_SERVER_COOKIE_SECURE", &cfg.Server.CookieSecure) },
+		func() error { return boolean("DOMUS_DATABASE_WAL_MODE", &cfg.Database.WALMode) },
+		func() error { return boolean("DOMUS_LOAD_SHEDDING_ENABLED", &cfg.Energy.LoadSheddingEnabled) },
+		func() error { return boolean("DOMUS_PRESENCE_GEOFENCE_ENABLED", &cfg.Presence.GeofenceEnabled) },
+		func() error {
+			return float("DOMUS_LOAD_SHEDDING_MAX_POWER_WATTS", &cfg.Energy.LoadSheddingMaxPowerWatts)
+		},
+		func() error {
+			return float("DOMUS_LOAD_SHEDDING_RECOVERY_WATTS", &cfg.Energy.LoadSheddingRecoveryWatts)
+		},
+		func() error { return float("DOMUS_PRESENCE_HOME_LATITUDE", &cfg.Presence.HomeLatitude) },
+		func() error { return float("DOMUS_PRESENCE_HOME_LONGITUDE", &cfg.Presence.HomeLongitude) },
+		func() error { return float("DOMUS_PRESENCE_GEOFENCE_RADIUS_M", &cfg.Presence.GeofenceRadiusM) },
+	} {
+		if err := step(); err != nil {
+			return err
 		}
 	}
 	if v := os.Getenv("DOMUS_AUTH_SESSION_TTL"); v != "" {
-		if duration, err := time.ParseDuration(v); err == nil && duration > 0 {
-			cfg.Auth.SessionTTL = Duration{Duration: duration}
+		duration, err := time.ParseDuration(v)
+		if err != nil {
+			return fmt.Errorf("environment DOMUS_AUTH_SESSION_TTL=%q is not a duration", v)
 		}
+		cfg.Auth.SessionTTL = Duration{Duration: duration}
 	}
-	if v := os.Getenv("DOMUS_AUTH_RATE_LIMIT_LOGIN_PER_MIN"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.Auth.RateLimitLoginPerMin = n
-		}
-	}
-	if v := os.Getenv("DOMUS_RETENTION_STATE_HISTORY_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			cfg.Retention.StateHistoryDays = n
-		}
-	}
-	if v := os.Getenv("DOMUS_RETENTION_AUDIT_LOG_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			cfg.Retention.AuditLogDays = n
-		}
-	}
-	if v := os.Getenv("DOMUS_RETENTION_AUTOMATION_RUN_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			cfg.Retention.AutomationRunDays = n
-		}
-	}
-	if v := os.Getenv("DOMUS_PRESENCE_HOME_LATITUDE"); v != "" {
-		if n, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Presence.HomeLatitude = n
-		}
-	}
-	if v := os.Getenv("DOMUS_PRESENCE_HOME_LONGITUDE"); v != "" {
-		if n, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Presence.HomeLongitude = n
-		}
-	}
-	if v := os.Getenv("DOMUS_PRESENCE_GEOFENCE_RADIUS_M"); v != "" {
-		if n, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.Presence.GeofenceRadiusM = n
-		}
-	}
-	if v := os.Getenv("DOMUS_PRESENCE_GEOFENCE_ENABLED"); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			cfg.Presence.GeofenceEnabled = b
-		}
-	}
+	return nil
 }

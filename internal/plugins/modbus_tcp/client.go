@@ -127,15 +127,24 @@ func (c *TCPClient) RoundTrip(ctx context.Context, req []byte) ([]byte, error) {
 
 	respHeader, err := DecodeMBAP(hdrBuf)
 	if err != nil {
+		c.closeLocked()
 		return nil, fmt.Errorf("modbus_tcp: malformed response header: %w", err)
 	}
 
+	// Any framing mismatch means the byte stream is desynchronized: the
+	// unread PDU would be parsed as the next response header forever.
+	// Close so the next poll reconnects on a clean stream (C24).
 	if respHeader.TransactionID != reqHeader.TransactionID {
+		c.closeLocked()
 		return nil, fmt.Errorf("modbus_tcp: txID mismatch: got %d, expected %d", respHeader.TransactionID, reqHeader.TransactionID)
 	}
-
-	if respHeader.Length < 1 {
-		return nil, errors.New("modbus_tcp: invalid response length")
+	if respHeader.UnitID != reqHeader.UnitID {
+		c.closeLocked()
+		return nil, fmt.Errorf("modbus_tcp: unit id mismatch: got %d, expected %d", respHeader.UnitID, reqHeader.UnitID)
+	}
+	if respHeader.Length < 1 || respHeader.Length > 254 {
+		c.closeLocked()
+		return nil, fmt.Errorf("modbus_tcp: invalid response length %d", respHeader.Length)
 	}
 
 	// Remaining bytes after UnitID in Length field is the PDU: (Length - 1) bytes
@@ -149,4 +158,13 @@ func (c *TCPClient) RoundTrip(ctx context.Context, req []byte) ([]byte, error) {
 	}
 
 	return pduBuf, nil
+}
+
+// closeLocked drops the connection; caller must hold c.mu.
+func (c *TCPClient) closeLocked() {
+	c.connected = false
+	if c.conn != nil {
+		_ = c.conn.Close()
+		c.conn = nil
+	}
 }

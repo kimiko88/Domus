@@ -37,17 +37,48 @@ func (e *TemplateEntity) Validate() error {
 	if strings.TrimSpace(e.ID) == "" {
 		return ErrInvalidID
 	}
-	if !strings.Contains(e.EntityID, ".") {
+	parts := strings.Split(strings.TrimSpace(e.EntityID), ".")
+	if len(parts) != 2 || !validEntityPart(parts[0]) || !validEntityPart(parts[1]) {
 		return ErrInvalidEntityID
+	}
+	if e.Domain == "" {
+		e.Domain = parts[0]
+	} else if e.Domain != parts[0] {
+		return errors.New("template_entity: domain must match the entity_id prefix")
 	}
 	if strings.TrimSpace(e.StateTemplate) == "" {
 		return ErrInvalidTemplate
 	}
-	if e.Domain == "" {
-		parts := strings.Split(e.EntityID, ".")
-		e.Domain = parts[0]
+	if len(e.StateTemplate) > 8192 || len(e.AttributesTemplate) > 8192 {
+		return errors.New("template_entity: templates must be at most 8192 bytes")
+	}
+	if len(e.SourceEntityIDs) > 64 {
+		return errors.New("template_entity: at most 64 source entities allowed")
+	}
+	seen := make(map[string]struct{}, len(e.SourceEntityIDs))
+	for _, src := range e.SourceEntityIDs {
+		sp := strings.Split(strings.TrimSpace(src), ".")
+		if len(sp) != 2 || !validEntityPart(sp[0]) || !validEntityPart(sp[1]) {
+			return errors.New("template_entity: source_entity_ids must follow domain.name format")
+		}
+		if _, dup := seen[src]; dup {
+			return errors.New("template_entity: duplicate source entity " + src)
+		}
+		seen[src] = struct{}{}
 	}
 	return nil
+}
+
+func validEntityPart(part string) bool {
+	if part == "" {
+		return false
+	}
+	for _, r := range part {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // Repository persists template entity configurations.

@@ -229,14 +229,16 @@ func (s *Service) SetupInitialAdmin(ctx context.Context, username, password stri
 	// One-time token: consumed only after the admin exists.
 	s.setupTokenConsumed = true
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorSystem,
 		Action:     "auth.setup.admin_created",
 		TargetType: "user",
 		TargetID:   admin.ID,
 		Payload:    fmt.Sprintf(`{"username":%q}`, admin.Username),
 		CreatedAt:  now,
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("auth: audit setup: %w", err)
+	}
 
 	return admin, nil
 }
@@ -335,14 +337,16 @@ func (s *Service) Logout(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("auth service: failed to delete session: %w", err)
 	}
 
-	_ = s.auditRepo.Record(ctx, &audit.Entry{
+	if err := s.auditRepo.Record(ctx, &audit.Entry{
 		ActorType:  audit.ActorLocalUser,
 		ActorID:    sess.UserID,
 		Action:     "auth.logout",
 		TargetType: "session",
 		TargetID:   sessionID,
 		CreatedAt:  time.Now().UTC(),
-	})
+	}); err != nil {
+		return fmt.Errorf("auth: audit critical operation: %w", err)
+	}
 
 	return nil
 }

@@ -157,12 +157,12 @@ func TestLoad_EnvOverrides(t *testing.T) {
 		assert.Equal(t, "text", cfg.Logging.Format)
 	})
 
-	t.Run("invalid port env var is ignored", func(t *testing.T) {
+	t.Run("invalid port env var is an error (C16)", func(t *testing.T) {
 		t.Setenv("DOMUS_SERVER_PORT", "not-a-number")
 
-		cfg, err := config.Load("")
-		require.NoError(t, err)
-		assert.Equal(t, 8080, cfg.Server.Port) // keeps default
+		_, err := config.Load("")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "DOMUS_SERVER_PORT")
 	})
 
 	t.Run("env var takes precedence over file", func(t *testing.T) {

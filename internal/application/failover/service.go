@@ -411,3 +411,16 @@ func (s *Service) tick(ctx context.Context) {
 // promotion requires acquiring the lease (PromoteToLeader), so a partitioned
 // standby cannot crown itself.
 func (s *Service) CheckHeartbeatTick() {}
+
+// CanWrite reports whether mutating operations may proceed. Unconfigured
+// single-node deployments may write; configured HA nodes may write only
+// while holding a live lease at their fencing epoch.
+func (s *Service) CanWrite() bool {
+	if s == nil || !s.configured() {
+		return true
+	}
+	return s.CheckFence()
+}
+
+// Configured reports whether HA lease/fencing is enabled.
+func (s *Service) Configured() bool { return s != nil && s.configured() }

@@ -59,8 +59,8 @@ format = "json"
 
 [auth]
 # Sliding session idle lifetime. Renewed while the user actively accesses Domus.
-# A user is asked to sign in again only after 90 days without activity.
-session_ttl = "2160h"
+# Hard ceiling is 30 days (720h); the default is 7 days.
+session_ttl = "168h"
 
 # Maximum login attempts allowed per minute per IP before throttling.
 rate_limit_login_per_min = 10

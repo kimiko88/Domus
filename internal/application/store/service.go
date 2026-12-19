@@ -238,6 +238,12 @@ func (s *Service) InstallPackage(ctx context.Context, packageID string) (*Packag
 	if err != nil {
 		return nil, err
 	}
+	if p.Type == TypeWasmPlugin {
+		// No WASM/WASI sandbox runtime is bundled. Marking a package
+		// installed would be a fabricated success: fail closed until a
+		// runtime with CPU/memory/time/capability limits exists.
+		return nil, errors.New("store: WASM runtime unavailable (experimental): package cannot be installed or executed")
+	}
 	now := time.Now().UTC()
 	p.Installed = true
 	p.InstalledAt = &now
@@ -260,7 +266,7 @@ func (s *Service) UninstallPackage(ctx context.Context, packageID string) (*Pack
 	return p, nil
 }
 
-// DefaultPackages returns curated, production-ready Domus Store extensions and WASI plugins.
+// DefaultPackages returns curated Domus Store catalog entries. WASM entries are experimental catalog metadata only: no WASM runtime is bundled and InstallPackage rejects them.
 func DefaultPackages() []*Package {
 	return []*Package{
 		// 1. BESS Arbitrage (WASI, Verified)
