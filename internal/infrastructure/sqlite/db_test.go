@@ -209,7 +209,7 @@ func TestOpenDualPool_WriteAndReadConnections(t *testing.T) {
 	}
 }
 
-func TestMigrate_UpgradesSchemaVersion27To44(t *testing.T) {
+func TestMigrate_UpgradesSchemaVersion27ToLatest(t *testing.T) {
 	db, err := sqlite.Open(config.DatabaseConfig{
 		Path:          ":memory:",
 		WALMode:       false,
@@ -337,6 +337,8 @@ func TestMigrate_UpgradesSchemaVersion27To44(t *testing.T) {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);
+		CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, payload TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+		CREATE TABLE user_two_factor (user_id TEXT PRIMARY KEY, secret TEXT NOT NULL, is_enabled INTEGER NOT NULL DEFAULT 0, backup_codes TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 	`)
 	require.NoError(t, err)
 	for version := 1; version <= 27; version++ {
@@ -353,7 +355,7 @@ func TestMigrate_UpgradesSchemaVersion27To44(t *testing.T) {
 	}
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 44, maxVersion)
+	assert.Equal(t, 46, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")

@@ -49,6 +49,9 @@ type TwoFactorRepository interface {
 	// ConsumeBackupCode atomically removes a matching recovery code. It returns
 	// false when the code is absent or has already been consumed.
 	ConsumeBackupCode(ctx context.Context, userID, code string) (bool, error)
+	// ClaimTOTPStep atomically records step as used; false means the
+	// code for that step was already consumed (replay).
+	ClaimTOTPStep(ctx context.Context, userID string, step int64) (bool, error)
 	Delete(ctx context.Context, userID string) error
 }
 

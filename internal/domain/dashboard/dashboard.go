@@ -80,6 +80,12 @@ func (d *Dashboard) GetKioskConfig() KioskConfig {
 	return cfg
 }
 
+// ShareRevocationStore persists revoked share-token JTIs.
+type ShareRevocationStore interface {
+	RevokeShareToken(ctx context.Context, jti, dashboardID string, expiresAt time.Time) error
+	IsShareTokenRevoked(ctx context.Context, jti string) (bool, error)
+}
+
 // Repository defines CRUD operations for dashboards.
 type Repository interface {
 	Create(ctx context.Context, d *Dashboard) error
@@ -92,6 +98,8 @@ type Repository interface {
 
 // ShareTokenPayload defines the claims carried by a temporary guest share token.
 type ShareTokenPayload struct {
+	// JTI uniquely identifies the token for revocation (SEC-16).
+	JTI         string    `json:"jti,omitempty"`
 	DashboardID string    `json:"dashboard_id"`
 	Title       string    `json:"title"`
 	ReadOnly    bool      `json:"read_only"`

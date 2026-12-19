@@ -13,7 +13,9 @@ const (
 	ActorSystem     ActorType = "system"
 )
 
-// Entry represents an immutable audit log record.
+// Entry represents a tamper-evident, hash-chained audit log record.
+// PrevHash/EntryHash link each entry to its predecessor (SEC-18);
+// legacy rows written before the chain existed have empty hashes.
 type Entry struct {
 	ID         int64     `json:"id"`
 	ActorType  ActorType `json:"actor_type"`
@@ -23,4 +25,6 @@ type Entry struct {
 	TargetID   string    `json:"target_id,omitempty"`
 	Payload    string    `json:"payload,omitempty"` // JSON string
 	CreatedAt  time.Time `json:"created_at"`
+	PrevHash   string    `json:"prev_hash,omitempty"`
+	EntryHash  string    `json:"entry_hash,omitempty"`
 }

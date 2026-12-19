@@ -306,6 +306,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					} else if !canAccessEntityViews(currentUser) || !currentUser.CanAccessEntityInArea(ent.ID, ent.AreaID) {
 						result["code"] = "forbidden"
 						result["message"] = "entity is outside the member's allowed resources"
+					} else if !entity.ValidCommand(domain, ent.Domain, service) {
+						result["code"] = "invalid_command"
+						result["message"] = "domain/service does not match the entity"
 					} else if !ent.Writable {
 						result["code"] = "not_writable"
 						result["message"] = "entity is read-only"

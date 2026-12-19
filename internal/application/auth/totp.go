@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
 	"fmt"
@@ -39,10 +40,20 @@ func GenerateBackupCodes(count int) []string {
 	codes := make([]string, count)
 	for i := 0; i < count; i++ {
 		code := make([]byte, 8)
-		randBytes := make([]byte, 8)
-		_, _ = rand.Read(randBytes)
 		for j := 0; j < 8; j++ {
-			code[j] = chars[int(randBytes[j])%len(chars)]
+			// Rejection sampling: 256 is not a multiple of len(chars),
+			// so plain modulo would bias the first symbols (SEC-12).
+			for {
+				var b [1]byte
+				if _, err := rand.Read(b[:]); err != nil {
+					panic("auth: crypto/rand unavailable for backup codes: " + err.Error())
+				}
+				limit := 256 - (256 % len(chars))
+				if int(b[0]) < limit {
+					code[j] = chars[int(b[0])%len(chars)]
+					break
+				}
+			}
 		}
 		// Format: XXXX-XXXX
 		codes[i] = fmt.Sprintf("%s-%s", string(code[:4]), string(code[4:]))
@@ -65,12 +76,19 @@ func BuildQRCodeURL(username, secret, issuer string) string {
 	)
 }
 
-// VerifyTOTP validates a 6-digit passcode against the Base32 secret using RFC 6238 HMAC-SHA1.
-// Checks current step, previous step (-30s), and next step (+30s) to handle clock skew.
+// VerifyTOTP validates a 6-digit passcode (see VerifyTOTPWithStep).
 func VerifyTOTP(secret, passcode string, t time.Time) bool {
+	_, ok := VerifyTOTPWithStep(secret, passcode, t)
+	return ok
+}
+
+// VerifyTOTPWithStep validates a passcode and returns the matched time
+// step so callers can claim it atomically and reject replays (SEC-12):
+// the same code must never authenticate twice inside its validity window.
+func VerifyTOTPWithStep(secret, passcode string, t time.Time) (int64, bool) {
 	passcode = strings.TrimSpace(passcode)
 	if len(passcode) != TOTPDigits {
-		return false
+		return 0, false
 	}
 
 	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(secret))
@@ -78,7 +96,7 @@ func VerifyTOTP(secret, passcode string, t time.Time) bool {
 		// Try with standard padding if needed
 		key, err = base32.StdEncoding.DecodeString(strings.ToUpper(secret))
 		if err != nil {
-			return false
+			return 0, false
 		}
 	}
 
@@ -88,11 +106,11 @@ func VerifyTOTP(secret, passcode string, t time.Time) bool {
 	for _, delta := range []int64{0, -1, 1} {
 		step := currentTimeStep + delta
 		expectedCode := generateHOTP(key, step)
-		if expectedCode == passcode {
-			return true
+		if subtle.ConstantTimeCompare([]byte(expectedCode), []byte(passcode)) == 1 {
+			return step, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 func generateHOTP(key []byte, counter int64) string {

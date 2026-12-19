@@ -248,7 +248,7 @@ func TestSetup2FADoesNotReplaceEnabledConfiguration(t *testing.T) {
 	require.NoError(t, repos.TwoFactor.Save(ctx, original))
 	handler.WithSecurity(repos.TwoFactor, nil)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/2fa/setup", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/2fa/setup", bytes.NewReader([]byte(`{"password":"Str0ng!Passphrase42"}`)))
 	req = req.WithContext(domusmw.WithUser(req.Context(), admin))
 	rr := httptest.NewRecorder()
 	handler.Setup2FA(rr, req)

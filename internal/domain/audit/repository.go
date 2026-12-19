@@ -12,6 +12,12 @@ type PagedRepository interface {
 	ListPage(ctx context.Context, limit, offset int) ([]*Entry, int, error)
 }
 
+// ChainVerifier is implemented by repositories that can verify the
+// audit hash chain end to end.
+type ChainVerifier interface {
+	VerifyChain(ctx context.Context) (verified int, legacy int, err error)
+}
+
 type Repository interface {
 	Record(ctx context.Context, entry *Entry) error
 	List(ctx context.Context, limit int) ([]*Entry, error)

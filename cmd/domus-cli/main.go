@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/domus-hub/domus/internal/application/backup"
 )
@@ -47,15 +48,25 @@ func runBackup(args []string) {
 	dbPath := fs.String("db", "./data/domus.db", "Path to the SQLite database file")
 	cfgPath := fs.String("config", "./domus.toml", "Path to the TOML configuration file")
 	outDir := fs.String("out", ".", "Directory where the backup archive will be written")
-	passphrase := fs.String("passphrase", "", "Encryption passphrase (omit for plain backup)")
+	passphrase := fs.String("passphrase", "", "DEPRECATED: visible in ps/history; prefer DOMUS_BACKUP_PASSPHRASE or -passphrase-file")
+	passphraseFile := fs.String("passphrase-file", "", "File containing the encryption passphrase")
+	masterKey := fs.String("master-key", "", "Path to master.key (default: sibling of -db)")
+	allowPlainKey := fs.Bool("allow-plain-master-key", false, "Allow embedding master.key in an unencrypted archive (dangerous)")
 	_ = fs.Parse(args)
+	pass, err := resolvePassphrase(*passphrase, *passphraseFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "backup failed: %v\n", err)
+		os.Exit(1)
+	}
 
 	svc := backup.NewService()
 	result, err := svc.Create(backup.CreateOptions{
-		DBPath:     *dbPath,
-		ConfigPath: *cfgPath,
-		OutputDir:  *outDir,
-		Passphrase: *passphrase,
+		DBPath:                  *dbPath,
+		ConfigPath:              *cfgPath,
+		MasterKeyPath:           *masterKey,
+		AllowPlaintextMasterKey: *allowPlainKey,
+		OutputDir:               *outDir,
+		Passphrase:              pass,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "backup failed: %v\n", err)
@@ -79,8 +90,14 @@ func runRestore(args []string) {
 	fs := flag.NewFlagSet("restore", flag.ExitOnError)
 	archivePath := fs.String("archive", "", "Path to the backup archive (.tar.gz or .tar.gz.enc)")
 	outDir := fs.String("out", ".", "Directory where the restored files will be written")
-	passphrase := fs.String("passphrase", "", "Decryption passphrase (required for encrypted archives)")
+	passphrase := fs.String("passphrase", "", "DEPRECATED: visible in ps/history; prefer DOMUS_BACKUP_PASSPHRASE or -passphrase-file")
+	passphraseFile := fs.String("passphrase-file", "", "File containing the decryption passphrase")
 	_ = fs.Parse(args)
+	pass, err := resolvePassphrase(*passphrase, *passphraseFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "restore failed: %v\n", err)
+		os.Exit(1)
+	}
 
 	if *archivePath == "" {
 		fmt.Fprintln(os.Stderr, "restore: -archive flag is required")
@@ -89,10 +106,10 @@ func runRestore(args []string) {
 	}
 
 	svc := backup.NewService()
-	err := svc.Restore(backup.RestoreOptions{
+	err = svc.Restore(backup.RestoreOptions{
 		ArchivePath: *archivePath,
 		OutputDir:   *outDir,
-		Passphrase:  *passphrase,
+		Passphrase:  pass,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "restore failed: %v\n", err)
@@ -122,24 +139,46 @@ backup flags:
   -db         Path to the SQLite database file   (default: ./data/domus.db)
   -config     Path to the TOML config file       (default: ./domus.toml)
   -out        Output directory                   (default: .)
-  -passphrase Encryption passphrase              (omit for plain .tar.gz)
+  -passphrase-file File with encryption passphrase (or DOMUS_BACKUP_PASSPHRASE env)
+  -master-key Path to master.key (default: sibling of -db)
 
 restore flags:
   -archive    Path to the archive file           (required)
   -out        Output directory                   (default: .)
-  -passphrase Decryption passphrase              (required for .tar.gz.enc)
+  -passphrase-file File with decryption passphrase (or DOMUS_BACKUP_PASSPHRASE env)
 
 Examples:
   # Plain backup
   domus-cli backup -db /var/lib/domus/domus.db -out /backups
 
   # Encrypted backup
-  domus-cli backup -db /var/lib/domus/domus.db -out /backups -passphrase "s3cr3t"
+  DOMUS_BACKUP_PASSPHRASE=... domus-cli backup -db /var/lib/domus/domus.db -out /backups
 
   # Restore plain
   domus-cli restore -archive /backups/domus-backup-20260101-120000.tar.gz -out /var/lib/domus
 
   # Restore encrypted
-  domus-cli restore -archive /backups/domus-backup-20260101-120000.tar.gz.enc -out /var/lib/domus -passphrase "s3cr3t"`)
+  DOMUS_BACKUP_PASSPHRASE=... domus-cli restore -archive /backups/domus-backup-20260101-120000.tar.gz.enc -out /var/lib/domus`)
 	flag.PrintDefaults()
+}
+
+// resolvePassphrase prefers -passphrase-file, then the
+// DOMUS_BACKUP_PASSPHRASE environment variable. The legacy -passphrase
+// flag is honoured but warned about: argv is world-readable via ps.
+func resolvePassphrase(flagValue, file string) (string, error) {
+	if file != "" {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("read passphrase file: %w", err)
+		}
+		return strings.TrimRight(string(data), "\r\n"), nil
+	}
+	if v := os.Getenv("DOMUS_BACKUP_PASSPHRASE"); v != "" {
+		return v, nil
+	}
+	if flagValue != "" {
+		fmt.Fprintln(os.Stderr, "warning: -passphrase is visible in the process list and shell history; use DOMUS_BACKUP_PASSPHRASE or -passphrase-file")
+		return flagValue, nil
+	}
+	return "", nil
 }

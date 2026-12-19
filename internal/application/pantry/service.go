@@ -974,11 +974,6 @@ func (s *Service) ImportReceipt(ctx context.Context, req ImportReceiptRequest) (
 		return nil, err
 	}
 	result := &domain.ReceiptImportResult{ExpenseAmount: req.TotalAmount}
-	itemNames := make([]string, 0, len(receiptItems))
-	for _, item := range receiptItems {
-		itemNames = append(itemNames, fmt.Sprintf("%s (%.3g %s)", item.Name, item.Quantity, item.Unit))
-	}
-
 	var plans []receiptInventoryPlan
 	if req.AutoUpdatePantry {
 		plans = make([]receiptInventoryPlan, 0, len(items))
