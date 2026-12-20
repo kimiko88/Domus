@@ -3887,7 +3887,6 @@
         "ingredients": "ingrédients",
         "cancel": "Annuler",
         "close": "Fermer",
-        "validateJson": "Valider le JSON",
         "importCount": "Importer {count} recettes",
         "success": "{count} recettes importées.",
         "partialSuccess": "{count} recettes importées. Importation arrêtée sur : {title}.",
@@ -4030,6 +4029,7 @@
         "preview": "Aperçu de l’importation",
         "cancel": "Annuler",
         "close": "Fermer",
+        "validateJson": "Valider le JSON",
         "importCount": "Importer {count} éléments",
         "pantry": {
           "title": "Importer des produits dans le garde-manger",
