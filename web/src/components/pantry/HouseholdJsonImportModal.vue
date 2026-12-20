@@ -194,7 +194,7 @@ function handleImport() {
     const entries = payload.entries.map(entry => {
       const { recipe_title, ...meal } = entry
       if (!recipe_title) return meal
-      return { ...meal, recipe_id: resolvedRecipeIds.value['title:' + normalizeRecipeTitle(recipe_title)] }
+      return { ...meal, recipe_id: resolvedRecipeIds.value['title:' + normalizeRecipeTitle(recipe_title)]! }
     })
     emit('import', { mode: 'meals', entries })
   } else {
