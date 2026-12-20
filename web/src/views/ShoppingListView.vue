@@ -20,13 +20,16 @@ import {
   Filter,
   PackageCheck,
   Receipt,
-  X
+  X,
+  Upload
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
 import { usePantryStore } from '../stores/pantry'
 import TransferShoppingModal, { type ShoppingItemForTransfer } from '../components/pantry/TransferShoppingModal.vue'
 import PantryReceiptScannerTab from '../components/pantry/PantryReceiptScannerTab.vue'
 import ReceiptHistoryPanel from '../components/pantry/ReceiptHistoryPanel.vue'
+import HouseholdJsonImportModal from '../components/pantry/HouseholdJsonImportModal.vue'
+import type { HouseholdImportPayload } from '../utils/householdImport'
 import type { Receipt as ReceiptData } from '../api/types'
 
 const { t } = useI18n()
@@ -175,6 +178,47 @@ async function clearCompleted() {
 const showTransferModal = ref(false)
 const itemsToTransfer = ref<ShoppingItemForTransfer[]>([])
 const transferFeedback = ref<{ message: string; type: 'success' | 'error' } | null>(null)
+const showHouseholdImportModal = ref(false)
+
+async function handleShoppingJsonImport(payload: HouseholdImportPayload) {
+  if (payload.mode !== 'shopping') return
+
+  let createdCount = 0
+  let failedCount = 0
+  for (const entry of payload.entries) {
+    try {
+      const created = await apiClient.post<ShoppingItem>('/api/v1/shopping', {
+        ...entry,
+        added_by: 'Io'
+      })
+      if (created?.id) {
+        items.value.unshift(created)
+        createdCount += 1
+      } else {
+        failedCount += 1
+      }
+    } catch {
+      failedCount += 1
+    }
+  }
+
+  if (createdCount > 0) {
+    try {
+      const refreshed = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
+      if (Array.isArray(refreshed)) items.value = refreshed
+    } catch {
+      // Keep the successfully created response objects visible if refresh fails.
+    }
+  }
+
+  const message = failedCount > 0
+    ? t('pantry.view.householdImport.partial', { created: createdCount, failed: failedCount })
+    : t('pantry.view.householdImport.success', { count: createdCount })
+  transferFeedback.value = { message, type: failedCount > 0 ? 'error' : 'success' }
+  setTimeout(() => {
+    if (transferFeedback.value?.message === message) transferFeedback.value = null
+  }, 6000)
+}
 
 async function openTransferModal() {
   await pantryStore.fetchAllPantryItems().catch(() => {})
@@ -434,6 +478,15 @@ onMounted(async () => {
 
       <div class="header-actions">
         <button
+          class="btn-transfer-pantry"
+          data-testid="shopping-json-import-open"
+          @click="showHouseholdImportModal = true"
+          :title="t('pantry.view.householdImport.openShoppingButton')"
+        >
+          <Upload :size="16" />
+          <span>{{ t('pantry.view.householdImport.openShoppingButton') }}</span>
+        </button>
+        <button
           class="btn-scan-receipt"
           @click="openReceiptModal"
           :title="t('shopping.view.scanReceipt')"
@@ -676,6 +729,13 @@ onMounted(async () => {
         </p>
       </div>
     </div>
+
+    <HouseholdJsonImportModal
+      :is-open="showHouseholdImportModal"
+      mode="shopping"
+      @close="showHouseholdImportModal = false"
+      @import="handleShoppingJsonImport"
+    />
 
     <!-- Transfer to Pantry Modal -->
     <TransferShoppingModal
