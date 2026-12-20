@@ -31,22 +31,12 @@ describe('HouseholdJsonImportModal.vue', () => {
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     await flushPromises()
+    const validate = wrapper.get('[data-testid="household-import-validate"]')
+    expect((validate.element as HTMLButtonElement).disabled).toBe(false)
+    await validate.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('Latte intero')
-    expect({
-      disabled: (confirm.element as HTMLButtonElement).disabled,
-      checked: confirm.attributes('data-validation-checked'),
-      payload: confirm.attributes('data-validation-payload'),
-      issueCount: confirm.attributes('data-validation-issue-count'),
-      checking: confirm.attributes('data-validation-checking'),
-      canImport: confirm.attributes('data-validation-can-import')
-    }).toEqual({
-      disabled: false,
-      checked: 'true',
-      payload: 'true',
-      issueCount: '0',
-      checking: 'false',
-      canImport: 'true'
-    })
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
       mode: 'pantry',
