@@ -87,18 +87,24 @@ watch(
     if (recipeIds.length === 0) return
 
     checkingRecipes.value = true
-    const checkedIssues = await Promise.all(recipeIds.map(async id => {
-      try {
-        const recipe = await apiClient.get<{ id: string }>(`/api/v1/recipes/${encodeURIComponent(id)}`)
-        if (!recipe || recipe.id !== id) {
-          return { path: `$.meal_plans[*].recipe_id (${id})`, code: 'recipeNotFound' as const }
+    const checkedIssues: Array<HouseholdImportIssue | null> = new Array(recipeIds.length).fill(null)
+    let nextRecipeIndex = 0
+    const workerCount = Math.min(5, recipeIds.length)
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextRecipeIndex < recipeIds.length) {
+        const index = nextRecipeIndex++
+        const id = recipeIds[index]
+        try {
+          const recipe = await apiClient.get<{ id: string }>(`/api/v1/recipes/${encodeURIComponent(id)}`)
+          if (!recipe || recipe.id !== id) {
+            checkedIssues[index] = { path: `$.meal_plans[*].recipe_id (${id})`, code: 'recipeNotFound' }
+          }
+        } catch (error) {
+          checkedIssues[index] = {
+            path: `$.meal_plans[*].recipe_id (${id})`,
+            code: error instanceof ApiError && error.status === 404 ? 'recipeNotFound' : 'recipeCheckFailed'
+          }
         }
-        return null
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) {
-          return { path: `$.meal_plans[*].recipe_id (${id})`, code: 'recipeNotFound' as const }
-        }
-        return { path: `$.meal_plans[*].recipe_id (${id})`, code: 'recipeCheckFailed' as const }
       }
     }))
     if (revision !== recipeCheckRevision) return
