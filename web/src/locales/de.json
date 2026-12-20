@@ -4032,15 +4032,18 @@
         "importCount": "{count} Einträge importieren",
         "pantry": {
           "title": "Produkte in den Vorrat importieren",
-          "description": "Produkte und Bestände gesammelt hinzufügen. Kategorie, Einheit und Lagerort müssen den Optionen im Vorratsformular entsprechen."
+          "description": "Produkte und Bestände gesammelt hinzufügen. Kategorie, Einheit und Lagerort müssen den Optionen im Vorratsformular entsprechen.",
+          "allowedValues": "Zulässige Werte — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
         },
         "meals": {
           "title": "Essensplanung importieren",
-          "description": "Plane mehrere Mahlzeiten auf einmal. Jeder Eintrag verwendet recipe_id oder den exakten recipe_title aus dem Kochbuch oder custom_title für ein freies Gericht. Nur eine Option verwenden."
+          "description": "Plane mehrere Mahlzeiten auf einmal. Jeder Eintrag verwendet recipe_id oder den exakten recipe_title aus dem Kochbuch oder custom_title für ein freies Gericht. Nur eine Option verwenden.",
+          "allowedValues": "Zulässige meal_type-Werte: breakfast, lunch, dinner, snack, dessert. Wähle genau eine Option: recipe_id, recipe_title (exakter Titel) oder custom_title (freies Gericht)."
         },
         "shopping": {
           "title": "In die gemeinsame Einkaufsliste importieren",
-          "description": "Mehrere Produkte zur gemeinsamen Liste hinzufügen. Die Kategorie muss einer verfügbaren Kategorie entsprechen."
+          "description": "Mehrere Produkte zur gemeinsamen Liste hinzufügen. Die Kategorie muss einer verfügbaren Kategorie entsprechen.",
+          "allowedValues": "Zulässige category-Werte: alimentari, frutta_verdura, bevande, igiene, casa, altro."
         },
         "errors": {
           "emptyInput": "JSON einfügen oder eine .json-Datei auswählen.",
