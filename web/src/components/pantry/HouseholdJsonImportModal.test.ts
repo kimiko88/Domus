@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import HouseholdJsonImportModal from './HouseholdJsonImportModal.vue'
 import { ApiError, apiClient } from '../../api/client'
@@ -13,6 +13,7 @@ vi.mock('../../api/client', () => ({
 }))
 
 describe('HouseholdJsonImportModal.vue', () => {
+  beforeEach(() => vi.clearAllMocks())
   it('previews valid pantry rows and emits only after confirmation', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'pantry' },
@@ -157,6 +158,29 @@ describe('HouseholdJsonImportModal.vue', () => {
 
     expect(wrapper.text()).toContain('$.meal_plans[0].recipe_title')
     expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+
+  it('blocks import when a referenced recipe ID is not in the cookbook', async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new ApiError(404, 'not found'))
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'meals' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      format: 'domus.meal-plan-import',
+      version: 1,
+      meal_plans: [{
+        plan_date: '2026-12-21', meal_type: 'dinner',
+        recipe_id: 'missing-recipe', persons_count: 2
+      }]
+    }))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('$.meal_plans[0].recipe_id')
+    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.emitted('import')).toBeUndefined()
     wrapper.unmount()
   })
 
