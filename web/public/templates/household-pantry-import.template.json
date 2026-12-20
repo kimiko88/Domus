@@ -1,0 +1,16 @@
+{
+  "format": "domus.pantry-import",
+  "version": 1,
+  "items": [
+    {
+      "name": "Latte intero",
+      "category": "dairy",
+      "quantity": 2,
+      "unit": "l",
+      "min_threshold": 1,
+      "location": "fridge",
+      "expiration_date": "2026-12-27",
+      "cost": 3.2
+    }
+  ]
+}

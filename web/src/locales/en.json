@@ -4012,6 +4012,67 @@
           "days30": "+1 month",
           "days180": "+6 months"
         }
+      },
+      "householdImport": {
+        "openPantryButton": "Import pantry (JSON)",
+        "openMealsButton": "Import meal plans (JSON)",
+        "openShoppingButton": "Import shopping list (JSON)",
+        "version": "Domus import · JSON v1",
+        "chooseFile": "Choose JSON file",
+        "downloadTemplate": "Download JSON template",
+        "pasteLabel": "Or paste JSON here",
+        "hint": "Use the dedicated Domus format. You can import up to {max} entries at a time. All data is checked before saving.",
+        "validationFailed": "Fix these issues before importing:",
+        "moreErrors": "And {count} more issues.",
+        "validCount": "{count} entries validated. Nothing has been saved yet.",
+        "checkingRecipes": "Checking recipes in the cookbook…",
+        "preview": "Import preview",
+        "cancel": "Cancel",
+        "close": "Close",
+        "validateJson": "Validate JSON",
+        "importCount": "Import {count} entries",
+        "pantry": {
+          "title": "Import pantry products",
+          "description": "Bulk add products and stock. Category, unit and location must match the options available in the pantry form.",
+          "allowedValues": "Allowed values — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
+        },
+        "meals": {
+          "title": "Import meal planning",
+          "description": "Schedule multiple meals at once. Each entry must use recipe_id or the exact recipe_title of a cookbook entry, or custom_title for a free-text dish. Use only one of the three.",
+          "allowedValues": "Allowed meal_type values: breakfast, lunch, dinner, snack, dessert. Choose exactly one of recipe_id, recipe_title (exact recipe title), or custom_title (free-text dish)."
+        },
+        "shopping": {
+          "title": "Import shared shopping list",
+          "description": "Bulk add products to the shared list. Each category must match one of the categories available in the shopping list.",
+          "allowedValues": "Allowed category values: alimentari, frutta_verdura, bevande, igiene, casa, altro."
+        },
+        "errors": {
+          "emptyInput": "Paste JSON or choose a .json file.",
+          "invalidJson": "The content is not valid JSON.",
+          "expectedObject": "Expected a JSON object.",
+          "invalidFormat": "The format field does not match this import type.",
+          "invalidVersion": "Only version 1 is supported.",
+          "missingRequired": "Required field is missing or empty.",
+          "expectedArray": "Expected a JSON array.",
+          "expectedString": "Expected text.",
+          "expectedNumber": "Expected a valid number.",
+          "expectedInteger": "Expected a whole number.",
+          "invalidValue": "Unsupported value: use one of the values available in the dropdowns.",
+          "outOfRange": "Value is outside the allowed range.",
+          "invalidDate": "Invalid date: use YYYY-MM-DD.",
+          "tooManyEntries": "You can import at most 100 entries.",
+          "stringTooLong": "Text exceeds the maximum length.",
+          "unknownProperty": "Unknown field. Remove it or correct the field name.",
+          "recipeNotFound": "The recipe is not in the cookbook. Check its ID or exact title, or use custom_title for a free dish.",
+          "recipeCheckFailed": "The recipe could not be verified on the server. Check your connection and try again.",
+          "fileTooLarge": "The JSON file is larger than 1 MB.",
+          "fileMustBeJson": "Choose a file with the .json extension.",
+          "recipeChoiceRequired": "Provide an existing recipe through recipe_id/recipe_title, or a free dish through custom_title.",
+          "multipleRecipeChoices": "Choose exactly one of recipe_id, recipe_title and custom_title.",
+          "recipeAmbiguous": "The search does not identify a single unambiguous result. Use recipe_id to select the exact recipe."
+        },
+        "success": "Imported {count} entries.",
+        "partial": "Imported {created} entries. {failed} entries could not be saved."
       }
     },
     "weeklyPlanStartDate": "Week starts",

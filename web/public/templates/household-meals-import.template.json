@@ -1,0 +1,13 @@
+{
+  "format": "domus.meal-plan-import",
+  "version": 1,
+  "meal_plans": [
+    {
+      "plan_date": "2026-12-21",
+      "meal_type": "dinner",
+      "custom_title": "Pasta al forno",
+      "persons_count": 2,
+      "notes": "Piatto libero"
+    }
+  ]
+}

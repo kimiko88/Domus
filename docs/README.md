@@ -20,6 +20,11 @@ The comprehensive 44-section user manual is currently maintained in Italian: [US
 - [Server-side pagination contract](PAGINATION.md)
 - [Recipe import JSON Schema v1](schemas/recipe-import-v1.schema.json)
 - [Recipe import example](examples/recipe-import.example.json)
+- [Household JSON import guide (pantry, meal plans, shared shopping list)](HOUSEHOLD-JSON-IMPORT.md)
+- [Household import JSON Schema v1](schemas/household-import-v1.schema.json)
+- [Pantry import example](examples/household-pantry-import.example.json)
+- [Meal-plan import example](examples/household-meals-import.example.json)
+- [Shared shopping-list import example](examples/household-shopping-import.example.json)
 - [UX roadmap](UX-ROADMAP.md)
 - Interactive API documentation at /docs when the server is running
 - [OpenAPI specification](openapi/domus.yaml)

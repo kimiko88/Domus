@@ -57,6 +57,28 @@ describe('global PWA viewport and modal overflow guardrails', () => {
     expect(styles).toContain('overflow-x: auto')
   })
 
+  it('keeps tall mobile modals below the safe-area top instead of centering them off-screen', () => {
+    expect(styles).toContain(':root .modal-backdrop {')
+    expect(styles).toContain('align-items: flex-start')
+    expect(styles).toContain('margin-block: auto')
+    expect(styles).toContain('max-height: calc(100dvh - max(12px, env(safe-area-inset-top))')
+  })
+
+  it('covers the entire mobile viewport instead of leaving the bottom navigation strip exposed', () => {
+    expect(styles).toContain(':root:root .modal-backdrop')
+    expect(styles).toContain('position: fixed !important')
+    expect(styles).toContain('inset: 0 !important')
+    expect(styles).toContain('z-index: 1200 !important')
+    expect(styles).toContain('background: rgba(2, 6, 23, 0.84) !important')
+    expect(styles).not.toContain(':root:has(.modal-backdrop) .mobile-bottom-nav')
+  })
+
+  it('keeps modal surfaces opaque and action footers reachable on mobile', () => {
+    expect(styles).toContain('background: var(--modal-bg, var(--bg-surface, #111827)) !important')
+    expect(styles).toContain('position: sticky')
+    expect(styles).toContain('bottom: 0')
+    expect(styles).toContain('.modal-footer')
+  })
 
   it('keeps modal title and close control visible while modal content scrolls', () => {
     expect(styles).toContain(':root .modal-backdrop > :is(.modal-dialog, .modal-card) .modal-header')

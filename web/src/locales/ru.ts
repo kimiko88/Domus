@@ -1537,4 +1537,73 @@ Object.assign(ru.pantry.view.mealCalendar, {
   }
 });
 
+Object.assign(ru.pantry.view.householdImport, {
+  openPantryButton: 'Импортировать кладовую (JSON)',
+  openMealsButton: 'Импортировать план питания (JSON)',
+  openShoppingButton: 'Импортировать список покупок (JSON)',
+  version: 'Импорт Domus · JSON v1',
+  chooseFile: 'Выбрать JSON-файл',
+  downloadTemplate: 'Скачать шаблон JSON',
+  pasteLabel: 'Или вставьте JSON сюда',
+  hint: 'Используйте формат Domus. За один раз можно импортировать до {max} записей. Все данные проверяются до сохранения.',
+  validationFailed: 'Исправьте ошибки перед импортом:',
+  moreErrors: 'И ещё ошибок: {count}.',
+  validCount: 'Проверено записей: {count}. Данные ещё не сохранены.',
+  checkingRecipes: 'Проверка рецептов в книге рецептов…',
+  preview: 'Предварительный просмотр импорта',
+  cancel: 'Отмена',
+  close: 'Закрыть',
+  validateJson: 'Проверить JSON',
+  importCount: 'Импортировать записей: {count}',
+  success: 'Импортировано записей: {count}.',
+  partial: 'Импортировано записей: {created}. Не удалось сохранить: {failed}.',
+  pantry: {
+    title: 'Импорт продуктов в кладовую',
+    description: 'Добавьте продукты и запасы списком. Категория, единица измерения и место хранения должны совпадать с вариантами формы кладовой.'
+  },
+  meals: {
+    title: 'Импорт планирования питания',
+    description: 'Запланируйте несколько приёмов пищи. Укажите recipe_id или точное recipe_title существующего рецепта либо custom_title для свободного блюда. Выберите только один вариант.'
+  },
+  shopping: {
+    title: 'Импорт в общий список покупок',
+    description: 'Добавьте несколько товаров в общий список. Категория должна совпадать с одним из доступных вариантов списка.'
+  },
+  errors: {
+    emptyInput: 'Вставьте JSON или выберите файл .json.',
+    invalidJson: 'Содержимое не является корректным JSON.',
+    expectedObject: 'Ожидался JSON-объект.',
+    invalidFormat: 'Поле format не соответствует типу импорта.',
+    invalidVersion: 'Поддерживается только версия 1.',
+    missingRequired: 'Отсутствует обязательное поле или оно пустое.',
+    expectedArray: 'Ожидался массив JSON.',
+    expectedString: 'Ожидался текст.',
+    expectedNumber: 'Ожидалось корректное число.',
+    expectedInteger: 'Ожидалось целое число.',
+    invalidValue: 'Недопустимое значение: используйте один из вариантов в выпадающем списке.',
+    outOfRange: 'Значение выходит за допустимые пределы.',
+    invalidDate: 'Неверная дата: используйте формат ГГГГ-ММ-ДД.',
+    tooManyEntries: 'Можно импортировать не более 100 записей.',
+    stringTooLong: 'Текст превышает максимально допустимую длину.',
+    unknownProperty: 'Неизвестное поле. Удалите его или исправьте название.',
+    recipeChoiceRequired: 'Укажите существующий рецепт через recipe_id/recipe_title или свободное блюдо через custom_title.',
+    multipleRecipeChoices: 'Выберите только один вариант: recipe_id, recipe_title или custom_title.',
+    recipeAmbiguous: 'Поиск не позволяет однозначно выбрать один рецепт. Используйте recipe_id, чтобы указать точный рецепт.',
+    recipeNotFound: 'Рецепта нет в книге рецептов. Проверьте ID или точное название либо используйте custom_title для свободного блюда.',
+    recipeCheckFailed: 'Не удалось проверить рецепт на сервере. Проверьте соединение и повторите попытку.',
+    fileTooLarge: 'Размер JSON-файла превышает 1 МБ.',
+    fileMustBeJson: 'Выберите файл с расширением .json.'
+  }
+});
+
+Object.assign(ru.pantry.view.householdImport.pantry, {
+  allowedValues: 'Допустимые значения — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other.'
+});
+Object.assign(ru.pantry.view.householdImport.meals, {
+  allowedValues: 'Допустимые meal_type: breakfast, lunch, dinner, snack, dessert. Укажите только один вариант: recipe_id, recipe_title или custom_title.'
+});
+Object.assign(ru.pantry.view.householdImport.shopping, {
+  allowedValues: 'Допустимые category: alimentari, frutta_verdura, bevande, igiene, casa, altro.'
+});
+
 export default ru

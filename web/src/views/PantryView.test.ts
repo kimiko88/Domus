@@ -153,6 +153,29 @@ describe('PantryView.vue', () => {
     expect(wrapper.find('[data-testid="meal-suggestions-panel"]').exists()).toBe(false)
   })
 
+  it('shows JSON import actions inside the inventory and meal-planning tabs', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([])
+
+    const wrapper = mount(PantryView, {
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await flushPromises()
+
+    const pantryImport = wrapper.get('[data-testid="pantry-json-import-open"]')
+    expect(pantryImport.isVisible()).toBe(true)
+    await pantryImport.trigger('click')
+    expect(wrapper.find('#household-import-json').exists()).toBe(true)
+    expect(wrapper.text()).toContain(i18n.global.t('pantry.view.householdImport.pantry.title'))
+
+    await wrapper.get('.household-import-close').trigger('click')
+    await wrapper.findAll('button.tab-nav-btn')[2].trigger('click')
+    const mealsImport = wrapper.get('[data-testid="meals-json-import-open"]')
+    expect(mealsImport.isVisible()).toBe(true)
+    await mealsImport.trigger('click')
+    expect(wrapper.find('#household-import-json').exists()).toBe(true)
+    expect(wrapper.text()).toContain(i18n.global.t('pantry.view.householdImport.meals.title'))
+  })
+
   it('opens and closes item creation modal', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
 

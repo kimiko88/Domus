@@ -7,7 +7,8 @@ import {
   ChefHat,
   Calendar,
   Sparkles,
-  AlertTriangle
+  AlertTriangle,
+  Upload
 } from '@lucide/vue'
 import { usePantryStore } from '../stores/pantry'
 import PantryKpiCards from '../components/pantry/PantryKpiCards.vue'
@@ -17,8 +18,10 @@ import PantryMealCalendarTab from '../components/pantry/PantryMealCalendarTab.vu
 import PantryItemModal from '../components/pantry/PantryItemModal.vue'
 import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
+import HouseholdJsonImportModal from '../components/pantry/HouseholdJsonImportModal.vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe, RecipeCategory, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
+import type { HouseholdImportPayload } from '../utils/householdImport'
 import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
 
 const { t } = useI18n()
@@ -112,6 +115,8 @@ const isMealModalOpen = ref(false)
 const initialMealDate = ref<string | undefined>()
 const initialMealType = ref<MealType | undefined>()
 const initialRecipeId = ref<string | undefined>()
+const isHouseholdJsonImportOpen = ref(false)
+const householdJsonImportMode = ref<'pantry' | 'meals'>('pantry')
 
 interface MealSuggestion {
   plan_date: string
@@ -480,6 +485,49 @@ async function handleSaveMealPlan(payload: Partial<MealPlan>) {
   showToast(t('pantry.view.mealCreated'))
 }
 
+function openHouseholdJsonImport(mode: 'pantry' | 'meals') {
+  householdJsonImportMode.value = mode
+  isHouseholdJsonImportOpen.value = true
+}
+
+async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
+  let created = 0
+  let failed = 0
+
+  if (payload.mode === 'pantry') {
+    for (const entry of payload.entries) {
+      try {
+        await pantryStore.createPantryItem(entry)
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
+    if (created > 0) {
+      await Promise.allSettled([
+        loadInventoryPage(1),
+        pantryStore.fetchExpiringItems(),
+        pantryStore.fetchLowStockItems()
+      ])
+    }
+  } else if (payload.mode === 'meals') {
+    for (const entry of payload.entries) {
+      try {
+        await pantryStore.createMealPlan(entry)
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
+  } else {
+    return
+  }
+
+  showToast(failed > 0
+    ? t('pantry.view.householdImport.partial', { created, failed })
+    : t('pantry.view.householdImport.success', { count: created }))
+}
+
 async function handleConsumeMeal(id: string) {
   try {
     await pantryStore.consumeMealPlan(id)
@@ -674,6 +722,29 @@ async function handleDeleteMeal(id: string) {
 
     </div>
 
+    <div v-if="activeTab === 'inventory' || activeTab === 'calendar'" class="household-import-toolbar">
+      <button
+        v-if="activeTab === 'inventory'"
+        type="button"
+        class="household-import-open-button"
+        data-testid="pantry-json-import-open"
+        @click="openHouseholdJsonImport('pantry')"
+      >
+        <Upload :size="17" />
+        <span>{{ t('pantry.view.householdImport.openPantryButton') }}</span>
+      </button>
+      <button
+        v-else
+        type="button"
+        class="household-import-open-button"
+        data-testid="meals-json-import-open"
+        @click="openHouseholdJsonImport('meals')"
+      >
+        <Upload :size="17" />
+        <span>{{ t('pantry.view.householdImport.openMealsButton') }}</span>
+      </button>
+    </div>
+
     <!-- Active Tab Component -->
     <section class="tab-body">
       <!-- 1. Inventory -->
@@ -753,10 +824,21 @@ async function handleDeleteMeal(id: string) {
       @close="isMealModalOpen = false"
       @save="handleSaveMealPlan"
     />
+
+    <HouseholdJsonImportModal
+      :is-open="isHouseholdJsonImportOpen"
+      :mode="householdJsonImportMode"
+      @close="isHouseholdJsonImportOpen = false"
+      @import="handleHouseholdJsonImport"
+    />
   </main>
 </template>
 
 <style scoped>
+.household-import-toolbar { display: flex; justify-content: flex-end; align-items: center; margin-top: -8px; }
+.household-import-open-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 14px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.household-import-open-button:hover { border-color: var(--primary); background: var(--bg-surface); }
+.household-import-open-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .meal-suggestions-date, .meal-suggestions-persons { display: grid; gap: 4px; min-width: 130px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
 .meal-suggestions-date input, .meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
@@ -798,6 +880,8 @@ async function handleDeleteMeal(id: string) {
 .suggestion-empty { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 620px) {
   .meal-suggestion-row { align-items: flex-start; flex-direction: column; }
+  .household-import-toolbar { width: 100%; margin-top: -4px; }
+  .household-import-open-button { width: 100%; min-height: 46px; }
   .meal-suggestions-actions { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
   .meal-suggestions-date { grid-column: 1 / -1; min-width: 0; }
   .meal-suggestions-persons { min-width: 0; }
