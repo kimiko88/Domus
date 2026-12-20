@@ -209,7 +209,9 @@ async function handleFileChange(event: Event) {
   }
 }
 
-function handleTextInput() {
+function handleTextInput(event: Event) {
+  const textarea = event.target as HTMLTextAreaElement
+  jsonText.value = textarea.value
   fileError.value = null
   invalidateValidation()
 }
@@ -257,7 +259,7 @@ function handleImport() {
           <label class="household-import-label" for="household-import-json">{{ t('pantry.view.householdImport.pasteLabel') }}</label>
           <textarea
             id="household-import-json"
-            v-model="jsonText"
+            :value="jsonText"
             class="household-import-textarea"
             rows="11"
             spellcheck="false"
@@ -300,11 +302,6 @@ function handleImport() {
             class="household-import-confirm"
             data-testid="household-import-confirm"
             :disabled="!canImport"
-            :data-validation-checked="hasCheckedJson"
-            :data-validation-payload="!!checkedInput?.validation.payload"
-            :data-validation-issue-count="issues.length"
-            :data-validation-checking="checkingRecipes"
-            :data-validation-can-import="canImport"
             @click="handleImport"
           >
             {{ t('pantry.view.householdImport.importCount', { count: entryCount }) }}
