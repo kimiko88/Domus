@@ -27,8 +27,10 @@ describe('HouseholdJsonImportModal.vue', () => {
       }]
     }))
 
-    expect(wrapper.text()).toContain('Latte intero')
     const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    expect(wrapper.text()).toContain('Latte intero')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
@@ -49,8 +51,11 @@ describe('HouseholdJsonImportModal.vue', () => {
       version: 1,
       items: [{ name: 'Pasta', category: 'pantry' }]
     }))
+    const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     expect(wrapper.text()).toContain('$.items[0].category')
-    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     expect(wrapper.emitted('import')).toBeUndefined()
     wrapper.unmount()
   })
@@ -70,8 +75,11 @@ describe('HouseholdJsonImportModal.vue', () => {
     }))
     await flushPromises()
     expect(apiClient.get).not.toHaveBeenCalled()
-    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
-    await wrapper.get('[data-testid="household-import-confirm"]').trigger('click')
+    const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
+    await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
       mode: 'meals',
       entries: [{ custom_title: 'Pizza fatta in casa', meal_type: 'dinner' }]
@@ -96,8 +104,11 @@ describe('HouseholdJsonImportModal.vue', () => {
     await flushPromises()
 
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes/recipe-1')
-    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
-    await wrapper.get('[data-testid="household-import-confirm"]').trigger('click')
+    const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
+    await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
       mode: 'meals',
       entries: [{ recipe_id: 'recipe-1' }]
@@ -125,8 +136,11 @@ describe('HouseholdJsonImportModal.vue', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
       page: 1, page_size: 50, q: 'Lasagne'
     })
-    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
-    await wrapper.get('[data-testid="household-import-confirm"]').trigger('click')
+    const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
+    await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
       mode: 'meals',
       entries: [{ recipe_id: 'recipe-2' }]
@@ -156,6 +170,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     }))
     await flushPromises()
 
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     expect(wrapper.text()).toContain('$.meal_plans[0].recipe_title')
     expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
     wrapper.unmount()
@@ -178,6 +193,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     }))
     await flushPromises()
 
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     expect(wrapper.text()).toContain('$.meal_plans[0].recipe_id')
     expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
     expect(wrapper.emitted('import')).toBeUndefined()
