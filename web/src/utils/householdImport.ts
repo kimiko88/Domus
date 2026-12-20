@@ -162,9 +162,21 @@ function readEnum<T extends string>(
 }
 
 function isISODate(value: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false
-  const parsed = new Date(value + 'T00:00:00.000Z')
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+  if (
+    value.length !== 10 ||
+    value[4] !== '-' ||
+    value[7] !== '-'
+  ) return false
+  const year = Number(value.slice(0, 4))
+  const month = Number(value.slice(5, 7))
+  const day = Number(value.slice(8, 10))
+  if (!Number.isInteger(year) || year < 1000) return false
+  if (!Number.isInteger(month) || month < 1 || month > 12) return false
+  if (!Number.isInteger(day) || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
 }
 
 export function validateHouseholdImportJson(
@@ -247,7 +259,7 @@ export function validateHouseholdImportJson(
       const recipeId = readString(raw.recipe_id, path + '.recipe_id', issues, false, 128)
       const recipeTitle = readString(raw.recipe_title, path + '.recipe_title', issues, false, 200)
       const customTitle = readString(raw.custom_title, path + '.custom_title', issues, false, 200)
-      const personsCount = readNumber(raw.persons_count, path + '.persons_count', issues, 1, 100, true)
+      const personsCount = readNumber(raw.persons_count, path + '.persons_count', issues, 1, Number.MAX_SAFE_INTEGER, true)
       const notes = readString(raw.notes, path + '.notes', issues, false, 500)
       const selectionCount = [recipeId, recipeTitle, customTitle].filter(Boolean).length
       if (selectionCount === 0) addIssue(issues, path + '.custom_title', 'recipeChoiceRequired')
