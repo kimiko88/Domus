@@ -1553,6 +1553,7 @@ Object.assign(ru.pantry.view.householdImport, {
   preview: 'Предварительный просмотр импорта',
   cancel: 'Отмена',
   close: 'Закрыть',
+  validateJson: 'Проверить JSON',
   importCount: 'Импортировать записей: {count}',
   success: 'Импортировано записей: {count}.',
   partial: 'Импортировано записей: {created}. Не удалось сохранить: {failed}.',
