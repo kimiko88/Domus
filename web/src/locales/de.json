@@ -4068,7 +4068,7 @@
           "fileMustBeJson": "Wähle eine Datei mit der Endung .json.",
           "recipeChoiceRequired": "Gib ein vorhandenes Rezept über recipe_id/recipe_title oder ein freies Gericht über custom_title an.",
           "multipleRecipeChoices": "Wähle genau eine Option aus recipe_id, recipe_title und custom_title.",
-          "recipeAmbiguous": "Mehrere Rezepte haben diesen Titel. Verwende recipe_id, um das richtige auszuwählen."
+          "recipeAmbiguous": "Die Suche liefert kein eindeutig einzelnes Ergebnis. Verwende recipe_id, um das genaue Rezept auszuwählen."
         },
         "success": "{count} Einträge importiert.",
         "partial": "{created} Einträge importiert. {failed} Einträge konnten nicht gespeichert werden."
