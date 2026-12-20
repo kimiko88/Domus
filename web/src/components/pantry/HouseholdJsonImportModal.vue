@@ -101,8 +101,12 @@ function invalidateValidation() {
 
 watch(() => props.mode, invalidateValidation, { flush: 'sync' })
 
-async function handleValidate() {
+function handleValidateClick() {
   validateClickCount.value += 1
+  void handleValidate()
+}
+
+async function handleValidate() {
   const revision = ++recipeCheckRevision
   const text = jsonText.value
   const mode = props.mode
@@ -298,7 +302,7 @@ function handleImport() {
 
         <footer class="household-import-footer">
           <button type="button" class="household-import-cancel" @click="emit('close')">{{ t('pantry.view.householdImport.cancel') }}</button>
-          <button type="button" class="household-import-validate" data-testid="household-import-validate" :disabled="!canValidate" :data-can-validate="canValidate" :data-json-length="jsonText.length" :data-validation-click-count="validateClickCount" @click="handleValidate()">{{ t('pantry.view.householdImport.validateJson') }}</button>
+          <button type="button" class="household-import-validate" data-testid="household-import-validate" :disabled="!canValidate" :data-can-validate="canValidate" :data-json-length="jsonText.length" :data-validation-click-count="validateClickCount" @click="handleValidateClick">{{ t('pantry.view.householdImport.validateJson') }}</button>
           <button
             type="button"
             class="household-import-confirm"
