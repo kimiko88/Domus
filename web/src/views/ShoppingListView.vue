@@ -21,7 +21,8 @@ import {
   PackageCheck,
   Receipt,
   X,
-  Upload
+  Upload,
+  AlertTriangle
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
 import { usePantryStore } from '../stores/pantry'
@@ -805,7 +806,8 @@ onMounted(async () => {
     <Transition name="toast-slide">
       <div v-if="transferFeedback" class="transfer-feedback-toast glass-panel">
         <div class="toast-left">
-          <PackageCheck :size="20" class="text-success" />
+          <PackageCheck v-if="transferFeedback.type === 'success'" :size="20" class="text-success" />
+          <AlertTriangle v-else :size="20" class="text-danger" />
           <span>{{ transferFeedback.message }}</span>
         </div>
         <div class="toast-right">
