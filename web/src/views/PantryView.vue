@@ -578,26 +578,6 @@ async function handleDeleteMeal(id: string) {
           <Sparkles :size="16" />
           {{ suggestionsLoading ? t('pantry.suggestionsLoading') : t('pantry.mealSuggestionsButton') }}
         </button>
-        <button
-          v-if="activeTab === 'inventory'"
-          class="meal-suggestions-trigger"
-          type="button"
-          data-testid="pantry-json-import-open"
-          @click="openHouseholdJsonImport('pantry')"
-        >
-          <Upload :size="16" />
-          {{ t('pantry.view.householdImport.openPantryButton') }}
-        </button>
-        <button
-          v-else-if="activeTab === 'calendar'"
-          class="meal-suggestions-trigger"
-          type="button"
-          data-testid="meals-json-import-open"
-          @click="openHouseholdJsonImport('meals')"
-        >
-          <Upload :size="16" />
-          {{ t('pantry.view.householdImport.openMealsButton') }}
-        </button>
       </div>
     </header>
 
@@ -742,6 +722,29 @@ async function handleDeleteMeal(id: string) {
 
     </div>
 
+    <div v-if="activeTab === 'inventory' || activeTab === 'calendar'" class="household-import-toolbar">
+      <button
+        v-if="activeTab === 'inventory'"
+        type="button"
+        class="household-import-open-button"
+        data-testid="pantry-json-import-open"
+        @click="openHouseholdJsonImport('pantry')"
+      >
+        <Upload :size="17" />
+        <span>{{ t('pantry.view.householdImport.openPantryButton') }}</span>
+      </button>
+      <button
+        v-else
+        type="button"
+        class="household-import-open-button"
+        data-testid="meals-json-import-open"
+        @click="openHouseholdJsonImport('meals')"
+      >
+        <Upload :size="17" />
+        <span>{{ t('pantry.view.householdImport.openMealsButton') }}</span>
+      </button>
+    </div>
+
     <!-- Active Tab Component -->
     <section class="tab-body">
       <!-- 1. Inventory -->
@@ -832,6 +835,10 @@ async function handleDeleteMeal(id: string) {
 </template>
 
 <style scoped>
+.household-import-toolbar { display: flex; justify-content: flex-end; align-items: center; margin-top: -8px; }
+.household-import-open-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 14px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.household-import-open-button:hover { border-color: var(--primary); background: var(--bg-surface); }
+.household-import-open-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .meal-suggestions-date, .meal-suggestions-persons { display: grid; gap: 4px; min-width: 130px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
 .meal-suggestions-date input, .meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
@@ -873,6 +880,8 @@ async function handleDeleteMeal(id: string) {
 .suggestion-empty { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 620px) {
   .meal-suggestion-row { align-items: flex-start; flex-direction: column; }
+  .household-import-toolbar { width: 100%; margin-top: -4px; }
+  .household-import-open-button { width: 100%; min-height: 46px; }
   .meal-suggestions-actions { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
   .meal-suggestions-date { grid-column: 1 / -1; min-width: 0; }
   .meal-suggestions-persons { min-width: 0; }
