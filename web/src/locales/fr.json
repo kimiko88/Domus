@@ -4012,6 +4012,58 @@
           "days30": "+1 mois",
           "days180": "+6 mois"
         }
+      },
+      "householdImport": {
+        "openPantryButton": "Importer le garde-manger (JSON)",
+        "openMealsButton": "Importer les repas (JSON)",
+        "openShoppingButton": "Importer la liste de courses (JSON)",
+        "version": "Import Domus · JSON v1",
+        "chooseFile": "Choisir un fichier JSON",
+        "downloadTemplate": "Télécharger le modèle JSON",
+        "pasteLabel": "Ou coller le JSON ici",
+        "hint": "Utilisez le format Domus dédié. Vous pouvez importer jusqu’à {max} éléments à la fois. Les données sont vérifiées avant l’enregistrement.",
+        "validationFailed": "Corrigez ces problèmes avant l’importation :",
+        "moreErrors": "Et {count} autres problèmes.",
+        "validCount": "{count} éléments vérifiés. Rien n’a encore été enregistré.",
+        "checkingRecipes": "Vérification des recettes dans le livre de recettes…",
+        "preview": "Aperçu de l’importation",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "importCount": "Importer {count} éléments",
+        "pantry": {
+          "title": "Importer des produits dans le garde-manger",
+          "description": "Ajoutez des produits et des stocks en bloc. La catégorie, l’unité et l’emplacement doivent correspondre aux options du formulaire."
+        },
+        "meals": {
+          "title": "Importer la planification des repas",
+          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit référencer une recette existante par son ID ou indiquer un plat libre, jamais les deux."
+        },
+        "shopping": {
+          "title": "Importer dans la liste de courses partagée",
+          "description": "Ajoutez plusieurs produits à la liste partagée. La catégorie doit correspondre aux choix disponibles dans la liste."
+        },
+        "errors": {
+          "emptyInput": "Collez un JSON ou choisissez un fichier .json.",
+          "invalidJson": "Le contenu n’est pas un JSON valide.",
+          "expectedObject": "Un objet JSON est requis.",
+          "invalidFormat": "Le champ format ne correspond pas à ce type d’import.",
+          "invalidVersion": "Seule la version 1 est prise en charge.",
+          "missingRequired": "Champ obligatoire manquant ou vide.",
+          "expectedArray": "Un tableau JSON est requis.",
+          "expectedString": "Un texte est requis.",
+          "expectedNumber": "Un nombre valide est requis.",
+          "expectedInteger": "Un nombre entier est requis.",
+          "invalidValue": "Valeur non prise en charge : utilisez une valeur proposée dans les listes.",
+          "outOfRange": "Valeur hors limites.",
+          "invalidDate": "Date invalide : utilisez AAAA-MM-JJ.",
+          "tooManyEntries": "Vous pouvez importer 100 éléments au maximum.",
+          "stringTooLong": "Le texte dépasse la longueur maximale.",
+          "unknownProperty": "Champ inconnu. Supprimez-le ou corrigez son nom.",
+          "recipeNotFound": "Cette recette n’existe pas dans le livre de recettes. Utilisez un ID existant ou custom_title.",
+          "recipeCheckFailed": "Impossible de vérifier la recette sur le serveur. Vérifiez la connexion et réessayez.",
+          "fileTooLarge": "Le fichier JSON dépasse 1 Mo.",
+          "fileMustBeJson": "Choisissez un fichier avec l’extension .json."
+        }
       }
     },
     "weeklyPlanStartDate": "Début de semaine",
