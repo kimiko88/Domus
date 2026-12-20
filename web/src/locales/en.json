@@ -4068,7 +4068,7 @@
           "fileMustBeJson": "Choose a file with the .json extension.",
           "recipeChoiceRequired": "Provide an existing recipe through recipe_id/recipe_title, or a free dish through custom_title.",
           "multipleRecipeChoices": "Choose exactly one of recipe_id, recipe_title and custom_title.",
-          "recipeAmbiguous": "More than one recipe has this title. Use recipe_id to identify the correct one."
+          "recipeAmbiguous": "The search does not identify a single unambiguous result. Use recipe_id to select the exact recipe."
         },
         "success": "Imported {count} entries.",
         "partial": "Imported {created} entries. {failed} entries could not be saved."
