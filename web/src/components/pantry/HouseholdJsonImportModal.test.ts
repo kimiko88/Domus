@@ -106,11 +106,12 @@ describe('HouseholdJsonImportModal.vue', () => {
     }))
     await flushPromises()
 
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes/recipe-1')
+    expect(apiClient.get).not.toHaveBeenCalled()
     const confirm = wrapper.get('[data-testid="household-import-confirm"]')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     await flushPromises()
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes/recipe-1')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
@@ -137,13 +138,14 @@ describe('HouseholdJsonImportModal.vue', () => {
     }))
     await flushPromises()
 
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
-      page: 1, page_size: 50, q: 'Lasagne'
-    })
+    expect(apiClient.get).not.toHaveBeenCalled()
     const confirm = wrapper.get('[data-testid="household-import-confirm"]')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
     await flushPromises()
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
+      page: 1, page_size: 50, q: 'Lasagne'
+    })
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
