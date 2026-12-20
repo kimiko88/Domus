@@ -224,6 +224,7 @@ describe('HouseholdJsonImportModal.vue', () => {
 
     await textarea.setValue(JSON.stringify(validDocument))
     await validate.trigger('click')
+    await flushPromises()
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
 
     await textarea.setValue(JSON.stringify({
@@ -234,6 +235,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     expect(wrapper.text()).not.toContain('$.items[0].category')
 
     await validate.trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('$.items[0].category')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
     wrapper.unmount()
