@@ -44,6 +44,7 @@ const entryCount = computed(() => validation.value?.payload?.entries.length ?? 0
 const canImport = computed(() => !!validation.value?.payload && issues.value.length === 0 && !checkingRecipes.value && entryCount.value > 0)
 const title = computed(() => t('pantry.view.householdImport.' + props.mode + '.title'))
 const description = computed(() => t('pantry.view.householdImport.' + props.mode + '.description'))
+const allowedValues = computed(() => t('pantry.view.householdImport.' + props.mode + '.allowedValues'))
 const templateHref = computed(() => '/templates/household-' + props.mode + '-import.template.json')
 
 const placeholder = computed(() => {
@@ -213,6 +214,7 @@ function handleImport() {
             <p class="household-import-eyebrow">{{ t('pantry.view.householdImport.version') }}</p>
             <h2 id="household-import-title">{{ title }}</h2>
             <p>{{ description }}</p>
+            <p class="household-import-allowed">{{ allowedValues }}</p>
           </div>
           <button type="button" class="household-import-close" :aria-label="t('pantry.view.householdImport.close')" @click="emit('close')">×</button>
         </header>
@@ -282,6 +284,7 @@ function handleImport() {
 .household-import-header h2{margin:0;font-size:1.2rem}
 .household-import-header p{margin:6px 0 0;color:var(--text-muted,#94a3b8);font-size:.88rem;line-height:1.45}
 .household-import-eyebrow{font-size:.72rem!important;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.household-import-allowed{font-size:.77rem!important;opacity:.82}
 .household-import-close{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--border-card,rgba(255,255,255,.15));border-radius:10px;background:transparent;color:inherit;font-size:24px;cursor:pointer}
 .household-import-body{padding:18px 22px;overflow-y:auto;min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .household-import-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
