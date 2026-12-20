@@ -88,14 +88,30 @@ function previewTitle(entry: HouseholdImportPayload['entries'][number]): string 
   return entry.recipe_id ?? ''
 }
 
-watch([jsonText, () => props.isOpen, () => props.mode], async () => {
-  const revision = ++recipeCheckRevision
+watch([jsonText, () => props.isOpen, () => props.mode], () => {
+  // Any edit invalidates both the explicit validation and pending recipe lookups.
+  recipeCheckRevision += 1
+  hasCheckedJson.value = false
   recipeIssues.value = []
   resolvedRecipeIds.value = {}
   checkingRecipes.value = false
+}, { flush: 'sync' })
+
+async function handleValidate() {
+  const revision = ++recipeCheckRevision
+  hasCheckedJson.value = false
+  recipeIssues.value = []
+  resolvedRecipeIds.value = {}
+
   const current = validation.value
-  if (!props.isOpen || props.mode !== 'meals' || !current?.payload || current.issues.length > 0) return
-  if (current.payload.mode !== 'meals') return
+  if (!props.isOpen || !current?.payload || current.issues.length > 0) {
+    hasCheckedJson.value = true
+    return
+  }
+  if (current.payload.mode !== 'meals') {
+    hasCheckedJson.value = true
+    return
+  }
 
   const lookups = new Map<string, { kind: 'id' | 'title'; value: string; rows: number[] }>()
   current.payload.entries.forEach((entry, index) => {
@@ -108,8 +124,12 @@ watch([jsonText, () => props.isOpen, () => props.mode], async () => {
     lookup.rows.push(index)
     lookups.set(key, lookup)
   })
+
   const pending = [...lookups.entries()]
-  if (pending.length === 0) return
+  if (pending.length === 0) {
+    hasCheckedJson.value = true
+    return
+  }
 
   checkingRecipes.value = true
   const foundIssues: HouseholdImportIssue[] = []
@@ -131,7 +151,7 @@ watch([jsonText, () => props.isOpen, () => props.mode], async () => {
           const list = response?.items ?? []
           const matches = list.filter(recipe => normalizeRecipeTitle(recipe.title) === normalizeRecipeTitle(lookup.value))
           if (matches.length === 0) code = 'recipeNotFound'
-          else if (matches.length > 1 || response.total > list.length) code = 'recipeAmbiguous'
+          else if (matches.length > 1 || (response.total ?? list.length) > list.length) code = 'recipeAmbiguous'
           else foundIds[key] = matches[0].id
         }
       } catch (error) {
@@ -147,11 +167,14 @@ watch([jsonText, () => props.isOpen, () => props.mode], async () => {
       }
     }
   }))
-  if (revision !== recipeCheckRevision) return
+
+  // Ignore stale responses if the user edited the JSON or closed the modal.
+  if (revision !== recipeCheckRevision || !props.isOpen) return
   resolvedRecipeIds.value = foundIds
   recipeIssues.value = foundIssues
   checkingRecipes.value = false
-}, { immediate: true })
+  hasCheckedJson.value = true
+}
 
 watch(() => props.isOpen, open => {
   if (open) return
@@ -191,10 +214,6 @@ async function handleFileChange(event: Event) {
 function handleTextInput() {
   fileError.value = null
   hasCheckedJson.value = false
-}
-
-function handleValidate() {
-  hasCheckedJson.value = true
 }
 
 function handleImport() {
