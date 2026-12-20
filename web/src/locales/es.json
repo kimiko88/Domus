@@ -3887,6 +3887,7 @@
         "ingredients": "ingredientes",
         "cancel": "Cancelar",
         "close": "Cerrar",
+        "validateJson": "Validar JSON",
         "importCount": "Importar {count} recetas",
         "success": "Se han importado {count} recetas.",
         "partialSuccess": "Se han importado {count} recetas. La importación se detuvo en: {title}.",
