@@ -4036,7 +4036,7 @@
         },
         "meals": {
           "title": "Importer la planification des repas",
-          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit référencer une recette existante par son ID ou indiquer un plat libre, jamais les deux."
+          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit utiliser recipe_id ou le recipe_title exact d’une recette du livre, ou custom_title pour un plat libre. Choisissez une seule option."
         },
         "shopping": {
           "title": "Importer dans la liste de courses partagée",
