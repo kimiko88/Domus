@@ -71,10 +71,12 @@ describe('household JSON import validation', () => {
 
     expect(paths).toContain('$.meal_plans[0].plan_date')
     expect(paths).toContain('$.meal_plans[0].meal_type')
-    expect(paths).toContain('$.meal_plans[0].recipe_id')
-    expect(paths).toContain('$.meal_plans[0].custom_title')
-    expect(paths).toContain('$.meal_plans[1].recipe_id')
-    expect(paths).toContain('$.meal_plans[1].custom_title')
+    expect(result.issues).toContainEqual({
+      path: '$.meal_plans[0].custom_title', code: 'recipeChoiceRequired'
+    })
+    expect(result.issues).toContainEqual({
+      path: '$.meal_plans[1]', code: 'multipleRecipeChoices'
+    })
     expect(result.payload).toBeNull()
   })
 
