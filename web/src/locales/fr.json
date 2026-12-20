@@ -4032,15 +4032,18 @@
         "importCount": "Importer {count} éléments",
         "pantry": {
           "title": "Importer des produits dans le garde-manger",
-          "description": "Ajoutez des produits et des stocks en bloc. La catégorie, l’unité et l’emplacement doivent correspondre aux options du formulaire."
+          "description": "Ajoutez des produits et des stocks en bloc. La catégorie, l’unité et l’emplacement doivent correspondre aux options du formulaire.",
+          "allowedValues": "Valeurs autorisées — category : produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit : pz, g, kg, ml, l, pack. location : fridge, freezer, pantry, cellar, other."
         },
         "meals": {
           "title": "Importer la planification des repas",
-          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit utiliser recipe_id ou le recipe_title exact d’une recette du livre, ou custom_title pour un plat libre. Choisissez une seule option."
+          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit utiliser recipe_id ou le recipe_title exact d’une recette du livre, ou custom_title pour un plat libre. Choisissez une seule option.",
+          "allowedValues": "Valeurs meal_type autorisées : breakfast, lunch, dinner, snack, dessert. Choisissez une seule option : recipe_id, recipe_title (titre exact) ou custom_title (plat libre)."
         },
         "shopping": {
           "title": "Importer dans la liste de courses partagée",
-          "description": "Ajoutez plusieurs produits à la liste partagée. La catégorie doit correspondre aux choix disponibles dans la liste."
+          "description": "Ajoutez plusieurs produits à la liste partagée. La catégorie doit correspondre aux choix disponibles dans la liste.",
+          "allowedValues": "Valeurs category autorisées : alimentari, frutta_verdura, bevande, igiene, casa, altro."
         },
         "errors": {
           "emptyInput": "Collez un JSON ou choisissez un fichier .json.",
