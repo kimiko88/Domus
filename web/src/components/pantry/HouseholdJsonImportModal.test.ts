@@ -200,4 +200,36 @@ describe('HouseholdJsonImportModal.vue', () => {
     wrapper.unmount()
   })
 
+
+  it('requires revalidation after the JSON is edited', async () => {
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'shopping' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    const textarea = wrapper.get('textarea')
+    const validate = wrapper.get('[data-testid="household-import-validate"]')
+    const confirm = wrapper.get('[data-testid="household-import-confirm"]')
+    const validDocument = {
+      format: 'domus.shopping-list-import',
+      version: 1,
+      items: [{ name: 'Pasta', category: 'alimentari' }]
+    }
+
+    await textarea.setValue(JSON.stringify(validDocument))
+    await validate.trigger('click')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
+
+    await textarea.setValue(JSON.stringify({
+      ...validDocument,
+      items: [{ name: 'Pasta', category: 'pantry' }]
+    }))
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).not.toContain('$.items[0].category')
+
+    await validate.trigger('click')
+    expect(wrapper.text()).toContain('$.items[0].category')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
 })
