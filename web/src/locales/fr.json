@@ -4059,10 +4059,13 @@
           "tooManyEntries": "Vous pouvez importer 100 éléments au maximum.",
           "stringTooLong": "Le texte dépasse la longueur maximale.",
           "unknownProperty": "Champ inconnu. Supprimez-le ou corrigez son nom.",
-          "recipeNotFound": "Cette recette n’existe pas dans le livre de recettes. Utilisez un ID existant ou custom_title.",
+          "recipeNotFound": "Cette recette n’existe pas dans le livre de recettes. Vérifiez son ID ou son titre exact, ou utilisez custom_title.",
           "recipeCheckFailed": "Impossible de vérifier la recette sur le serveur. Vérifiez la connexion et réessayez.",
           "fileTooLarge": "Le fichier JSON dépasse 1 Mo.",
-          "fileMustBeJson": "Choisissez un fichier avec l’extension .json."
+          "fileMustBeJson": "Choisissez un fichier avec l’extension .json.",
+          "recipeChoiceRequired": "Indiquez une recette existante avec recipe_id/recipe_title, ou un plat libre avec custom_title.",
+          "multipleRecipeChoices": "Choisissez une seule option parmi recipe_id, recipe_title et custom_title.",
+          "recipeAmbiguous": "Plusieurs recettes portent ce titre. Utilisez recipe_id pour identifier la bonne."
         },
         "success": "{count} éléments importés.",
         "partial": "{created} éléments importés. {failed} éléments n’ont pas pu être enregistrés."
