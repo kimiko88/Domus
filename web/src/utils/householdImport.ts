@@ -6,7 +6,7 @@ export type HouseholdImportIssueCode =
   | 'emptyInput' | 'invalidJson' | 'expectedObject' | 'invalidFormat' | 'invalidVersion'
   | 'missingRequired' | 'expectedArray' | 'expectedString' | 'expectedNumber' | 'expectedInteger'
   | 'invalidValue' | 'outOfRange' | 'invalidDate' | 'tooManyEntries' | 'stringTooLong'
-  | 'unknownProperty' | 'recipeNotFound' | 'recipeCheckFailed' | 'fileTooLarge' | 'fileMustBeJson'
+  | 'unknownProperty' | 'recipeNotFound' | 'recipeCheckFailed' | 'recipeChoiceRequired' | 'multipleRecipeChoices' | 'recipeAmbiguous' | 'fileTooLarge' | 'fileMustBeJson'
 
 export interface HouseholdImportIssue {
   path: string
@@ -30,6 +30,7 @@ export interface MealImportEntry {
   plan_date: string
   meal_type: MealType
   recipe_id?: string
+  recipe_title?: string
   custom_title?: string
   persons_count: number
   notes?: string
@@ -239,27 +240,28 @@ export function validateHouseholdImportJson(
         addIssue(issues, path, 'expectedObject')
         return
       }
-      checkKeys(raw, ['plan_date', 'meal_type', 'recipe_id', 'custom_title', 'persons_count', 'notes'], path, issues)
+      checkKeys(raw, ['plan_date', 'meal_type', 'recipe_id', 'recipe_title', 'custom_title', 'persons_count', 'notes'], path, issues)
       const planDate = readString(raw.plan_date, path + '.plan_date', issues, true, 10)
       if (planDate && !isISODate(planDate)) addIssue(issues, path + '.plan_date', 'invalidDate')
       const mealType = readEnum(raw.meal_type, mealTypes, path + '.meal_type', issues)
       const recipeId = readString(raw.recipe_id, path + '.recipe_id', issues, false, 128)
+      const recipeTitle = readString(raw.recipe_title, path + '.recipe_title', issues, false, 200)
       const customTitle = readString(raw.custom_title, path + '.custom_title', issues, false, 200)
       const personsCount = readNumber(raw.persons_count, path + '.persons_count', issues, 1, 100, true)
       const notes = readString(raw.notes, path + '.notes', issues, false, 500)
-      if (Boolean(recipeId) === Boolean(customTitle)) {
-        addIssue(issues, path + '.recipe_id', 'invalidValue')
-        addIssue(issues, path + '.custom_title', 'invalidValue')
-      }
+      const selectionCount = [recipeId, recipeTitle, customTitle].filter(Boolean).length
+      if (selectionCount === 0) addIssue(issues, path + '.custom_title', 'recipeChoiceRequired')
+      if (selectionCount > 1) addIssue(issues, path, 'multipleRecipeChoices')
       if (
         issues.length === before && planDate && mealType && personsCount !== undefined &&
-        (recipeId || customTitle)
+        selectionCount === 1
       ) {
         entries.push({
           plan_date: planDate,
           meal_type: mealType,
           persons_count: personsCount,
           ...(recipeId ? { recipe_id: recipeId } : {}),
+          ...(recipeTitle ? { recipe_title: recipeTitle } : {}),
           ...(customTitle ? { custom_title: customTitle } : {}),
           ...(notes ? { notes } : {})
         })
