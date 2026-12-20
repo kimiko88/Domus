@@ -1595,4 +1595,14 @@ Object.assign(ru.pantry.view.householdImport, {
   }
 });
 
+Object.assign(ru.pantry.view.householdImport.pantry, {
+  allowedValues: 'Допустимые значения — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other.'
+});
+Object.assign(ru.pantry.view.householdImport.meals, {
+  allowedValues: 'Допустимые meal_type: breakfast, lunch, dinner, snack, dessert. Укажите только один вариант: recipe_id, recipe_title или custom_title.'
+});
+Object.assign(ru.pantry.view.householdImport.shopping, {
+  allowedValues: 'Допустимые category: alimentari, frutta_verdura, bevande, igiene, casa, altro.'
+});
+
 export default ru
