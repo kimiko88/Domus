@@ -4012,6 +4012,66 @@
           "days30": "+1 mois",
           "days180": "+6 mois"
         }
+      },
+      "householdImport": {
+        "openPantryButton": "Importer le garde-manger (JSON)",
+        "openMealsButton": "Importer les repas (JSON)",
+        "openShoppingButton": "Importer la liste de courses (JSON)",
+        "version": "Import Domus · JSON v1",
+        "chooseFile": "Choisir un fichier JSON",
+        "downloadTemplate": "Télécharger le modèle JSON",
+        "pasteLabel": "Ou coller le JSON ici",
+        "hint": "Utilisez le format Domus dédié. Vous pouvez importer jusqu’à {max} éléments à la fois. Les données sont vérifiées avant l’enregistrement.",
+        "validationFailed": "Corrigez ces problèmes avant l’importation :",
+        "moreErrors": "Et {count} autres problèmes.",
+        "validCount": "{count} éléments vérifiés. Rien n’a encore été enregistré.",
+        "checkingRecipes": "Vérification des recettes dans le livre de recettes…",
+        "preview": "Aperçu de l’importation",
+        "cancel": "Annuler",
+        "close": "Fermer",
+        "importCount": "Importer {count} éléments",
+        "pantry": {
+          "title": "Importer des produits dans le garde-manger",
+          "description": "Ajoutez des produits et des stocks en bloc. La catégorie, l’unité et l’emplacement doivent correspondre aux options du formulaire.",
+          "allowedValues": "Valeurs autorisées — category : produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit : pz, g, kg, ml, l, pack. location : fridge, freezer, pantry, cellar, other."
+        },
+        "meals": {
+          "title": "Importer la planification des repas",
+          "description": "Planifiez plusieurs repas à la fois. Chaque entrée doit utiliser recipe_id ou le recipe_title exact d’une recette du livre, ou custom_title pour un plat libre. Choisissez une seule option.",
+          "allowedValues": "Valeurs meal_type autorisées : breakfast, lunch, dinner, snack, dessert. Choisissez une seule option : recipe_id, recipe_title (titre exact) ou custom_title (plat libre)."
+        },
+        "shopping": {
+          "title": "Importer dans la liste de courses partagée",
+          "description": "Ajoutez plusieurs produits à la liste partagée. La catégorie doit correspondre aux choix disponibles dans la liste.",
+          "allowedValues": "Valeurs category autorisées : alimentari, frutta_verdura, bevande, igiene, casa, altro."
+        },
+        "errors": {
+          "emptyInput": "Collez un JSON ou choisissez un fichier .json.",
+          "invalidJson": "Le contenu n’est pas un JSON valide.",
+          "expectedObject": "Un objet JSON est requis.",
+          "invalidFormat": "Le champ format ne correspond pas à ce type d’import.",
+          "invalidVersion": "Seule la version 1 est prise en charge.",
+          "missingRequired": "Champ obligatoire manquant ou vide.",
+          "expectedArray": "Un tableau JSON est requis.",
+          "expectedString": "Un texte est requis.",
+          "expectedNumber": "Un nombre valide est requis.",
+          "expectedInteger": "Un nombre entier est requis.",
+          "invalidValue": "Valeur non prise en charge : utilisez une valeur proposée dans les listes.",
+          "outOfRange": "Valeur hors limites.",
+          "invalidDate": "Date invalide : utilisez AAAA-MM-JJ.",
+          "tooManyEntries": "Vous pouvez importer 100 éléments au maximum.",
+          "stringTooLong": "Le texte dépasse la longueur maximale.",
+          "unknownProperty": "Champ inconnu. Supprimez-le ou corrigez son nom.",
+          "recipeNotFound": "Cette recette n’existe pas dans le livre de recettes. Vérifiez son ID ou son titre exact, ou utilisez custom_title.",
+          "recipeCheckFailed": "Impossible de vérifier la recette sur le serveur. Vérifiez la connexion et réessayez.",
+          "fileTooLarge": "Le fichier JSON dépasse 1 Mo.",
+          "fileMustBeJson": "Choisissez un fichier avec l’extension .json.",
+          "recipeChoiceRequired": "Indiquez une recette existante avec recipe_id/recipe_title, ou un plat libre avec custom_title.",
+          "multipleRecipeChoices": "Choisissez une seule option parmi recipe_id, recipe_title et custom_title.",
+          "recipeAmbiguous": "La recherche ne permet pas d’identifier un seul résultat sans ambiguïté. Utilisez recipe_id pour choisir la recette exacte."
+        },
+        "success": "{count} éléments importés.",
+        "partial": "{created} éléments importés. {failed} éléments n’ont pas pu être enregistrés."
       }
     },
     "weeklyPlanStartDate": "Début de semaine",

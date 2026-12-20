@@ -1,0 +1,17 @@
+{
+  "format": "domus.shopping-list-import",
+  "version": 1,
+  "items": [
+    {
+      "name": "Pomodori",
+      "quantity": "1 kg",
+      "category": "frutta_verdura",
+      "supermarket": "Coop"
+    },
+    {
+      "name": "Detersivo piatti",
+      "quantity": "1 flacone",
+      "category": "casa"
+    }
+  ]
+}

@@ -4012,6 +4012,66 @@
           "days30": "+1 mese",
           "days180": "+6 mesi"
         }
+      },
+      "householdImport": {
+        "openPantryButton": "Importa dispensa (JSON)",
+        "openMealsButton": "Importa pasti (JSON)",
+        "openShoppingButton": "Importa lista (JSON)",
+        "version": "Importazione Domus · JSON v1",
+        "chooseFile": "Scegli file JSON",
+        "downloadTemplate": "Scarica il template JSON",
+        "pasteLabel": "Oppure incolla qui il JSON",
+        "hint": "Formato dedicato Domus. Puoi importare fino a {max} elementi per volta. Tutti i dati vengono controllati prima del salvataggio.",
+        "validationFailed": "Correggi questi problemi prima di importare:",
+        "moreErrors": "Altri {count} problemi.",
+        "validCount": "{count} elementi verificati. Non è stato ancora salvato nulla.",
+        "checkingRecipes": "Verifica delle ricette nel ricettario…",
+        "preview": "Anteprima di importazione",
+        "cancel": "Annulla",
+        "close": "Chiudi",
+        "importCount": "Importa {count} elementi",
+        "pantry": {
+          "title": "Importa prodotti in dispensa",
+          "description": "Aggiungi in blocco prodotti e scorte. Categoria, unità e posizione devono corrispondere alle opzioni disponibili nella modale della dispensa.",
+          "allowedValues": "Valori ammessi — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
+        },
+        "meals": {
+          "title": "Importa pianificazione dei pasti",
+          "description": "Pianifica più pasti in una volta sola. Per ogni voce indica recipe_id o recipe_title di una ricetta presente nel ricettario, oppure custom_title per un piatto libero: usa una sola delle tre opzioni.",
+          "allowedValues": "Valori ammessi per meal_type: breakfast, lunch, dinner, snack, dessert. Scegli una sola tra recipe_id, recipe_title (titolo esatto) e custom_title (piatto libero)."
+        },
+        "shopping": {
+          "title": "Importa nella lista della spesa condivisa",
+          "description": "Aggiungi in blocco prodotti alla lista condivisa. La categoria deve corrispondere a una delle categorie disponibili nella lista.",
+          "allowedValues": "Valori ammessi per category: alimentari, frutta_verdura, bevande, igiene, casa, altro."
+        },
+        "errors": {
+          "emptyInput": "Incolla un JSON o scegli un file .json.",
+          "invalidJson": "Il contenuto non è un JSON valido.",
+          "expectedObject": "È richiesto un oggetto JSON.",
+          "invalidFormat": "Il campo format non corrisponde a questa importazione.",
+          "invalidVersion": "È supportata solo la versione 1.",
+          "missingRequired": "Campo obbligatorio mancante o vuoto.",
+          "expectedArray": "È richiesto un array JSON.",
+          "expectedString": "È richiesto un testo.",
+          "expectedNumber": "È richiesto un numero valido.",
+          "expectedInteger": "È richiesto un numero intero.",
+          "invalidValue": "Valore non ammesso: usa uno dei valori disponibili nelle tendine.",
+          "outOfRange": "Valore fuori dall’intervallo consentito.",
+          "invalidDate": "Data non valida: usa AAAA-MM-GG.",
+          "tooManyEntries": "Puoi importare al massimo 100 elementi.",
+          "stringTooLong": "Il testo supera la lunghezza massima.",
+          "unknownProperty": "Campo sconosciuto. Rimuovilo o correggi il nome.",
+          "recipeNotFound": "La ricetta non è presente nel ricettario. Controlla l'ID o il titolo esatto, oppure usa custom_title per un piatto libero.",
+          "recipeCheckFailed": "Non è stato possibile verificare la ricetta sul server. Controlla la connessione e riprova.",
+          "fileTooLarge": "Il file JSON supera 1 MB.",
+          "fileMustBeJson": "Seleziona un file con estensione .json.",
+          "recipeChoiceRequired": "Indica una ricetta esistente tramite recipe_id/recipe_title oppure un piatto libero con custom_title.",
+          "multipleRecipeChoices": "Scegli una sola opzione tra recipe_id, recipe_title e custom_title.",
+          "recipeAmbiguous": "La ricerca non consente di identificare un solo risultato con certezza. Usa recipe_id per indicare la ricetta corretta."
+        },
+        "success": "Importati {count} elementi.",
+        "partial": "Importati {created} elementi. Non è stato possibile salvare {failed} elementi."
       }
     },
     "weeklyPlanStartDate": "Inizio settimana",

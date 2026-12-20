@@ -24,6 +24,11 @@ La paginazione riduce il numero di record trasferiti e mostrati alla volta. Non 
 La ricerca ricette usa un debounce di circa 250 ms. Le proposte non creano automaticamente piani e non consumano la dispensa. Le scorte vengono ridotte solo quando registri il consumo del pasto. Su schermi stretti le schede ricetta sono disposte su una colonna e i relativi pulsanti sono impilati.
 
 ## 4. Farmaci e terapie
+### Importazione JSON in blocco
+
+Dispensa, pianificazione dei pasti e lista della spesa condivisa supportano l'importazione multipla da file o testo JSON. Usa la [guida completa ai formati, ai campi e ai valori ammessi](HOUSEHOLD-JSON-IMPORT.md), che include template copiabili, esempi e [schema JSON v1](schemas/household-import-v1.schema.json). La modale segnala gli errori con il percorso del campo e non avvia l'importazione finché il documento non è valido. Per i pasti puoi scegliere una ricetta tramite ID, titolo esatto verificato nel ricettario oppure indicare un piatto libero.
+
+
 
 Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie possono essere assegnate a un familiare: la persona destinataria registra **Assunto** o **Non assunto**. La registrazione memorizza esito, ora e utente, ma **non riduce automaticamente** le quantità dell'inventario. Il consumo della confezione è un'azione separata. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
 
