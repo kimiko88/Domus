@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiClient } from '../../api/client'
+import type { PaginatedResponse, Recipe } from '../../api/types'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 import {
   validateHouseholdImportJson,
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const resolvedRecipeIds = ref<Record<string, string>>({})
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonText = ref('')
 const fileError = ref<HouseholdImportIssue | null>(null)
@@ -59,6 +61,7 @@ const description = computed(() => t(`pantry.view.householdImport.${props.mode}.
 function previewTitle(entry: HouseholdImportPayload['entries'][number]): string {
   if ('name' in entry) return entry.name
   if ('custom_title' in entry && entry.custom_title) return entry.custom_title
+  if ('recipe_title' in entry && entry.recipe_title) return entry.recipe_title
   return 'recipe_id' in entry ? entry.recipe_id ?? '' : ''
 }
 
@@ -79,43 +82,68 @@ watch(
   async () => {
     const revision = ++recipeCheckRevision
     recipeIssues.value = []
+    resolvedRecipeIds.value = {}
     checkingRecipes.value = false
     const currentValidation = validation.value
     if (!props.isOpen || props.mode !== 'meals' || !currentValidation?.payload || currentValidation.issues.length > 0) return
     if (currentValidation.payload.mode !== 'meals') return
 
-    const recipeRows = new Map<string, number[]>()
+    const recipeLookups = new Map<string, { kind: 'id' | 'title'; value: string; rows: number[] }>()
     currentValidation.payload.entries.forEach((entry, index) => {
-      if (!entry.recipe_id) return
-      const rows = recipeRows.get(entry.recipe_id) ?? []
-      rows.push(index)
-      recipeRows.set(entry.recipe_id, rows)
+      const kind = entry.recipe_id ? 'id' : entry.recipe_title ? 'title' : null
+      if (!kind) return
+      const value = kind === 'id' ? entry.recipe_id! : entry.recipe_title!
+      const normalizedTitle = kind === 'title' ? normalizeRecipeTitle(value) : value
+      const key = `${kind}:${normalizedTitle}`
+      const lookup = recipeLookups.get(key) ?? { kind, value, rows: [] }
+      lookup.rows.push(index)
+      recipeLookups.set(key, lookup)
     })
-    const recipeIds = [...recipeRows.keys()]
-    if (recipeIds.length === 0) return
+    const lookupEntries = [...recipeLookups.entries()]
+    if (lookupEntries.length === 0) return
 
     checkingRecipes.value = true
     const checkedIssues: HouseholdImportIssue[] = []
+    const resolved: Record<string, string> = {}
     let nextRecipeIndex = 0
-    const workerCount = Math.min(5, recipeIds.length)
+    const workerCount = Math.min(5, lookupEntries.length)
     await Promise.all(Array.from({ length: workerCount }, async () => {
-      while (nextRecipeIndex < recipeIds.length) {
-        const id = recipeIds[nextRecipeIndex++]
+      while (nextRecipeIndex < lookupEntries.length) {
+        const [key, lookup] = lookupEntries[nextRecipeIndex++]
         let issueCode: HouseholdImportIssue['code'] | null = null
         try {
-          const recipe = await apiClient.get<{ id: string }>(`/api/v1/recipes/${encodeURIComponent(id)}`)
-          if (!recipe || recipe.id !== id) issueCode = 'recipeNotFound'
+          if (lookup.kind === 'id') {
+            const recipe = await apiClient.get<Recipe>(`/api/v1/recipes/${encodeURIComponent(lookup.value)}`)
+            if (!recipe || recipe.id !== lookup.value) issueCode = 'recipeNotFound'
+            else resolved[key] = recipe.id
+          } else {
+            const response = await apiClient.get<PaginatedResponse<Recipe>>('/api/v1/recipes', {
+              page: 1,
+              page_size: 50,
+              q: lookup.value
+            })
+            const matches = (response?.items ?? []).filter(recipe =>
+              normalizeRecipeTitle(recipe.title) === normalizeRecipeTitle(lookup.value)
+            )
+            if (matches.length === 0) issueCode = 'recipeNotFound'
+            else if (matches.length > 1) issueCode = 'recipeAmbiguous'
+            else resolved[key] = matches[0].id
+          }
         } catch (error) {
           issueCode = error instanceof ApiError && error.status === 404 ? 'recipeNotFound' : 'recipeCheckFailed'
         }
         if (issueCode) {
-          for (const rowIndex of recipeRows.get(id) ?? []) {
-            checkedIssues.push({ path: `$.meal_plans[${rowIndex}].recipe_id`, code: issueCode })
+          for (const rowIndex of lookup.rows) {
+            checkedIssues.push({
+              path: `$.meal_plans[${rowIndex}].${lookup.kind === 'id' ? 'recipe_id' : 'recipe_title'}`,
+              code: issueCode
+            })
           }
         }
       }
     }))
     if (revision !== recipeCheckRevision) return
+    resolvedRecipeIds.value = resolved
     recipeIssues.value = checkedIssues
     checkingRecipes.value = false
   },
@@ -164,9 +192,24 @@ function handleTextInput() {
   fileError.value = null
 }
 
+function normalizeRecipeTitle(title: string): string {
+  return title.trim().replace(/\\s+/g, ' ').toLocaleLowerCase()
+}
+
 function handleImport() {
   if (!canImport.value || !validation.value?.payload) return
-  emit('import', validation.value.payload)
+  const payload = validation.value.payload
+  if (payload.mode === 'meals') {
+    const entries = payload.entries.map(({ recipe_title, ...entry }) => ({
+      ...entry,
+      ...(recipe_title ? {
+        recipe_id: resolvedRecipeIds.value[`title:${normalizeRecipeTitle(recipe_title)}`]
+      } : {})
+    }))
+    emit('import', { mode: 'meals', entries })
+  } else {
+    emit('import', payload)
+  }
   emit('close')
 }
 </script>
