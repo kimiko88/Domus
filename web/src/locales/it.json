@@ -4036,7 +4036,7 @@
         },
         "meals": {
           "title": "Importa pianificazione dei pasti",
-          "description": "Pianifica più pasti in una volta sola. Per ogni voce indica una ricetta esistente tramite ID oppure un titolo libero, mai entrambi."
+          "description": "Pianifica più pasti in una volta sola. Per ogni voce indica recipe_id o recipe_title di una ricetta presente nel ricettario, oppure custom_title per un piatto libero: usa una sola delle tre opzioni."
         },
         "shopping": {
           "title": "Importa nella lista della spesa condivisa",
