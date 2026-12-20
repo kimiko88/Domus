@@ -296,12 +296,17 @@ function handleImport() {
 
         <footer class="household-import-footer">
           <button type="button" class="household-import-cancel" @click="emit('close')">{{ t('pantry.view.householdImport.cancel') }}</button>
-          <button type="button" class="household-import-validate" data-testid="household-import-validate" :disabled="!canValidate" @click="handleValidate">{{ t('pantry.view.householdImport.validateJson') }}</button>
+          <button type="button" class="household-import-validate" data-testid="household-import-validate" :disabled="!canValidate" :data-can-validate="canValidate" :data-json-length="jsonText.length" @click="handleValidate()">{{ t('pantry.view.householdImport.validateJson') }}</button>
           <button
             type="button"
             class="household-import-confirm"
             data-testid="household-import-confirm"
             :disabled="!canImport"
+            :data-validation-checked="hasCheckedJson"
+            :data-validation-payload="!!checkedInput?.validation.payload"
+            :data-validation-issue-count="issues.length"
+            :data-validation-checking="checkingRecipes"
+            :data-validation-can-import="canImport"
             @click="handleImport"
           >
             {{ t('pantry.view.householdImport.importCount', { count: entryCount }) }}
