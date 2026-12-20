@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import HouseholdJsonImportModal from './HouseholdJsonImportModal.vue'
 import { apiClient } from '../../api/client'
+import { i18n } from '../../locales'
 
 vi.mock('../../api/client', () => ({
   ApiError: class ApiError extends Error {
@@ -15,7 +16,7 @@ describe('HouseholdJsonImportModal.vue', () => {
   it('previews valid pantry rows and emits only after confirmation', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'pantry' },
-      global: { stubs: { teleport: true } }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.get('textarea').setValue(JSON.stringify({
       format: 'domus.pantry-import',
