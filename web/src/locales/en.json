@@ -4032,15 +4032,18 @@
         "importCount": "Import {count} entries",
         "pantry": {
           "title": "Import pantry products",
-          "description": "Bulk add products and stock. Category, unit and location must match the options available in the pantry form."
+          "description": "Bulk add products and stock. Category, unit and location must match the options available in the pantry form.",
+          "allowedValues": "Allowed values — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
         },
         "meals": {
           "title": "Import meal planning",
-          "description": "Schedule multiple meals at once. Each entry must use recipe_id or the exact recipe_title of a cookbook entry, or custom_title for a free-text dish. Use only one of the three."
+          "description": "Schedule multiple meals at once. Each entry must use recipe_id or the exact recipe_title of a cookbook entry, or custom_title for a free-text dish. Use only one of the three.",
+          "allowedValues": "Allowed meal_type values: breakfast, lunch, dinner, snack, dessert. Choose exactly one of recipe_id, recipe_title (exact recipe title), or custom_title (free-text dish)."
         },
         "shopping": {
           "title": "Import shared shopping list",
-          "description": "Bulk add products to the shared list. Each category must match one of the categories available in the shopping list."
+          "description": "Bulk add products to the shared list. Each category must match one of the categories available in the shopping list.",
+          "allowedValues": "Allowed category values: alimentari, frutta_verdura, bevande, igiene, casa, altro."
         },
         "errors": {
           "emptyInput": "Paste JSON or choose a .json file.",
