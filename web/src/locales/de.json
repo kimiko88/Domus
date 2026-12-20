@@ -4029,6 +4029,7 @@
         "preview": "Importvorschau",
         "cancel": "Abbrechen",
         "close": "Schließen",
+        "validateJson": "JSON prüfen",
         "importCount": "{count} Einträge importieren",
         "pantry": {
           "title": "Produkte in den Vorrat importieren",

@@ -4029,6 +4029,7 @@
         "preview": "Vista previa de importación",
         "cancel": "Cancelar",
         "close": "Cerrar",
+        "validateJson": "Validar JSON",
         "importCount": "Importar {count} elementos",
         "pantry": {
           "title": "Importar productos a la despensa",

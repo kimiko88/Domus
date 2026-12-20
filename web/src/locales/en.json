@@ -4029,6 +4029,7 @@
         "preview": "Import preview",
         "cancel": "Cancel",
         "close": "Close",
+        "validateJson": "Validate JSON",
         "importCount": "Import {count} entries",
         "pantry": {
           "title": "Import pantry products",
