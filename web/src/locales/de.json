@@ -4036,7 +4036,7 @@
         },
         "meals": {
           "title": "Essensplanung importieren",
-          "description": "Mehrere Mahlzeiten auf einmal planen. Jeder Eintrag benötigt entweder die ID eines vorhandenen Rezepts oder einen freien Gerichtstitel, niemals beides."
+          "description": "Plane mehrere Mahlzeiten auf einmal. Jeder Eintrag verwendet recipe_id oder den exakten recipe_title aus dem Kochbuch oder custom_title für ein freies Gericht. Nur eine Option verwenden."
         },
         "shopping": {
           "title": "In die gemeinsame Einkaufsliste importieren",
