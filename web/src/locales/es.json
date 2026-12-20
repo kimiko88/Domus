@@ -4032,15 +4032,18 @@
         "importCount": "Importar {count} elementos",
         "pantry": {
           "title": "Importar productos a la despensa",
-          "description": "Añade productos y existencias en bloque. La categoría, unidad y ubicación deben coincidir con las opciones del formulario."
+          "description": "Añade productos y existencias en bloque. La categoría, unidad y ubicación deben coincidir con las opciones del formulario.",
+          "allowedValues": "Valores permitidos — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
         },
         "meals": {
           "title": "Importar planificación de comidas",
-          "description": "Planifica varias comidas a la vez. Cada entrada debe usar recipe_id o el recipe_title exacto de una receta del recetario, o custom_title para un plato libre. Usa solo una opción."
+          "description": "Planifica varias comidas a la vez. Cada entrada debe usar recipe_id o el recipe_title exacto de una receta del recetario, o custom_title para un plato libre. Usa solo una opción.",
+          "allowedValues": "Valores permitidos para meal_type: breakfast, lunch, dinner, snack, dessert. Elige exactamente uno: recipe_id, recipe_title (título exacto) o custom_title (plato libre)."
         },
         "shopping": {
           "title": "Importar en la lista de compra compartida",
-          "description": "Añade productos en bloque a la lista compartida. La categoría debe coincidir con una de las opciones disponibles."
+          "description": "Añade productos en bloque a la lista compartida. La categoría debe coincidir con una de las opciones disponibles.",
+          "allowedValues": "Valores permitidos para category: alimentari, frutta_verdura, bevande, igiene, casa, altro."
         },
         "errors": {
           "emptyInput": "Pega un JSON o elige un archivo .json.",
