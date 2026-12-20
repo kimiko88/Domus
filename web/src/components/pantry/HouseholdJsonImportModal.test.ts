@@ -34,6 +34,27 @@ describe('HouseholdJsonImportModal.vue', () => {
     await validate.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Latte intero')
+    expect({
+      validateEnabled: validate.attributes('data-can-validate'),
+      jsonLength: validate.attributes('data-json-length'),
+      checked: confirm.attributes('data-validation-checked'),
+      payload: confirm.attributes('data-validation-payload'),
+      issueCount: confirm.attributes('data-validation-issue-count'),
+      checking: confirm.attributes('data-validation-checking'),
+      canImport: confirm.attributes('data-validation-can-import')
+    }).toEqual({
+      validateEnabled: 'true',
+      jsonLength: String(JSON.stringify({
+        format: 'domus.pantry-import',
+        version: 1,
+        items: [{ name: 'Latte intero', category: 'dairy', quantity: 2, unit: 'l', location: 'fridge' }]
+      }).length),
+      checked: 'true',
+      payload: 'true',
+      issueCount: '0',
+      checking: 'false',
+      canImport: 'true'
+    })
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
