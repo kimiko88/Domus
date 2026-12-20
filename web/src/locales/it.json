@@ -4032,15 +4032,18 @@
         "importCount": "Importa {count} elementi",
         "pantry": {
           "title": "Importa prodotti in dispensa",
-          "description": "Aggiungi in blocco prodotti e scorte. Categoria, unità e posizione devono corrispondere alle opzioni disponibili nella modale della dispensa."
+          "description": "Aggiungi in blocco prodotti e scorte. Categoria, unità e posizione devono corrispondere alle opzioni disponibili nella modale della dispensa.",
+          "allowedValues": "Valori ammessi — category: produce, dairy, meat_fish, bakery, pantry, frozen, drinks, condiments, snacks, household, other. unit: pz, g, kg, ml, l, pack. location: fridge, freezer, pantry, cellar, other."
         },
         "meals": {
           "title": "Importa pianificazione dei pasti",
-          "description": "Pianifica più pasti in una volta sola. Per ogni voce indica recipe_id o recipe_title di una ricetta presente nel ricettario, oppure custom_title per un piatto libero: usa una sola delle tre opzioni."
+          "description": "Pianifica più pasti in una volta sola. Per ogni voce indica recipe_id o recipe_title di una ricetta presente nel ricettario, oppure custom_title per un piatto libero: usa una sola delle tre opzioni.",
+          "allowedValues": "Valori ammessi per meal_type: breakfast, lunch, dinner, snack, dessert. Scegli una sola tra recipe_id, recipe_title (titolo esatto) e custom_title (piatto libero)."
         },
         "shopping": {
           "title": "Importa nella lista della spesa condivisa",
-          "description": "Aggiungi in blocco prodotti alla lista condivisa. La categoria deve corrispondere a una delle categorie disponibili nella lista."
+          "description": "Aggiungi in blocco prodotti alla lista condivisa. La categoria deve corrispondere a una delle categorie disponibili nella lista.",
+          "allowedValues": "Valori ammessi per category: alimentari, frutta_verdura, bevande, igiene, casa, altro."
         },
         "errors": {
           "emptyInput": "Incolla un JSON o scegli un file .json.",
