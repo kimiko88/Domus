@@ -29,8 +29,6 @@ describe('HouseholdJsonImportModal.vue', () => {
 
     const confirm = wrapper.get('[data-testid="household-import-confirm"]')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
-    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
-    await flushPromises()
     const validate = wrapper.get('[data-testid="household-import-validate"]')
     expect((validate.element as HTMLButtonElement).disabled).toBe(false)
     await validate.trigger('click')
