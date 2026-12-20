@@ -103,4 +103,61 @@ describe('HouseholdJsonImportModal.vue', () => {
     })
     wrapper.unmount()
   })
+  it('resolves an exact recipe title to the recipe ID before creating a meal plan', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      items: [{ id: 'recipe-2', title: 'Lasagne' }]
+    })
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'meals' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      format: 'domus.meal-plan-import',
+      version: 1,
+      meal_plans: [{
+        plan_date: '2026-12-22', meal_type: 'dinner',
+        recipe_title: 'Lasagne', persons_count: 3
+      }]
+    }))
+    await flushPromises()
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
+      page: 1, page_size: 50, q: 'Lasagne'
+    })
+    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
+    await wrapper.get('[data-testid="household-import-confirm"]').trigger('click')
+    expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
+      mode: 'meals',
+      entries: [{ recipe_id: 'recipe-2' }]
+    })
+    expect(JSON.stringify(wrapper.emitted('import')?.[0]?.[0])).not.toContain('recipe_title')
+    wrapper.unmount()
+  })
+
+  it('blocks ambiguous recipe titles instead of selecting an arbitrary cookbook entry', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      items: [
+        { id: 'recipe-a', title: 'Pasta al forno' },
+        { id: 'recipe-b', title: 'Pasta al forno' }
+      ]
+    })
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'meals' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      format: 'domus.meal-plan-import',
+      version: 1,
+      meal_plans: [{
+        plan_date: '2026-12-22', meal_type: 'dinner',
+        recipe_title: 'Pasta al forno', persons_count: 2
+      }]
+    }))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('$.meal_plans[0].recipe_title')
+    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
 })
