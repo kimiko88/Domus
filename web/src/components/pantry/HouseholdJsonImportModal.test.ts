@@ -37,6 +37,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     expect({
       validateEnabled: validate.attributes('data-can-validate'),
       jsonLength: validate.attributes('data-json-length'),
+      clickCount: validate.attributes('data-validation-click-count'),
       checked: confirm.attributes('data-validation-checked'),
       payload: confirm.attributes('data-validation-payload'),
       issueCount: confirm.attributes('data-validation-issue-count'),
@@ -49,6 +50,7 @@ describe('HouseholdJsonImportModal.vue', () => {
         version: 1,
         items: [{ name: 'Latte intero', category: 'dairy', quantity: 2, unit: 'l', location: 'fridge' }]
       }).length),
+      clickCount: '1',
       checked: 'true',
       payload: 'true',
       issueCount: '0',
