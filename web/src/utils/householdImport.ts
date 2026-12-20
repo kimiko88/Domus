@@ -6,7 +6,7 @@ export type HouseholdImportIssueCode =
   | 'emptyInput' | 'invalidJson' | 'expectedObject' | 'invalidFormat' | 'invalidVersion'
   | 'missingRequired' | 'expectedArray' | 'expectedString' | 'expectedNumber' | 'expectedInteger'
   | 'invalidValue' | 'outOfRange' | 'invalidDate' | 'tooManyEntries' | 'stringTooLong'
-  | 'unknownProperty' | 'recipeNotFound' | 'recipeCheckFailed'
+  | 'unknownProperty' | 'recipeNotFound' | 'recipeCheckFailed' | 'fileTooLarge' | 'fileMustBeJson'
 
 export interface HouseholdImportIssue {
   path: string
