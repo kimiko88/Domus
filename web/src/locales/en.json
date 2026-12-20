@@ -4063,7 +4063,9 @@
           "recipeCheckFailed": "The recipe could not be verified on the server. Check your connection and try again.",
           "fileTooLarge": "The JSON file is larger than 1 MB.",
           "fileMustBeJson": "Choose a file with the .json extension."
-        }
+        },
+        "success": "Imported {count} entries.",
+        "partial": "Imported {created} entries. {failed} entries could not be saved."
       }
     },
     "weeklyPlanStartDate": "Week starts",
