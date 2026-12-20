@@ -4059,10 +4059,13 @@
           "tooManyEntries": "Es können höchstens 100 Einträge importiert werden.",
           "stringTooLong": "Der Text überschreitet die maximale Länge.",
           "unknownProperty": "Unbekanntes Feld. Entferne es oder korrigiere den Feldnamen.",
-          "recipeNotFound": "Dieses Rezept ist nicht im Kochbuch vorhanden. Verwende eine vorhandene Rezept-ID oder custom_title.",
+          "recipeNotFound": "Dieses Rezept ist nicht im Kochbuch. Prüfe ID oder exakten Titel oder verwende custom_title.",
           "recipeCheckFailed": "Das Rezept konnte auf dem Server nicht überprüft werden. Verbindung prüfen und erneut versuchen.",
           "fileTooLarge": "Die JSON-Datei ist größer als 1 MB.",
-          "fileMustBeJson": "Wähle eine Datei mit der Endung .json."
+          "fileMustBeJson": "Wähle eine Datei mit der Endung .json.",
+          "recipeChoiceRequired": "Gib ein vorhandenes Rezept über recipe_id/recipe_title oder ein freies Gericht über custom_title an.",
+          "multipleRecipeChoices": "Wähle genau eine Option aus recipe_id, recipe_title und custom_title.",
+          "recipeAmbiguous": "Mehrere Rezepte haben diesen Titel. Verwende recipe_id, um das richtige auszuwählen."
         },
         "success": "{count} Einträge importiert.",
         "partial": "{created} Einträge importiert. {failed} Einträge konnten nicht gespeichert werden."
