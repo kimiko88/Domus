@@ -4059,10 +4059,13 @@
           "tooManyEntries": "You can import at most 100 entries.",
           "stringTooLong": "Text exceeds the maximum length.",
           "unknownProperty": "Unknown field. Remove it or correct the field name.",
-          "recipeNotFound": "This recipe does not exist in the cookbook. Use an existing recipe ID or a custom_title.",
+          "recipeNotFound": "The recipe is not in the cookbook. Check its ID or exact title, or use custom_title for a free dish.",
           "recipeCheckFailed": "The recipe could not be verified on the server. Check your connection and try again.",
           "fileTooLarge": "The JSON file is larger than 1 MB.",
-          "fileMustBeJson": "Choose a file with the .json extension."
+          "fileMustBeJson": "Choose a file with the .json extension.",
+          "recipeChoiceRequired": "Provide an existing recipe through recipe_id/recipe_title, or a free dish through custom_title.",
+          "multipleRecipeChoices": "Choose exactly one of recipe_id, recipe_title and custom_title.",
+          "recipeAmbiguous": "More than one recipe has this title. Use recipe_id to identify the correct one."
         },
         "success": "Imported {count} entries.",
         "partial": "Imported {created} entries. {failed} entries could not be saved."
