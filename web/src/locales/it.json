@@ -4068,7 +4068,7 @@
           "fileMustBeJson": "Seleziona un file con estensione .json.",
           "recipeChoiceRequired": "Indica una ricetta esistente tramite recipe_id/recipe_title oppure un piatto libero con custom_title.",
           "multipleRecipeChoices": "Scegli una sola opzione tra recipe_id, recipe_title e custom_title.",
-          "recipeAmbiguous": "Più ricette hanno questo titolo. Usa recipe_id per identificare quella corretta."
+          "recipeAmbiguous": "La ricerca non consente di identificare un solo risultato con certezza. Usa recipe_id per indicare la ricetta corretta."
         },
         "success": "Importati {count} elementi.",
         "partial": "Importati {created} elementi. Non è stato possibile salvare {failed} elementi."
