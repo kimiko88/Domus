@@ -328,6 +328,8 @@ function handleImport() {
 .household-import-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;align-items:flex-end;overflow:hidden}
 .household-import-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}
 .household-import-header,.household-import-body,.household-import-footer{padding-left:16px;padding-right:16px}
-.household-import-footer button{flex:1}
+.household-import-footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px}
+.household-import-footer button{width:100%;min-width:0}
+.household-import-cancel{grid-column:1 / -1}
 }
 </style>
