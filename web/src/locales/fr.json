@@ -4063,7 +4063,9 @@
           "recipeCheckFailed": "Impossible de vérifier la recette sur le serveur. Vérifiez la connexion et réessayez.",
           "fileTooLarge": "Le fichier JSON dépasse 1 Mo.",
           "fileMustBeJson": "Choisissez un fichier avec l’extension .json."
-        }
+        },
+        "success": "{count} éléments importés.",
+        "partial": "{created} éléments importés. {failed} éléments n’ont pas pu être enregistrés."
       }
     },
     "weeklyPlanStartDate": "Début de semaine",
