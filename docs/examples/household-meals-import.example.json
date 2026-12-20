@@ -1,0 +1,18 @@
+{
+  "format": "domus.meal-plan-import",
+  "version": 1,
+  "meal_plans": [
+    {
+      "plan_date": "2026-12-21",
+      "meal_type": "dinner",
+      "recipe_title": "Pasta al pomodoro",
+      "persons_count": 2
+    },
+    {
+      "plan_date": "2026-12-22",
+      "meal_type": "lunch",
+      "custom_title": "Insalata di riso",
+      "persons_count": 3
+    }
+  ]
+}
