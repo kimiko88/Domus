@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import HouseholdJsonImportModal from './HouseholdJsonImportModal.vue'
-import { apiClient } from '../../api/client'
+import { ApiError, apiClient } from '../../api/client'
 import { i18n } from '../../locales'
 
 vi.mock('../../api/client', () => ({
