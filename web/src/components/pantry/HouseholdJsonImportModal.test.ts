@@ -41,7 +41,7 @@ describe('HouseholdJsonImportModal.vue', () => {
   it('shows field-level errors and blocks unsupported dropdown values', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'shopping' },
-      global: { stubs: { teleport: true } }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.get('textarea').setValue(JSON.stringify({
       format: 'domus.shopping-list-import',
@@ -57,7 +57,7 @@ describe('HouseholdJsonImportModal.vue', () => {
   it('allows free dishes without a recipe lookup', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'meals' },
-      global: { stubs: { teleport: true } }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.get('textarea').setValue(JSON.stringify({
       format: 'domus.meal-plan-import',
@@ -82,7 +82,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     vi.mocked(apiClient.get).mockResolvedValue({ id: 'recipe-1' })
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'meals' },
-      global: { stubs: { teleport: true } }
+      global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.get('textarea').setValue(JSON.stringify({
       format: 'domus.meal-plan-import',
