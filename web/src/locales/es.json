@@ -4059,10 +4059,13 @@
           "tooManyEntries": "Puedes importar un máximo de 100 elementos.",
           "stringTooLong": "El texto supera la longitud máxima.",
           "unknownProperty": "Campo desconocido. Elimínalo o corrige el nombre.",
-          "recipeNotFound": "Esta receta no existe en el recetario. Usa un ID existente o custom_title.",
+          "recipeNotFound": "La receta no está en el recetario. Comprueba el ID o el título exacto, o usa custom_title para un plato libre.",
           "recipeCheckFailed": "No se pudo verificar la receta en el servidor. Comprueba la conexión e inténtalo de nuevo.",
           "fileTooLarge": "El archivo JSON supera 1 MB.",
-          "fileMustBeJson": "Elige un archivo con extensión .json."
+          "fileMustBeJson": "Elige un archivo con extensión .json.",
+          "recipeChoiceRequired": "Indica una receta existente con recipe_id/recipe_title o un plato libre con custom_title.",
+          "multipleRecipeChoices": "Elige solo una opción entre recipe_id, recipe_title y custom_title.",
+          "recipeAmbiguous": "Hay varias recetas con este título. Usa recipe_id para identificar la correcta."
         },
         "success": "Se han importado {count} elementos.",
         "partial": "Se han importado {created} elementos. No se pudieron guardar {failed} elementos."
