@@ -4036,7 +4036,7 @@
         },
         "meals": {
           "title": "Import meal planning",
-          "description": "Schedule multiple meals at once. Each entry must reference an existing recipe ID or specify a free-text dish title, never both."
+          "description": "Schedule multiple meals at once. Each entry must use recipe_id or the exact recipe_title of a cookbook entry, or custom_title for a free-text dish. Use only one of the three."
         },
         "shopping": {
           "title": "Import shared shopping list",
