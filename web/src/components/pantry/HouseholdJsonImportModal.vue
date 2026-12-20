@@ -22,6 +22,7 @@ useModalScrollLock(() => props.isOpen)
 const { t } = useI18n()
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonText = ref('')
+const hasCheckedJson = ref(false)
 const fileError = ref<HouseholdImportIssue | null>(null)
 const recipeIssues = ref<HouseholdImportIssue[]>([])
 const resolvedRecipeIds = ref<Record<string, string>>({})
@@ -41,7 +42,8 @@ const issues = computed(() => [
   ...recipeIssues.value
 ])
 const entryCount = computed(() => validation.value?.payload?.entries.length ?? 0)
-const canImport = computed(() => !!validation.value?.payload && issues.value.length === 0 && !checkingRecipes.value && entryCount.value > 0)
+const canValidate = computed(() => (jsonText.value.trim().length > 0 || !!fileError.value) && !checkingRecipes.value)
+const canImport = computed(() => hasCheckedJson.value && !!validation.value?.payload && issues.value.length === 0 && !checkingRecipes.value && entryCount.value > 0)
 const title = computed(() => t('pantry.view.householdImport.' + props.mode + '.title'))
 const description = computed(() => t('pantry.view.householdImport.' + props.mode + '.description'))
 const allowedValues = computed(() => t('pantry.view.householdImport.' + props.mode + '.allowedValues'))
@@ -155,6 +157,7 @@ watch(() => props.isOpen, open => {
   if (open) return
   recipeCheckRevision += 1
   jsonText.value = ''
+  hasCheckedJson.value = false
   fileError.value = null
   recipeIssues.value = []
   resolvedRecipeIds.value = {}
@@ -169,6 +172,7 @@ async function handleFileChange(event: Event) {
   if (!file) return
   fileError.value = null
   jsonText.value = ''
+  hasCheckedJson.value = false
   if (!file.name.toLowerCase().endsWith('.json')) {
     fileError.value = { path: '$', code: 'fileMustBeJson' }
     return
@@ -186,6 +190,11 @@ async function handleFileChange(event: Event) {
 
 function handleTextInput() {
   fileError.value = null
+  hasCheckedJson.value = false
+}
+
+function handleValidate() {
+  hasCheckedJson.value = true
 }
 
 function handleImport() {
@@ -236,14 +245,14 @@ function handleImport() {
             rows="11"
             spellcheck="false"
             :placeholder="placeholder"
-            :aria-invalid="issues.length > 0"
+            :aria-invalid="hasCheckedJson && issues.length > 0"
             @input="handleTextInput"
           />
 
           <p v-if="!jsonText.trim() && !fileError" class="household-import-hint">{{ t('pantry.view.householdImport.hint', { max: 100 }) }}</p>
           <p v-if="checkingRecipes" class="household-import-checking" role="status">{{ t('pantry.view.householdImport.checkingRecipes') }}</p>
 
-          <div v-if="issues.length > 0" class="household-import-errors" role="alert" data-testid="household-import-errors">
+          <div v-if="hasCheckedJson && issues.length > 0" class="household-import-errors" role="alert" data-testid="household-import-errors">
             <strong>{{ t('pantry.view.householdImport.validationFailed') }}</strong>
             <ul>
               <li v-for="(issue, index) in issues.slice(0, 30)" :key="issue.path + '-' + index">
@@ -253,11 +262,11 @@ function handleImport() {
             <p v-if="issues.length > 30">{{ t('pantry.view.householdImport.moreErrors', { count: issues.length - 30 }) }}</p>
           </div>
 
-          <div v-else-if="canImport" class="household-import-valid" role="status">
+          <div v-else-if="hasCheckedJson && canImport" class="household-import-valid" role="status">
             {{ t('pantry.view.householdImport.validCount', { count: entryCount }) }}
           </div>
 
-          <section v-if="canImport && validation?.payload" class="household-import-preview">
+          <section v-if="hasCheckedJson && canImport && validation?.payload" class="household-import-preview">
             <h3>{{ t('pantry.view.householdImport.preview') }}</h3>
             <article v-for="(entry, index) in validation.payload.entries" :key="index" class="household-import-preview-card">
               <strong>{{ previewTitle(entry) }}</strong>
@@ -268,6 +277,7 @@ function handleImport() {
 
         <footer class="household-import-footer">
           <button type="button" class="household-import-cancel" @click="emit('close')">{{ t('pantry.view.householdImport.cancel') }}</button>
+          <button type="button" class="household-import-validate" data-testid="household-import-validate" :disabled="!canValidate" @click="handleValidate">{{ t('pantry.view.householdImport.validateJson') }}</button>
           <button type="button" class="household-import-confirm" data-testid="household-import-confirm" :disabled="!canImport" @click="handleImport">
             {{ t('pantry.view.householdImport.importCount', { count: entryCount }) }}
           </button>
@@ -310,6 +320,8 @@ function handleImport() {
 .household-import-footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:14px 22px;border-top:1px solid var(--border-card,rgba(255,255,255,.12))}
 .household-import-footer button{min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-size:.88rem;font-weight:650;cursor:pointer}
 .household-import-cancel{border:1px solid var(--border-card,rgba(255,255,255,.16));background:transparent;color:inherit}
+.household-import-validate{border:1px solid var(--border-card,rgba(255,255,255,.16));background:var(--bg-surface-hover,rgba(255,255,255,.08));color:inherit}
+.household-import-validate:disabled{opacity:.45;cursor:not-allowed}
 .household-import-confirm{border:1px solid var(--primary,#3b82f6);background:var(--primary,#3b82f6);color:#fff}
 .household-import-confirm:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){
