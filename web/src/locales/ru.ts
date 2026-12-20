@@ -1587,7 +1587,7 @@ Object.assign(ru.pantry.view.householdImport, {
     unknownProperty: 'Неизвестное поле. Удалите его или исправьте название.',
     recipeChoiceRequired: 'Укажите существующий рецепт через recipe_id/recipe_title или свободное блюдо через custom_title.',
     multipleRecipeChoices: 'Выберите только один вариант: recipe_id, recipe_title или custom_title.',
-    recipeAmbiguous: 'Несколько рецептов имеют такое название. Используйте recipe_id, чтобы выбрать нужный.',
+    recipeAmbiguous: 'Поиск не позволяет однозначно выбрать один рецепт. Используйте recipe_id, чтобы указать точный рецепт.',
     recipeNotFound: 'Рецепта нет в книге рецептов. Проверьте ID или точное название либо используйте custom_title для свободного блюда.',
     recipeCheckFailed: 'Не удалось проверить рецепт на сервере. Проверьте соединение и повторите попытку.',
     fileTooLarge: 'Размер JSON-файла превышает 1 МБ.',
