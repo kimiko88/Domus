@@ -7,7 +7,8 @@ import {
   ChefHat,
   Calendar,
   Sparkles,
-  AlertTriangle
+  AlertTriangle,
+  Upload
 } from '@lucide/vue'
 import { usePantryStore } from '../stores/pantry'
 import PantryKpiCards from '../components/pantry/PantryKpiCards.vue'
@@ -17,8 +18,10 @@ import PantryMealCalendarTab from '../components/pantry/PantryMealCalendarTab.vu
 import PantryItemModal from '../components/pantry/PantryItemModal.vue'
 import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
+import HouseholdJsonImportModal from '../components/pantry/HouseholdJsonImportModal.vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe, RecipeCategory, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
+import type { HouseholdImportPayload } from '../utils/householdImport'
 import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
 
 const { t } = useI18n()
@@ -112,6 +115,8 @@ const isMealModalOpen = ref(false)
 const initialMealDate = ref<string | undefined>()
 const initialMealType = ref<MealType | undefined>()
 const initialRecipeId = ref<string | undefined>()
+const isHouseholdJsonImportOpen = ref(false)
+const householdJsonImportMode = ref<'pantry' | 'meals'>('pantry')
 
 interface MealSuggestion {
   plan_date: string
@@ -480,6 +485,49 @@ async function handleSaveMealPlan(payload: Partial<MealPlan>) {
   showToast(t('pantry.view.mealCreated'))
 }
 
+function openHouseholdJsonImport(mode: 'pantry' | 'meals') {
+  householdJsonImportMode.value = mode
+  isHouseholdJsonImportOpen.value = true
+}
+
+async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
+  let created = 0
+  let failed = 0
+
+  if (payload.mode === 'pantry') {
+    for (const entry of payload.entries) {
+      try {
+        await pantryStore.createPantryItem(entry)
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
+    if (created > 0) {
+      await Promise.allSettled([
+        loadInventoryPage(1),
+        pantryStore.fetchExpiringItems(),
+        pantryStore.fetchLowStockItems()
+      ])
+    }
+  } else if (payload.mode === 'meals') {
+    for (const entry of payload.entries) {
+      try {
+        await pantryStore.createMealPlan(entry)
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
+  } else {
+    return
+  }
+
+  showToast(failed > 0
+    ? t('pantry.view.householdImport.partial', { created, failed })
+    : t('pantry.view.householdImport.success', { count: created }))
+}
+
 async function handleConsumeMeal(id: string) {
   try {
     await pantryStore.consumeMealPlan(id)
@@ -529,6 +577,26 @@ async function handleDeleteMeal(id: string) {
         <button class="meal-suggestions-trigger" type="button" :disabled="suggestionsLoading" @click="loadMealSuggestions">
           <Sparkles :size="16" />
           {{ suggestionsLoading ? t('pantry.suggestionsLoading') : t('pantry.mealSuggestionsButton') }}
+        </button>
+        <button
+          v-if="activeTab === 'inventory'"
+          class="meal-suggestions-trigger"
+          type="button"
+          data-testid="pantry-json-import-open"
+          @click="openHouseholdJsonImport('pantry')"
+        >
+          <Upload :size="16" />
+          {{ t('pantry.view.householdImport.openPantryButton') }}
+        </button>
+        <button
+          v-else-if="activeTab === 'calendar'"
+          class="meal-suggestions-trigger"
+          type="button"
+          data-testid="meals-json-import-open"
+          @click="openHouseholdJsonImport('meals')"
+        >
+          <Upload :size="16" />
+          {{ t('pantry.view.householdImport.openMealsButton') }}
         </button>
       </div>
     </header>
@@ -752,6 +820,13 @@ async function handleDeleteMeal(id: string) {
       :initial-recipe-id="initialRecipeId"
       @close="isMealModalOpen = false"
       @save="handleSaveMealPlan"
+    />
+
+    <HouseholdJsonImportModal
+      :is-open="isHouseholdJsonImportOpen"
+      :mode="householdJsonImportMode"
+      @close="isHouseholdJsonImportOpen = false"
+      @import="handleHouseholdJsonImport"
     />
   </main>
 </template>
