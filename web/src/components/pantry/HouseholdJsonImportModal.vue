@@ -8,7 +8,8 @@ import {
   validateHouseholdImportJson,
   type HouseholdImportIssue,
   type HouseholdImportMode,
-  type HouseholdImportPayload
+  type HouseholdImportPayload,
+  type HouseholdImportValidation
 } from '../../utils/householdImport'
 
 const MAX_FILE_BYTES = 1_000_000
@@ -22,7 +23,8 @@ useModalScrollLock(() => props.isOpen)
 const { t } = useI18n()
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonText = ref('')
-const hasCheckedJson = ref(false)
+const checkedInput = ref<{ text: string; mode: HouseholdImportMode; validation: HouseholdImportValidation } | null>(null)
+const hasCheckedJson = computed(() => checkedInput.value?.text === jsonText.value && checkedInput.value?.mode === props.mode)
 const fileError = ref<HouseholdImportIssue | null>(null)
 const recipeIssues = ref<HouseholdImportIssue[]>([])
 const resolvedRecipeIds = ref<Record<string, string>>({})
@@ -38,12 +40,12 @@ const validation = computed(() => {
 })
 const issues = computed(() => [
   ...(fileError.value ? [fileError.value] : []),
-  ...(validation.value?.issues ?? []),
+  ...(hasCheckedJson.value ? (checkedInput.value?.validation.issues ?? []) : []),
   ...recipeIssues.value
 ])
-const entryCount = computed(() => validation.value?.payload?.entries.length ?? 0)
+const entryCount = computed(() => checkedInput.value?.validation.payload?.entries.length ?? 0)
 const canValidate = computed(() => (jsonText.value.trim().length > 0 || !!fileError.value) && !checkingRecipes.value)
-const canImport = computed(() => hasCheckedJson.value && !!validation.value?.payload && issues.value.length === 0 && !checkingRecipes.value && entryCount.value > 0)
+const canImport = computed(() => hasCheckedJson.value && !!checkedInput.value?.validation.payload && issues.value.length === 0 && !checkingRecipes.value && entryCount.value > 0)
 const title = computed(() => t('pantry.view.householdImport.' + props.mode + '.title'))
 const description = computed(() => t('pantry.view.householdImport.' + props.mode + '.description'))
 const allowedValues = computed(() => t('pantry.view.householdImport.' + props.mode + '.allowedValues'))
@@ -88,30 +90,30 @@ function previewTitle(entry: HouseholdImportPayload['entries'][number]): string 
   return entry.recipe_id ?? ''
 }
 
-watch([jsonText, () => props.isOpen, () => props.mode], () => {
-  // Any edit invalidates both the explicit validation and pending recipe lookups.
+function invalidateValidation() {
   recipeCheckRevision += 1
-  hasCheckedJson.value = false
+  checkedInput.value = null
   recipeIssues.value = []
   resolvedRecipeIds.value = {}
   checkingRecipes.value = false
-}, { flush: 'sync' })
+}
+
+watch(() => props.mode, invalidateValidation, { flush: 'sync' })
 
 async function handleValidate() {
   const revision = ++recipeCheckRevision
-  hasCheckedJson.value = false
+  const text = jsonText.value
+  const mode = props.mode
   recipeIssues.value = []
   resolvedRecipeIds.value = {}
 
-  const current = validation.value
-  if (!props.isOpen || !current?.payload || current.issues.length > 0) {
-    hasCheckedJson.value = true
-    return
-  }
-  if (current.payload.mode !== 'meals') {
-    hasCheckedJson.value = true
-    return
-  }
+  // Store the exact input that was checked. The import action must use this
+  // snapshot, never a later recomputation from an edited textarea.
+  const current = validation.value ?? { payload: null, issues: [] }
+  checkedInput.value = { text, mode, validation: current }
+
+  if (!props.isOpen || !current.payload || current.issues.length > 0 || fileError.value) return
+  if (current.payload.mode !== 'meals') return
 
   const lookups = new Map<string, { kind: 'id' | 'title'; value: string; rows: number[] }>()
   current.payload.entries.forEach((entry, index) => {
@@ -126,10 +128,7 @@ async function handleValidate() {
   })
 
   const pending = [...lookups.entries()]
-  if (pending.length === 0) {
-    hasCheckedJson.value = true
-    return
-  }
+  if (pending.length === 0) return
 
   checkingRecipes.value = true
   const foundIssues: HouseholdImportIssue[] = []
@@ -168,23 +167,22 @@ async function handleValidate() {
     }
   }))
 
-  // Ignore stale responses if the user edited the JSON or closed the modal.
-  if (revision !== recipeCheckRevision || !props.isOpen) return
+  // Drop results when the user has edited the document or changed its mode.
+  if (
+    revision !== recipeCheckRevision ||
+    !props.isOpen ||
+    jsonText.value !== text ||
+    props.mode !== mode
+  ) return
   resolvedRecipeIds.value = foundIds
   recipeIssues.value = foundIssues
   checkingRecipes.value = false
-  hasCheckedJson.value = true
 }
-
 watch(() => props.isOpen, open => {
   if (open) return
-  recipeCheckRevision += 1
+  invalidateValidation()
   jsonText.value = ''
-  hasCheckedJson.value = false
   fileError.value = null
-  recipeIssues.value = []
-  resolvedRecipeIds.value = {}
-  checkingRecipes.value = false
   if (fileInput.value) fileInput.value.value = ''
 })
 
@@ -193,9 +191,9 @@ async function handleFileChange(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
+  invalidateValidation()
   fileError.value = null
   jsonText.value = ''
-  hasCheckedJson.value = false
   if (!file.name.toLowerCase().endsWith('.json')) {
     fileError.value = { path: '$', code: 'fileMustBeJson' }
     return
@@ -213,12 +211,12 @@ async function handleFileChange(event: Event) {
 
 function handleTextInput() {
   fileError.value = null
-  hasCheckedJson.value = false
+  invalidateValidation()
 }
 
 function handleImport() {
-  if (!canImport.value || !validation.value?.payload) return
-  const payload = validation.value.payload
+  if (!canImport.value || !checkedInput.value?.validation.payload) return
+  const payload = checkedInput.value.validation.payload
   if (payload.mode === 'meals') {
     const entries = payload.entries.map(entry => {
       const { recipe_title, ...meal } = entry
@@ -285,9 +283,9 @@ function handleImport() {
             {{ t('pantry.view.householdImport.validCount', { count: entryCount }) }}
           </div>
 
-          <section v-if="hasCheckedJson && canImport && validation?.payload" class="household-import-preview">
+          <section v-if="hasCheckedJson && canImport && checkedInput?.validation.payload" class="household-import-preview">
             <h3>{{ t('pantry.view.householdImport.preview') }}</h3>
-            <article v-for="(entry, index) in validation.payload.entries" :key="index" class="household-import-preview-card">
+            <article v-for="(entry, index) in checkedInput.validation.payload.entries" :key="index" class="household-import-preview-card">
               <strong>{{ previewTitle(entry) }}</strong>
               <pre>{{ JSON.stringify(entry, null, 2) }}</pre>
             </article>
