@@ -78,10 +78,11 @@ watch(
     const revision = ++recipeCheckRevision
     recipeIssues.value = []
     checkingRecipes.value = false
-    if (!props.isOpen || props.mode !== 'meals' || !validation.value?.payload || validation.value.issues.length > 0) return
-    if (validation.value.payload.mode !== 'meals') return
+    const currentValidation = validation.value
+    if (!props.isOpen || props.mode !== 'meals' || !currentValidation?.payload || currentValidation.issues.length > 0) return
+    if (currentValidation.payload.mode !== 'meals') return
 
-    const recipeIds = [...new Set(validation.value.payload.entries
+    const recipeIds = [...new Set(currentValidation.payload.entries
       .map(entry => entry.recipe_id)
       .filter((id): id is string => !!id))]
     if (recipeIds.length === 0) return
