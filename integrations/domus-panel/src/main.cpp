@@ -166,6 +166,8 @@ void createHomeScreen() {
   lv_obj_set_style_pad_all(entityGrid, 0, 0);
   lv_obj_set_style_pad_row(entityGrid, 8, 0); lv_obj_set_style_pad_column(entityGrid, 8, 0);
   lv_obj_set_flex_flow(entityGrid, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_scroll_dir(entityGrid, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(entityGrid, LV_SCROLLBAR_MODE_AUTO);
   lv_obj_set_flex_align(entityGrid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   makeActionCard(entityGrid, "Clima", "In sviluppo", LV_SYMBOL_HOME, lv_palette_main(LV_PALETTE_CYAN));
   makeActionCard(entityGrid, "Scene", "In sviluppo", LV_SYMBOL_SETTINGS, lv_palette_main(LV_PALETTE_DEEP_PURPLE));
