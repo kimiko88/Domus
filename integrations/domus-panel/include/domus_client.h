@@ -48,6 +48,10 @@ class DomusClient {
   String pendingEntityId_;
   String pendingExpectedState_;
   uint32_t pendingDeadlineMs_ = 0;
+  bool timeSynced_ = false;
+  bool timeSyncRequested_ = false;
+  uint32_t timeSyncStartMs_ = 0;
+  uint32_t nextTimeSyncMs_ = 0;
 
   void loadConfig();
   void saveConfig();
