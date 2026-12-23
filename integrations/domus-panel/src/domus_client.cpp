@@ -287,10 +287,11 @@ bool DomusClient::refreshEntities(uint32_t now) {
     const String domain = item["domain"] | "";
     if ((domain != "light" && domain != "switch") || panelCount >= kMaxPanelEntities) continue;
     PanelEntity& target = panelEntities_[panelCount++];
-    target.id = item["id"] | "";
-    target.name = item["name"] | target.id;
+    target.id = item["id"].as<String>();
+    target.name = item["name"].as<String>();
+    if (target.name.length() == 0) target.name = target.id;
     target.domain = domain;
-    target.state = normalizedState(item["state"] | "");
+    target.state = normalizedState(item["state"].as<String>());
     target.available = isAvailable;
     target.writable = isWritable;
   }
@@ -346,8 +347,11 @@ bool DomusClient::commandEntity(uint8_t index) {
   http.end();
 
   if (code == HTTP_CODE_ACCEPTED) {
-    setStatus("Comando " + service + " accettato; attendo lo stato aggiornato");
-    nextPollMs_ = 0;
+    pendingEntityId_ = entity->id;
+    pendingExpectedState_ = service == "turn_on" ? "ON" : "OFF";
+    pendingDeadlineMs_ = millis() + 10000;
+    nextPollMs_ = millis() + 1000;
+    setStatus("Comando accettato; attendo conferma dello stato");
     return true;
   }
   if (code == HTTP_CODE_UNAUTHORIZED) {
@@ -375,6 +379,34 @@ void DomusClient::tick(uint32_t now) {
   if (loginRequired_ || token_.length() == 0) {
     online_ = false;
     if (login(now)) nextPollMs_ = 0;
+    return;
+  }
+  if (pendingEntityId_.length() > 0) {
+    if (static_cast<int32_t>(now - nextPollMs_) < 0) return;
+    nextPollMs_ = now + 1500;
+    if (!refreshEntities(now)) {
+      online_ = false;
+      return;
+    }
+    bool confirmed = false;
+    for (uint8_t i = 0; i < panelEntityCount_; ++i) {
+      if (panelEntities_[i].id == pendingEntityId_ &&
+          panelEntities_[i].state.equalsIgnoreCase(pendingExpectedState_)) {
+        confirmed = true;
+        break;
+      }
+    }
+    if (confirmed) {
+      pendingEntityId_ = "";
+      pendingExpectedState_ = "";
+      setStatus("Stato aggiornato confermato da Domus");
+    } else if (static_cast<int32_t>(now - pendingDeadlineMs_) >= 0) {
+      pendingEntityId_ = "";
+      pendingExpectedState_ = "";
+      setStatus("Comando accettato, ma stato non ancora confermato");
+    } else {
+      setStatus("Comando accettato; attendo aggiornamento del dispositivo");
+    }
     return;
   }
   if (static_cast<int32_t>(now - nextPollMs_) >= 0) {
