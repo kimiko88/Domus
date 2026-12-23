@@ -507,8 +507,13 @@ void DomusClient::networkTaskLoop() {
   for (;;) {
     handleSerial();
     processQueuedCommands();
-    tick(millis());
-    publishSnapshot();
+    const uint32_t now = millis();
+    tick(now);
+    // Avoid allocating/copying the String-heavy snapshot at the 100 Hz task rate.
+    if (now - lastSnapshotPublishMs_ >= 250) {
+      publishSnapshot();
+      lastSnapshotPublishMs_ = now;
+    }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
