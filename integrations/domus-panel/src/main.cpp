@@ -64,20 +64,19 @@ void onEntityClicked(lv_event_t* event) {
   domus.commandEntity(index);
 }
 
-void rebuildEntityGrid() {
-  if (!entityGrid || lastEntityRevision == domus.entityRevision()) return;
-  lastEntityRevision = domus.entityRevision();
+void rebuildEntityGrid(const DomusSnapshot& snapshot) {
+  if (!entityGrid || lastEntityRevision == snapshot.entityRevision) return;
+  lastEntityRevision = snapshot.entityRevision;
   lv_obj_clean(entityGrid);
-  if (domus.panelEntityCount() == 0) {
+  if (snapshot.panelEntityCount == 0) {
     lv_obj_t* empty = lv_label_create(entityGrid);
     lv_label_set_text(empty, "Nessuna luce o presa trovata");
     lv_obj_set_style_text_color(empty, lv_color_white(), 0);
     return;
   }
 
-  for (uint8_t i = 0; i < domus.panelEntityCount(); ++i) {
-    const PanelEntity* entity = domus.panelEntity(i);
-    if (!entity) continue;
+  for (uint8_t i = 0; i < snapshot.panelEntityCount; ++i) {
+    const PanelEntity* entity = &snapshot.panelEntities[i];
     lv_obj_t* card = lv_btn_create(entityGrid);
     lv_obj_set_size(card, 102, 94);
     const bool canControl = entity->available && entity->writable;
@@ -194,23 +193,23 @@ void initDisplay() {
   lv_indev_drv_register(&inputDriver);
 }
 
-void updateHomeStatus(uint32_t now) {
+void updateHomeStatus(uint32_t now, const DomusSnapshot& snapshot) {
   if (now - lastUiUpdateMs < 1000) return;
   lastUiUpdateMs = now;
   if (statusLabel) {
-    const char* state = domus.online() ? LV_SYMBOL_WIFI " ONLINE" :
-                        (WiFi.isConnected() ? LV_SYMBOL_WIFI " SYNC" : LV_SYMBOL_WIFI " OFFLINE");
+    const char* state = snapshot.online ? LV_SYMBOL_WIFI " ONLINE" :
+                        (snapshot.wifiConnected ? LV_SYMBOL_WIFI " SYNC" : LV_SYMBOL_WIFI " OFFLINE");
     lv_label_set_text(statusLabel, state);
     lv_obj_set_style_text_color(statusLabel,
-        domus.online() ? lv_palette_main(LV_PALETTE_GREEN) : lv_palette_main(LV_PALETTE_ORANGE), 0);
+        snapshot.online ? lv_palette_main(LV_PALETTE_GREEN) : lv_palette_main(LV_PALETTE_ORANGE), 0);
   }
   if (footerLabel) {
     char text[128];
     snprintf(text, sizeof(text), "%s | %u entita', %u disponibili",
-             domus.status(), domus.entityCount(), domus.availableCount());
+             snapshot.status.c_str(), snapshot.entityCount, snapshot.availableCount);
     lv_label_set_text(footerLabel, text);
   }
-  rebuildEntityGrid();
+  rebuildEntityGrid(snapshot);
 }
 }  // namespace
 
@@ -226,9 +225,8 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-  domus.handleSerial();
-  domus.tick(now);
-  updateHomeStatus(now);
+  const DomusSnapshot snapshot = domus.snapshot();
+  updateHomeStatus(now, snapshot);
   lv_tick_inc(now - lastLvTick);
   lastLvTick = now;
   lv_timer_handler();
