@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-// Common ESP32-2432S028R CYD mapping. Verify against the exact PCB revision.
+// User-confirmed PCB marking: ESP32-2432S028. These common CYD pins remain assumptions until electrically verified.
 namespace board {
 constexpr int kTftBacklight = 21;
 constexpr int kTouchSck = 25;
