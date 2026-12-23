@@ -18,7 +18,8 @@ lv_disp_drv_t displayDriver;
 lv_indev_drv_t inputDriver;
 lv_obj_t* statusLabel = nullptr;
 lv_obj_t* footerLabel = nullptr;
-uint32_t lastLvTick = 0, lastTouchLogMs = 0, lastUiUpdateMs = 0;
+lv_obj_t* entityGrid = nullptr;
+uint32_t lastLvTick = 0, lastTouchLogMs = 0, lastUiUpdateMs = 0, lastEntityRevision = UINT32_MAX;
 
 int mapClamped(int value, int inMin, int inMax, int outMax) {
   if (inMin == inMax) return 0;
@@ -28,11 +29,9 @@ int mapClamped(int value, int inMin, int inMax, int outMax) {
 void flushDisplay(lv_disp_drv_t* driver, const lv_area_t* area, lv_color_t* colors) {
   const uint32_t width = static_cast<uint32_t>(area->x2 - area->x1 + 1);
   const uint32_t height = static_cast<uint32_t>(area->y2 - area->y1 + 1);
-  tft.startWrite();
-  tft.setAddrWindow(area->x1, area->y1, width, height);
+  tft.startWrite(); tft.setAddrWindow(area->x1, area->y1, width, height);
   tft.pushColors(reinterpret_cast<uint16_t*>(&colors->full), width * height, true);
-  tft.endWrite();
-  lv_disp_flush_ready(driver);
+  tft.endWrite(); lv_disp_flush_ready(driver);
 }
 
 void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
@@ -49,8 +48,7 @@ void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
   }
   if (board::kTouchInvertX) x = board::kScreenWidth - 1 - x;
   if (board::kTouchInvertY) y = board::kScreenHeight - 1 - y;
-  x = constrain(x, 0, board::kScreenWidth - 1);
-  y = constrain(y, 0, board::kScreenHeight - 1);
+  x = constrain(x, 0, board::kScreenWidth - 1); y = constrain(y, 0, board::kScreenHeight - 1);
 #if DOMUS_PANEL_TOUCH_DIAGNOSTICS
   const uint32_t now = millis();
   if (now - lastTouchLogMs >= 250) {
@@ -61,22 +59,70 @@ void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
   data->point.x = x; data->point.y = y; data->state = LV_INDEV_STATE_PR;
 }
 
+void onEntityClicked(lv_event_t* event) {
+  const uint8_t index = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(event)));
+  domus.commandEntity(index);
+}
+
+void rebuildEntityGrid() {
+  if (!entityGrid || lastEntityRevision == domus.entityRevision()) return;
+  lastEntityRevision = domus.entityRevision();
+  lv_obj_clean(entityGrid);
+  if (domus.panelEntityCount() == 0) {
+    lv_obj_t* empty = lv_label_create(entityGrid);
+    lv_label_set_text(empty, "Nessuna luce o presa trovata");
+    lv_obj_set_style_text_color(empty, lv_color_white(), 0);
+    return;
+  }
+
+  for (uint8_t i = 0; i < domus.panelEntityCount(); ++i) {
+    const PanelEntity* entity = domus.panelEntity(i);
+    if (!entity) continue;
+    lv_obj_t* card = lv_btn_create(entityGrid);
+    lv_obj_set_size(card, 102, 94);
+    const bool canControl = entity->available && entity->writable;
+    const bool isOn = entity->state.equalsIgnoreCase("ON") || entity->state.equalsIgnoreCase("on") ||
+                      entity->state.equalsIgnoreCase("true");
+    const lv_color_t color = isOn ? lv_palette_main(LV_PALETTE_GREEN) : lv_palette_main(LV_PALETTE_BLUE);
+    lv_obj_set_style_bg_color(card, color, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(card, canControl ? LV_OPA_30 : LV_OPA_10, LV_PART_MAIN);
+    lv_obj_set_style_border_width(card, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_color(card, color, LV_PART_MAIN);
+    lv_obj_set_style_radius(card, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(card, 7, LV_PART_MAIN);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t* name = lv_label_create(card);
+    lv_label_set_text(name, entity->name.c_str());
+    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(name, 88);
+    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(name, lv_color_white(), 0);
+    lv_obj_t* state = lv_label_create(card);
+    String detail = entity->state;
+    if (detail.length() > 12) detail = detail.substring(0, 12);
+    lv_label_set_text(state, detail.c_str());
+    lv_obj_set_style_text_color(state, lv_color_white(), 0);
+    if (canControl) lv_obj_add_event_cb(card, onEntityClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+    else lv_obj_add_state(card, LV_STATE_DISABLED);
+  }
+}
+
 void makeActionCard(lv_obj_t* parent, const char* title, const char* subtitle,
                     const char* symbol, lv_color_t color) {
-  lv_obj_t* card = lv_btn_create(parent);
-  lv_obj_set_size(card, 104, 104);
-  lv_obj_set_style_bg_color(card, color, LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(card, LV_OPA_20, LV_PART_MAIN);
-  lv_obj_set_style_border_width(card, 1, LV_PART_MAIN);
-  lv_obj_set_style_border_color(card, color, LV_PART_MAIN);
-  lv_obj_set_style_radius(card, 14, LV_PART_MAIN);
-  lv_obj_set_style_pad_all(card, 9, LV_PART_MAIN);
+  lv_obj_t* card = lv_obj_create(parent);
+  lv_obj_set_size(card, 102, 94);
+  lv_obj_set_style_bg_color(card, color, 0);
+  lv_obj_set_style_bg_opa(card, LV_OPA_20, 0);
+  lv_obj_set_style_border_width(card, 1, 0);
+  lv_obj_set_style_border_color(card, color, 0);
+  lv_obj_set_style_radius(card, 12, 0);
   lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t* icon = lv_label_create(card);
   lv_label_set_text(icon, symbol);
   lv_obj_set_style_text_color(icon, color, 0);
-  lv_obj_set_style_text_font(icon, &lv_font_montserrat_16, 0);
   lv_obj_t* heading = lv_label_create(card);
   lv_label_set_text(heading, title);
   lv_obj_set_style_text_color(heading, lv_color_white(), 0);
@@ -91,14 +137,13 @@ void createHomeScreen() {
   lv_obj_set_style_bg_color(screen, lv_color_hex(0x101827), 0);
   lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
   lv_obj_set_style_pad_all(screen, 12, 0);
-  lv_obj_set_style_pad_row(screen, 10, 0);
+  lv_obj_set_style_pad_row(screen, 8, 0);
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
 
   lv_obj_t* header = lv_obj_create(screen);
   lv_obj_set_width(header, LV_PCT(100)); lv_obj_set_height(header, 42);
   lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(header, 0, 0);
-  lv_obj_set_style_pad_all(header, 0, 0);
+  lv_obj_set_style_border_width(header, 0, 0); lv_obj_set_style_pad_all(header, 0, 0);
   lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t* brand = lv_label_create(header);
@@ -110,22 +155,20 @@ void createHomeScreen() {
   lv_obj_set_style_text_color(statusLabel, lv_palette_main(LV_PALETTE_ORANGE), 0);
 
   lv_obj_t* welcome = lv_label_create(screen);
-  lv_label_set_text(welcome, "Controllo rapido");
+  lv_label_set_text(welcome, "Luci e prese");
   lv_obj_set_style_text_color(welcome, lv_color_white(), 0);
   lv_obj_set_style_text_font(welcome, &lv_font_montserrat_16, 0);
 
-  lv_obj_t* grid = lv_obj_create(screen);
-  lv_obj_set_width(grid, LV_PCT(100)); lv_obj_set_flex_grow(grid, 1);
-  lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(grid, 0, 0);
-  lv_obj_set_style_pad_all(grid, 0, 0);
-  lv_obj_set_style_pad_row(grid, 10, 0); lv_obj_set_style_pad_column(grid, 8, 0);
-  lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-  lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  makeActionCard(grid, "Luci", "Stanze e gruppi", "L", lv_palette_main(LV_PALETTE_AMBER));
-  makeActionCard(grid, "Clima", "Temperatura", LV_SYMBOL_HOME, lv_palette_main(LV_PALETTE_CYAN));
-  makeActionCard(grid, "Prese", "Accensione", LV_SYMBOL_POWER, lv_palette_main(LV_PALETTE_GREEN));
-  makeActionCard(grid, "Scene", "Casa e notte", LV_SYMBOL_SETTINGS, lv_palette_main(LV_PALETTE_DEEP_PURPLE));
+  entityGrid = lv_obj_create(screen);
+  lv_obj_set_width(entityGrid, LV_PCT(100)); lv_obj_set_flex_grow(entityGrid, 1);
+  lv_obj_set_style_bg_opa(entityGrid, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(entityGrid, 0, 0);
+  lv_obj_set_style_pad_all(entityGrid, 0, 0);
+  lv_obj_set_style_pad_row(entityGrid, 8, 0); lv_obj_set_style_pad_column(entityGrid, 8, 0);
+  lv_obj_set_flex_flow(entityGrid, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_flex_align(entityGrid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  makeActionCard(entityGrid, "Clima", "In sviluppo", LV_SYMBOL_HOME, lv_palette_main(LV_PALETTE_CYAN));
+  makeActionCard(entityGrid, "Scene", "In sviluppo", LV_SYMBOL_SETTINGS, lv_palette_main(LV_PALETTE_DEEP_PURPLE));
 
   footerLabel = lv_label_create(screen);
   lv_label_set_text(footerLabel, "Configura il pannello via USB seriale");
@@ -165,6 +208,7 @@ void updateHomeStatus(uint32_t now) {
              domus.status(), domus.entityCount(), domus.availableCount());
     lv_label_set_text(footerLabel, text);
   }
+  rebuildEntityGrid();
 }
 }  // namespace
 
