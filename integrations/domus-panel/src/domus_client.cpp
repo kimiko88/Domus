@@ -327,7 +327,7 @@ bool DomusClient::executeCommand(uint8_t index) {
     setStatus("Attendi la conferma del comando precedente");
     return false;
   }
-  const PanelEntity* entity = panelEntity(index);
+  const PanelEntity* entity = index < panelEntityCount_ ? &panelEntities_[index] : nullptr;
   if (!online_ || !entity || !entity->available || !entity->writable ||
       (entity->domain != "light" && entity->domain != "switch")) {
     setStatus("Entità non disponibile o non autorizzata");
