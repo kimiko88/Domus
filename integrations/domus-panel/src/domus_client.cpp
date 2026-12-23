@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <time.h>
 
 namespace {
 constexpr uint32_t kWifiRetryMs = 15000;
@@ -379,6 +380,26 @@ void DomusClient::tick(uint32_t now) {
     loginRequired_ = true;
     connectWiFi(now);
     return;
+  }
+  // mbedTLS validates certificate validity dates; synchronize the ESP32 clock
+  // before the first TLS handshake instead of weakening certificate checks.
+  if (!timeSynced_) {
+    if (!timeSyncRequested_ || static_cast<int32_t>(now - nextTimeSyncMs_) >= 0) {
+      configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+      timeSyncRequested_ = true;
+      timeSyncStartMs_ = now;
+      nextTimeSyncMs_ = now + 60000;
+      setStatus("Sincronizzazione orologio NTP...");
+    }
+    const time_t currentTime = time(nullptr);
+    if (currentTime < 1735689600) {
+      if (static_cast<int32_t>(now - timeSyncStartMs_) >= 15000) {
+        setStatus("Ora non sincronizzata: TLS sospeso, verificare NTP");
+      }
+      return;
+    }
+    timeSynced_ = true;
+    setStatus("Orologio sincronizzato; avvio HTTPS");
   }
   if (loginRequired_ || token_.length() == 0) {
     online_ = false;
