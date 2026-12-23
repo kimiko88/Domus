@@ -135,8 +135,12 @@ void DomusClient::processSerialLine(const String& rawLine) {
   }
   const String key = line.substring(0, separator);
   const String value = line.substring(separator + 1);
-  if (key == "ssid") config_.wifiSsid = value;
-  else if (key == "wifi_password") config_.wifiPassword = value;
+  if (key == "ssid" || key == "wifi_password") {
+    if (key == "ssid") config_.wifiSsid = value;
+    else config_.wifiPassword = value;
+    WiFi.disconnect(false, false);
+    nextWifiAttemptMs_ = 0;
+  }
   else if (key == "server") config_.serverUrl = trimTrailingSlash(value);
   else if (key == "username") config_.username = value;
   else if (key == "password") config_.password = value;
