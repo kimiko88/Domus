@@ -16,6 +16,15 @@ String trimTrailingSlash(String value) {
   while (value.endsWith("/")) value.remove(value.length() - 1);
   return value;
 }
+
+String normalizedState(const String& stateJson) {
+  JsonDocument state;
+  if (deserializeJson(state, stateJson) == DeserializationError::Ok) {
+    if (state["state"].is<const char*>()) return state["state"].as<String>();
+    if (state["state"].is<bool>()) return state["state"].as<bool>() ? "ON" : "OFF";
+  }
+  return stateJson;
+}
 }  // namespace
 
 void DomusClient::begin() {
@@ -140,8 +149,7 @@ void DomusClient::processSerialLine(const String& rawLine) {
     else config_.wifiPassword = value;
     WiFi.disconnect(false, false);
     nextWifiAttemptMs_ = 0;
-  }
-  else if (key == "server") config_.serverUrl = trimTrailingSlash(value);
+  } else if (key == "server") config_.serverUrl = trimTrailingSlash(value);
   else if (key == "username") config_.username = value;
   else if (key == "password") config_.password = value;
   else if (key == "two_factor_code") config_.twoFactorCode = value;
@@ -184,7 +192,6 @@ void DomusClient::connectWiFi(uint32_t now) {
 bool DomusClient::login(uint32_t now) {
   if (static_cast<int32_t>(now - nextLoginMs_) < 0) return false;
   nextLoginMs_ = now + kLoginRetryMs;
-
   WiFiClientSecure tls;
   tls.setCACert(config_.caPem.c_str());
   HTTPClient http;
@@ -195,7 +202,6 @@ bool DomusClient::login(uint32_t now) {
   }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Domus-Auth-Mode", "bearer");
-
   JsonDocument request;
   request["username"] = config_.username;
   request["password"] = config_.password;
@@ -204,7 +210,6 @@ bool DomusClient::login(uint32_t now) {
   serializeJson(request, payload);
   const int code = http.POST(payload);
   payload = "";
-
   if (code != HTTP_CODE_OK) {
     const String response = code > 0 ? http.getString() : "";
     http.end();
@@ -220,7 +225,6 @@ bool DomusClient::login(uint32_t now) {
     token_ = "";
     return false;
   }
-
   JsonDocument response;
   const DeserializationError parseError = deserializeJson(response, http.getStream());
   http.end();
@@ -271,18 +275,92 @@ bool DomusClient::refreshEntities(uint32_t now) {
   }
 
   uint16_t total = 0, available = 0, writable = 0;
+  uint8_t panelCount = 0;
   for (JsonVariant item : response.as<JsonArray>()) {
     if (!item.is<JsonObject>()) continue;
     ++total;
-    if (item["available"].as<bool>()) ++available;
-    if (item["writable"].as<bool>()) ++writable;
+    const bool isAvailable = item["available"].as<bool>();
+    const bool isWritable = item["writable"].as<bool>();
+    if (isAvailable) ++available;
+    if (isWritable) ++writable;
+
+    const String domain = item["domain"] | "";
+    if ((domain != "light" && domain != "switch") || panelCount >= kMaxPanelEntities) continue;
+    PanelEntity& target = panelEntities_[panelCount++];
+    target.id = item["id"] | "";
+    target.name = item["name"] | target.id;
+    target.domain = domain;
+    target.state = normalizedState(item["state"] | "");
+    target.available = isAvailable;
+    target.writable = isWritable;
   }
   entityCount_ = total;
   availableCount_ = available;
   writableCount_ = writable;
+  panelEntityCount_ = panelCount;
+  ++entityRevision_;
   online_ = true;
-  setStatus("Online: " + String(total) + " entità, " + String(available) + " disponibili");
+  setStatus("Online: " + String(total) + " entità, " + String(panelCount) + " luci/prese");
   return true;
+}
+
+const PanelEntity* DomusClient::panelEntity(uint8_t index) const {
+  return index < panelEntityCount_ ? &panelEntities_[index] : nullptr;
+}
+
+bool DomusClient::commandEntity(uint8_t index) {
+  const PanelEntity* entity = panelEntity(index);
+  if (!online_ || !entity || !entity->available || !entity->writable ||
+      (entity->domain != "light" && entity->domain != "switch")) {
+    setStatus("Entità non disponibile o non autorizzata");
+    return false;
+  }
+
+  String service;
+  if (entity->state.equalsIgnoreCase("ON") || entity->state.equalsIgnoreCase("on") ||
+      entity->state.equalsIgnoreCase("true")) service = "turn_off";
+  else if (entity->state.equalsIgnoreCase("OFF") || entity->state.equalsIgnoreCase("off") ||
+           entity->state.equalsIgnoreCase("false")) service = "turn_on";
+  else {
+    setStatus("Stato non riconosciuto: comando annullato");
+    return false;
+  }
+
+  WiFiClientSecure tls;
+  tls.setCACert(config_.caPem.c_str());
+  HTTPClient http;
+  http.setTimeout(kHttpTimeoutMs);
+  const String url = config_.serverUrl + "/api/v1/entities/" + entity->id + "/command";
+  if (!http.begin(tls, url)) {
+    setStatus("Impossibile iniziare TLS/comando");
+    return false;
+  }
+  http.addHeader("Authorization", "Bearer " + token_);
+  http.addHeader("Content-Type", "application/json");
+  JsonDocument request;
+  request["service"] = service;
+  request["params"].to<JsonObject>();
+  String payload;
+  serializeJson(request, payload);
+  const int code = http.POST(payload);
+  http.end();
+
+  if (code == HTTP_CODE_ACCEPTED) {
+    setStatus("Comando " + service + " accettato; attendo lo stato aggiornato");
+    nextPollMs_ = 0;
+    return true;
+  }
+  if (code == HTTP_CODE_UNAUTHORIZED) {
+    token_ = "";
+    loginRequired_ = true;
+    online_ = false;
+    setStatus("Sessione scaduta: nuovo login");
+  } else if (code == HTTP_CODE_FORBIDDEN) {
+    setStatus("Domus ha negato il comando");
+  } else {
+    setStatus("Comando rifiutato (HTTP " + String(code) + ")");
+  }
+  return false;
 }
 
 void DomusClient::tick(uint32_t now) {
