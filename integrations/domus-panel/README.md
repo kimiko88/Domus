@@ -2,7 +2,7 @@
 
 Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the PCB. The reported single micro-USB connector matches the original ESP32-2432S028 configuration, normally using an ILI9341 TFT and XPT2046 resistive touch. This is a strong identification, not a substitute for checking the PCB revision/controller before the first flash.
 
-The firmware is still in the hardware-validation milestone. It starts a local demo UI and emits rate-limited raw/mapped touch coordinates over serial while the screen is touched. Network credentials and the Domus endpoint are not compiled into the firmware.
+The firmware starts a local demo dashboard, prints rate-limited touch diagnostics, provisions Wi-Fi and the Domus endpoint over USB serial, authenticates with a native Bearer session, and polls the entity collection. Actual device controls and touch calibration remain pending physical validation.
 
 ## Build and hardware validation
 
@@ -16,43 +16,86 @@ Upload only after verifying the exact board and serial port:
     pio run -t upload
     pio device monitor
 
-Serial monitor speed: **115200**. Touch diagnostics are currently enabled and print at most four coordinate samples per second. Touch raw values are diagnostic only; the calibration limits and axis transforms in `include/board_config.h` are placeholders until measured on the physical board.
+Serial monitor speed: **115200**. Touch diagnostics print at most four coordinate samples per second. Touch raw values are diagnostic only; calibration limits and axis transforms in `include/board_config.h` are placeholders until measured on the physical board.
 
-When calibrating, touch the four corners and note the `raw=(x,y,z)` values. Update raw min/max and swap/invert flags only after checking that the mapped `screen=(x,y)` values correspond to the same corners. The touch controller uses its own SPI pin group; do not assume the TFT SPI pins are shared.
+## Initial configuration over USB serial
+
+Connect the panel by USB, open the monitor at 115200 baud and enter one command per line:
+
+    ssid=YOUR_WIFI_SSID
+    wifi_password=YOUR_WIFI_PASSWORD
+    server=https://YOUR_DOMUS_HOST:8081
+    username=YOUR_PANEL_USER
+    password=YOUR_PANEL_PASSWORD
+
+Then provide the trusted CA certificate in PEM format:
+
+    ca_pem_begin
+    -----BEGIN CERTIFICATE-----
+    ...certificate body...
+    -----END CERTIFICATE-----
+
+    END_CA
+
+The CA must validate the certificate served by the HTTPS endpoint. Domus can use a generated self-signed certificate; in that case, provide that exact certificate as the trust anchor. Do not use an arbitrary certificate or disable TLS verification. The endpoint must use HTTPS; plain HTTP is rejected by the client configuration check.
+
+If the account has 2FA enabled, the first login reports that a second factor is required. Enter a fresh code:
+
+    two_factor_code=123456
+
+The code is cleared from persistent configuration after a successful login. If it expires before login succeeds, enter a fresh one. Other commands:
+
+- `status`: prints whether settings are present, never their secret values.
+- `help`: prints setup instructions.
+- `clear`: erases panel settings from NVS and restarts.
+
+Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Preferences. This is persistent device storage, **not a hardware-backed secure element**. Use a dedicated Domus account with least privilege. Configure only over a trusted, physically connected USB serial session; do not leave a serial console exposed.
+
+## Current network behavior
+
+- Wi-Fi reconnect attempts are rate-limited.
+- Login uses `POST /api/v1/auth/login` with `X-Domus-Auth-Mode: bearer`.
+- API calls use `Authorization: Bearer <token>`.
+- The entity list is polled every 30 seconds.
+- HTTP 202 from a command endpoint would mean accepted, not proof of a physical state change; command controls are not yet enabled.
+- HTTP 401 clears the in-memory token and triggers a new login.
+- TLS verification is enabled with the configured CA certificate.
 
 ## Verified Domus API contract
 
 - `POST /api/v1/auth/login` accepts username, password and optional `two_factor_code`.
 - Native clients must send `X-Domus-Auth-Mode: bearer` to receive the session token in the JSON response.
-- Authenticated requests send `Authorization: Bearer <token>`.
 - `GET /api/v1/entities` supports `domain`, `area_id`, `device_id` and `writable` filters.
 - `GET /api/v1/entities/{id}` returns an entity.
 - `POST /api/v1/entities/{id}/command` accepts `{"service":"…","params":{…}}`.
 - Commands return HTTP 202 (accepted), not proof that the physical device changed state.
+- Entity JSON fields include id, entity_key, domain, name, writable, state, attributes and available. The current backend model encodes state and attributes as JSON strings.
 
-Entity JSON fields include id, entity_key, domain, name, writable, state, attributes and available. The current backend model encodes state and attributes as JSON strings.
+## Security and limitations
 
-## Security
-
-- HTTPS only; never disable certificate validation in production.
+- HTTPS only; certificate validation is mandatory.
 - Never put a session token in a URL or log credentials/tokens.
 - Do not store plaintext passwords in source control.
-- Restrict the panel account to the required rooms and entities.
+- Restrict the panel account to required rooms and entities.
 - Treat 401 as a revoked/expired session and 403 as an authorization failure.
-- Keep the panel UI's displayed state tied to the latest server response; a 202 command response is not a state update.
+- NVS is not equivalent to a secure element; physical access to the board may expose stored material.
+- The initial serial provisioning is intended for trusted USB access, not remote setup.
+- Network calls are synchronous with bounded HTTP timeouts; the LVGL interface can pause briefly during connect/login/poll operations. A later iteration should move networking to a FreeRTOS task after heap/stack profiling on the actual board.
 
 ## Status
 
 - [x] PlatformIO project structure
 - [x] LVGL display driver scaffold
-- [x] Touch input scaffold
+- [x] Touch input scaffold and serial diagnostics
 - [x] Demo home screen
-- [x] Identify likely original micro-USB ESP32-2432S028 / ILI9341 variant
-- [x] Add rate-limited serial touch diagnostics
-- [x] Correct touch-axis mapping when XY swap is enabled
-- [ ] Verify display output and calibrate touch on the physical board
-- [ ] Wi-Fi provisioning and secure credential storage
-- [ ] HTTPS certificate validation and native login
-- [ ] Entity parsing and control
+- [x] Serial provisioning and NVS persistence
+- [x] Wi-Fi reconnect loop
+- [x] HTTPS CA validation (no insecure fallback)
+- [x] Native Bearer login with optional 2FA code
+- [x] REST entity polling and online counters
+- [ ] Verify display output and calibrate touch on physical board
+- [ ] Build and test on the target ESP32 board
+- [ ] Move network I/O off the LVGL loop after profiling
+- [ ] Entity selection and actual controls with command confirmation
 - [ ] WebSocket synchronization
 - [ ] Per-panel pairing, revocation and OTA
