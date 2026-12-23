@@ -5,6 +5,10 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <time.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 
 namespace {
 constexpr uint32_t kWifiRetryMs = 15000;
@@ -29,12 +33,24 @@ String normalizedState(const String& stateJson) {
 }  // namespace
 
 void DomusClient::begin() {
+  snapshotMutex_ = xSemaphoreCreateMutex();
+  commandQueue_ = xQueueCreate(kCommandQueueLength, sizeof(uint8_t));
+  if (!snapshotMutex_ || !commandQueue_) {
+    Serial.println("Domus Panel: impossibile creare mutex/coda FreeRTOS");
+    return;
+  }
   preferences_.begin("domus-panel", false);
   loadConfig();
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);
   printHelp();
-  setStatus(configured() ? "Configurato: connessione Wi-Fi..." : "Configura da seriale");
+  setStatus(configured() ? "Configurato: avvio task rete..." : "Configura da seriale");
+  publishSnapshot();
+  // TLS/HTTP needs a generous stack. Pin network I/O to core 0; LVGL stays on loopTask.
+  const BaseType_t created = xTaskCreatePinnedToCore(
+      networkTaskEntry, "domus-net", 16384, this, 1, &networkTask_, 0);
+  if (created != pdPASS) {
+    setStatus("Errore: impossibile avviare il task di rete");
+    publishSnapshot();
+  }
 }
 
 void DomusClient::loadConfig() {
@@ -310,7 +326,7 @@ const PanelEntity* DomusClient::panelEntity(uint8_t index) const {
   return index < panelEntityCount_ ? &panelEntities_[index] : nullptr;
 }
 
-bool DomusClient::commandEntity(uint8_t index) {
+bool DomusClient::executeCommand(uint8_t index) {
   if (pendingEntityId_.length() > 0) {
     setStatus("Attendi la conferma del comando precedente");
     return false;
@@ -439,5 +455,64 @@ void DomusClient::tick(uint32_t now) {
   if (static_cast<int32_t>(now - nextPollMs_) >= 0) {
     nextPollMs_ = now + kPollIntervalMs;
     if (!refreshEntities(now)) online_ = false;
+  }
+}
+
+DomusSnapshot DomusClient::snapshot() const {
+  DomusSnapshot copy;
+  if (!snapshotMutex_) return copy;
+  if (xSemaphoreTake(snapshotMutex_, pdMS_TO_TICKS(20)) == pdTRUE) {
+    copy = snapshot_;
+    xSemaphoreGive(snapshotMutex_);
+  }
+  return copy;
+}
+
+void DomusClient::publishSnapshot() {
+  if (!snapshotMutex_) return;
+  DomusSnapshot next;
+  next.status = statusText_;
+  next.online = online_;
+  next.wifiConnected = WiFi.isConnected();
+  next.entityCount = entityCount_;
+  next.availableCount = availableCount_;
+  next.writableCount = writableCount_;
+  next.panelEntityCount = panelEntityCount_;
+  next.entityRevision = entityRevision_;
+  for (uint8_t i = 0; i < panelEntityCount_ && i < kMaxPanelEntities; ++i) {
+    next.panelEntities[i] = panelEntities_[i];
+  }
+  if (xSemaphoreTake(snapshotMutex_, pdMS_TO_TICKS(100)) == pdTRUE) {
+    snapshot_ = next;
+    xSemaphoreGive(snapshotMutex_);
+  }
+}
+
+bool DomusClient::commandEntity(uint8_t index) {
+  if (!commandQueue_ || index >= kMaxPanelEntities) return false;
+  return xQueueSend(commandQueue_, &index, 0) == pdTRUE;
+}
+
+void DomusClient::processQueuedCommands() {
+  uint8_t index = 0;
+  // Execute at most one command per pass; never block the UI task.
+  if (commandQueue_ && xQueueReceive(commandQueue_, &index, 0) == pdTRUE) {
+    executeCommand(index);
+  }
+}
+
+void DomusClient::networkTaskEntry(void* context) {
+  static_cast<DomusClient*>(context)->networkTaskLoop();
+}
+
+void DomusClient::networkTaskLoop() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  for (;;) {
+    handleSerial();
+    processQueuedCommands();
+    tick(millis());
+    publishSnapshot();
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
