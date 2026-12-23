@@ -322,10 +322,6 @@ bool DomusClient::refreshEntities(uint32_t now) {
   return true;
 }
 
-const PanelEntity* DomusClient::panelEntity(uint8_t index) const {
-  return index < panelEntityCount_ ? &panelEntities_[index] : nullptr;
-}
-
 bool DomusClient::executeCommand(uint8_t index) {
   if (pendingEntityId_.length() > 0) {
     setStatus("Attendi la conferma del comando precedente");
