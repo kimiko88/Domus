@@ -58,7 +58,7 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - Login uses `POST /api/v1/auth/login` with `X-Domus-Auth-Mode: bearer`.
 - API calls use `Authorization: Bearer <token>`.
 - The entity list is polled every 30 seconds.
-- HTTP 202 from a command endpoint would mean accepted, not proof of a physical state change; command controls are not yet enabled.
+- Light/switch controls send a command and treat HTTP 202 only as acceptance; the UI waits for a subsequent entity poll to confirm the requested state.
 - HTTP 401 clears the in-memory token and triggers a new login.
 - TLS chain and hostname validation are enabled with the configured CA certificate.
 
