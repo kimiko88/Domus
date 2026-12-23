@@ -1,0 +1,302 @@
+#include "domus_client.h"
+
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+
+namespace {
+constexpr uint32_t kWifiRetryMs = 15000;
+constexpr uint32_t kPollIntervalMs = 30000;
+constexpr uint32_t kLoginRetryMs = 10000;
+constexpr uint16_t kHttpTimeoutMs = 7000;
+constexpr size_t kMaxSerialLine = 4096;
+
+String trimTrailingSlash(String value) {
+  while (value.endsWith("/")) value.remove(value.length() - 1);
+  return value;
+}
+}  // namespace
+
+void DomusClient::begin() {
+  preferences_.begin("domus-panel", false);
+  loadConfig();
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  printHelp();
+  setStatus(configured() ? "Configurato: connessione Wi-Fi..." : "Configura da seriale");
+}
+
+void DomusClient::loadConfig() {
+  config_.wifiSsid = preferences_.getString("ssid", "");
+  config_.wifiPassword = preferences_.getString("wifipass", "");
+  config_.serverUrl = trimTrailingSlash(preferences_.getString("server", ""));
+  config_.username = preferences_.getString("username", "");
+  config_.password = preferences_.getString("password", "");
+  config_.caPem = preferences_.getString("ca", "");
+  config_.twoFactorCode = preferences_.getString("totp", "");
+}
+
+void DomusClient::saveConfig() {
+  preferences_.putString("ssid", config_.wifiSsid);
+  preferences_.putString("wifipass", config_.wifiPassword);
+  preferences_.putString("server", config_.serverUrl);
+  preferences_.putString("username", config_.username);
+  preferences_.putString("password", config_.password);
+  preferences_.putString("ca", config_.caPem);
+  preferences_.putString("totp", config_.twoFactorCode);
+}
+
+bool DomusClient::configured() const {
+  return config_.wifiSsid.length() > 0 &&
+         config_.serverUrl.startsWith("https://") &&
+         config_.username.length() > 0 &&
+         config_.password.length() > 0 &&
+         config_.caPem.indexOf("-----BEGIN CERTIFICATE-----") >= 0 &&
+         config_.caPem.indexOf("-----END CERTIFICATE-----") >= 0;
+}
+
+void DomusClient::setStatus(const String& value) {
+  statusText_ = value;
+  Serial.print("Domus Panel: ");
+  Serial.println(value);
+}
+
+void DomusClient::printHelp() {
+  Serial.println();
+  Serial.println("Configurazione iniziale (monitor seriale 115200 baud).");
+  Serial.println("Un comando per riga, formato chiave=valore:");
+  Serial.println("  ssid=NOME_RETE");
+  Serial.println("  wifi_password=PASSWORD_WIFI");
+  Serial.println("  server=https://indirizzo-hub:8081");
+  Serial.println("  username=UTENTE_DOMUS");
+  Serial.println("  password=PASSWORD_DOMUS");
+  Serial.println("  two_factor_code=CODICE_TOTP   (solo se richiesto)");
+  Serial.println("  ca_pem_begin                  (poi incollare il PEM, terminare con END_CA)");
+  Serial.println("  status | help | clear");
+  Serial.println("I valori segreti non vengono ristampati. CA PEM: certificato CA attendibile dell'hub.");
+  Serial.println();
+}
+
+void DomusClient::processSerialLine(const String& rawLine) {
+  String line = rawLine;
+  line.trim();
+  if (line.length() == 0) return;
+
+  if (collectingCA_) {
+    if (line == "END_CA") {
+      collectingCA_ = false;
+      config_.caPem = caInput_;
+      caInput_ = "";
+      saveConfig();
+      setStatus("Certificato CA salvato");
+      return;
+    }
+    if (caInput_.length() + line.length() + 2 > 3500) {
+      collectingCA_ = false;
+      caInput_ = "";
+      setStatus("CA troppo lungo: configurazione annullata");
+      return;
+    }
+    caInput_ += line;
+    caInput_ += "\n";
+    return;
+  }
+
+  if (line == "help") { printHelp(); return; }
+  if (line == "status") {
+    Serial.printf("Wi-Fi=%s, endpoint=%s, CA=%s, utente=%s\n",
+                  WiFi.isConnected() ? "connesso" : "non connesso",
+                  config_.serverUrl.length() ? "configurato" : "assente",
+                  config_.caPem.length() ? "configurato" : "assente",
+                  config_.username.length() ? "configurato" : "assente");
+    Serial.println("Password e token non vengono mostrati.");
+    return;
+  }
+  if (line == "clear") {
+    preferences_.clear();
+    token_ = "";
+    setStatus("Configurazione cancellata; riavvio");
+    delay(250);
+    ESP.restart();
+    return;
+  }
+  if (line == "ca_pem_begin") {
+    collectingCA_ = true;
+    caInput_ = "";
+    Serial.println("Incolla il certificato PEM. Termina con una riga contenente END_CA.");
+    return;
+  }
+
+  const int separator = line.indexOf('=');
+  if (separator <= 0) {
+    Serial.println("Comando non riconosciuto. Digita help.");
+    return;
+  }
+  const String key = line.substring(0, separator);
+  const String value = line.substring(separator + 1);
+  if (key == "ssid") config_.wifiSsid = value;
+  else if (key == "wifi_password") config_.wifiPassword = value;
+  else if (key == "server") config_.serverUrl = trimTrailingSlash(value);
+  else if (key == "username") config_.username = value;
+  else if (key == "password") config_.password = value;
+  else if (key == "two_factor_code") config_.twoFactorCode = value;
+  else {
+    Serial.println("Chiave non riconosciuta. Digita help.");
+    return;
+  }
+  saveConfig();
+  token_ = "";
+  loginRequired_ = true;
+  online_ = false;
+  setStatus("Impostazione salvata");
+}
+
+void DomusClient::handleSerial() {
+  while (Serial.available() > 0) {
+    const char ch = static_cast<char>(Serial.read());
+    if (ch == '\r') continue;
+    if (ch == '\n') {
+      processSerialLine(serialLine_);
+      serialLine_ = "";
+      continue;
+    }
+    if (serialLine_.length() < kMaxSerialLine) serialLine_ += ch;
+    else {
+      serialLine_ = "";
+      Serial.println("Riga troppo lunga, ignorata.");
+    }
+  }
+}
+
+void DomusClient::connectWiFi(uint32_t now) {
+  if (WiFi.isConnected() || static_cast<int32_t>(now - nextWifiAttemptMs_) < 0) return;
+  nextWifiAttemptMs_ = now + kWifiRetryMs;
+  setStatus("Connessione Wi-Fi...");
+  WiFi.disconnect(false, false);
+  WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
+}
+
+bool DomusClient::login(uint32_t now) {
+  if (static_cast<int32_t>(now - nextLoginMs_) < 0) return false;
+  nextLoginMs_ = now + kLoginRetryMs;
+
+  WiFiClientSecure tls;
+  tls.setCACert(config_.caPem.c_str());
+  HTTPClient http;
+  http.setTimeout(kHttpTimeoutMs);
+  if (!http.begin(tls, config_.serverUrl + "/api/v1/auth/login")) {
+    setStatus("Impossibile iniziare TLS/login");
+    return false;
+  }
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Domus-Auth-Mode", "bearer");
+
+  JsonDocument request;
+  request["username"] = config_.username;
+  request["password"] = config_.password;
+  if (config_.twoFactorCode.length()) request["two_factor_code"] = config_.twoFactorCode;
+  String payload;
+  serializeJson(request, payload);
+  const int code = http.POST(payload);
+  payload = "";
+
+  if (code != HTTP_CODE_OK) {
+    const String response = code > 0 ? http.getString() : "";
+    http.end();
+    if (code == HTTP_CODE_ACCEPTED && response.indexOf("requires_2fa") >= 0) {
+      setStatus("2FA richiesta: imposta two_factor_code da seriale");
+    } else if (code == HTTP_CODE_UNAUTHORIZED) {
+      setStatus("Credenziali o codice 2FA non validi");
+    } else if (code == HTTP_CODE_FORBIDDEN) {
+      setStatus("Accesso negato: account disabilitato o IP bloccato");
+    } else {
+      setStatus("Login fallito (HTTP " + String(code) + ")");
+    }
+    token_ = "";
+    return false;
+  }
+
+  JsonDocument response;
+  const DeserializationError parseError = deserializeJson(response, http.getStream());
+  http.end();
+  if (parseError || !response["token"].is<const char*>()) {
+    setStatus("Risposta login non valida o token assente");
+    return false;
+  }
+  token_ = response["token"].as<String>();
+  config_.twoFactorCode = "";
+  preferences_.remove("totp");
+  loginRequired_ = false;
+  setStatus("Autenticato; sincronizzazione entità...");
+  return token_.length() > 0;
+}
+
+bool DomusClient::refreshEntities(uint32_t now) {
+  (void)now;
+  WiFiClientSecure tls;
+  tls.setCACert(config_.caPem.c_str());
+  HTTPClient http;
+  http.setTimeout(kHttpTimeoutMs);
+  if (!http.begin(tls, config_.serverUrl + "/api/v1/entities")) {
+    setStatus("Impossibile iniziare TLS/entità");
+    return false;
+  }
+  http.addHeader("Authorization", "Bearer " + token_);
+  const int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    http.end();
+    if (code == HTTP_CODE_UNAUTHORIZED) {
+      token_ = "";
+      loginRequired_ = true;
+      setStatus("Sessione scaduta: nuovo login");
+    } else if (code == HTTP_CODE_FORBIDDEN) {
+      setStatus("Account senza permesso di lettura entità");
+    } else {
+      setStatus("Lettura entità fallita (HTTP " + String(code) + ")");
+    }
+    return false;
+  }
+
+  JsonDocument response;
+  const DeserializationError parseError = deserializeJson(response, http.getStream());
+  http.end();
+  if (parseError || !response.is<JsonArray>()) {
+    setStatus("Formato elenco entità non valido");
+    return false;
+  }
+
+  uint16_t total = 0, available = 0, writable = 0;
+  for (JsonVariant item : response.as<JsonArray>()) {
+    if (!item.is<JsonObject>()) continue;
+    ++total;
+    if (item["available"].as<bool>()) ++available;
+    if (item["writable"].as<bool>()) ++writable;
+  }
+  entityCount_ = total;
+  availableCount_ = available;
+  writableCount_ = writable;
+  online_ = true;
+  setStatus("Online: " + String(total) + " entità, " + String(available) + " disponibili");
+  return true;
+}
+
+void DomusClient::tick(uint32_t now) {
+  if (!configured()) { online_ = false; return; }
+  if (!WiFi.isConnected()) {
+    online_ = false;
+    token_ = "";
+    loginRequired_ = true;
+    connectWiFi(now);
+    return;
+  }
+  if (loginRequired_ || token_.length() == 0) {
+    online_ = false;
+    if (login(now)) nextPollMs_ = 0;
+    return;
+  }
+  if (static_cast<int32_t>(now - nextPollMs_) >= 0) {
+    nextPollMs_ = now + kPollIntervalMs;
+    if (!refreshEntities(now)) online_ = false;
+  }
+}
