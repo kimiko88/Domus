@@ -1,17 +1,17 @@
 # ESP32-2432S028 hardware validation
 
-The user's PCB is marked **ESP32-2432S028**. It belongs to the 2.8-inch CYD family, but the firmware must not infer every electrical detail from the family name alone. Some listings and revisions append an R suffix or use different component/pin variants.
+The user's PCB is marked **ESP32-2432S028**. This identifies the board family, but not necessarily the PCB revision or display controller. Published revision notes report ILI9341 on earlier revisions and ST7789 on some later revisions. Do not flash a firmware image with a guessed TFT driver.
 
 Before flashing:
-1. Read the full PCB model and revision printed on the board.
-2. Confirm the TFT controller (the common target uses ILI9341).
-3. Confirm the touch controller (the common target uses XPT2046).
+1. Inspect the front and back of the PCB and record any revision marking.
+2. Identify the TFT controller from the PCB revision/schematic or controller marking (ILI9341 vs ST7789).
+3. Confirm the touch controller (the common design uses XPT2046).
 4. Confirm display and touch SPI pin assignments.
 5. Confirm backlight pin and active polarity.
-6. Confirm USB-UART chip and serial port.
+6. Confirm USB connector(s) and serial port.
 7. Confirm whether the module has PSRAM; do not assume it is present.
 
-Initial common CYD pin assumptions (must be checked against this exact PCB):
+Common ESP32-2432S028 schematic pin assumptions:
 - TFT: SCLK 14, MISO 12, MOSI 13, CS 15, DC 2, backlight 21.
 - Touch: SCLK 25, MISO 39, MOSI 32, CS 33, IRQ 36.
 
