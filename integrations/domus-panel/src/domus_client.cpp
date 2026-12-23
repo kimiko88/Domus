@@ -388,12 +388,14 @@ void DomusClient::tick(uint32_t now) {
       configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
       timeSyncRequested_ = true;
       timeSyncStartMs_ = now;
+      timeSyncWarned_ = false;
       nextTimeSyncMs_ = now + 60000;
       setStatus("Sincronizzazione orologio NTP...");
     }
     const time_t currentTime = time(nullptr);
     if (currentTime < 1735689600) {
-      if (static_cast<int32_t>(now - timeSyncStartMs_) >= 15000) {
+      if (!timeSyncWarned_ && static_cast<int32_t>(now - timeSyncStartMs_) >= 15000) {
+        timeSyncWarned_ = true;
         setStatus("Ora non sincronizzata: TLS sospeso, verificare NTP");
       }
       return;
