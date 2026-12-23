@@ -1,6 +1,10 @@
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 
 struct PanelEntity {
   String id;
@@ -11,23 +15,29 @@ struct PanelEntity {
   bool writable = false;
 };
 
+struct DomusSnapshot {
+  String status = "Avvio pannello...";
+  bool online = false;
+  bool wifiConnected = false;
+  uint16_t entityCount = 0;
+  uint16_t availableCount = 0;
+  uint16_t writableCount = 0;
+  uint8_t panelEntityCount = 0;
+  uint32_t entityRevision = 0;
+  PanelEntity panelEntities[12];
+};
+
 class DomusClient {
  public:
   void begin();
-  void tick(uint32_t now);
-  void handleSerial();
-  const char* status() const { return statusText_.c_str(); }
-  bool online() const { return online_; }
-  uint16_t entityCount() const { return entityCount_; }
-  uint16_t availableCount() const { return availableCount_; }
-  uint16_t writableCount() const { return writableCount_; }
-  uint8_t panelEntityCount() const { return panelEntityCount_; }
-  uint32_t entityRevision() const { return entityRevision_; }
-  const PanelEntity* panelEntity(uint8_t index) const;
+  // Thread-safe, immutable-by-convention copy for the LVGL task.
+  DomusSnapshot snapshot() const;
+  // Enqueues a request; all Wi-Fi/TLS/HTTP work stays in the network task.
   bool commandEntity(uint8_t index);
 
  private:
   static constexpr uint8_t kMaxPanelEntities = 12;
+  static constexpr uint8_t kCommandQueueLength = 4;
   struct Config {
     String wifiSsid, wifiPassword, serverUrl, username, password, caPem, twoFactorCode;
   } config_;
@@ -54,6 +64,16 @@ class DomusClient {
   uint32_t timeSyncStartMs_ = 0;
   uint32_t nextTimeSyncMs_ = 0;
 
+  // snapshot_ is written only by the network task and copied under this mutex.
+  DomusSnapshot snapshot_;
+  mutable SemaphoreHandle_t snapshotMutex_ = nullptr;
+  QueueHandle_t commandQueue_ = nullptr;
+  TaskHandle_t networkTask_ = nullptr;
+
+  static void networkTaskEntry(void* context);
+  void networkTaskLoop();
+  void publishSnapshot();
+  void handleSerial();
   void loadConfig();
   void saveConfig();
   void printHelp();
@@ -62,5 +82,8 @@ class DomusClient {
   void connectWiFi(uint32_t now);
   bool login(uint32_t now);
   bool refreshEntities(uint32_t now);
+  bool executeCommand(uint8_t index);
+  void processQueuedCommands();
+  void tick(uint32_t now);
   void setStatus(const String& value);
 };
