@@ -1,6 +1,6 @@
 # Domus Panel — ESP32 CYD
 
-Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the PCB. The reported single micro-USB connector matches the original ESP32-2432S028 configuration, normally using an ILI9341 TFT and XPT2046 resistive touch. This is a strong identification, not a substitute for checking the PCB revision/controller before the first flash.
+Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the PCB. The reported single micro-USB connector matches the original ESP32-2432S028 configuration, normally using an ILI9341 TFT and XPT2046 resistive touch. This is a strong identification, not a substitute for checking the PCB revision/controller.
 
 The firmware starts a local demo dashboard, prints rate-limited touch diagnostics, provisions Wi-Fi and the Domus endpoint over USB serial, authenticates with a native Bearer session, and polls the entity collection. Actual device controls and touch calibration remain pending physical validation.
 
@@ -28,7 +28,7 @@ Connect the panel by USB, open the monitor at 115200 baud and enter one command 
     username=YOUR_PANEL_USER
     password=YOUR_PANEL_PASSWORD
 
-Then provide the trusted CA certificate in PEM format:
+Then provide the trusted **CA certificate** in PEM format:
 
     ca_pem_begin
     -----BEGIN CERTIFICATE-----
@@ -37,7 +37,7 @@ Then provide the trusted CA certificate in PEM format:
 
     END_CA
 
-The CA must validate the certificate served by the HTTPS endpoint. Domus can use a generated self-signed certificate; in that case, provide that exact certificate as the trust anchor. Do not use an arbitrary certificate or disable TLS verification. The endpoint must use HTTPS; plain HTTP is rejected by the client configuration check.
+The ESP32 TLS client validates the certificate chain and hostname. The default Domus-generated LAN certificate is a self-signed **server leaf**, not a CA certificate; do not assume that copying `data/tls/lan.crt` into the CA field will work. For a reliable local setup, create a small private CA, sign a server certificate for the exact hostname/IP used in `server=`, configure Domus to serve that signed certificate, and install only the CA certificate on the panel. Follow [TLS CA setup](docs/tls-ca-setup.md). Never disable TLS verification or use an arbitrary certificate.
 
 If the account has 2FA enabled, the first login reports that a second factor is required. Enter a fresh code:
 
@@ -53,13 +53,13 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 
 ## Current network behavior
 
-- Wi-Fi reconnect attempts are rate-limited.
+- Wi-Fi reconnect attempts are rate-limited; changing the SSID/password triggers reconnection.
 - Login uses `POST /api/v1/auth/login` with `X-Domus-Auth-Mode: bearer`.
 - API calls use `Authorization: Bearer <token>`.
 - The entity list is polled every 30 seconds.
 - HTTP 202 from a command endpoint would mean accepted, not proof of a physical state change; command controls are not yet enabled.
 - HTTP 401 clears the in-memory token and triggers a new login.
-- TLS verification is enabled with the configured CA certificate.
+- TLS chain and hostname validation are enabled with the configured CA certificate.
 
 ## Verified Domus API contract
 
@@ -73,7 +73,7 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 
 ## Security and limitations
 
-- HTTPS only; certificate validation is mandatory.
+- HTTPS only; certificate chain and hostname validation are mandatory.
 - Never put a session token in a URL or log credentials/tokens.
 - Do not store plaintext passwords in source control.
 - Restrict the panel account to required rooms and entities.
