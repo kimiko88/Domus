@@ -2,7 +2,7 @@
 
 Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the PCB. The reported single micro-USB connector matches the original ESP32-2432S028 configuration, normally using an ILI9341 TFT and XPT2046 resistive touch. This is a strong identification, not a substitute for checking the PCB revision/controller.
 
-The firmware starts a local demo dashboard, prints rate-limited touch diagnostics, provisions Wi-Fi and the Domus endpoint over USB serial, authenticates with a native Bearer session, and polls the entity collection. Actual device controls and touch calibration remain pending physical validation.
+The firmware starts a local demo dashboard, prints rate-limited touch diagnostics, provisions Wi-Fi and the Domus endpoint over USB serial, authenticates with a native Bearer session, and polls the entity collection. Available, writable light and switch entities are shown as touch controls. A command is displayed as accepted only after HTTP 202; the visible state changes only after the next entity poll. Touch calibration remains pending physical validation.
 
 ## Build and hardware validation
 
@@ -96,6 +96,6 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - [ ] Verify display output and calibrate touch on physical board
 - [ ] Build and test on the target ESP32 board
 - [ ] Move network I/O off the LVGL loop after profiling
-- [ ] Entity selection and actual controls with command confirmation
+- [x] Display available/writable light and switch entities\n- [x] Send state-aware turn_on/turn_off commands and wait for server state polling\n- [ ] Add climate/scene controls
 - [ ] WebSocket synchronization
 - [ ] Per-panel pairing, revocation and OTA
