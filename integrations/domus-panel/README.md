@@ -53,7 +53,8 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 
 ## Current network behavior
 
-- Wi-Fi reconnect attempts are rate-limited; changing the SSID/password triggers reconnection.\n- NTP time synchronization is required before TLS; if the network blocks NTP, HTTPS stays fail-closed.
+- Wi-Fi reconnect attempts are rate-limited; changing the SSID/password triggers reconnection.
+- NTP time synchronization is required before TLS; if the network blocks NTP, HTTPS stays fail-closed.
 - Login uses `POST /api/v1/auth/login` with `X-Domus-Auth-Mode: bearer`.
 - API calls use `Authorization: Bearer <token>`.
 - The entity list is polled every 30 seconds.
@@ -90,7 +91,8 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - [x] Demo home screen
 - [x] Serial provisioning and NVS persistence
 - [x] Wi-Fi reconnect loop
-- [x] NTP clock synchronization before TLS\n- [x] HTTPS CA validation (no insecure fallback)
+- [x] NTP clock synchronization before TLS
+- [x] HTTPS CA validation (no insecure fallback)
 - [x] Native Bearer login with optional 2FA code
 - [x] REST entity polling and online counters
 - [ ] Verify display output and calibrate touch on physical board
