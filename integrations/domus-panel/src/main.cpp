@@ -111,7 +111,7 @@ void createHomeScreen() {
   lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
   lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
-  makeActionCard(grid, "Luci", "Stanze e gruppi", LV_SYMBOL_LIGHTBULB, lv_palette_main(LV_PALETTE_AMBER));
+  makeActionCard(grid, "Luci", "Stanze e gruppi", "L", lv_palette_main(LV_PALETTE_AMBER));
   makeActionCard(grid, "Clima", "Temperatura", LV_SYMBOL_HOME, lv_palette_main(LV_PALETTE_CYAN));
   makeActionCard(grid, "Prese", "Accensione", LV_SYMBOL_POWER, lv_palette_main(LV_PALETTE_GREEN));
   makeActionCard(grid, "Scene", "Casa e notte", LV_SYMBOL_SETTINGS, lv_palette_main(LV_PALETTE_DEEP_PURPLE));
