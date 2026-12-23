@@ -81,7 +81,10 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - Treat 401 as a revoked/expired session and 403 as an authorization failure.
 - NVS is not equivalent to a secure element; physical access to the board may expose stored material.
 - The initial serial provisioning is intended for trusted USB access, not remote setup.
-- Network calls are synchronous with bounded HTTP timeouts; the LVGL interface can pause briefly during connect/login/poll operations. A later iteration should move networking to a FreeRTOS task after heap/stack profiling on the actual board.
+- Wi-Fi, NTP, TLS, login, polling and HTTP commands run in a dedicated FreeRTOS task pinned to core 0; the Arduino/LVGL loop never performs network I/O.
+- The network task publishes copied UI snapshots behind a FreeRTOS mutex. LVGL is updated only by the main loop; touch actions enqueue command requests and return immediately.
+- The network task owns serial provisioning and all mutable network/session state, avoiding concurrent access to Preferences, Wi-FiClientSecure and shared Strings.
+- HTTP requests remain bounded by the configured timeout; a slow or unavailable server no longer blocks LVGL, although the network task itself waits for the request to finish.
 
 ## Status
 
