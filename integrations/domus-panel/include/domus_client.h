@@ -50,6 +50,7 @@ class DomusClient {
   uint32_t pendingDeadlineMs_ = 0;
   bool timeSynced_ = false;
   bool timeSyncRequested_ = false;
+  bool timeSyncWarned_ = false;
   uint32_t timeSyncStartMs_ = 0;
   uint32_t nextTimeSyncMs_ = 0;
 
