@@ -310,6 +310,10 @@ const PanelEntity* DomusClient::panelEntity(uint8_t index) const {
 }
 
 bool DomusClient::commandEntity(uint8_t index) {
+  if (pendingEntityId_.length() > 0) {
+    setStatus("Attendi la conferma del comando precedente");
+    return false;
+  }
   const PanelEntity* entity = panelEntity(index);
   if (!online_ || !entity || !entity->available || !entity->writable ||
       (entity->domain != "light" && entity->domain != "switch")) {
