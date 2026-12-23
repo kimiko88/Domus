@@ -1,6 +1,6 @@
 # Domus Panel — ESP32 CYD
 
-Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the user's PCB. The model marking alone does not establish the PCB revision or TFT controller: some revisions use ILI9341, while later variants may use ST7789. Confirm the controller before selecting the display driver.
+Standalone LVGL touchscreen client for Domus, targeting the **ESP32-2432S028** (2.8-inch, 240x320 CYD family board) as printed on the user's PCB. The reported single micro-USB connector matches the original ESP32-2432S028 CYD configuration, which normally uses an ILI9341 TFT and XPT2046 resistive touch. This is a strong identification, not a substitute for checking the PCB revision/controller before the first flash.
 
 This is an initial firmware scaffold. Verify the PCB revision and pin mapping before flashing. The first milestone uses the authenticated REST API. WebSocket synchronization and device pairing are deferred until their contracts are implemented and tested.
 
@@ -43,7 +43,8 @@ Entity JSON fields include id, entity_key, domain, name, writable, state, attrib
 - [x] LVGL display driver scaffold
 - [x] Touch input scaffold
 - [x] Demo home screen
-- [ ] Validate exact ESP32-2432S028 PCB revision and calibrate touch
+- [x] Identify likely original micro-USB ESP32-2432S028 / ILI9341 variant
+- [ ] Verify display output and calibrate touch on the physical board
 - [ ] Wi-Fi provisioning and secure credential storage
 - [ ] HTTPS certificate validation and native login
 - [ ] Entity parsing and control
