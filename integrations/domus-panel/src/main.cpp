@@ -3,7 +3,6 @@
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <lvgl.h>
-#include <WiFi.h>
 #include "board_config.h"
 #include "domus_client.h"
 
@@ -19,7 +18,8 @@ lv_indev_drv_t inputDriver;
 lv_obj_t* statusLabel = nullptr;
 lv_obj_t* footerLabel = nullptr;
 lv_obj_t* entityGrid = nullptr;
-uint32_t lastLvTick = 0, lastTouchLogMs = 0, lastUiUpdateMs = 0, lastEntityRevision = UINT32_MAX;
+uint32_t lastLvTick = 0, lastTouchLogMs = 0, lastUiUpdateMs = 0, lastSnapshotMs = 0, lastEntityRevision = UINT32_MAX;
+DomusSnapshot uiSnapshot;
 
 int mapClamped(int value, int inMin, int inMax, int outMax) {
   if (inMin == inMax) return 0;
@@ -225,8 +225,11 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-  const DomusSnapshot snapshot = domus.snapshot();
-  updateHomeStatus(now, snapshot);
+  if (now - lastSnapshotMs >= 250) {
+    uiSnapshot = domus.snapshot();
+    lastSnapshotMs = now;
+  }
+  updateHomeStatus(now, uiSnapshot);
   lv_tick_inc(now - lastLvTick);
   lastLvTick = now;
   lv_timer_handler();
