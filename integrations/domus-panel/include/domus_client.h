@@ -69,6 +69,7 @@ class DomusClient {
   mutable SemaphoreHandle_t snapshotMutex_ = nullptr;
   QueueHandle_t commandQueue_ = nullptr;
   TaskHandle_t networkTask_ = nullptr;
+  uint32_t lastSnapshotPublishMs_ = 0;
 
   static void networkTaskEntry(void* context);
   void networkTaskLoop();
