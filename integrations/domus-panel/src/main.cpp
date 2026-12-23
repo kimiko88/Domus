@@ -1,0 +1,165 @@
+#include <Arduino.h>
+#include <SPI.h>
+#include <TFT_eSPI.h>
+#include <XPT2046_Touchscreen.h>
+#include <lvgl.h>
+#include "board_config.h"
+
+namespace {
+TFT_eSPI tft;
+SPIClass touchSpi(VSPI);
+XPT2046_Touchscreen touch(board::kTouchCs, board::kTouchIrq);
+lv_disp_draw_buf_t drawBuffer;
+lv_color_t drawPixels[board::kScreenWidth * 20];
+lv_disp_drv_t displayDriver;
+lv_indev_drv_t inputDriver;
+uint32_t lastLvTick = 0;
+
+void flushDisplay(lv_disp_drv_t* driver, const lv_area_t* area, lv_color_t* colors) {
+  const uint32_t width = static_cast<uint32_t>(area->x2 - area->x1 + 1);
+  const uint32_t height = static_cast<uint32_t>(area->y2 - area->y1 + 1);
+  tft.startWrite();
+  tft.setAddrWindow(area->x1, area->y1, width, height);
+  tft.pushColors(reinterpret_cast<uint16_t*>(&colors->full), width * height, true);
+  tft.endWrite();
+  lv_disp_flush_ready(driver);
+}
+
+void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
+  if (!touch.touched()) {
+    data->state = LV_INDEV_STATE_REL;
+    return;
+  }
+  const TS_Point point = touch.getPoint();
+  int x = map(point.x, board::kTouchRawXMin, board::kTouchRawXMax, 0, board::kScreenWidth - 1);
+  int y = map(point.y, board::kTouchRawYMin, board::kTouchRawYMax, 0, board::kScreenHeight - 1);
+  if (board::kTouchSwapXY) { const int tmp = x; x = y; y = tmp; }
+  if (board::kTouchInvertX) x = board::kScreenWidth - 1 - x;
+  if (board::kTouchInvertY) y = board::kScreenHeight - 1 - y;
+  data->point.x = constrain(x, 0, board::kScreenWidth - 1);
+  data->point.y = constrain(y, 0, board::kScreenHeight - 1);
+  data->state = LV_INDEV_STATE_PR;
+}
+
+void makeActionCard(lv_obj_t* parent, const char* title, const char* subtitle,
+                    const char* symbol, lv_color_t color) {
+  lv_obj_t* card = lv_btn_create(parent);
+  lv_obj_set_size(card, 104, 104);
+  lv_obj_set_style_bg_color(card, color, LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(card, LV_OPA_20, LV_PART_MAIN);
+  lv_obj_set_style_border_width(card, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_color(card, color, LV_PART_MAIN);
+  lv_obj_set_style_radius(card, 14, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(card, 9, LV_PART_MAIN);
+  lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+  lv_obj_t* icon = lv_label_create(card);
+  lv_label_set_text(icon, symbol);
+  lv_obj_set_style_text_color(icon, color, 0);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_16, 0);
+
+  lv_obj_t* heading = lv_label_create(card);
+  lv_label_set_text(heading, title);
+  lv_obj_set_style_text_color(heading, lv_color_white(), 0);
+
+  lv_obj_t* detail = lv_label_create(card);
+  lv_label_set_text(detail, subtitle);
+  lv_obj_set_style_text_color(detail, lv_palette_lighten(LV_PALETTE_GREY, 2), 0);
+  lv_obj_set_style_text_font(detail, &lv_font_montserrat_12, 0);
+}
+
+void createHomeScreen() {
+  lv_obj_t* screen = lv_scr_act();
+  lv_obj_set_style_bg_color(screen, lv_color_hex(0x101827), 0);
+  lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+  lv_obj_set_style_pad_all(screen, 12, 0);
+  lv_obj_set_style_pad_row(screen, 10, 0);
+  lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
+
+  lv_obj_t* header = lv_obj_create(screen);
+  lv_obj_set_width(header, LV_PCT(100));
+  lv_obj_set_height(header, 42);
+  lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(header, 0, 0);
+  lv_obj_set_style_pad_all(header, 0, 0);
+  lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+  lv_obj_t* brand = lv_label_create(header);
+  lv_label_set_text(brand, "DOMUS");
+  lv_obj_set_style_text_color(brand, lv_color_white(), 0);
+  lv_obj_set_style_text_font(brand, &lv_font_montserrat_16, 0);
+
+  lv_obj_t* status = lv_label_create(header);
+  lv_label_set_text(status, LV_SYMBOL_WIFI " DEMO");
+  lv_obj_set_style_text_color(status, lv_palette_main(LV_PALETTE_ORANGE), 0);
+
+  lv_obj_t* welcome = lv_label_create(screen);
+  lv_label_set_text(welcome, "Controllo rapido");
+  lv_obj_set_style_text_color(welcome, lv_color_white(), 0);
+  lv_obj_set_style_text_font(welcome, &lv_font_montserrat_16, 0);
+
+  lv_obj_t* grid = lv_obj_create(screen);
+  lv_obj_set_width(grid, LV_PCT(100));
+  lv_obj_set_flex_grow(grid, 1);
+  lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(grid, 0, 0);
+  lv_obj_set_style_pad_all(grid, 0, 0);
+  lv_obj_set_style_pad_row(grid, 10, 0);
+  lv_obj_set_style_pad_column(grid, 8, 0);
+  lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+  makeActionCard(grid, "Luci", "Stanze e gruppi", LV_SYMBOL_LIGHTBULB, lv_palette_main(LV_PALETTE_AMBER));
+  makeActionCard(grid, "Clima", "Temperatura", LV_SYMBOL_HOME, lv_palette_main(LV_PALETTE_CYAN));
+  makeActionCard(grid, "Prese", "Accensione", LV_SYMBOL_POWER, lv_palette_main(LV_PALETTE_GREEN));
+  makeActionCard(grid, "Scene", "Casa e notte", LV_SYMBOL_SETTINGS, lv_palette_main(LV_PALETTE_DEEP_PURPLE));
+
+  lv_obj_t* footer = lv_label_create(screen);
+  lv_label_set_text(footer, "Server Domus non configurato");
+  lv_obj_set_style_text_color(footer, lv_palette_lighten(LV_PALETTE_GREY, 1), 0);
+  lv_obj_set_style_text_font(footer, &lv_font_montserrat_12, 0);
+}
+
+void initDisplay() {
+  tft.begin();
+  tft.setRotation(0);
+  tft.setSwapBytes(true);
+  pinMode(board::kTftBacklight, OUTPUT);
+  digitalWrite(board::kTftBacklight, HIGH);
+
+  lv_init();
+  lv_disp_draw_buf_init(&drawBuffer, drawPixels, nullptr, board::kScreenWidth * 20);
+  lv_disp_drv_init(&displayDriver);
+  displayDriver.hor_res = board::kScreenWidth;
+  displayDriver.ver_res = board::kScreenHeight;
+  displayDriver.flush_cb = flushDisplay;
+  displayDriver.draw_buf = &drawBuffer;
+  lv_disp_drv_register(&displayDriver);
+
+  touchSpi.begin(board::kTouchSck, board::kTouchMiso, board::kTouchMosi, board::kTouchCs);
+  touch.begin(touchSpi);
+  touch.setRotation(0);
+  lv_indev_drv_init(&inputDriver);
+  inputDriver.type = LV_INDEV_TYPE_POINTER;
+  inputDriver.read_cb = readTouch;
+  lv_indev_drv_register(&inputDriver);
+}
+}  // namespace
+
+void setup() {
+  Serial.begin(115200);
+  delay(100);
+  Serial.println("\\nDomus Panel booting");
+  initDisplay();
+  createHomeScreen();
+}
+
+void loop() {
+  const uint32_t now = millis();
+  lv_tick_inc(now - lastLvTick);
+  lastLvTick = now;
+  lv_timer_handler();
+  delay(5);
+}
