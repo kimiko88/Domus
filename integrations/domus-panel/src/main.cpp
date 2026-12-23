@@ -14,6 +14,13 @@ lv_color_t drawPixels[board::kScreenWidth * 20];
 lv_disp_drv_t displayDriver;
 lv_indev_drv_t inputDriver;
 uint32_t lastLvTick = 0;
+uint32_t lastTouchLogMs = 0;
+
+int mapClamped(int value, int inMin, int inMax, int outMax) {
+  if (inMin == inMax) return 0;
+  const long mapped = map(value, inMin, inMax, 0, outMax);
+  return constrain(static_cast<int>(mapped), 0, outMax);
+}
 
 void flushDisplay(lv_disp_drv_t* driver, const lv_area_t* area, lv_color_t* colors) {
   const uint32_t width = static_cast<uint32_t>(area->x2 - area->x1 + 1);
@@ -30,14 +37,42 @@ void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
     data->state = LV_INDEV_STATE_REL;
     return;
   }
+
   const TS_Point point = touch.getPoint();
-  int x = map(point.x, board::kTouchRawXMin, board::kTouchRawXMax, 0, board::kScreenWidth - 1);
-  int y = map(point.y, board::kTouchRawYMin, board::kTouchRawYMax, 0, board::kScreenHeight - 1);
-  if (board::kTouchSwapXY) { const int tmp = x; x = y; y = tmp; }
+  int x;
+  int y;
+  if (board::kTouchSwapXY) {
+    // When axes are swapped, their destination dimensions must be swapped too.
+    x = mapClamped(point.x, board::kTouchRawXMin, board::kTouchRawXMax,
+                   board::kScreenHeight - 1);
+    y = mapClamped(point.y, board::kTouchRawYMin, board::kTouchRawYMax,
+                   board::kScreenWidth - 1);
+    const int tmp = x;
+    x = y;
+    y = tmp;
+  } else {
+    x = mapClamped(point.x, board::kTouchRawXMin, board::kTouchRawXMax,
+                   board::kScreenWidth - 1);
+    y = mapClamped(point.y, board::kTouchRawYMin, board::kTouchRawYMax,
+                   board::kScreenHeight - 1);
+  }
+
   if (board::kTouchInvertX) x = board::kScreenWidth - 1 - x;
   if (board::kTouchInvertY) y = board::kScreenHeight - 1 - y;
-  data->point.x = constrain(x, 0, board::kScreenWidth - 1);
-  data->point.y = constrain(y, 0, board::kScreenHeight - 1);
+  x = constrain(x, 0, board::kScreenWidth - 1);
+  y = constrain(y, 0, board::kScreenHeight - 1);
+
+#if DOMUS_PANEL_TOUCH_DIAGNOSTICS
+  const uint32_t now = millis();
+  if (now - lastTouchLogMs >= 250) {
+    lastTouchLogMs = now;
+    Serial.printf("touch raw=(%d,%d,%d) screen=(%d,%d)\n",
+                  point.x, point.y, point.z, x, y);
+  }
+#endif
+
+  data->point.x = x;
+  data->point.y = y;
   data->state = LV_INDEV_STATE_PR;
 }
 
@@ -151,7 +186,8 @@ void initDisplay() {
 void setup() {
   Serial.begin(115200);
   delay(100);
-  Serial.println("\\nDomus Panel booting");
+  Serial.println("\nDomus Panel booting");
+  Serial.println("Board profile: ESP32-2432S028 / ILI9341 candidate");
   initDisplay();
   createHomeScreen();
 }
