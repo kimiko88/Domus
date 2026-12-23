@@ -96,6 +96,8 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - [ ] Verify display output and calibrate touch on physical board
 - [ ] Build and test on the target ESP32 board
 - [ ] Move network I/O off the LVGL loop after profiling
-- [x] Display available/writable light and switch entities\n- [x] Send state-aware turn_on/turn_off commands and wait for server state polling\n- [ ] Add climate/scene controls
+- [x] Display available/writable light and switch entities
+- [x] Send state-aware turn_on/turn_off commands and wait for server state polling
+- [ ] Add climate/scene controls
 - [ ] WebSocket synchronization
 - [ ] Per-panel pairing, revocation and OTA
