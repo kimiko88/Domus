@@ -1,0 +1,42 @@
+#pragma once
+#include <Arduino.h>
+#include <Preferences.h>
+
+class DomusClient {
+ public:
+  void begin();
+  void tick(uint32_t now);
+  void handleSerial();
+
+  const char* status() const { return statusText_.c_str(); }
+  bool online() const { return online_; }
+  uint16_t entityCount() const { return entityCount_; }
+  uint16_t availableCount() const { return availableCount_; }
+  uint16_t writableCount() const { return writableCount_; }
+
+ private:
+  struct Config {
+    String wifiSsid, wifiPassword, serverUrl, username, password, caPem, twoFactorCode;
+  } config_;
+
+  Preferences preferences_;
+  String statusText_ = "Configurazione richiesta";
+  String serialLine_;
+  String caInput_;
+  bool collectingCA_ = false;
+  bool online_ = false;
+  bool loginRequired_ = true;
+  uint16_t entityCount_ = 0, availableCount_ = 0, writableCount_ = 0;
+  uint32_t nextWifiAttemptMs_ = 0, nextPollMs_ = 0, nextLoginMs_ = 0;
+  String token_;
+
+  void loadConfig();
+  void saveConfig();
+  void printHelp();
+  void processSerialLine(const String& line);
+  bool configured() const;
+  void connectWiFi(uint32_t now);
+  bool login(uint32_t now);
+  bool refreshEntities(uint32_t now);
+  void setStatus(const String& value);
+};
