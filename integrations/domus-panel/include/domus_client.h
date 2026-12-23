@@ -44,7 +44,7 @@ class DomusClient {
   uint8_t panelEntityCount_ = 0;
   uint32_t entityRevision_ = 0;
   uint32_t nextWifiAttemptMs_ = 0, nextPollMs_ = 0, nextLoginMs_ = 0;
-  String token_;
+  String token_;\n  String pendingEntityId_;\n  String pendingExpectedState_;\n  uint32_t pendingDeadlineMs_ = 0;
 
   void loadConfig();
   void saveConfig();
