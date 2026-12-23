@@ -86,6 +86,10 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - The network task owns serial provisioning and all mutable network/session state, avoiding concurrent access to Preferences, Wi-FiClientSecure and shared Strings.
 - HTTP requests remain bounded by the configured timeout; a slow or unavailable server no longer blocks LVGL, although the network task itself waits for the request to finish.
 
+## Task model
+
+The `domus-net` FreeRTOS task is the sole owner of Wi-Fi, NTP, TLS clients, HTTP sessions, authentication token, Preferences updates and serial provisioning. It runs on ESP32 core 0 with a 16 KiB task stack. The Arduino `loop()` remains responsible for LVGL tick/timer handling and display/touch work. Network state is copied into a mutex-protected snapshot at a bounded cadence; entity commands are submitted through a bounded FreeRTOS queue. No LVGL object is accessed by the network task. The stack size and heap headroom still require measurement on the physical CYD, and the task must be exercised with repeated TLS reconnects before considering the implementation hardware-validated.
+
 ## Status
 
 - [x] PlatformIO project structure
@@ -100,7 +104,8 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - [x] REST entity polling and online counters
 - [ ] Verify display output and calibrate touch on physical board
 - [ ] Build and test on the target ESP32 board
-- [ ] Move network I/O off the LVGL loop after profiling
+- [x] Move Wi-Fi/TLS/HTTP and serial provisioning into a dedicated FreeRTOS task
+- [x] Publish network state through a mutex-protected UI snapshot and queue touch commands
 - [x] Display available/writable light and switch entities
 - [x] Send state-aware turn_on/turn_off commands and wait for server state polling
 - [ ] Add climate/scene controls
