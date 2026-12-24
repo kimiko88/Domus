@@ -82,7 +82,7 @@ class DomusClient {
   void publishSnapshot();
   void handleSerial();
   void loadConfig();
-  void saveConfig();
+  bool saveConfig();
   void printHelp();
   void processSerialLine(const String& line);
   bool configured() const;
