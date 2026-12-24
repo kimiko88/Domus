@@ -33,11 +33,15 @@ class DomusClient {
   // Thread-safe, immutable-by-convention copy for the LVGL task.
   DomusSnapshot snapshot() const;
   // Enqueues a request; all Wi-Fi/TLS/HTTP work stays in the network task.
-  bool commandEntity(uint8_t index);
+  bool commandEntity(uint8_t index, uint32_t entityRevision);
 
  private:
   static constexpr uint8_t kMaxPanelEntities = 12;
   static constexpr uint8_t kCommandQueueLength = 4;
+  struct CommandRequest {
+    uint8_t index;
+    uint32_t entityRevision;
+  };
   struct Config {
     String wifiSsid, wifiPassword, serverUrl, username, password, caPem, twoFactorCode;
   } config_;
@@ -70,6 +74,7 @@ class DomusClient {
   QueueHandle_t commandQueue_ = nullptr;
   TaskHandle_t networkTask_ = nullptr;
   uint32_t lastSnapshotPublishMs_ = 0;
+  uint32_t lastDiagnosticsMs_ = 0;
 
   static void networkTaskEntry(void* context);
   void networkTaskLoop();
