@@ -16,7 +16,7 @@ Upload only after verifying the exact board and serial port:
     pio run -t upload
     pio device monitor
 
-Serial monitor speed: **115200**. Touch diagnostics print at most four coordinate samples per second. Touch raw values are diagnostic only; calibration limits and axis transforms in `include/board_config.h` are placeholders until measured on the physical board.
+Serial monitor speed: **115200**. Structured logs include timestamp, severity and subsystem. Touch diagnostics print at most four coordinate samples per second. Credentials, bearer tokens, TOTP values, CA contents and HTTP request bodies are not logged. Touch raw values are diagnostic only; calibration limits and axis transforms in `include/board_config.h` are placeholders until measured on the physical board.
 
 ## Initial configuration over USB serial
 
@@ -84,11 +84,23 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - Wi-Fi, NTP, TLS, login, polling and HTTP commands run in a dedicated FreeRTOS task pinned to core 0; the Arduino/LVGL loop never performs network I/O.
 - The network task publishes copied UI snapshots behind a FreeRTOS mutex. LVGL is updated only by the main loop; touch actions enqueue command requests and return immediately.
 - The network task owns serial provisioning and all mutable network/session state, avoiding concurrent access to Preferences, Wi-FiClientSecure and shared Strings.
+- Queued touch commands carry the entity-list revision; requests from a stale screen are rejected rather than being applied to a different entity after a refresh.
+- Serial logs include HTTP response/transport errors and request durations. Every 60 seconds the task reports free/minimum heap, largest 8-bit heap block and the FreeRTOS stack high-water mark (`stack_hwm_raw`).
 - HTTP requests remain bounded by the configured timeout; a slow or unavailable server no longer blocks LVGL, although the network task itself waits for the request to finish.
 
 ## Task model
 
 The `domus-net` FreeRTOS task is the sole owner of Wi-Fi, NTP, TLS clients, HTTP sessions, authentication token, Preferences updates and serial provisioning. It runs on ESP32 core 0 with a 16 KiB task stack. The Arduino `loop()` remains responsible for LVGL tick/timer handling and display/touch work. Network state is copied into a mutex-protected snapshot at a bounded cadence; entity commands are submitted through a bounded FreeRTOS queue. No LVGL object is accessed by the network task. The stack size and heap headroom still require measurement on the physical CYD, and the task must be exercised with repeated TLS reconnects before considering the implementation hardware-validated.
+
+## Native policy tests and serial diagnostics
+
+Run the hardware-independent policy tests from this directory with:
+
+    sh test/run_native_tests.sh
+
+The test executable is built in a temporary directory with the host C++ compiler. It checks wrap-safe deadlines, ON/OFF state-to-command mapping, allowed control domains and stale queued-command revision rejection. It does not replace an ESP32 firmware build or hardware/network testing.
+
+Serial output uses records such as `[timestamp][WARN][COMMAND] ...` and `[timestamp][INFO][MEM] ...`. The `status` command never prints saved secrets. Redact network details from logs before sharing them publicly.
 
 ## Status
 
@@ -104,6 +116,8 @@ The `domus-net` FreeRTOS task is the sole owner of Wi-Fi, NTP, TLS clients, HTTP
 - [x] REST entity polling and online counters
 - [ ] Verify display output and calibrate touch on physical board
 - [ ] Build and test on the target ESP32 board
+- [x] Add host-native tests for portable network policy and command safety
+- [x] Add serial diagnostics for HTTP timing/errors, heap and task stack watermark
 - [x] Move Wi-Fi/TLS/HTTP and serial provisioning into a dedicated FreeRTOS task
 - [x] Publish network state through a mutex-protected UI snapshot and queue touch commands
 - [x] Display available/writable light and switch entities
