@@ -85,7 +85,7 @@ Wi-Fi credentials, account credentials and CA PEM are stored in ESP32 NVS via Pr
 - The network task publishes copied UI snapshots behind a FreeRTOS mutex. LVGL is updated only by the main loop; touch actions enqueue command requests and return immediately.
 - The network task owns serial provisioning and all mutable network/session state, avoiding concurrent access to Preferences, Wi-FiClientSecure and shared Strings.
 - Queued touch commands carry the entity-list revision; requests from a stale screen are rejected rather than being applied to a different entity after a refresh.
-- Serial logs include HTTP response/transport errors and request durations. Every 60 seconds the task reports free/minimum heap, largest 8-bit heap block and the FreeRTOS stack high-water mark (`stack_hwm_raw`).
+- Serial logs classify HTTP 4xx as warnings and 5xx/transport errors as errors, and include request durations without bodies. Every 60 seconds the task reports free/minimum heap, largest 8-bit heap block, FreeRTOS stack high-water mark (`stack_hwm_raw`), Wi-Fi status code and RSSI when connected. The `status` serial command prints the same runtime memory/Wi-Fi diagnostics immediately.
 - HTTP requests remain bounded by the configured timeout; a slow or unavailable server no longer blocks LVGL, although the network task itself waits for the request to finish.
 
 ## Task model
