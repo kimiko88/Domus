@@ -63,6 +63,7 @@ void DomusClient::begin() {
   if (!snapshotMutex_ || !commandQueue_) {
     logLine("ERROR", "BOOT", "impossibile creare mutex/coda FreeRTOS");
     setStatus("Errore: risorse FreeRTOS non disponibili");
+    if (snapshotMutex_) publishSnapshot();
     return;
   }
   if (!preferences_.begin("domus-panel", false)) {
@@ -171,6 +172,7 @@ void DomusClient::processSerialLine(const String& rawLine) {
                   config_.caPem.length() ? "configurato" : "assente",
                   config_.username.length() ? "configurato" : "assente");
     Serial.println("Password e token non vengono mostrati.");
+    logRuntimeDiagnostics();
     return;
   }
   if (line == "clear") {
@@ -442,7 +444,7 @@ void DomusClient::tick(uint32_t now) {
   }
   if (!wasWifiConnected_) {
     wasWifiConnected_ = true;
-    const String ip = WiFi.localIP().toString();
+    const String ip = String("connesso; IP=") + WiFi.localIP().toString();
     logLine("INFO", "WIFI", ip.c_str());
   }
   // mbedTLS validates certificate validity dates; synchronize the ESP32 clock
