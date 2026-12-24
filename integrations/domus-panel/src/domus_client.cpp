@@ -95,7 +95,7 @@ void DomusClient::loadConfig() {
   config_.twoFactorCode = preferences_.getString("totp", "");
 }
 
-void DomusClient::saveConfig() {
+bool DomusClient::saveConfig() {
   bool saved = true;
   saved = preferences_.putString("ssid", config_.wifiSsid) > 0 && saved;
   saved = preferences_.putString("wifipass", config_.wifiPassword) > 0 && saved;
@@ -105,6 +105,7 @@ void DomusClient::saveConfig() {
   saved = preferences_.putString("ca", config_.caPem) > 0 && saved;
   saved = preferences_.putString("totp", config_.twoFactorCode) > 0 && saved;
   if (!saved) logLine("ERROR", "NVS", "una o piu impostazioni non sono state salvate");
+  return saved;
 }
 
 bool DomusClient::configured() const {
@@ -147,8 +148,8 @@ void DomusClient::processSerialLine(const String& rawLine) {
       collectingCA_ = false;
       config_.caPem = caInput_;
       caInput_ = "";
-      saveConfig();
-      setStatus("Certificato CA salvato");
+      if (saveConfig()) setStatus("Certificato CA salvato");
+      else setStatus("Errore: certificato CA non salvato in NVS");
       return;
     }
     if (caInput_.length() + line.length() + 2 > 3500) {
@@ -207,11 +208,11 @@ void DomusClient::processSerialLine(const String& rawLine) {
     Serial.println("Chiave non riconosciuta. Digita help.");
     return;
   }
-  saveConfig();
+  const bool configSaved = saveConfig();
   token_ = "";
   loginRequired_ = true;
   online_ = false;
-  setStatus("Impostazione salvata");
+  setStatus(configSaved ? "Impostazione salvata" : "Errore: impostazione non salvata in NVS");
 }
 
 void DomusClient::handleSerial() {
@@ -289,7 +290,7 @@ bool DomusClient::login(uint32_t now) {
   }
   token_ = response["token"].as<String>();
   config_.twoFactorCode = "";
-  preferences_.remove("totp");
+  if (!preferences_.remove("totp")) logLine("WARN", "NVS", "codice 2FA temporaneo non rimosso; verificare NVS");
   loginRequired_ = false;
   setStatus("Autenticato; sincronizzazione entità...");
   return token_.length() > 0;
