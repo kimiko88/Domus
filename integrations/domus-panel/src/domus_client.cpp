@@ -63,6 +63,10 @@ void DomusClient::begin() {
   snapshotMutex_ = xSemaphoreCreateMutex();
   commandQueue_ = xQueueCreate(kCommandQueueLength, sizeof(CommandRequest));
   if (!snapshotMutex_ || !commandQueue_) {
+    if (commandQueue_) {
+      vQueueDelete(commandQueue_);
+      commandQueue_ = nullptr;
+    }
     logLine("ERROR", "BOOT", "impossibile creare mutex/coda FreeRTOS");
     setStatus("Errore: risorse FreeRTOS non disponibili");
     if (snapshotMutex_) publishSnapshot();
