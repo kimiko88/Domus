@@ -40,12 +40,14 @@ void logHttpResult(const char* operation, int code, uint32_t elapsedMs) {
 }
 void logRuntimeDiagnostics() {
   const UBaseType_t stackHighWater = uxTaskGetStackHighWaterMark(nullptr);
-  Serial.printf("[%10lu][INFO][MEM] free_heap=%lu min_free_heap=%lu largest_8bit_block=%lu stack_hwm_raw=%u\n",
+  const int wifiStatus = static_cast<int>(WiFi.status());
+  const int rssi = WiFi.isConnected() ? WiFi.RSSI() : 0;
+  Serial.printf("[%10lu][INFO][MEM] free_heap=%lu min_free_heap=%lu largest_8bit_block=%lu stack_hwm_raw=%u wifi_status=%d rssi_dbm=%d\n",
                 static_cast<unsigned long>(millis()),
                 static_cast<unsigned long>(ESP.getFreeHeap()),
                 static_cast<unsigned long>(ESP.getMinFreeHeap()),
                 static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
-                static_cast<unsigned int>(stackHighWater));
+                static_cast<unsigned int>(stackHighWater), wifiStatus, rssi);
 }
 String normalizedState(const String& stateJson) {
   JsonDocument state;
