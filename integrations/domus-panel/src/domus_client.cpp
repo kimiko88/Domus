@@ -28,8 +28,11 @@ void logLine(const char* level, const char* component, const char* message) {
   Serial.printf("[%10lu][%s][%s] %s\n", static_cast<unsigned long>(millis()), level, component, message ? message : "");
 }
 void logHttpResult(const char* operation, int code, uint32_t elapsedMs) {
-  if (code > 0) {
+  if (code >= 200 && code < 400) {
     Serial.printf("[%10lu][INFO][HTTP] %s http=%d elapsed_ms=%lu\n", static_cast<unsigned long>(millis()), operation, code, static_cast<unsigned long>(elapsedMs));
+  } else if (code >= 400) {
+    const char* level = code >= 500 ? "ERROR" : "WARN";
+    Serial.printf("[%10lu][%s][HTTP] %s http=%d elapsed_ms=%lu\n", static_cast<unsigned long>(millis()), level, operation, code, static_cast<unsigned long>(elapsedMs));
   } else {
     const String error = HTTPClient::errorToString(code);
     Serial.printf("[%10lu][ERROR][HTTP] %s transport_error=%d detail=%s elapsed_ms=%lu\n", static_cast<unsigned long>(millis()), operation, code, error.c_str(), static_cast<unsigned long>(elapsedMs));
@@ -93,13 +96,15 @@ void DomusClient::loadConfig() {
 }
 
 void DomusClient::saveConfig() {
-  preferences_.putString("ssid", config_.wifiSsid);
-  preferences_.putString("wifipass", config_.wifiPassword);
-  preferences_.putString("server", config_.serverUrl);
-  preferences_.putString("username", config_.username);
-  preferences_.putString("password", config_.password);
-  preferences_.putString("ca", config_.caPem);
-  preferences_.putString("totp", config_.twoFactorCode);
+  bool saved = true;
+  saved = preferences_.putString("ssid", config_.wifiSsid) > 0 && saved;
+  saved = preferences_.putString("wifipass", config_.wifiPassword) > 0 && saved;
+  saved = preferences_.putString("server", config_.serverUrl) > 0 && saved;
+  saved = preferences_.putString("username", config_.username) > 0 && saved;
+  saved = preferences_.putString("password", config_.password) > 0 && saved;
+  saved = preferences_.putString("ca", config_.caPem) > 0 && saved;
+  saved = preferences_.putString("totp", config_.twoFactorCode) > 0 && saved;
+  if (!saved) logLine("ERROR", "NVS", "una o piu impostazioni non sono state salvate");
 }
 
 bool DomusClient::configured() const {
@@ -168,7 +173,7 @@ void DomusClient::processSerialLine(const String& rawLine) {
     return;
   }
   if (line == "clear") {
-    preferences_.clear();
+    if (!preferences_.clear()) logLine("ERROR", "NVS", "cancellazione configurazione non riuscita");
     token_ = "";
     setStatus("Configurazione cancellata; riavvio");
     delay(250);
@@ -243,6 +248,7 @@ bool DomusClient::login(uint32_t now) {
   HTTPClient http;
   http.setTimeout(kHttpTimeoutMs);
   if (!http.begin(tls, config_.serverUrl + "/api/v1/auth/login")) {
+    logLine("ERROR", "TLS", "HTTPClient.begin login non riuscito; verificare URL e CA");
     setStatus("Impossibile iniziare TLS/login");
     return false;
   }
@@ -277,6 +283,7 @@ bool DomusClient::login(uint32_t now) {
   const DeserializationError parseError = deserializeJson(response, http.getStream());
   http.end();
   if (parseError || !response["token"].is<const char*>()) {
+    logLine("ERROR", "JSON", "risposta login non valida o token mancante");
     setStatus("Risposta login non valida o token assente");
     return false;
   }
@@ -295,6 +302,7 @@ bool DomusClient::refreshEntities(uint32_t now) {
   HTTPClient http;
   http.setTimeout(kHttpTimeoutMs);
   if (!http.begin(tls, config_.serverUrl + "/api/v1/entities")) {
+    logLine("ERROR", "TLS", "HTTPClient.begin entities non riuscito; verificare URL e CA");
     setStatus("Impossibile iniziare TLS/entità");
     return false;
   }
@@ -320,6 +328,7 @@ bool DomusClient::refreshEntities(uint32_t now) {
   const DeserializationError parseError = deserializeJson(response, http.getStream());
   http.end();
   if (parseError || !response.is<JsonArray>()) {
+    logLine("ERROR", "JSON", "risposta entities non valida o non e un array");
     setStatus("Formato elenco entità non valido");
     return false;
   }
@@ -380,6 +389,7 @@ bool DomusClient::executeCommand(uint8_t index) {
   http.setTimeout(kHttpTimeoutMs);
   const String url = config_.serverUrl + "/api/v1/entities/" + entity->id + "/command";
   if (!http.begin(tls, url)) {
+    logLine("ERROR", "TLS", "HTTPClient.begin command non riuscito; verificare URL e CA");
     setStatus("Impossibile iniziare TLS/comando");
     return false;
   }
@@ -419,11 +429,18 @@ bool DomusClient::executeCommand(uint8_t index) {
 void DomusClient::tick(uint32_t now) {
   if (!configured()) { online_ = false; return; }
   if (!WiFi.isConnected()) {
+    if (wasWifiConnected_) logLine("WARN", "WIFI", "connessione persa; sessione Bearer invalidata");
+    wasWifiConnected_ = false;
     online_ = false;
     token_ = "";
     loginRequired_ = true;
     connectWiFi(now);
     return;
+  }
+  if (!wasWifiConnected_) {
+    wasWifiConnected_ = true;
+    const String ip = WiFi.localIP().toString();
+    logLine("INFO", "WIFI", ip.c_str());
   }
   // mbedTLS validates certificate validity dates; synchronize the ESP32 clock
   // before the first TLS handshake instead of weakening certificate checks.
