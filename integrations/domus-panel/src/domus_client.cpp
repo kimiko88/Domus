@@ -25,19 +25,19 @@ String trimTrailingSlash(String value) {
 }
 
 void logLine(const char* level, const char* component, const char* message) {
-  Serial.printf("[%10lu][%s][%s] %s\\n", static_cast<unsigned long>(millis()), level, component, message ? message : "");
+  Serial.printf("[%10lu][%s][%s] %s\n", static_cast<unsigned long>(millis()), level, component, message ? message : "");
 }
 void logHttpResult(const char* operation, int code, uint32_t elapsedMs) {
   if (code > 0) {
-    Serial.printf("[%10lu][INFO][HTTP] %s http=%d elapsed_ms=%lu\\n", static_cast<unsigned long>(millis()), operation, code, static_cast<unsigned long>(elapsedMs));
+    Serial.printf("[%10lu][INFO][HTTP] %s http=%d elapsed_ms=%lu\n", static_cast<unsigned long>(millis()), operation, code, static_cast<unsigned long>(elapsedMs));
   } else {
     const String error = HTTPClient::errorToString(code);
-    Serial.printf("[%10lu][ERROR][HTTP] %s transport_error=%d detail=%s elapsed_ms=%lu\\n", static_cast<unsigned long>(millis()), operation, code, error.c_str(), static_cast<unsigned long>(elapsedMs));
+    Serial.printf("[%10lu][ERROR][HTTP] %s transport_error=%d detail=%s elapsed_ms=%lu\n", static_cast<unsigned long>(millis()), operation, code, error.c_str(), static_cast<unsigned long>(elapsedMs));
   }
 }
 void logRuntimeDiagnostics() {
   const UBaseType_t stackHighWater = uxTaskGetStackHighWaterMark(nullptr);
-  Serial.printf("[%10lu][INFO][MEM] free_heap=%lu min_free_heap=%lu largest_8bit_block=%lu stack_hwm_raw=%u\\n",
+  Serial.printf("[%10lu][INFO][MEM] free_heap=%lu min_free_heap=%lu largest_8bit_block=%lu stack_hwm_raw=%u\n",
                 static_cast<unsigned long>(millis()),
                 static_cast<unsigned long>(ESP.getFreeHeap()),
                 static_cast<unsigned long>(ESP.getMinFreeHeap()),
