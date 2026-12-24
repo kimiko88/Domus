@@ -69,7 +69,7 @@ void onEntityClicked(lv_event_t* event) {
   const auto* context = static_cast<const EntityActionContext*>(lv_event_get_user_data(event));
   if (!context) return;
   if (!domus.commandEntity(context->index, context->entityRevision)) {
-    Serial.printf("[%10lu][WARN][UI] coda comandi piena o richiesta non valida\\n",
+    Serial.printf("[%10lu][WARN][UI] coda comandi piena o richiesta non valida\n",
                   static_cast<unsigned long>(millis()));
   }
 }
