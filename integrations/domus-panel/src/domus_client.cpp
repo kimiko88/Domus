@@ -289,8 +289,10 @@ bool DomusClient::login(uint32_t now) {
     return false;
   }
   token_ = response["token"].as<String>();
-  config_.twoFactorCode = "";
-  if (!preferences_.remove("totp")) logLine("WARN", "NVS", "codice 2FA temporaneo non rimosso; verificare NVS");
+  if (config_.twoFactorCode.length() > 0) {
+    config_.twoFactorCode = "";
+    if (!preferences_.remove("totp")) logLine("WARN", "NVS", "codice 2FA temporaneo non rimosso; verificare NVS");
+  }
   loginRequired_ = false;
   setStatus("Autenticato; sincronizzazione entità...");
   return token_.length() > 0;
