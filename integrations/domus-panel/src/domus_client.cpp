@@ -1,10 +1,12 @@
 #include "domus_client.h"
+#include "network_policy.h"
 
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <time.h>
+#include <esp_heap_caps.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
@@ -22,6 +24,26 @@ String trimTrailingSlash(String value) {
   return value;
 }
 
+void logLine(const char* level, const char* component, const char* message) {
+  Serial.printf("[%10lu][%s][%s] %s\\n", static_cast<unsigned long>(millis()), level, component, message ? message : "");
+}
+void logHttpResult(const char* operation, int code, uint32_t elapsedMs) {
+  if (code > 0) {
+    Serial.printf("[%10lu][INFO][HTTP] %s http=%d elapsed_ms=%lu\\n", static_cast<unsigned long>(millis()), operation, code, static_cast<unsigned long>(elapsedMs));
+  } else {
+    const String error = HTTPClient::errorToString(code);
+    Serial.printf("[%10lu][ERROR][HTTP] %s transport_error=%d detail=%s elapsed_ms=%lu\\n", static_cast<unsigned long>(millis()), operation, code, error.c_str(), static_cast<unsigned long>(elapsedMs));
+  }
+}
+void logRuntimeDiagnostics() {
+  const UBaseType_t stackHighWater = uxTaskGetStackHighWaterMark(nullptr);
+  Serial.printf("[%10lu][INFO][MEM] free_heap=%lu min_free_heap=%lu largest_8bit_block=%lu stack_hwm_raw=%u\\n",
+                static_cast<unsigned long>(millis()),
+                static_cast<unsigned long>(ESP.getFreeHeap()),
+                static_cast<unsigned long>(ESP.getMinFreeHeap()),
+                static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
+                static_cast<unsigned int>(stackHighWater));
+}
 String normalizedState(const String& stateJson) {
   JsonDocument state;
   if (deserializeJson(state, stateJson) == DeserializationError::Ok) {
@@ -34,12 +56,18 @@ String normalizedState(const String& stateJson) {
 
 void DomusClient::begin() {
   snapshotMutex_ = xSemaphoreCreateMutex();
-  commandQueue_ = xQueueCreate(kCommandQueueLength, sizeof(uint8_t));
+  commandQueue_ = xQueueCreate(kCommandQueueLength, sizeof(CommandRequest));
   if (!snapshotMutex_ || !commandQueue_) {
-    Serial.println("Domus Panel: impossibile creare mutex/coda FreeRTOS");
+    logLine("ERROR", "BOOT", "impossibile creare mutex/coda FreeRTOS");
+    setStatus("Errore: risorse FreeRTOS non disponibili");
     return;
   }
-  preferences_.begin("domus-panel", false);
+  if (!preferences_.begin("domus-panel", false)) {
+    logLine("ERROR", "NVS", "Preferences.begin non riuscito; task rete non avviato");
+    setStatus("Errore: impossibile aprire configurazione NVS");
+    publishSnapshot();
+    return;
+  }
   loadConfig();
   printHelp();
   setStatus(configured() ? "Configurato: avvio task rete..." : "Configura da seriale");
@@ -48,6 +76,7 @@ void DomusClient::begin() {
   const BaseType_t created = xTaskCreatePinnedToCore(
       networkTaskEntry, "domus-net", 16384, this, 1, &networkTask_, 0);
   if (created != pdPASS) {
+    logLine("ERROR", "TASK", "xTaskCreatePinnedToCore non riuscito");
     setStatus("Errore: impossibile avviare il task di rete");
     publishSnapshot();
   }
@@ -84,8 +113,7 @@ bool DomusClient::configured() const {
 
 void DomusClient::setStatus(const String& value) {
   statusText_ = value;
-  Serial.print("Domus Panel: ");
-  Serial.println(value);
+  logLine("INFO", "STATE", value.c_str());
 }
 
 void DomusClient::printHelp() {
@@ -199,15 +227,16 @@ void DomusClient::handleSerial() {
 }
 
 void DomusClient::connectWiFi(uint32_t now) {
-  if (WiFi.isConnected() || static_cast<int32_t>(now - nextWifiAttemptMs_) < 0) return;
+  if (WiFi.isConnected() || !domus_panel::deadlineReached(now, nextWifiAttemptMs_)) return;
   nextWifiAttemptMs_ = now + kWifiRetryMs;
+  logLine("INFO", "WIFI", "avvio tentativo di connessione");
   setStatus("Connessione Wi-Fi...");
   WiFi.disconnect(false, false);
   WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
 }
 
 bool DomusClient::login(uint32_t now) {
-  if (static_cast<int32_t>(now - nextLoginMs_) < 0) return false;
+  if (!domus_panel::deadlineReached(now, nextLoginMs_)) return false;
   nextLoginMs_ = now + kLoginRetryMs;
   WiFiClientSecure tls;
   tls.setCACert(config_.caPem.c_str());
@@ -225,7 +254,9 @@ bool DomusClient::login(uint32_t now) {
   if (config_.twoFactorCode.length()) request["two_factor_code"] = config_.twoFactorCode;
   String payload;
   serializeJson(request, payload);
+  const uint32_t requestStartedMs = millis();
   const int code = http.POST(payload);
+  logHttpResult("login", code, millis() - requestStartedMs);
   payload = "";
   if (code != HTTP_CODE_OK) {
     const String response = code > 0 ? http.getString() : "";
@@ -268,7 +299,9 @@ bool DomusClient::refreshEntities(uint32_t now) {
     return false;
   }
   http.addHeader("Authorization", "Bearer " + token_);
+  const uint32_t requestStartedMs = millis();
   const int code = http.GET();
+  logHttpResult("entities", code, millis() - requestStartedMs);
   if (code != HTTP_CODE_OK) {
     http.end();
     if (code == HTTP_CODE_UNAUTHORIZED) {
@@ -329,20 +362,17 @@ bool DomusClient::executeCommand(uint8_t index) {
   }
   const PanelEntity* entity = index < panelEntityCount_ ? &panelEntities_[index] : nullptr;
   if (!online_ || !entity || !entity->available || !entity->writable ||
-      (entity->domain != "light" && entity->domain != "switch")) {
+      !domus_panel::isControllableDomain(entity->domain.c_str())) {
     setStatus("Entità non disponibile o non autorizzata");
     return false;
   }
 
-  String service;
-  if (entity->state.equalsIgnoreCase("ON") || entity->state.equalsIgnoreCase("on") ||
-      entity->state.equalsIgnoreCase("true")) service = "turn_off";
-  else if (entity->state.equalsIgnoreCase("OFF") || entity->state.equalsIgnoreCase("off") ||
-           entity->state.equalsIgnoreCase("false")) service = "turn_on";
-  else {
+  const domus_panel::ToggleAction action = domus_panel::actionForState(entity->state.c_str());
+  if (action == domus_panel::ToggleAction::kNone) {
     setStatus("Stato non riconosciuto: comando annullato");
     return false;
   }
+  const String service = action == domus_panel::ToggleAction::kTurnOn ? "turn_on" : "turn_off";
 
   WiFiClientSecure tls;
   tls.setCACert(config_.caPem.c_str());
@@ -360,7 +390,9 @@ bool DomusClient::executeCommand(uint8_t index) {
   request["params"].to<JsonObject>();
   String payload;
   serializeJson(request, payload);
+  const uint32_t requestStartedMs = millis();
   const int code = http.POST(payload);
+  logHttpResult("entity_command", code, millis() - requestStartedMs);
   http.end();
 
   if (code == HTTP_CODE_ACCEPTED) {
@@ -396,7 +428,7 @@ void DomusClient::tick(uint32_t now) {
   // mbedTLS validates certificate validity dates; synchronize the ESP32 clock
   // before the first TLS handshake instead of weakening certificate checks.
   if (!timeSynced_) {
-    if (!timeSyncRequested_ || static_cast<int32_t>(now - nextTimeSyncMs_) >= 0) {
+    if (!timeSyncRequested_ || domus_panel::deadlineReached(now, nextTimeSyncMs_)) {
       configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
       timeSyncRequested_ = true;
       timeSyncStartMs_ = now;
@@ -408,6 +440,7 @@ void DomusClient::tick(uint32_t now) {
     if (currentTime < 1735689600) {
       if (!timeSyncWarned_ && static_cast<int32_t>(now - timeSyncStartMs_) >= 15000) {
         timeSyncWarned_ = true;
+        logLine("WARN", "NTP", "orologio non sincronizzato; HTTPS resta sospeso");
         setStatus("Ora non sincronizzata: TLS sospeso, verificare NTP");
       }
       return;
@@ -421,7 +454,7 @@ void DomusClient::tick(uint32_t now) {
     return;
   }
   if (pendingEntityId_.length() > 0) {
-    if (static_cast<int32_t>(now - nextPollMs_) < 0) return;
+    if (!domus_panel::deadlineReached(now, nextPollMs_)) return;
     nextPollMs_ = now + 1500;
     if (!refreshEntities(now)) {
       online_ = false;
@@ -439,7 +472,7 @@ void DomusClient::tick(uint32_t now) {
       pendingEntityId_ = "";
       pendingExpectedState_ = "";
       setStatus("Stato aggiornato confermato da Domus");
-    } else if (static_cast<int32_t>(now - pendingDeadlineMs_) >= 0) {
+    } else if (domus_panel::deadlineReached(now, pendingDeadlineMs_)) {
       pendingEntityId_ = "";
       pendingExpectedState_ = "";
       setStatus("Comando accettato, ma stato non ancora confermato");
@@ -448,7 +481,7 @@ void DomusClient::tick(uint32_t now) {
     }
     return;
   }
-  if (static_cast<int32_t>(now - nextPollMs_) >= 0) {
+  if (domus_panel::deadlineReached(now, nextPollMs_)) {
     nextPollMs_ = now + kPollIntervalMs;
     if (!refreshEntities(now)) online_ = false;
   }
@@ -484,16 +517,24 @@ void DomusClient::publishSnapshot() {
   }
 }
 
-bool DomusClient::commandEntity(uint8_t index) {
+bool DomusClient::commandEntity(uint8_t index, uint32_t entityRevision) {
   if (!commandQueue_ || index >= kMaxPanelEntities) return false;
-  return xQueueSend(commandQueue_, &index, 0) == pdTRUE;
+  CommandRequest request;
+  request.index = index;
+  request.entityRevision = entityRevision;
+  return xQueueSend(commandQueue_, &request, 0) == pdTRUE;
 }
 
 void DomusClient::processQueuedCommands() {
-  uint8_t index = 0;
+  CommandRequest request;
   // Execute at most one command per pass; never block the UI task.
-  if (commandQueue_ && xQueueReceive(commandQueue_, &index, 0) == pdTRUE) {
-    executeCommand(index);
+  if (commandQueue_ && xQueueReceive(commandQueue_, &request, 0) == pdTRUE) {
+    if (!domus_panel::commandRevisionIsCurrent(request.entityRevision, entityRevision_)) {
+      logLine("WARN", "COMMAND", "scartato tocco riferito a un elenco entita superato");
+      setStatus("Elenco aggiornato: riprova il comando");
+      return;
+    }
+    executeCommand(request.index);
   }
 }
 
@@ -504,6 +545,8 @@ void DomusClient::networkTaskEntry(void* context) {
 void DomusClient::networkTaskLoop() {
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  logLine("INFO", "TASK", "domus-net avviato su core 0; stack configurato 16384 byte");
+  logRuntimeDiagnostics();
   for (;;) {
     handleSerial();
     processQueuedCommands();
@@ -513,6 +556,10 @@ void DomusClient::networkTaskLoop() {
     if (now - lastSnapshotPublishMs_ >= 250) {
       publishSnapshot();
       lastSnapshotPublishMs_ = now;
+    }
+    if (now - lastDiagnosticsMs_ >= 60000) {
+      logRuntimeDiagnostics();
+      lastDiagnosticsMs_ = now;
     }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
