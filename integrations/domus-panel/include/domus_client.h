@@ -53,6 +53,7 @@ class DomusClient {
   bool collectingCA_ = false;
   bool online_ = false;
   bool loginRequired_ = true;
+  bool wasWifiConnected_ = false;
   uint16_t entityCount_ = 0, availableCount_ = 0, writableCount_ = 0;
   PanelEntity panelEntities_[kMaxPanelEntities];
   uint8_t panelEntityCount_ = 0;
