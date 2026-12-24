@@ -97,14 +97,21 @@ void DomusClient::loadConfig() {
 }
 
 bool DomusClient::saveConfig() {
+  const auto storeString = [this](const char* key, const String& value) {
+    if (value.length() == 0) {
+      preferences_.remove(key);
+      return !preferences_.isKey(key);
+    }
+    return preferences_.putString(key, value) > 0;
+  };
   bool saved = true;
-  saved = preferences_.putString("ssid", config_.wifiSsid) > 0 && saved;
-  saved = preferences_.putString("wifipass", config_.wifiPassword) > 0 && saved;
-  saved = preferences_.putString("server", config_.serverUrl) > 0 && saved;
-  saved = preferences_.putString("username", config_.username) > 0 && saved;
-  saved = preferences_.putString("password", config_.password) > 0 && saved;
-  saved = preferences_.putString("ca", config_.caPem) > 0 && saved;
-  saved = preferences_.putString("totp", config_.twoFactorCode) > 0 && saved;
+  saved = storeString("ssid", config_.wifiSsid) && saved;
+  saved = storeString("wifipass", config_.wifiPassword) && saved;
+  saved = storeString("server", config_.serverUrl) && saved;
+  saved = storeString("username", config_.username) && saved;
+  saved = storeString("password", config_.password) && saved;
+  saved = storeString("ca", config_.caPem) && saved;
+  saved = storeString("totp", config_.twoFactorCode) && saved;
   if (!saved) logLine("ERROR", "NVS", "una o piu impostazioni non sono state salvate");
   return saved;
 }
