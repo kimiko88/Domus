@@ -21,6 +21,12 @@ lv_obj_t* entityGrid = nullptr;
 uint32_t lastLvTick = 0, lastTouchLogMs = 0, lastUiUpdateMs = 0, lastSnapshotMs = 0, lastEntityRevision = UINT32_MAX;
 DomusSnapshot uiSnapshot;
 
+struct EntityActionContext {
+  uint8_t index;
+  uint32_t entityRevision;
+};
+EntityActionContext entityActionContexts[12];
+
 int mapClamped(int value, int inMin, int inMax, int outMax) {
   if (inMin == inMax) return 0;
   return constrain(static_cast<int>(map(value, inMin, inMax, 0, outMax)), 0, outMax);
@@ -60,8 +66,12 @@ void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
 }
 
 void onEntityClicked(lv_event_t* event) {
-  const uint8_t index = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(event)));
-  domus.commandEntity(index);
+  const auto* context = static_cast<const EntityActionContext*>(lv_event_get_user_data(event));
+  if (!context) return;
+  if (!domus.commandEntity(context->index, context->entityRevision)) {
+    Serial.printf("[%10lu][WARN][UI] coda comandi piena o richiesta non valida\\n",
+                  static_cast<unsigned long>(millis()));
+  }
 }
 
 void rebuildEntityGrid(const DomusSnapshot& snapshot) {
@@ -103,7 +113,11 @@ void rebuildEntityGrid(const DomusSnapshot& snapshot) {
     if (detail.length() > 12) detail = detail.substring(0, 12);
     lv_label_set_text(state, detail.c_str());
     lv_obj_set_style_text_color(state, lv_color_white(), 0);
-    if (canControl) lv_obj_add_event_cb(card, onEntityClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+    if (canControl) {
+      entityActionContexts[i].index = i;
+      entityActionContexts[i].entityRevision = snapshot.entityRevision;
+      lv_obj_add_event_cb(card, onEntityClicked, LV_EVENT_CLICKED, &entityActionContexts[i]);
+    }
     else lv_obj_add_state(card, LV_STATE_DISABLED);
   }
 }
@@ -216,8 +230,9 @@ void updateHomeStatus(uint32_t now, const DomusSnapshot& snapshot) {
 void setup() {
   Serial.begin(115200);
   delay(100);
-  Serial.println("\nDomus Panel booting");
-  Serial.println("Board profile: ESP32-2432S028 / ILI9341 candidate");
+  Serial.printf("\n[%10lu][INFO][BOOT] Domus Panel booting\n", static_cast<unsigned long>(millis()));
+  Serial.println("[INFO][BOOT] Board profile: ESP32-2432S028 / ILI9341 candidate");
+  Serial.println("[INFO][BOOT] Serial diagnostics enabled; secrets are never intentionally logged.");
   initDisplay();
   createHomeScreen();
   domus.begin();
