@@ -85,8 +85,11 @@ async function renderPage(pageNumber: number) {
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
   canvas.width = Math.ceil(viewport.width * pixelRatio)
   canvas.height = Math.ceil(viewport.height * pixelRatio)
+  // Keep the CSS canvas aspect ratio equal to the backing bitmap. A 100%
+  // height inside an auto-sized article can collapse or stretch on iOS Safari.
   canvas.style.width = '100%'
-  canvas.style.height = '100%'
+  canvas.style.height = 'auto'
+  canvas.style.aspectRatio = viewport.width + ' / ' + viewport.height
 
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) {
@@ -107,7 +110,9 @@ async function renderPage(pageNumber: number) {
     renderedPages.add(pageNumber)
   } catch (reason) {
     if (!isCancellationError(reason)) {
-      error.value = 'Impossibile visualizzare una pagina del PDF. È possibile aprire il documento in una nuova scheda o scaricarlo.'
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      console.error('[Domus PDF preview] page render failed:', pageNumber, reason)
+      error.value = `Errore nel rendering della pagina ${pageNumber}: ${detail.slice(0, 180)}. Puoi comunque aprire o scaricare il PDF.`
     }
   } finally {
     if (renderTasks.get(pageNumber) === task) renderTasks.delete(pageNumber)
@@ -279,8 +284,9 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 .pdf-preview-page {
-  width: 100%;
-  max-width: 860px;
+  display: block;
+  width: min(100%, 860px);
+  min-width: 0;
   overflow: hidden;
   flex: 0 0 auto;
   background: #fff;
@@ -289,7 +295,8 @@ onBeforeUnmount(() => {
 .pdf-preview-page canvas {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  max-width: 100%;
 }
 .pdf-preview-state {
   margin: 0;
