@@ -28,7 +28,6 @@ const renderTasks = new Map<number, PdfRenderTask>()
 const renderedPages = new Set<number>()
 
 let loadingTask: PdfLoadingTask | null = null
-let pdfDocument: PdfDocument | null = null
 let intersectionObserver: IntersectionObserver | null = null
 let resizeObserver: ResizeObserver | null = null
 let generation = 0
@@ -49,7 +48,6 @@ function clearCurrentDocument() {
 
   const previousTask = loadingTask
   loadingTask = null
-  pdfDocument = null
   if (previousTask) void previousTask.destroy().catch(() => undefined)
 }
 
@@ -101,7 +99,7 @@ async function renderPage(pageNumber: number) {
     canvas,
     canvasContext: context,
     viewport,
-    transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0],
+    transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0] as [number, number, number, number, number, number],
     background: 'rgb(255, 255, 255)'
   })
   renderTasks.set(pageNumber, task)
@@ -163,7 +161,6 @@ async function loadPdf(src: string) {
     loadingTask = task
     const document = await task.promise
     if (currentGeneration !== generation) return
-    pdfDocument = document
 
     const pageEntries: PdfPageEntry[] = []
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {

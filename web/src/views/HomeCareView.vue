@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { safeExternalUrl } from '../utils/safeUrl'
 import { useNotificationsStore } from '../stores/notifications'
@@ -13,7 +13,7 @@ import type {
   Device, Entity, HomeAsset, HomeAssetCategory, HomeCareDocument, HomeCareSummary,
   HomeMaintenanceRecord, UtilityMeter, UtilityMeterReading, MultiUtilitySummary
 } from '../api/types'
-import PdfDocumentPreview from './PdfDocumentPreview.vue'
+const PdfDocumentPreview = defineAsyncComponent(() => import('./PdfDocumentPreview.vue'))
 
 type Tab = 'assets' | 'documents' | 'emergencies' | 'reliability'
 
