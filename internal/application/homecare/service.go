@@ -209,6 +209,52 @@ func (s *Service) CreateDocument(ctx context.Context, document *domainhome.Docum
 	return s.repo.CreateDocument(ctx, document)
 }
 
+// UpdateDocument changes the association or metadata of an existing document.
+ // When Content is omitted, the current verified bytes and source are retained.
+func (s *Service) UpdateDocument(ctx context.Context, document *domainhome.Document) error {
+	if document == nil || strings.TrimSpace(document.ID) == "" {
+		return domainhome.ErrInvalidDocument
+	}
+	current, err := s.repo.GetDocument(ctx, document.ID)
+	if err != nil {
+		return err
+	}
+	if len(document.Content) == 0 {
+		document.Content = current.Content
+		document.SizeBytes = current.SizeBytes
+		document.ContentType = current.ContentType
+		document.Filename = current.Filename
+		document.SHA256 = current.SHA256
+		document.SourceURL = current.SourceURL
+	} else {
+		if int64(len(document.Content)) != document.SizeBytes || document.SizeBytes <= 0 ||
+			document.SizeBytes > domainhome.MaxDocumentSize {
+			return domainhome.ErrInvalidDocument
+		}
+		sum := sha256.Sum256(document.Content)
+		if !strings.EqualFold(document.SHA256, hex.EncodeToString(sum[:])) {
+			return domainhome.ErrInvalidDocument
+		}
+		// A manually replaced file no longer comes from the previous source URL.
+		document.SourceURL = ""
+	}
+	if err := document.Validate(); err != nil {
+		return err
+	}
+	if document.AssetID != "" {
+		if _, err := s.repo.GetAsset(ctx, document.AssetID); err != nil {
+			return err
+		}
+	}
+	if document.MaintenanceID != "" {
+		if _, err := s.repo.GetMaintenance(ctx, document.MaintenanceID); err != nil {
+			return err
+		}
+	}
+	document.CreatedAt = current.CreatedAt
+	return s.repo.UpdateDocument(ctx, document)
+}
+
 func (s *Service) ListDocuments(ctx context.Context, assetID, maintenanceID string) ([]*domainhome.Document, error) {
 	return s.repo.ListDocuments(ctx, assetID, maintenanceID)
 }
