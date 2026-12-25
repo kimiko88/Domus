@@ -75,6 +75,7 @@ func (h *HomeCareHandler) RegisterRoutes(r chi.Router) {
 	r.With(domusmw.RequireSettingsPermission()).Post("/documents/import-url", h.ImportDocumentFromURL)
 	r.Get("/documents/{id}", h.GetDocument)
 	r.Get("/documents/{id}/download", h.DownloadDocument)
+	r.Get("/documents/{id}/preview", h.PreviewDocument)
 	r.With(domusmw.RequireSettingsPermission()).Delete("/documents/{id}", h.DeleteDocument)
 }
 
@@ -718,6 +719,30 @@ func isPublicDocumentIP(ip net.IP) bool {
 	return true
 }
 
+func (h *HomeCareHandler) PreviewDocument(w http.ResponseWriter, r *http.Request) {
+	if !h.available(w) {
+		return
+	}
+	item, err := h.service.GetDocument(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeHomeCareError(w, err)
+		return
+	}
+	if !homeDocumentCanPreview(item.ContentType) {
+		writeError(w, http.StatusUnsupportedMediaType, "PREVIEW_UNSUPPORTED", "browser preview is available only for PDF, images and plain text documents")
+		return
+	}
+	w.Header().Set("Content-Type", item.ContentType)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(item.Content)))
+	w.Header().Set("Content-Disposition", mimeInline(item.Filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(item.Content)
+}
+
 func (h *HomeCareHandler) DownloadDocument(w http.ResponseWriter, r *http.Request) {
 	if !h.available(w) {
 		return
@@ -861,10 +886,32 @@ func validateHomeDocumentContent(filename string, content []byte) (string, bool)
 	return "", false
 }
 
+func homeDocumentCanPreview(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(mediaType) {
+	case "application/pdf", "image/jpeg", "image/png", "image/webp", "text/plain":
+		return true
+	default:
+		return false
+	}
+}
+
 func mimeAttachment(filename string) string {
-	// The filename is normalized and stripped of control characters before quoting.
+	return mimeDocumentDisposition("attachment", filename)
+}
+
+func mimeInline(filename string) string {
+	return mimeDocumentDisposition("inline", filename)
+}
+
+func mimeDocumentDisposition(disposition, filename string) string {
+	// Apply the same path and control-character normalization used at upload time.
+	filename = safeHomeFilename(filename)
 	filename = strings.ReplaceAll(filename, "\\", "_")
 	filename = strings.ReplaceAll(filename, "\r", "_")
 	filename = strings.ReplaceAll(filename, "\n", "_")
-	return mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+	return mime.FormatMediaType(disposition, map[string]string{"filename": filename})
 }
