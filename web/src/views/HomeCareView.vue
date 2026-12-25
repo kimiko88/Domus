@@ -1337,7 +1337,7 @@ onMounted(loadData)
 .document-note { display:flex; align-items:flex-start; gap:.7rem; padding:.85rem 1rem; border:1px solid var(--border-subtle,rgba(148,163,184,.18)); border-radius:12px; color:var(--text-muted); background:var(--bg-glass); font-size:.8rem; line-height:1.5; }
 .document-note svg { flex:0 0 auto; color:var(--accent,#60a5fa); }
 .document-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
-.document-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:flex-start; gap:.8rem; }
+.document-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:flex-start; gap:.8rem; min-width:0; }
 .document-icon { width:42px; height:42px; flex:0 0 auto; display:grid; place-items:center; border-radius:11px; background:var(--bg-surface-hover); }
 .document-info { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:.2rem; }
 .document-info h3 { margin:.15rem 0; font-size:.9rem; overflow-wrap:anywhere; }
@@ -1449,9 +1449,37 @@ onMounted(loadData)
 @media (max-width: 640px) {
   .action-btn, .icon-action { min-height: 44px; }
   .icon-action { min-width: 44px; }
-  .document-card { grid-template-columns: 38px minmax(0,1fr) auto; gap: .65rem; }
-  .document-info { min-width: 0; overflow-wrap: anywhere; }
-  .document-actions { gap: .3rem; }
+  /* A single column avoids squeezing the document title between the
+     leading icon and four action buttons on narrow iPhone screens. */
+  .document-grid { grid-template-columns: minmax(0,1fr); }
+  .document-card {
+    grid-template-columns: 38px minmax(0,1fr);
+    gap: .65rem;
+    min-width: 0;
+  }
+  .document-icon { grid-column: 1; grid-row: 1; }
+  .document-info {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .document-info h3, .document-info p, .document-info small {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .document-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: .45rem;
+    min-width: 0;
+  }
+  .document-actions .icon-action { flex: 0 0 44px; }
   .card-footer { align-items:flex-start; flex-direction:column; }
   .asset-document-actions { width:100%; justify-content:flex-start; }
   .document-filter-context { align-items:flex-start; flex-direction:column; }
