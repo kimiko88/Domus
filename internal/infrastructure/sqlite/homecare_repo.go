@@ -368,11 +368,28 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 		if r.cipher == nil {
 			return nil, errors.New("sqlite: home document is encrypted but no envelope cipher is configured")
 		}
+		legacyCiphertext := !r.cipher.IsCompactEncryptedBytes(payload)
+		storedCiphertext := append([]byte(nil), payload...)
 		plain, err := r.cipher.DecryptBytes(payload)
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: decrypt home document: %w", err)
 		}
 		payload = plain
+
+		// Compact legacy Base64 ciphertext lazily on first read. This preserves
+		// compatibility with existing archives while reclaiming Base64 expansion.
+		if legacyCiphertext {
+			if compact, encryptErr := r.cipher.EncryptBytes(payload); encryptErr == nil {
+				if result, updateErr := r.db.ExecContext(ctx, `
+					UPDATE home_documents SET content=?,stored_size_bytes=?
+					WHERE id=? AND content_encrypted=1 AND content=?
+				`, compact, len(compact), id, storedCiphertext); updateErr == nil {
+					if affected, rowsErr := result.RowsAffected(); rowsErr == nil && affected > 0 {
+						d.StoredSizeBytes = int64(len(compact))
+					}
+				}
+			}
+		}
 	}
 	switch encoding {
 	case "", "identity":
