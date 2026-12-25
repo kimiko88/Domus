@@ -96,10 +96,16 @@ func MaxBodySize(limitBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := limitBytes
-			// Token-authenticated HA peer RPCs carry WAL chunks / DB
-			// snapshots; they get a larger but still bounded cap.
-			if strings.HasSuffix(r.URL.Path, "/system/failover/snapshot") ||
+			// A single document may contain up to 12 MiB of content. The
+			// upload handler allows an additional 1 MiB for multipart framing.
+			// Keep this exception scoped to the exact POST route: every other
+			// API remains subject to the normal global request-size limit.
+			if r.Method == http.MethodPost && r.URL.Path == "/api/v1/home-care/documents" {
+				limit = 13 << 20
+			} else if strings.HasSuffix(r.URL.Path, "/system/failover/snapshot") ||
 				strings.HasSuffix(r.URL.Path, "/system/failover/append") {
+				// Token-authenticated HA peer RPCs carry WAL chunks / DB
+				// snapshots; they get a larger but still bounded cap.
 				limit = 640 << 20
 			}
 			if r.Body != nil {

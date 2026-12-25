@@ -2,6 +2,8 @@
 package middleware_test
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -82,4 +84,46 @@ func TestCORS_PreflightOptions(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rr.Code)
 	assert.NotEmpty(t, rr.Header().Get("Access-Control-Allow-Methods"))
 	assert.Contains(t, rr.Header().Get("Access-Control-Allow-Headers"), "X-CSRF-Token")
+}
+
+
+func readRequestBody(w http.ResponseWriter, r *http.Request) {
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func TestMaxBodySize_AllowsHomeDocumentUploadWithinDocumentLimit(t *testing.T) {
+	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
+	body := bytes.NewReader(make([]byte, 12<<20))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/home-care/documents", body)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code, "the route-specific allowance must cover a 12 MiB document and multipart framing")
+}
+
+func TestMaxBodySize_StillEnforcesGlobalLimitForOtherRoutes(t *testing.T) {
+	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
+	body := bytes.NewReader(make([]byte, (4<<20)+1))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/home-care/assets", body)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rr.Code)
+}
+
+func TestMaxBodySize_RejectsHomeDocumentRequestAboveRouteLimit(t *testing.T) {
+	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
+	body := bytes.NewReader(make([]byte, (13<<20)+1))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/home-care/documents", body)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rr.Code)
 }

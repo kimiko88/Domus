@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net"
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -54,4 +56,12 @@ func TestLookupPublicDocumentIPsRejectsUnsafeURLForms(t *testing.T) {
 			require.Error(t, err, "unsafe source URL must fail closed")
 		})
 	}
+}
+
+
+func TestHomeDocumentImportFailureMessageIsActionable(t *testing.T) {
+	require.Contains(t, homeDocumentImportFailureMessage(errHomeDocumentPDFTooLarge), "12 MiB")
+	require.Contains(t, homeDocumentImportFailureMessage(errHomeDocumentNotPDF), "PDF diretto")
+	require.Contains(t, homeDocumentImportFailureMessage(homeDocumentHTTPStatusError{statusCode: http.StatusForbidden}), "HTTP 403")
+	require.Contains(t, homeDocumentImportFailureMessage(errors.New("lookup example.invalid: no such host")), "DNS")
 }

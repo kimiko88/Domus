@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
 import {
   AlertTriangle, BatteryLow, CalendarClock, CheckCircle2, Download, ExternalLink,
-  FileText, Gauge, Plus, RefreshCw, ShieldAlert, Trash2, UploadCloud, WifiOff, Wrench, X
+  FileText, Gauge, Pencil, Plus, RefreshCw, ShieldAlert, Trash2, UploadCloud, WifiOff, Wrench, X
 } from '@lucide/vue'
 import type {
   Device, Entity, HomeAsset, HomeAssetCategory, HomeCareDocument, HomeCareSummary,
@@ -78,6 +78,7 @@ const backupRecords = ref<BackupRecord[]>([])
 const backupConfig = ref<Record<string, any> | null>(null)
 
 const showAssetForm = ref(false)
+const editingAssetId = ref<string | null>(null)
 const showMaintenanceForm = ref(false)
 const showDocumentForm = ref(false)
 const selectedFile = ref<File | null>(null)
@@ -86,7 +87,7 @@ const readingValue = ref('')
 const assetForm = ref({
   name: '', category: 'boiler' as HomeAssetCategory, manufacturer: '', model: '',
   serial_number: '', location: '', area_id: '', device_id: '', installer: '',
-  installed_at: '', purchased_at: '', warranty_until: '', expected_life_years: 0, notes: ''
+  installed_at: '', purchased_at: '', warranty_until: '', expected_life_years: 0, notes: '', active: true
 })
 const maintenanceForm = ref({
   asset_id: '', title: '', description: '', kind: 'inspection',
@@ -245,6 +246,61 @@ function assetPurchasedAt(id?: string): string {
   const purchasedAt = assets.value.find(asset => asset.id === id)?.purchased_at
   return purchasedAt ? formatDate(purchasedAt) : ''
 }
+function toLocalDateInput(value?: string): string {
+  if (!value) return ''
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return ''
+  const year = parsed.getFullYear()
+  const month = String(parsed.getMonth() + 1).padStart(2, '0')
+  const day = String(parsed.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function openAssetForm(asset?: HomeAsset) {
+  editingAssetId.value = asset?.id || null
+  assetForm.value = {
+    name: asset?.name || '',
+    category: asset?.category || 'boiler',
+    manufacturer: asset?.manufacturer || '',
+    model: asset?.model || '',
+    serial_number: asset?.serial_number || '',
+    location: asset?.location || '',
+    area_id: asset?.area_id || '',
+    device_id: asset?.device_id || '',
+    installer: asset?.installer || '',
+    installed_at: toLocalDateInput(asset?.installed_at),
+    purchased_at: toLocalDateInput(asset?.purchased_at),
+    warranty_until: toLocalDateInput(asset?.warranty_until),
+    expected_life_years: asset?.expected_life_years || 0,
+    notes: asset?.notes || '',
+    active: asset?.active ?? true
+  }
+  showAssetForm.value = true
+}
+
+function closeAssetForm() {
+  showAssetForm.value = false
+  editingAssetId.value = null
+}
+
+async function deleteAsset(asset: HomeAsset) {
+  if (saving.value) return
+  const confirmed = window.confirm(
+    `Eliminare l’impianto “${asset.name}”? Le manutenzioni e i documenti collegati saranno mantenuti, ma non più associati all’impianto.`
+  )
+  if (!confirmed) return
+  saving.value = true
+  try {
+    await apiClient.delete(`/api/v1/home-care/assets/${encodeURIComponent(asset.id)}`)
+    notify.success('Impianto eliminato', asset.name)
+    await loadData()
+  } catch (error: any) {
+    notify.error('Eliminazione non riuscita', error?.message || 'Impossibile eliminare l’impianto.')
+  } finally {
+    saving.value = false
+  }
+}
+
 function openDocumentForm(assetId = '') {
   documentForm.value = { title: '', category: 'manual', asset_id: assetId, maintenance_id: '' }
   documentSourceMode.value = 'upload'
@@ -267,21 +323,29 @@ function isOverdue(item: HomeMaintenanceRecord): boolean {
 async function saveAsset() {
   if (!assetForm.value.name.trim() || saving.value) return
   saving.value = true
+  const editingId = editingAssetId.value
   try {
-    await apiClient.post('/api/v1/home-care/assets', {
+    const payload = {
       ...assetForm.value,
       installed_at: dateToISO(assetForm.value.installed_at),
       purchased_at: dateToISO(assetForm.value.purchased_at),
-      warranty_until: dateToISO(assetForm.value.warranty_until),
-      active: true
-    })
-    showAssetForm.value = false
+      warranty_until: dateToISO(assetForm.value.warranty_until)
+    }
+    if (editingId) {
+      await apiClient.put(`/api/v1/home-care/assets/${encodeURIComponent(editingId)}`, payload)
+    } else {
+      await apiClient.post('/api/v1/home-care/assets', payload)
+    }
+    closeAssetForm()
     assetForm.value = {
       name: '', category: 'boiler', manufacturer: '', model: '', serial_number: '',
       location: '', area_id: '', device_id: '', installer: '', installed_at: '',
-      purchased_at: '', warranty_until: '', expected_life_years: 0, notes: ''
+      purchased_at: '', warranty_until: '', expected_life_years: 0, notes: '', active: true
     }
-    notify.success('Impianto registrato', 'La scheda è stata salvata.')
+    notify.success(
+      editingId ? 'Impianto aggiornato' : 'Impianto registrato',
+      editingId ? 'Le modifiche sono state salvate.' : 'La scheda è stata salvata.'
+    )
     await loadData()
   } catch (error: any) {
     notify.error('Salvataggio non riuscito', error?.message || 'Controlla i dati e i permessi.')
@@ -591,7 +655,7 @@ onMounted(loadData)
         <div><h2>Registro degli impianti</h2><p>Caldaia, climatizzatori, filtri, elettrodomestici e fotovoltaico.</p></div>
         <div v-if="auth.isAdmin" class="heading-actions">
           <button class="action-btn secondary" type="button" @click="showMaintenanceForm = true"><CalendarClock :size="16" /> Pianifica intervento</button>
-          <button class="action-btn primary" type="button" @click="showAssetForm = true"><Plus :size="16" /> Nuovo impianto</button>
+          <button class="action-btn primary" type="button" @click="openAssetForm()"><Plus :size="16" /> Nuovo impianto</button>
         </div>
       </div>
 
@@ -616,6 +680,10 @@ onMounted(loadData)
           <div class="card-footer">
             <span>{{ maintenance.filter(item => item.asset_id === asset.id).length }} interventi</span>
             <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <Download :size="14" /></button>
+          </div>
+          <div v-if="auth.isAdmin" class="asset-management-actions">
+            <button class="icon-action" type="button" :disabled="saving" :aria-label="`Modifica impianto ${asset.name}`" @click="openAssetForm(asset)"><Pencil :size="17" /></button>
+            <button class="icon-action danger-action" type="button" :disabled="saving" :aria-label="`Elimina impianto ${asset.name}`" @click="deleteAsset(asset)"><Trash2 :size="17" /></button>
           </div>
         </article>
       </div>
@@ -840,9 +908,9 @@ onMounted(loadData)
       <div class="document-note"><ShieldAlert :size="18" /><span>Domus contiene già la verifica in dry-run dell'archivio di backup (decrittazione, struttura TAR/GZIP e checksum) e le diagnostiche del supervisor. Questa schermata mostra i segnali disponibili: non esegue un ripristino reale né dichiara verificato un backup solo perché è stato creato.</span></div>
     </section>
 
-    <div v-if="showAssetForm" class="modal-backdrop" @click.self="showAssetForm = false">
-      <form class="modal-card" @submit.prevent="saveAsset">
-        <div class="modal-heading"><div><h2>Nuovo impianto</h2><p>Registra i dati utili per manutenzione e garanzia.</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showAssetForm = false"><X :size="18" /></button></div>
+    <div v-if="showAssetForm" class="modal-backdrop" @click.self="closeAssetForm">
+      <form class="modal-card" data-testid="asset-form" @submit.prevent="saveAsset">
+        <div class="modal-heading"><div><h2>{{ editingAssetId ? 'Modifica impianto' : 'Nuovo impianto' }}</h2><p>{{ editingAssetId ? 'Aggiorna i dati utili per manutenzione e garanzia.' : 'Registra i dati utili per manutenzione e garanzia.' }}</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="closeAssetForm"><X :size="18" /></button></div>
         <label>Nome impianto *<input v-model="assetForm.name" required maxlength="150" placeholder="Es. Caldaia piano terra" /></label>
         <div class="form-grid">
           <label>Categoria<select v-model="assetForm.category"><option value="boiler">Caldaia</option><option value="air_conditioner">Climatizzatore</option><option value="filter">Filtro</option><option value="appliance">Elettrodomestico</option><option value="photovoltaic">Fotovoltaico</option><option value="electrical">Impianto elettrico</option><option value="plumbing">Idraulica</option><option value="safety">Sicurezza</option><option value="other">Altro</option></select></label>
@@ -859,7 +927,8 @@ onMounted(loadData)
           <label>Device ID (opzionale)<input v-model="assetForm.device_id" placeholder="ID dispositivo Domus" /></label>
         </div>
         <label>Note<textarea v-model="assetForm.notes" rows="3" /></label>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showAssetForm = false">Annulla</button><button class="action-btn primary" :disabled="saving" type="submit">{{ saving ? 'Salvataggio…' : 'Salva impianto' }}</button></div>
+        <label class="asset-active-toggle"><input v-model="assetForm.active" type="checkbox" /> <span>Impianto attivo</span></label>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="closeAssetForm">Annulla</button><button class="action-btn primary" :disabled="saving" type="submit">{{ saving ? 'Salvataggio…' : editingAssetId ? 'Aggiorna impianto' : 'Salva impianto' }}</button></div>
       </form>
     </div>
 
@@ -959,6 +1028,9 @@ onMounted(loadData)
 .asset-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; }
 .content-card { padding:1rem; min-width:0; }
 .asset-card { display:flex; flex-direction:column; }
+.asset-management-actions { display:flex; justify-content:flex-end; gap:.4rem; margin-top:.65rem; padding-top:.65rem; border-top:1px solid var(--border-subtle,rgba(148,163,184,.14)); }
+.asset-active-toggle { display:flex!important; flex-direction:row!important; align-items:center; gap:.55rem!important; }
+.asset-active-toggle input { width:auto!important; min-height:0!important; padding:0!important; accent-color:var(--accent,#2563eb); }
 .asset-card-top { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .category-pill, .status-pill, .severity-pill, .linked-pill { display:inline-flex; align-items:center; gap:.3rem; padding:.25rem .55rem; border-radius:999px; background:var(--bg-surface-hover); color:var(--text-muted); font-size:.7rem; font-weight:700; text-transform:capitalize; }
 .status-dot { color:#16a34a; font-size:.72rem; }
