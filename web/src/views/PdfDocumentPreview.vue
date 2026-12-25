@@ -91,15 +91,11 @@ async function renderPage(pageNumber: number) {
   canvas.style.height = 'auto'
   canvas.style.aspectRatio = viewport.width + ' / ' + viewport.height
 
-  const context = canvas.getContext('2d', { alpha: false })
-  if (!context) {
-    error.value = 'Il browser non consente di inizializzare il rendering del PDF.'
-    return
-  }
-
+  // PDF.js 6.x prefers owning the canvas and creating its own 2D context.
+  // Do not pass canvas and canvasContext together: canvasContext is retained
+  // only for backwards compatibility and must be used with canvas: null.
   const task = entry.page.render({
     canvas,
-    canvasContext: context,
     viewport,
     transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0] as [number, number, number, number, number, number],
     background: 'rgb(255, 255, 255)'
