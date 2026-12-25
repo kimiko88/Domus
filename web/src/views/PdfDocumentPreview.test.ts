@@ -66,6 +66,10 @@ describe('PdfDocumentPreview', () => {
     expect(wrapper.findAll('.pdf-preview-page')).toHaveLength(2)
     expect(wrapper.findAll('canvas')).toHaveLength(2)
     expect(mocks.page.render).toHaveBeenCalledTimes(2)
+    const renderedCanvas = wrapper.find('canvas').element as HTMLCanvasElement
+    expect(renderedCanvas.style.width).toBe('100%')
+    expect(renderedCanvas.style.height).toBe('auto')
+    expect(renderedCanvas.style.aspectRatio).toBe('600 / 800')
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.text()).toContain('2 pagine')
 
