@@ -1348,7 +1348,7 @@ onMounted(loadData)
 .document-filter-context button { border:0; padding:.35rem .45rem; color:var(--accent,#60a5fa); background:transparent; font:inherit; font-weight:700; cursor:pointer; }
 .preview-unavailable { align-self:center; color:var(--text-muted); font-size:.68rem; white-space:nowrap; }
 .document-preview-modal { width:min(1100px,100%); height:min(88vh,900px); height:min(88dvh,900px); }
-.document-preview-frame { flex:1; min-height:220px; overflow:hidden; border:1px solid var(--border-subtle,rgba(148,163,184,.2)); border-radius:11px; background:#fff; }
+.document-preview-frame { display:flex; flex:1 1 0; min-height:220px; min-width:0; overflow:hidden; border:1px solid var(--border-subtle,rgba(148,163,184,.2)); border-radius:11px; background:#fff; }
 .document-preview-frame iframe { display:block; width:100%; height:100%; min-height:220px; border:0; background:#fff; }
 .emergency-callout { display:flex; align-items:flex-start; gap:.8rem; padding:1rem; border:1px solid rgba(239,68,68,.35); border-radius:14px; background:rgba(239,68,68,.07); }
 .emergency-callout > svg { flex:0 0 auto; color:#ef4444; }
