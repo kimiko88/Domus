@@ -360,13 +360,33 @@ describe('HomeCareView asset management', () => {
     expect(wrapper.find('button[aria-label="Anteprima Scheda tecnica"]').exists()).toBe(false)
     expect(wrapper.find('.preview-unavailable').text()).toBe('Solo download')
 
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/pdf' }),
+      blob: async () => new Blob([pdfBytes], { type: 'application/pdf' }),
+      text: async () => ''
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:home-care-pdf-preview')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL')
+
     await wrapper.get('button[aria-label="Anteprima Manuale caldaia"]').trigger('click')
+    await flushPromises()
 
     expect(wrapper.find('.document-preview-modal').exists()).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/home-care/documents/document-pdf/preview',
+      expect.objectContaining({ method: 'GET', credentials: 'include', cache: 'no-store' })
+    )
+    expect(createObjectURL).toHaveBeenCalledOnce()
     expect(wrapper.get('.document-preview-frame iframe').attributes('src'))
-      .toBe('/api/v1/home-care/documents/document-pdf/preview')
+      .toBe('blob:home-care-pdf-preview')
     await wrapper.get('button[aria-label="Chiudi anteprima"]').trigger('click')
     expect(wrapper.find('.document-preview-modal').exists()).toBe(false)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:home-care-pdf-preview')
+    vi.unstubAllGlobals()
   })
 
 })
