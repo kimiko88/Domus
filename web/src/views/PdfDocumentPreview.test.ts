@@ -41,7 +41,6 @@ describe('PdfDocumentPreview', () => {
     mocks.page.render.mockImplementation(() => ({ promise: Promise.resolve(), cancel: vi.fn() }))
     mocks.document.getPage.mockImplementation(async () => mocks.page)
     vi.stubGlobal('IntersectionObserver', undefined)
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as CanvasRenderingContext2D)
   })
 
   afterEach(() => {
@@ -66,6 +65,11 @@ describe('PdfDocumentPreview', () => {
     expect(wrapper.findAll('.pdf-preview-page')).toHaveLength(2)
     expect(wrapper.findAll('canvas')).toHaveLength(2)
     expect(mocks.page.render).toHaveBeenCalledTimes(2)
+    for (const [renderArgs] of mocks.page.render.mock.calls) {
+      expect(renderArgs.canvas).toBeInstanceOf(HTMLCanvasElement)
+      expect(renderArgs.canvasContext).toBeUndefined()
+      expect(renderArgs.viewport).toBeDefined()
+    }
     const renderedCanvas = wrapper.find('canvas').element as HTMLCanvasElement
     expect(renderedCanvas.style.width).toBe('100%')
     expect(renderedCanvas.style.height).toBe('auto')
