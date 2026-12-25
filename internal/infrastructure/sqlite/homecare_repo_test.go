@@ -93,14 +93,16 @@ func TestHomeCareRepository_AssetMaintenanceAndEncryptedDocumentRoundTrip(t *tes
 	}
 	require.NoError(t, repo.CreateDocument(ctx, document))
 
-	var storedPayload string
+	var storedPayload []byte
 	var encrypted int
 	require.NoError(t, db.QueryRowContext(ctx,
 		"SELECT content,content_encrypted FROM home_documents WHERE id=?", document.ID,
 	).Scan(&storedPayload, &encrypted))
 	require.Equal(t, 1, encrypted)
-	require.NotEqual(t, string(payload), storedPayload)
-	require.Contains(t, storedPayload, crypto.EncryptedPrefix)
+	require.NotEqual(t, payload, storedPayload)
+	require.NotContains(t, string(storedPayload), crypto.EncryptedPrefix)
+	require.Equal(t, int64(len(storedPayload)), document.StoredSizeBytes)
+	require.Less(t, len(storedPayload), len(payload)+len(crypto.EncryptedPrefix)+32, "binary encryption must not incur Base64 expansion")
 
 	storedDocument, err := repo.GetDocument(ctx, document.ID)
 	require.NoError(t, err)
