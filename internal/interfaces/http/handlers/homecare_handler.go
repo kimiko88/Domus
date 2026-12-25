@@ -769,9 +769,9 @@ func (h *HomeCareHandler) DownloadDocument(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Content-Type", item.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(item.Content)))
 	w.Header().Set("Content-Disposition", mimeAttachment(item.Filename))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Security-Policy", "sandbox")
+	// Apply the same format-aware security headers as preview. In particular,
+	// CSP sandbox must not wrap native PDF handling on iOS Safari/PWA.
+	setHomeDocumentPreviewHeaders(w, item.ContentType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(item.Content)
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { safeExternalUrl } from '../utils/safeUrl'
 import { useNotificationsStore } from '../stores/notifications'
@@ -107,9 +107,17 @@ const assetCategoryFilter = ref<'all' | HomeAssetCategory>('all')
 const documentCategoryFilter = ref<'all' | HomeCareDocument['category']>(props.manualsOnly ? 'manual' : 'all')
 const documentAssetFilter = ref('')
 const previewDocumentItem = ref<HomeCareDocument | null>(null)
-const previewDocumentURL = computed(() => previewDocumentItem.value
-  ? `/api/v1/home-care/documents/${encodeURIComponent(previewDocumentItem.value.id)}/preview`
-  : '')
+const previewDocumentURL = ref('')
+const previewLoading = ref(false)
+const previewError = ref('')
+let previewObjectURL = ''
+
+function revokePreviewURL() {
+  if (previewObjectURL) URL.revokeObjectURL(previewObjectURL)
+  previewObjectURL = ''
+  previewDocumentURL.value = ''
+}
+onUnmounted(revokePreviewURL)
 
 const offlineDevices = computed(() => devices.value.filter(device => device.status === 'offline' || device.online === false))
 const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity, battery: batteryLevel(entity) }))
@@ -592,24 +600,76 @@ async function uploadDocument() {
   }
 }
 
-function openDocumentPreview(item: HomeCareDocument) {
-  if (canPreviewDocument(item)) previewDocumentItem.value = item
+async function fetchDocumentBlob(item: HomeCareDocument, action: 'preview' | 'download'): Promise<Blob> {
+  const response = await fetch(
+    `/api/v1/home-care/documents/${encodeURIComponent(item.id)}/${action}`,
+    { method: 'GET', credentials: 'include', cache: 'no-store', headers: { Accept: item.content_type || 'application/octet-stream' } }
+  )
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 240)
+    throw new Error(`Il server ha risposto HTTP ${response.status}.${detail ? ` ${detail.replace(/<[^>]*>/g, ' ').trim()}` : ''}`)
+  }
+  const blob = await response.blob()
+  const contentType = (response.headers.get('content-type') || blob.type || '').split(';', 1)[0].trim().toLowerCase()
+  const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer())
+  const isPDF = signature.length >= 5 &&
+    signature[0] === 0x25 && signature[1] === 0x50 && signature[2] === 0x44 &&
+    signature[3] === 0x46 && signature[4] === 0x2d
+  const looksHTML = contentType.includes('text/html') ||
+    (signature[0] === 0x3c && (signature[1] === 0x21 || signature[1] === 0x68))
+  if (looksHTML) {
+    throw new Error('Il server ha restituito una pagina HTML invece del documento. Verificare autenticazione, instradamento /api e versione del backend.')
+  }
+  if (item.content_type.toLowerCase().includes('pdf') && !isPDF) {
+    throw new Error('La risposta non contiene un PDF valido (firma %PDF- assente). Il file non è stato scaricato.')
+  }
+  return new Blob([blob], { type: isPDF ? 'application/pdf' : (contentType || item.content_type || 'application/octet-stream') })
+}
+
+async function openDocumentPreview(item: HomeCareDocument) {
+  if (!canPreviewDocument(item)) return
+  revokePreviewURL()
+  previewDocumentItem.value = item
+  previewError.value = ''
+  previewLoading.value = true
+  try {
+    const blob = await fetchDocumentBlob(item, 'preview')
+    if (previewDocumentItem.value?.id !== item.id) return
+    previewObjectURL = URL.createObjectURL(blob)
+    previewDocumentURL.value = previewObjectURL
+  } catch (error: any) {
+    previewError.value = error?.message || 'Impossibile caricare il documento.'
+  } finally {
+    previewLoading.value = false
+  }
 }
 function closeDocumentPreview() {
   previewDocumentItem.value = null
+  previewLoading.value = false
+  previewError.value = ''
+  revokePreviewURL()
 }
-function downloadPreviewDocument() {
-  if (previewDocumentItem.value) downloadDocument(previewDocumentItem.value)
+async function downloadPreviewDocument() {
+  if (previewDocumentItem.value) await downloadDocument(previewDocumentItem.value)
 }
 
-function downloadDocument(item: HomeCareDocument) {
-  const anchor = document.createElement('a')
-  anchor.href = `/api/v1/home-care/documents/${encodeURIComponent(item.id)}/download`
-  anchor.rel = 'noopener'
-  anchor.download = item.filename
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
+async function downloadDocument(item: HomeCareDocument) {
+  try {
+    const blob = await fetchDocumentBlob(item, 'download')
+    const objectURL = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = objectURL
+    anchor.rel = 'noopener'
+    anchor.download = item.filename
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    // iOS may ignore the download attribute and open the PDF viewer instead;
+    // in either case the object URL contains verified PDF bytes, never HTML.
+    window.setTimeout(() => URL.revokeObjectURL(objectURL), 60_000)
+  } catch (error: any) {
+    notify.error('Download non riuscito', error?.message || 'Il server non ha restituito il documento.')
+  }
 }
 
 async function deleteDocument(item: HomeCareDocument) {
@@ -1081,11 +1141,13 @@ onMounted(loadData)
           <button class="icon-action" type="button" aria-label="Chiudi anteprima" @click="closeDocumentPreview"><X :size="18" /></button>
         </div>
         <div class="document-preview-frame">
-          <iframe :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
+          <p v-if="previewLoading" class="document-preview-message" role="status">Caricamento e verifica del documento…</p>
+          <p v-else-if="previewError" class="document-preview-message document-preview-error" role="alert">{{ previewError }}</p>
+          <iframe v-else-if="previewDocumentURL" :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
         </div>
         <div class="modal-actions">
-          <a class="action-btn secondary" :href="previewDocumentURL" target="_blank" rel="noopener noreferrer">Apri in nuova scheda <ExternalLink :size="14" /></a>
-          <button class="action-btn primary" type="button" @click="downloadPreviewDocument"><Download :size="16" /> Scarica</button>
+          <a v-if="previewDocumentURL" class="action-btn secondary" :href="previewDocumentURL" target="_blank" rel="noopener noreferrer">Apri in nuova scheda <ExternalLink :size="14" /></a>
+          <button class="action-btn primary" type="button" :disabled="previewLoading" @click="downloadPreviewDocument"><Download :size="16" /> Scarica</button>
         </div>
       </section>
     </div>
