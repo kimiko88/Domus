@@ -114,7 +114,9 @@ async function renderPage(pageNumber: number) {
   }
 }
 
-function observePages() {
+async function observePages() {
+  // Ensure Vue has committed page refs and canvases before starting PDF.js tasks.
+  await nextTick()
   const root = scrollElement.value
   if (!root) return
   intersectionObserver?.disconnect()
@@ -150,7 +152,7 @@ function rerenderVisiblePages() {
   renderedPages.clear()
   if (intersectionObserver) {
     intersectionObserver.disconnect()
-    observePages()
+    void observePages()
   } else {
     for (const pageNumber of visiblePageNumbers()) void renderPage(pageNumber)
   }
@@ -170,7 +172,9 @@ async function loadPdf(src: string) {
     ])
     if (currentGeneration !== generation) return
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-    const task = pdfjs.getDocument({ url: src, isEvalSupported: false })
+    // PDF.js 6.5.438 has removed the legacy eval-based evaluator; its public
+    // DocumentInitParameters type intentionally no longer exposes isEvalSupported.
+    const task = pdfjs.getDocument({ url: src })
     loadingTask = task
     const document = await task.promise
     if (currentGeneration !== generation) return
@@ -190,7 +194,7 @@ async function loadPdf(src: string) {
 
     pages.value = pageEntries
     await nextTick()
-    if (currentGeneration === generation) observePages()
+    if (currentGeneration === generation) await observePages()
   } catch (reason) {
     if (currentGeneration === generation && !isCancellationError(reason)) {
       error.value = 'Il PDF non può essere letto o è danneggiato. Aprilo in una nuova scheda o scaricalo per verificarlo.'
