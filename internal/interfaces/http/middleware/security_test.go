@@ -106,6 +106,28 @@ func TestMaxBodySize_AllowsHomeDocumentUploadWithinDocumentLimit(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code, "the route-specific allowance must cover a 12 MiB document and multipart framing")
 }
 
+func TestMaxBodySize_AllowsHomeDocumentReplacementWithinDocumentLimit(t *testing.T) {
+	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
+	body := bytes.NewReader(make([]byte, 12<<20))
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/home-care/documents/manual-1", body)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code, "replacement must allow a 12 MiB file and multipart framing")
+}
+
+func TestMaxBodySize_RejectsHomeDocumentReplacementAboveRouteLimit(t *testing.T) {
+	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
+	body := bytes.NewReader(make([]byte, (13<<20)+1))
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/home-care/documents/manual-1", body)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rr.Code)
+}
+
 func TestMaxBodySize_StillEnforcesGlobalLimitForOtherRoutes(t *testing.T) {
 	handler := domusmw.MaxBodySize(4 << 20)(http.HandlerFunc(readRequestBody))
 	body := bytes.NewReader(make([]byte, (4<<20)+1))
