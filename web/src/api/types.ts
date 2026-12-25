@@ -570,7 +570,7 @@ export type UtilityType = 'electricity' | 'gas' | 'water'
 
 export type HomeAssetCategory =
   | 'boiler' | 'air_conditioner' | 'filter' | 'appliance'
-  | 'photovoltaic' | 'electrical' | 'plumbing' | 'safety' | 'other'
+  | 'photovoltaic' | 'electrical' | 'plumbing' | 'safety' | 'product' | 'other'
 
 export interface HomeAsset {
   id: string
