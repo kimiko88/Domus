@@ -6,7 +6,7 @@ import { useNotificationsStore } from '../stores/notifications'
 import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
 import {
-  AlertTriangle, BatteryLow, CalendarClock, CheckCircle2, Download, ExternalLink,
+  AlertTriangle, BatteryLow, CalendarClock, CheckCircle2, Download, ExternalLink, Eye,
   FileText, Gauge, Pencil, Plus, RefreshCw, ShieldAlert, Trash2, UploadCloud, WifiOff, Wrench, X
 } from '@lucide/vue'
 import type {
@@ -105,6 +105,11 @@ const assetSearch = ref('')
 const assetLocationFilter = ref('')
 const assetCategoryFilter = ref<'all' | HomeAssetCategory>('all')
 const documentCategoryFilter = ref<'all' | HomeCareDocument['category']>(props.manualsOnly ? 'manual' : 'all')
+const documentAssetFilter = ref('')
+const previewDocumentItem = ref<HomeCareDocument | null>(null)
+const previewDocumentURL = computed(() => previewDocumentItem.value
+  ? `/api/v1/home-care/documents/${encodeURIComponent(previewDocumentItem.value.id)}/preview`
+  : '')
 
 const offlineDevices = computed(() => devices.value.filter(device => device.status === 'offline' || device.online === false))
 const lowBatterySensors = computed(() => entities.value.map(entity => ({ entity, battery: batteryLevel(entity) }))
@@ -134,11 +139,27 @@ const visibleDocuments = computed(() => {
   return documents.value.filter(item => {
     if (props.manualsOnly && item.category !== 'manual') return false
     if (documentCategoryFilter.value !== 'all' && item.category !== documentCategoryFilter.value) return false
+    if (documentAssetFilter.value && documentAssetId(item) !== documentAssetFilter.value) return false
     if (!query) return true
-    const asset = assets.value.find(candidate => candidate.id === item.asset_id)
-    return [item.title, item.filename, item.category, asset?.name, asset?.manufacturer, asset?.model]
+    const assetId = documentAssetId(item)
+    const asset = assets.value.find(candidate => candidate.id === assetId)
+    const linkedMaintenance = item.maintenance_id
+      ? maintenance.value.find(candidate => candidate.id === item.maintenance_id)
+      : undefined
+    return [item.title, item.filename, item.category, asset?.name, asset?.manufacturer, asset?.model, linkedMaintenance?.title]
       .filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
   })
+})
+const documentsByAsset = computed(() => {
+  const result = new Map<string, HomeCareDocument[]>()
+  for (const item of documents.value) {
+    const assetId = documentAssetId(item)
+    if (!assetId) continue
+    const linked = result.get(assetId) || []
+    linked.push(item)
+    result.set(assetId, linked)
+  }
+  return result
 })
 
 function entityAttributes(entity: Entity): Record<string, any> {
@@ -256,6 +277,14 @@ function formatBytes(bytes: number): string {
 function assetName(id?: string): string {
   return assets.value.find(asset => asset.id === id)?.name || 'Prodotto non associato'
 }
+function documentAssetId(item: HomeCareDocument): string {
+  if (item.asset_id) return item.asset_id
+  if (!item.maintenance_id) return ''
+  return maintenance.value.find(record => record.id === item.maintenance_id)?.asset_id || ''
+}
+function assetDocumentsCount(assetId: string): number {
+  return documentsByAsset.value.get(assetId)?.length || 0
+}
 function assetPurchasedAt(id?: string): string {
   const purchasedAt = assets.value.find(asset => asset.id === id)?.purchased_at
   return purchasedAt ? formatDate(purchasedAt) : ''
@@ -321,6 +350,16 @@ function openDocumentForm(assetId = '') {
   documentSourceURL.value = ''
   selectedFile.value = null
   showDocumentForm.value = true
+}
+function openAssetDocuments(asset: HomeAsset) {
+  documentAssetFilter.value = asset.id
+  documentSearch.value = ''
+  documentCategoryFilter.value = 'all'
+  activeTab.value = 'documents'
+}
+function canPreviewDocument(item: HomeCareDocument): boolean {
+  const contentType = item.content_type.split(';', 1)[0].trim().toLowerCase()
+  return ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain'].includes(contentType)
 }
 function categoryName(category: string): string {
   const labels: Record<string, string> = {
@@ -553,6 +592,16 @@ async function uploadDocument() {
   }
 }
 
+function openDocumentPreview(item: HomeCareDocument) {
+  if (canPreviewDocument(item)) previewDocumentItem.value = item
+}
+function closeDocumentPreview() {
+  previewDocumentItem.value = null
+}
+function downloadPreviewDocument() {
+  if (previewDocumentItem.value) downloadDocument(previewDocumentItem.value)
+}
+
 function downloadDocument(item: HomeCareDocument) {
   const anchor = document.createElement('a')
   anchor.href = `/api/v1/home-care/documents/${encodeURIComponent(item.id)}/download`
@@ -608,7 +657,10 @@ async function createAnomalyTask(alert: AnomalyAlert) {
 
 function setTab(tab: Tab) {
   activeTab.value = tab
-  if (tab === 'documents' && !props.manualsOnly) documentCategoryFilter.value = 'all'
+  if (tab === 'documents' && !props.manualsOnly) {
+    documentCategoryFilter.value = 'all'
+    documentAssetFilter.value = ''
+  }
 }
 onMounted(loadData)
 </script>
@@ -699,7 +751,12 @@ onMounted(loadData)
           <p v-if="asset.notes" class="asset-notes">{{ asset.notes }}</p>
           <div class="card-footer">
             <span>{{ maintenance.filter(item => item.asset_id === asset.id).length }} interventi</span>
-            <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <Download :size="14" /></button>
+            <div class="asset-document-actions">
+              <button v-if="assetDocumentsCount(asset.id)" type="button" class="text-action" :aria-label="`Apri documenti di ${asset.name}`" @click="openAssetDocuments(asset)">
+                <FileText :size="14" /> Documenti ({{ assetDocumentsCount(asset.id) }})
+              </button>
+              <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <UploadCloud :size="14" /></button>
+            </div>
           </div>
           <div v-if="auth.isAdmin" class="asset-management-actions">
             <button class="icon-action" type="button" :disabled="saving"  :aria-label="`Modifica ${asset.category === 'product' ? 'prodotto' : 'impianto'} ${asset.name}`" @click="openAssetForm(asset)"><Pencil :size="17" /></button>
@@ -802,16 +859,22 @@ onMounted(loadData)
           <option value="other">{{ t('manuals.categories.other') }}</option>
         </select>
       </div>
+      <div v-if="documentAssetFilter" class="document-filter-context">
+        <span>Documenti associati a <strong>{{ assetName(documentAssetFilter) }}</strong></span>
+        <button type="button" @click="documentAssetFilter = ''">Mostra tutti</button>
+      </div>
       <div v-if="visibleDocuments.length" class="document-grid">
         <article v-for="item in visibleDocuments" :key="item.id" class="content-card document-card">
           <div class="document-icon"><FileText :size="22" /></div>
           <div class="document-info"><span class="category-pill">{{ t('manuals.categories.' + item.category) }}</span><h3>{{ item.title }}</h3><p>{{ item.filename }}</p><small>{{ formatBytes(item.size_bytes) }} · {{ formatDate(item.created_at) }}</small>
-            <small v-if="item.asset_id">{{ assetName(item.asset_id) }}<span v-if="assetPurchasedAt(item.asset_id)"> · {{ t('manuals.purchasedOn', { date: assetPurchasedAt(item.asset_id) }) }}</span></small>
+            <small v-if="documentAssetId(item)">{{ assetName(documentAssetId(item)) }}<span v-if="assetPurchasedAt(documentAssetId(item))"> · {{ t('manuals.purchasedOn', { date: assetPurchasedAt(documentAssetId(item)) }) }}</span></small>
             <small v-if="item.stored_size_bytes">{{ t('manuals.storage', { size: formatBytes(item.stored_size_bytes) }) }}{{ item.content_encoding === 'gzip' ? ' · ' + t('manuals.compressed') : '' }}</small>
             <a v-if="safeExternalUrl(item.source_url)" class="source-link" :href="safeExternalUrl(item.source_url)" target="_blank" rel="noopener noreferrer">{{ t('manuals.originalPdf') }} <ExternalLink :size="13" /></a>
           </div>
           <div class="document-actions">
-            <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" @click="downloadDocument(item)"><Download :size="17" /></button>
+            <button v-if="canPreviewDocument(item)" class="icon-action" type="button" :aria-label="`Anteprima ${item.title}`" title="Visualizza anteprima" @click="openDocumentPreview(item)"><Eye :size="17" /></button>
+            <span v-else class="preview-unavailable" title="Formato non visualizzabile nel browser">Solo download</span>
+            <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" title="Scarica file" @click="downloadDocument(item)"><Download :size="17" /></button>
             <button v-if="auth.isAdmin" class="icon-action danger-action" type="button" :aria-label="`Elimina ${item.title}`" @click="deleteDocument(item)"><Trash2 :size="17" /></button>
           </div>
         </article>
@@ -1007,6 +1070,24 @@ onMounted(loadData)
         <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
       </form>
     </div>
+    <div v-if="previewDocumentItem" class="modal-backdrop document-preview-backdrop" @click.self="closeDocumentPreview" @keydown.esc="closeDocumentPreview">
+      <section class="modal-card document-preview-modal" role="dialog" aria-modal="true" aria-labelledby="document-preview-title">
+        <div class="modal-heading">
+          <div>
+            <h2 id="document-preview-title">{{ previewDocumentItem.title }}</h2>
+            <p>{{ previewDocumentItem.filename }} · {{ formatBytes(previewDocumentItem.size_bytes) }}</p>
+          </div>
+          <button class="icon-action" type="button" aria-label="Chiudi anteprima" @click="closeDocumentPreview"><X :size="18" /></button>
+        </div>
+        <div class="document-preview-frame">
+          <iframe :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
+        </div>
+        <div class="modal-actions">
+          <a class="action-btn secondary" :href="previewDocumentURL" target="_blank" rel="noopener noreferrer">Apri in nuova scheda <ExternalLink :size="14" /></a>
+          <button class="action-btn primary" type="button" @click="downloadPreviewDocument"><Download :size="16" /> Scarica</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -1065,6 +1146,7 @@ onMounted(loadData)
 .asset-details dd { margin:.15rem 0 0; overflow-wrap:anywhere; font-size:.8rem; }
 .asset-notes { color:var(--text-muted); font-size:.8rem; }
 .card-footer { display:flex; justify-content:space-between; align-items:center; gap:.5rem; border-top:1px solid var(--border-subtle,rgba(148,163,184,.14)); padding-top:.7rem; margin-top:auto; color:var(--text-muted); font-size:.73rem; }
+.asset-document-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.35rem .7rem; }
 .text-action { display:inline-flex; align-items:center; gap:.35rem; color:var(--accent,#60a5fa); text-decoration:none; font-weight:650; font-size:.83rem; cursor:pointer; background:none; border:0; }
 .text-action:hover { text-decoration:underline; }
 .maintenance-heading, .consumption-heading { margin-top:1.25rem; }
@@ -1131,7 +1213,14 @@ onMounted(loadData)
 .document-info { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:.2rem; }
 .document-info h3 { margin:.15rem 0; font-size:.9rem; overflow-wrap:anywhere; }
 .document-info p, .document-info small { margin:0; color:var(--text-muted); font-size:.74rem; overflow-wrap:anywhere; }
-.document-actions { display:flex; gap:.3rem; }
+.document-actions { display:flex; align-items:flex-start; gap:.3rem; }
+.document-filter-context { display:flex; align-items:center; justify-content:space-between; gap:.7rem; padding:.65rem .85rem; border:1px solid var(--border-subtle,rgba(148,163,184,.18)); border-radius:10px; background:var(--bg-surface-hover); color:var(--text-muted); font-size:.8rem; }
+.document-filter-context strong { color:var(--text-main); }
+.document-filter-context button { border:0; padding:.35rem .45rem; color:var(--accent,#60a5fa); background:transparent; font:inherit; font-weight:700; cursor:pointer; }
+.preview-unavailable { align-self:center; color:var(--text-muted); font-size:.68rem; white-space:nowrap; }
+.document-preview-modal { width:min(1100px,100%); height:min(88vh,900px); height:min(88dvh,900px); }
+.document-preview-frame { flex:1; min-height:220px; overflow:hidden; border:1px solid var(--border-subtle,rgba(148,163,184,.2)); border-radius:11px; background:#fff; }
+.document-preview-frame iframe { display:block; width:100%; height:100%; min-height:220px; border:0; background:#fff; }
 .emergency-callout { display:flex; align-items:flex-start; gap:.8rem; padding:1rem; border:1px solid rgba(239,68,68,.35); border-radius:14px; background:rgba(239,68,68,.07); }
 .emergency-callout > svg { flex:0 0 auto; color:#ef4444; }
 .emergency-callout p { margin:.3rem 0 0; color:var(--text-muted); font-size:.83rem; }
@@ -1219,6 +1308,8 @@ onMounted(loadData)
   .document-filters { grid-template-columns:1fr; }
   .modal-backdrop { align-items:end; padding:8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
   .modal-card { width:100%; max-height:calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius:18px 18px 12px 12px; padding:1rem; }
+  .document-preview-modal { height:min(84dvh,900px); }
+  .document-preview-frame { min-height:180px; }
   .modal-card input, .modal-card textarea, .modal-card select { min-height:44px; font-size:16px; }
   .modal-actions { position:sticky; bottom:-1rem; padding:.75rem 0 calc(.25rem + env(safe-area-inset-bottom, 0px)); background:var(--bg-primary); }
   .modal-actions .action-btn { flex:1; min-height:46px; }
@@ -1232,6 +1323,9 @@ onMounted(loadData)
   .document-card { grid-template-columns: 38px minmax(0,1fr) auto; gap: .65rem; }
   .document-info { min-width: 0; overflow-wrap: anywhere; }
   .document-actions { gap: .3rem; }
+  .card-footer { align-items:flex-start; flex-direction:column; }
+  .asset-document-actions { width:100%; justify-content:flex-start; }
+  .document-filter-context { align-items:flex-start; flex-direction:column; }
   .section-heading { align-items: stretch; flex-direction: column; }
   .section-heading .action-btn { width: 100%; }
 }
