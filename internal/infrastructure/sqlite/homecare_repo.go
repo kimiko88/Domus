@@ -311,7 +311,7 @@ func (r *HomeCareRepository) CreateDocument(ctx context.Context, d *domainhome.D
 	}
 	encrypted := 0
 	if r.cipher != nil {
-		ciphertext, err := r.cipher.Encrypt(string(payload))
+		ciphertext, err := r.cipher.EncryptBytes(payload)
 		if err != nil {
 			return fmt.Errorf("sqlite: encrypt home document: %w", err)
 		}
@@ -368,11 +368,11 @@ func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domai
 		if r.cipher == nil {
 			return nil, errors.New("sqlite: home document is encrypted but no envelope cipher is configured")
 		}
-		plain, err := r.cipher.Decrypt(string(payload))
+		plain, err := r.cipher.DecryptBytes(payload)
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: decrypt home document: %w", err)
 		}
-		payload = []byte(plain)
+		payload = plain
 	}
 	switch encoding {
 	case "", "identity":
