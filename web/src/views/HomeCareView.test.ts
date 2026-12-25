@@ -162,3 +162,101 @@ describe('HomeCareView maintenance automation', () => {
     expect(maintenancePayload).not.toHaveProperty('auto_add_shopping_item')
   })
 })
+
+
+describe('HomeCareView asset management', () => {
+  const savedAsset = {
+    id: 'asset-1',
+    name: 'Caldaia piano terra',
+    category: 'boiler' as const,
+    manufacturer: 'Example',
+    model: 'B-100',
+    serial_number: 'SN-001',
+    location: 'Locale tecnico',
+    area_id: '',
+    device_id: '',
+    installer: 'Tecnico',
+    installed_at: '2025-03-10T11:00:00Z',
+    purchased_at: '2025-03-11T11:00:00Z',
+    warranty_until: '2027-03-10T11:00:00Z',
+    expected_life_years: 15,
+    notes: 'Controllo annuale',
+    active: true,
+    created_at: '2025-03-10T10:00:00Z',
+    updated_at: '2025-03-10T10:00:00Z'
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.restoreAllMocks()
+    const auth = useAuthStore()
+    auth.user = {
+      id: 'admin-1',
+      username: 'admin',
+      role: 'admin',
+      created_at: '',
+      updated_at: '',
+    }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/home-care/assets') return [savedAsset] as any
+      if (url === '/api/v1/home-care/maintenance') return [] as any
+      return null as any
+    })
+  })
+
+  it('opens a saved asset, preserves its details and updates it with PUT', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue(savedAsset as any)
+    const post = vi.spyOn(apiClient, 'post')
+    const notifications = useNotificationsStore()
+    const success = vi.spyOn(notifications, 'success')
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Modifica impianto Caldaia piano terra"]').trigger('click')
+    const form = wrapper.get('[data-testid="asset-form"]')
+    expect(form.text()).toContain('Modifica impianto')
+    expect((form.get('input[placeholder="Es. Caldaia piano terra"]').element as HTMLInputElement).value)
+      .toBe('Caldaia piano terra')
+    expect((form.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
+
+    await form.get('input[placeholder="Es. Caldaia piano terra"]').setValue('Caldaia aggiornata')
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(put).toHaveBeenCalledWith(
+      '/api/v1/home-care/assets/asset-1',
+      expect.objectContaining({ name: 'Caldaia aggiornata', active: true, manufacturer: 'Example', model: 'B-100' })
+    )
+    expect(post).not.toHaveBeenCalled()
+    expect(success).toHaveBeenCalledWith('Impianto aggiornato', 'Le modifiche sono state salvate.')
+    expect(wrapper.find('[data-testid="asset-form"]').exists()).toBe(false)
+  })
+
+  it('deletes a saved asset only after confirmation', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const remove = vi.spyOn(apiClient, 'delete').mockResolvedValue({} as any)
+    const notifications = useNotificationsStore()
+    const success = vi.spyOn(notifications, 'success')
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Elimina impianto Caldaia piano terra"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('manutenzioni e i documenti collegati saranno mantenuti'))
+    expect(remove).toHaveBeenCalledWith('/api/v1/home-care/assets/asset-1')
+    expect(success).toHaveBeenCalledWith('Impianto eliminato', 'Caldaia piano terra')
+  })
+
+  it('does not delete an asset when confirmation is declined', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const remove = vi.spyOn(apiClient, 'delete')
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Elimina impianto Caldaia piano terra"]').trigger('click')
+    await flushPromises()
+
+    expect(remove).not.toHaveBeenCalled()
+  })
+})

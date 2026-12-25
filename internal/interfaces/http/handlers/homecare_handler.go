@@ -30,6 +30,19 @@ import (
 
 const maxHomeCareJSONBody = 1 << 20
 
+var (
+	errHomeDocumentPDFTooLarge = errors.New("home document import: PDF exceeds 12 MiB")
+	errHomeDocumentNotPDF      = errors.New("home document import: response is not a PDF")
+)
+
+type homeDocumentHTTPStatusError struct {
+	statusCode int
+}
+
+func (e homeDocumentHTTPStatusError) Error() string {
+	return fmt.Sprintf("home document import: remote server returned HTTP %d", e.statusCode)
+}
+
 type HomeCareHandler struct {
 	service   *apphome.Service
 	anomalies *anomaly.Service
@@ -463,7 +476,7 @@ func (h *HomeCareHandler) ImportDocumentFromURL(w http.ResponseWriter, r *http.R
 	defer cancel()
 	content, finalURL, err := downloadPublicPDF(ctx, rawURL)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "PDF_DOWNLOAD_FAILED", "the remote PDF could not be downloaded or verified")
+		writeError(w, http.StatusBadGateway, "PDF_DOWNLOAD_FAILED", homeDocumentImportFailureMessage(err))
 		return
 	}
 	filename := safeHomeFilename(path.Base(finalURL.Path))
@@ -492,6 +505,35 @@ func (h *HomeCareHandler) ImportDocumentFromURL(w http.ResponseWriter, r *http.R
 	}
 	item.Content = nil
 	writeJSON(w, http.StatusCreated, item)
+}
+
+func homeDocumentImportFailureMessage(err error) string {
+	if errors.Is(err, errHomeDocumentPDFTooLarge) {
+		return "Il PDF supera il limite di 12 MiB. Riduci il file oppure carica una versione più leggera."
+	}
+	if errors.Is(err, errHomeDocumentNotPDF) {
+		return "Il link non restituisce un PDF diretto. Apri il manuale e copia il collegamento al file PDF, non l'indirizzo della pagina web."
+	}
+	var remoteStatus homeDocumentHTTPStatusError
+	if errors.As(err, &remoteStatus) {
+		switch remoteStatus.statusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return fmt.Sprintf("Il server del produttore ha risposto HTTP %d: il download richiede un accesso o viene bloccato. Usa un link PDF pubblico, senza login.", remoteStatus.statusCode)
+		case http.StatusNotFound, http.StatusGone:
+			return fmt.Sprintf("Il server del produttore ha risposto HTTP %d: il PDF non è disponibile a questo indirizzo.", remoteStatus.statusCode)
+		default:
+			return fmt.Sprintf("Il server del manuale ha risposto HTTP %d. Verifica che il collegamento sia pubblico e punti direttamente al PDF.", remoteStatus.statusCode)
+		}
+	}
+	message := strings.ToLower(err.Error())
+	if strings.Contains(message, "must use https") ||
+		strings.Contains(message, "non-standard https ports") ||
+		strings.Contains(message, "credentials") ||
+		strings.Contains(message, "local hostnames") ||
+		strings.Contains(message, "non-public ip address") {
+		return "Per sicurezza Domus importa solo PDF da indirizzi HTTPS pubblici sulla porta standard, senza credenziali incorporate e senza indirizzi locali."
+	}
+	return "Domus non riesce a raggiungere il PDF. Verifica che il link sia HTTPS pubblico, accessibile senza login e raggiungibile dall'hub (DNS e connessione Internet)."
 }
 
 func sanitizeHomeDocumentSourceURL(rawURL string) string {
@@ -582,20 +624,34 @@ func downloadPublicPDF(ctx context.Context, rawURL string) ([]byte, *url.URL, er
 		return nil, nil, err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK || response.Request == nil || response.Request.URL == nil {
-		return nil, nil, fmt.Errorf("home document import: unexpected HTTP status %d", response.StatusCode)
+	if response.StatusCode != http.StatusOK {
+		return nil, nil, homeDocumentHTTPStatusError{statusCode: response.StatusCode}
 	}
-	if response.ContentLength > domainhome.MaxDocumentSize {
-		return nil, nil, errors.New("home document import: PDF exceeds 12 MiB")
+	if response.Request == nil || response.Request.URL == nil {
+		return nil, nil, errors.New("home document import: final response URL is unavailable")
 	}
-	content, err := io.ReadAll(io.LimitReader(response.Body, domainhome.MaxDocumentSize+1))
+	content, err := readAndValidateRemotePDF(response.Body, response.ContentLength)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(content) == 0 || int64(len(content)) > domainhome.MaxDocumentSize || !bytes.HasPrefix(content, []byte("%PDF-")) {
-		return nil, nil, errors.New("home document import: response is not a supported PDF within the size limit")
-	}
 	return content, response.Request.URL, nil
+}
+
+func readAndValidateRemotePDF(body io.Reader, contentLength int64) ([]byte, error) {
+	if contentLength > domainhome.MaxDocumentSize {
+		return nil, errHomeDocumentPDFTooLarge
+	}
+	content, err := io.ReadAll(io.LimitReader(body, domainhome.MaxDocumentSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > domainhome.MaxDocumentSize {
+		return nil, errHomeDocumentPDFTooLarge
+	}
+	if len(content) == 0 || !bytes.HasPrefix(content, []byte("%PDF-")) {
+		return nil, errHomeDocumentNotPDF
+	}
+	return content, nil
 }
 
 func lookupPublicDocumentIPs(ctx context.Context, target *url.URL) ([]net.IP, error) {

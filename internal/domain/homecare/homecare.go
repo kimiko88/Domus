@@ -35,13 +35,14 @@ const (
 	CategoryElectrical     AssetCategory = "electrical"
 	CategoryPlumbing       AssetCategory = "plumbing"
 	CategorySafety         AssetCategory = "safety"
+	CategoryProduct        AssetCategory = "product"
 	CategoryOther          AssetCategory = "other"
 )
 
 var validAssetCategories = map[AssetCategory]struct{}{
 	CategoryBoiler: {}, CategoryAirConditioner: {}, CategoryFilter: {},
 	CategoryAppliance: {}, CategoryPhotovoltaic: {}, CategoryElectrical: {},
-	CategoryPlumbing: {}, CategorySafety: {}, CategoryOther: {},
+	CategoryPlumbing: {}, CategorySafety: {}, CategoryProduct: {}, CategoryOther: {},
 }
 
 // Asset is an installed system or maintainable household appliance.

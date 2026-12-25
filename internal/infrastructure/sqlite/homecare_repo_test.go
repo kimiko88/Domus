@@ -234,3 +234,57 @@ func TestHomeCareRepository_LeavesAlreadyCompressedPDFUncompressed(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, payload, stored.Content)
 }
+
+
+func TestHomeCareRepository_UpdatesAndDeletesAssetWithoutRemovingHistory(t *testing.T) {
+	db := openHomeCareTestDB(t)
+	ctx := context.Background()
+	repo := sqlite.NewHomeCareRepository(db)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	asset := &domainhome.Asset{
+		ID: "asset-history-1", Name: "Caldaia", Category: domainhome.CategoryBoiler,
+		Manufacturer: "Example", Model: "B-100", Active: true,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, repo.CreateAsset(ctx, asset))
+
+	asset.Name = "Caldaia aggiornata"
+	asset.Active = false
+	require.NoError(t, repo.UpdateAsset(ctx, asset))
+	updated, err := repo.GetAsset(ctx, asset.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Caldaia aggiornata", updated.Name)
+	require.False(t, updated.Active)
+
+	maintenance := &domainhome.MaintenanceRecord{
+		ID: "asset-history-maintenance", AssetID: asset.ID, Title: "Revisione annuale",
+		Status: domainhome.MaintenancePlanned, Recurrence: domainhome.RecurrenceNone,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, repo.CreateMaintenance(ctx, maintenance))
+
+	payload := []byte("%PDF-1.7\\nmanuale di prova")
+	sum := sha256.Sum256(payload)
+	document := &domainhome.Document{
+		ID: "asset-history-document", AssetID: asset.ID, Title: "Manuale caldaia",
+		Category: "manual", Filename: "manuale.pdf", ContentType: "application/pdf",
+		SizeBytes: int64(len(payload)), SHA256: hex.EncodeToString(sum[:]),
+		Content: payload, CreatedAt: now,
+	}
+	require.NoError(t, repo.CreateDocument(ctx, document))
+
+	require.NoError(t, repo.DeleteAsset(ctx, asset.ID))
+	_, err = repo.GetAsset(ctx, asset.ID)
+	require.ErrorIs(t, err, domainhome.ErrAssetNotFound)
+
+	storedMaintenance, err := repo.GetMaintenance(ctx, maintenance.ID)
+	require.NoError(t, err)
+	require.Empty(t, storedMaintenance.AssetID, "maintenance history must remain after its asset is removed")
+	require.Equal(t, maintenance.Title, storedMaintenance.Title)
+
+	storedDocument, err := repo.GetDocument(ctx, document.ID)
+	require.NoError(t, err)
+	require.Empty(t, storedDocument.AssetID, "saved manuals must remain after their asset is removed")
+	require.Equal(t, payload, storedDocument.Content)
+}

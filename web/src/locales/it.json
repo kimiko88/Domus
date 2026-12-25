@@ -4465,7 +4465,7 @@
     "productNone": "Nessuno",
     "fileLabel": "File *",
     "sourceURLLabel": "Link PDF originale",
-    "sourceHint": "Domus scarica il PDF e lo conserva in locale. Sono accettati solo link HTTPS pubblici che restituiscono un PDF valido.",
+    "sourceHint": "Inserisci un link HTTPS pubblico che restituisca direttamente il PDF (non una pagina web) e che non richieda login. Domus deve poter raggiungere il file dall’hub.",
     "cancel": "Annulla",
     "archiving": "Archiviazione…",
     "saveURL": "Scarica e salva PDF",
