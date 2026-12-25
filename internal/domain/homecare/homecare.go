@@ -220,6 +220,7 @@ type Repository interface {
 	SetMaintenanceShoppingItem(context.Context, string, string) error
 
 	CreateDocument(context.Context, *Document) error
+	UpdateDocument(context.Context, *Document) error
 	GetDocument(context.Context, string) (*Document, error)
 	ListDocuments(context.Context, string, string) ([]*Document, error)
 	DeleteDocument(context.Context, string) error
