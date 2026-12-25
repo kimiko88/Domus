@@ -109,6 +109,20 @@ func TestHomeCareRepository_AssetMaintenanceAndEncryptedDocumentRoundTrip(t *tes
 	require.Equal(t, payload, storedDocument.Content)
 	require.Equal(t, document.SHA256, storedDocument.SHA256)
 
+	replacement := []byte("%PDF-1.7\\nreplacement manual revision")
+	replacementSum := sha256.Sum256(replacement)
+	document.Title = "Manuale caldaia aggiornato"
+	document.Filename = "manuale-revisione.pdf"
+	document.Content = replacement
+	document.SizeBytes = int64(len(replacement))
+	document.SHA256 = hex.EncodeToString(replacementSum[:])
+	require.NoError(t, repo.UpdateDocument(ctx, document))
+	updatedDocument, err := repo.GetDocument(ctx, document.ID)
+	require.NoError(t, err)
+	require.Equal(t, "manual-1", updatedDocument.ID, "replacement must update the existing document, not create or delete its identity")
+	require.Equal(t, "Manuale caldaia aggiornato", updatedDocument.Title)
+	require.Equal(t, replacement, updatedDocument.Content, "the replacement payload must be readable after encryption")
+
 	list, err := repo.ListDocuments(ctx, asset.ID, "")
 	require.NoError(t, err)
 	require.Len(t, list, 1)
