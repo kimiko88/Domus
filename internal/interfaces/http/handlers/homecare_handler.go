@@ -735,12 +735,22 @@ func (h *HomeCareHandler) PreviewDocument(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", item.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(item.Content)))
 	w.Header().Set("Content-Disposition", mimeInline(item.Filename))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Security-Policy", "sandbox")
-	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	setHomeDocumentPreviewHeaders(w, item.ContentType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(item.Content)
+}
+
+func setHomeDocumentPreviewHeaders(w http.ResponseWriter, contentType string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	// iOS Safari and other native PDF viewers cannot render a PDF plugin inside
+	// a CSP-sandboxed browsing context. Keep same-origin framing and nosniff,
+	// but do not sandbox PDF responses.
+	if !strings.EqualFold(mediaType, "application/pdf") {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 }
 
 func (h *HomeCareHandler) DownloadDocument(w http.ResponseWriter, r *http.Request) {
