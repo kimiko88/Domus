@@ -401,4 +401,58 @@ describe('HomeCareView asset management', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps maintenance automation options tappable before their details are filled', async () => {
+    const { wrapper } = await mountMaintenanceForm()
+    const form = wrapper.get('[data-testid="maintenance-form"]')
+    const options = form.findAll('.maintenance-auto-link-option input[type="checkbox"]')
+    expect(options).toHaveLength(3)
+    for (const option of options) {
+      expect((option.element as HTMLInputElement).disabled).toBe(false)
+    }
+    await options[0].setValue(true)
+    expect((options[0].element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('edits a manual without requiring a replacement file and sends the update to the existing document', async () => {
+    const manual = {
+      id: 'manual-1',
+      asset_id: 'asset-1',
+      title: 'Manuale caldaia',
+      category: 'manual' as const,
+      filename: 'manuale.pdf',
+      content_type: 'application/pdf',
+      size_bytes: 4096,
+      stored_size_bytes: 4096,
+      sha256: 'a'.repeat(64),
+      created_at: '2026-12-25T10:00:00Z'
+    }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/home-care/assets') return [savedAsset] as any
+      if (url === '/api/v1/home-care/maintenance') return [] as any
+      if (url === '/api/v1/home-care/documents') return [manual] as any
+      return null as any
+    })
+    const request = vi.spyOn(apiClient, 'request').mockResolvedValue(manual as any)
+    const wrapper = mount(HomeCareView, {
+      props: { initialTab: 'documents', manualsOnly: true },
+      global: { stubs: { RouterLink: true } }
+    })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Modifica Manuale caldaia"]').trigger('click')
+    const modal = wrapper.get('.document-modal-card')
+    expect(modal.text()).toContain('Se non selezioni un nuovo file, quello attualmente associato viene mantenuto.')
+    expect(modal.get('input[type="file"]').attributes('required')).toBeUndefined()
+    await modal.get('input[placeholder="Es. Manuale lavatrice"]').setValue('Manuale caldaia aggiornato')
+    await modal.trigger('submit')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledOnce()
+    const [url, options] = request.mock.calls[0] as any
+    expect(url).toBe('/api/v1/home-care/documents/manual-1')
+    expect(options.method).toBe('PUT')
+    expect(options.body.get('title')).toBe('Manuale caldaia aggiornato')
+    expect(options.body.get('file')).toBeNull()
+  })
+
 })
