@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const props = defineProps<{ blob: Blob }>()
 
-type PdfModule = typeof import('pdfjs-dist')
+type PdfModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 type PdfLoadingTask = ReturnType<PdfModule['getDocument']>
 type PdfDocument = Awaited<PdfLoadingTask['promise']>
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>
