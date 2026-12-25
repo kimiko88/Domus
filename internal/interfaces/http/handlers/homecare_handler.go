@@ -630,20 +630,28 @@ func downloadPublicPDF(ctx context.Context, rawURL string) ([]byte, *url.URL, er
 	if response.Request == nil || response.Request.URL == nil {
 		return nil, nil, errors.New("home document import: final response URL is unavailable")
 	}
-	if response.ContentLength > domainhome.MaxDocumentSize {
-		return nil, nil, errHomeDocumentPDFTooLarge
-	}
-	content, err := io.ReadAll(io.LimitReader(response.Body, domainhome.MaxDocumentSize+1))
+	content, err := readAndValidateRemotePDF(response.Body, response.ContentLength)
 	if err != nil {
 		return nil, nil, err
 	}
+	return content, response.Request.URL, nil
+}
+
+func readAndValidateRemotePDF(body io.Reader, contentLength int64) ([]byte, error) {
+	if contentLength > domainhome.MaxDocumentSize {
+		return nil, errHomeDocumentPDFTooLarge
+	}
+	content, err := io.ReadAll(io.LimitReader(body, domainhome.MaxDocumentSize+1))
+	if err != nil {
+		return nil, err
+	}
 	if int64(len(content)) > domainhome.MaxDocumentSize {
-		return nil, nil, errHomeDocumentPDFTooLarge
+		return nil, errHomeDocumentPDFTooLarge
 	}
 	if len(content) == 0 || !bytes.HasPrefix(content, []byte("%PDF-")) {
-		return nil, nil, errHomeDocumentNotPDF
+		return nil, errHomeDocumentNotPDF
 	}
-	return content, response.Request.URL, nil
+	return content, nil
 }
 
 func lookupPublicDocumentIPs(ctx context.Context, target *url.URL) ([]net.IP, error) {

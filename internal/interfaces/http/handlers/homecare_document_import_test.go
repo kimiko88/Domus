@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"testing"
 
+	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	"github.com/stretchr/testify/require"
 )
 
@@ -64,4 +66,20 @@ func TestHomeDocumentImportFailureMessageIsActionable(t *testing.T) {
 	require.Contains(t, homeDocumentImportFailureMessage(errHomeDocumentNotPDF), "PDF diretto")
 	require.Contains(t, homeDocumentImportFailureMessage(homeDocumentHTTPStatusError{statusCode: http.StatusForbidden}), "HTTP 403")
 	require.Contains(t, homeDocumentImportFailureMessage(errors.New("lookup example.invalid: no such host")), "DNS")
+}
+
+
+func TestReadAndValidateRemotePDFAcceptsExactly12MiB(t *testing.T) {
+	content := make([]byte, domainhome.MaxDocumentSize)
+	copy(content, []byte("%PDF-1.7\n"))
+	got, err := readAndValidateRemotePDF(bytes.NewReader(content), int64(len(content)))
+	require.NoError(t, err)
+	require.Len(t, got, domainhome.MaxDocumentSize)
+}
+
+func TestReadAndValidateRemotePDFRejectsMoreThan12MiB(t *testing.T) {
+	content := make([]byte, domainhome.MaxDocumentSize+1)
+	copy(content, []byte("%PDF-1.7\n"))
+	_, err := readAndValidateRemotePDF(bytes.NewReader(content), int64(len(content)))
+	require.ErrorIs(t, err, errHomeDocumentPDFTooLarge)
 }
