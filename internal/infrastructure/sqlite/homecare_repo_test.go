@@ -182,6 +182,40 @@ func TestUtilityMeterReadingRepository_RejectsInvalidValues(t *testing.T) {
 	require.ErrorIs(t, err, domainenergy.ErrMeterNotFound)
 }
 
+func TestHomeCareRepository_CompactsLegacyEncryptedDocumentsOnRead(t *testing.T) {
+	db := openHomeCareTestDB(t)
+	ctx := context.Background()
+	repo := sqlite.NewHomeCareRepository(db)
+	cipher, err := crypto.NewEnvelopeCipher([]byte("test-homecare-master-key"))
+	require.NoError(t, err)
+	repo.WithCipher(cipher)
+
+	payload := []byte("%PDF-1.7\\nlegacy PDF payload")
+	sum := sha256.Sum256(payload)
+	doc := &domainhome.Document{
+		ID: "legacy-encrypted-pdf", Title: "Manuale legacy", Category: "manual",
+		Filename: "manuale.pdf", ContentType: "application/pdf",
+		SizeBytes: int64(len(payload)), SHA256: hex.EncodeToString(sum[:]),
+		Content: payload, CreatedAt: time.Now().UTC(),
+	}
+	require.NoError(t, repo.CreateDocument(ctx, doc))
+
+	legacyCiphertext, err := cipher.Encrypt(string(payload))
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `UPDATE home_documents SET content=?,stored_size_bytes=? WHERE id=?`,
+		[]byte(legacyCiphertext), len(legacyCiphertext), doc.ID)
+	require.NoError(t, err)
+
+	stored, err := repo.GetDocument(ctx, doc.ID)
+	require.NoError(t, err)
+	require.Equal(t, payload, stored.Content)
+	require.Less(t, stored.StoredSizeBytes, int64(len(legacyCiphertext)))
+
+	var compactCiphertext []byte
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT content FROM home_documents WHERE id=?`, doc.ID).Scan(&compactCiphertext))
+	require.True(t, cipher.IsCompactEncryptedBytes(compactCiphertext))
+	require.Equal(t, int64(len(compactCiphertext)), stored.StoredSizeBytes)
+}
 func TestHomeCareRepository_CompressesOnlyWhenItSavesSpace(t *testing.T) {
 	db := openHomeCareTestDB(t)
 	ctx := context.Background()
