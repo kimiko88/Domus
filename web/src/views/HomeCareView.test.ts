@@ -359,8 +359,8 @@ describe('HomeCareView asset management', () => {
         stubs: {
           RouterLink: true,
           PdfDocumentPreview: {
-            props: ['src'],
-            template: '<div class="pdf-preview-test-double" :data-src="src" />'
+            props: ['blob'],
+            template: '<div class="pdf-preview-test-double" :data-size="blob?.size" />'
           }
         }
       }
@@ -392,8 +392,8 @@ describe('HomeCareView asset management', () => {
       expect.objectContaining({ method: 'GET', credentials: 'include', cache: 'no-store' })
     )
     expect(createObjectURL).toHaveBeenCalledOnce()
-    expect(wrapper.get('.document-preview-frame .pdf-preview-test-double').attributes('data-src'))
-      .toBe('blob:home-care-pdf-preview')
+    expect(wrapper.get('.document-preview-frame .pdf-preview-test-double').attributes('data-size'))
+      .toBe(String(pdfBytes.length))
     expect(wrapper.find('.document-preview-frame iframe').exists()).toBe(false)
     await wrapper.get('button[aria-label="Chiudi anteprima"]').trigger('click')
     expect(wrapper.find('.document-preview-modal').exists()).toBe(false)

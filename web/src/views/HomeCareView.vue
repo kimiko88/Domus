@@ -110,6 +110,7 @@ const documentCategoryFilter = ref<'all' | HomeCareDocument['category']>(props.m
 const documentAssetFilter = ref('')
 const previewDocumentItem = ref<HomeCareDocument | null>(null)
 const previewDocumentURL = ref('')
+const previewDocumentBlob = ref<Blob | null>(null)
 const previewLoading = ref(false)
 const previewError = ref('')
 let previewObjectURL = ''
@@ -118,6 +119,7 @@ function revokePreviewURL() {
   if (previewObjectURL) URL.revokeObjectURL(previewObjectURL)
   previewObjectURL = ''
   previewDocumentURL.value = ''
+  previewDocumentBlob.value = null
 }
 onUnmounted(revokePreviewURL)
 
@@ -675,6 +677,7 @@ async function openDocumentPreview(item: HomeCareDocument) {
     if (previewDocumentItem.value?.id !== item.id) return
     previewObjectURL = URL.createObjectURL(blob)
     previewDocumentURL.value = previewObjectURL
+    previewDocumentBlob.value = blob
   } catch (error: any) {
     previewError.value = error?.message || 'Impossibile caricare il documento.'
   } finally {
@@ -1184,8 +1187,8 @@ onMounted(loadData)
           <p v-if="previewLoading" class="document-preview-message" role="status">Caricamento e verifica del documento…</p>
           <p v-else-if="previewError" class="document-preview-message document-preview-error" role="alert">{{ previewError }}</p>
           <PdfDocumentPreview
-            v-else-if="previewDocumentURL && isPdfDocument(previewDocumentItem)"
-            :src="previewDocumentURL"
+            v-else-if="previewDocumentBlob && isPdfDocument(previewDocumentItem)"
+            :blob="previewDocumentBlob"
           />
           <iframe v-else-if="previewDocumentURL" :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
         </div>
@@ -1345,7 +1348,7 @@ onMounted(loadData)
 .document-filter-context button { border:0; padding:.35rem .45rem; color:var(--accent,#60a5fa); background:transparent; font:inherit; font-weight:700; cursor:pointer; }
 .preview-unavailable { align-self:center; color:var(--text-muted); font-size:.68rem; white-space:nowrap; }
 .document-preview-modal { width:min(1100px,100%); height:min(88vh,900px); height:min(88dvh,900px); }
-.document-preview-frame { flex:1; min-height:220px; overflow:hidden; border:1px solid var(--border-subtle,rgba(148,163,184,.2)); border-radius:11px; background:#fff; }
+.document-preview-frame { display:flex; flex:1 1 0; min-height:220px; min-width:0; overflow:hidden; border:1px solid var(--border-subtle,rgba(148,163,184,.2)); border-radius:11px; background:#fff; }
 .document-preview-frame iframe { display:block; width:100%; height:100%; min-height:220px; border:0; background:#fff; }
 .emergency-callout { display:flex; align-items:flex-start; gap:.8rem; padding:1rem; border:1px solid rgba(239,68,68,.35); border-radius:14px; background:rgba(239,68,68,.07); }
 .emergency-callout > svg { flex:0 0 auto; color:#ef4444; }

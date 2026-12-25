@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-const props = defineProps<{ src: string }>()
+const props = defineProps<{ blob: Blob }>()
 
-type PdfModule = typeof import('pdfjs-dist')
+type PdfModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 type PdfLoadingTask = ReturnType<PdfModule['getDocument']>
 type PdfDocument = Awaited<PdfLoadingTask['promise']>
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>
@@ -158,23 +158,31 @@ function rerenderVisiblePages() {
   }
 }
 
-async function loadPdf(src: string) {
+async function loadPdf(blob: Blob) {
   const currentGeneration = ++generation
   clearCurrentDocument()
-  loading.value = !!src
+  loading.value = !!blob
   error.value = ''
-  if (!src) return
+  if (!blob) return
 
   try {
     const [pdfjs, worker] = await Promise.all([
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+      import('pdfjs-dist/legacy/build/pdf.mjs'),
+      import('pdfjs-dist/legacy/build/pdf.worker.mjs?url')
     ])
     if (currentGeneration !== generation) return
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-    // PDF.js 6.5.438 has removed the legacy eval-based evaluator; its public
-    // DocumentInitParameters type intentionally no longer exposes isEvalSupported.
-    const task = pdfjs.getDocument({ url: src })
+    // Safari/WebKit is supported through PDF.js's legacy distribution.
+    // Pass verified bytes rather than a Blob URL: the worker must not re-fetch
+    // a temporary URL, which is unreliable in some installed iOS PWAs.
+    const data = new Uint8Array(await blob.arrayBuffer())
+    if (currentGeneration !== generation) return
+    const task = pdfjs.getDocument({
+      data,
+      useWasm: false,
+      isOffscreenCanvasSupported: false,
+      isImageDecoderSupported: false
+    })
     loadingTask = task
     const document = await task.promise
     if (currentGeneration !== generation) return
@@ -200,14 +208,16 @@ async function loadPdf(src: string) {
     if (currentGeneration === generation) await observePages()
   } catch (reason) {
     if (currentGeneration === generation && !isCancellationError(reason)) {
-      error.value = 'Il PDF non può essere letto o è danneggiato. Aprilo in una nuova scheda o scaricalo per verificarlo.'
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      console.warn('[Domus PDF preview] PDF.js legacy load failed:', detail)
+      error.value = `Il PDF non può essere visualizzato su questo dispositivo. ${detail.slice(0, 180)} Aprilo in una nuova scheda o scaricalo.`
     }
   } finally {
     if (currentGeneration === generation) loading.value = false
   }
 }
 
-watch(() => props.src, src => { void loadPdf(src) }, { immediate: true })
+watch(() => props.blob, blob => { void loadPdf(blob) }, { immediate: true })
 
 onMounted(() => {
   const root = scrollElement.value
