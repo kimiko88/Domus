@@ -193,6 +193,9 @@ async function loadPdf(src: string) {
     }
 
     pages.value = pageEntries
+    // The template keeps page canvases behind v-if="loading"; release that
+    // branch before waiting for Vue to mount the page elements and render them.
+    loading.value = false
     await nextTick()
     if (currentGeneration === generation) await observePages()
   } catch (reason) {
