@@ -367,7 +367,7 @@ function openEditDocumentForm(item: HomeCareDocument) {
   documentForm.value = {
     title: item.title,
     category: item.category,
-    asset_id: documentAssetId(item),
+    asset_id: item.asset_id || '',
     maintenance_id: item.maintenance_id || ''
   }
   documentSourceMode.value = 'upload'
@@ -1168,7 +1168,7 @@ onMounted(loadData)
           <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
         </template>
         <p v-if="documentSourceMode === 'url'" class="document-import-hint">{{ t('manuals.sourceHint') }}</p>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (!editingDocumentId && (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile))" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
       </form>
     </div>
     <div v-if="previewDocumentItem" class="modal-backdrop document-preview-backdrop" @click.self="closeDocumentPreview" @keydown.esc="closeDocumentPreview">
