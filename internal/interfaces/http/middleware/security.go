@@ -96,11 +96,14 @@ func MaxBodySize(limitBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := limitBytes
-			// A single document may contain up to 12 MiB of content. The
-			// upload handler allows an additional 1 MiB for multipart framing.
-			// Keep this exception scoped to the exact POST route: every other
-			// API remains subject to the normal global request-size limit.
-			if r.Method == http.MethodPost && r.URL.Path == "/api/v1/home-care/documents" {
+			// A single document may contain up to 12 MiB of content. Upload and
+			// replacement handlers allow an additional 1 MiB for multipart framing.
+			// Keep the exception scoped to document creation and one-level IDs.
+			documentID := strings.TrimPrefix(r.URL.Path, "/api/v1/home-care/documents/")
+			isDocumentReplacement := r.Method == http.MethodPut &&
+				documentID != r.URL.Path && documentID != "" && !strings.Contains(documentID, "/")
+			if (r.Method == http.MethodPost && r.URL.Path == "/api/v1/home-care/documents") ||
+				isDocumentReplacement {
 				limit = 13 << 20
 			} else if strings.HasSuffix(r.URL.Path, "/system/failover/snapshot") ||
 				strings.HasSuffix(r.URL.Path, "/system/failover/append") {
