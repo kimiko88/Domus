@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => {
     page,
     document,
     loadingTask,
-    getDocument: vi.fn(() => loadingTask)
+    getDocument: vi.fn((_options: Record<string, unknown>) => loadingTask)
   }
 })
 
