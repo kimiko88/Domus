@@ -141,6 +141,11 @@ func (c *EnvelopeCipher) EncryptBytes(plaintext []byte) ([]byte, error) {
 	return result, nil
 }
 
+// IsCompactEncryptedBytes reports whether a payload uses the compact binary representation.
+func (c *EnvelopeCipher) IsCompactEncryptedBytes(ciphertext []byte) bool {
+	return bytes.HasPrefix(ciphertext, []byte(documentBinaryPrefix))
+}
+
 // DecryptBytes reads compact binary records and legacy ENC:v1 Base64 records.
 func (c *EnvelopeCipher) DecryptBytes(ciphertext []byte) ([]byte, error) {
 	if len(ciphertext) == 0 {
