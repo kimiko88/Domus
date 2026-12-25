@@ -27,6 +27,7 @@ let loadingTask: PdfLoadingTask | null = null
 let intersectionObserver: IntersectionObserver | null = null
 let resizeObserver: ResizeObserver | null = null
 let generation = 0
+let lastRenderWidth = 0
 
 function isCancellationError(reason: unknown): boolean {
   return !!reason && typeof reason === 'object' &&
@@ -77,6 +78,7 @@ async function renderPage(pageNumber: number) {
   if (!entry || !canvas || !root) return
 
   const availableWidth = Math.max(1, Math.min(860, (root.clientWidth || 640) - 24))
+  lastRenderWidth = availableWidth
   const scale = availableWidth / entry.width
   const viewport = entry.page.getViewport({ scale })
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
@@ -132,6 +134,11 @@ function observePages() {
 }
 
 function rerenderVisiblePages() {
+  const root = scrollElement.value
+  if (!root) return
+  const nextWidth = Math.max(1, Math.min(860, (root.clientWidth || 640) - 24))
+  if (nextWidth === lastRenderWidth) return
+  lastRenderWidth = nextWidth
   for (const [pageNumber, task] of renderTasks) {
     task.cancel()
     renderTasks.delete(pageNumber)
