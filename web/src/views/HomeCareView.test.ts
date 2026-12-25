@@ -370,6 +370,7 @@ describe('HomeCareView asset management', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:home-care-pdf-preview')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL')
 
     await wrapper.get('button[aria-label="Anteprima Manuale caldaia"]').trigger('click')
     await flushPromises()
@@ -384,7 +385,7 @@ describe('HomeCareView asset management', () => {
       .toBe('blob:home-care-pdf-preview')
     await wrapper.get('button[aria-label="Chiudi anteprima"]').trigger('click')
     expect(wrapper.find('.document-preview-modal').exists()).toBe(false)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:home-care-pdf-preview')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:home-care-pdf-preview')
     vi.unstubAllGlobals()
   })
 
