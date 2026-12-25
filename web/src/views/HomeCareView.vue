@@ -595,7 +595,7 @@ async function uploadDocument() {
         `/api/v1/home-care/documents/${encodeURIComponent(editingDocumentId.value)}`,
         { method: 'PUT', body }
       )
-      notify.success('Manuale aggiornato', file ? 'Il nuovo file è stato associato mantenendo lo stesso documento.' : 'I dati sono stati aggiornati senza sostituire il file.')
+      notify.success('Documento aggiornato', file ? 'Il nuovo file è stato associato mantenendo lo stesso documento.' : 'I dati sono stati aggiornati senza sostituire il file.')
     } else if (documentSourceMode.value === 'url') {
       const source = documentSourceURL.value.trim()
       if (!source) return
@@ -1168,7 +1168,7 @@ onMounted(loadData)
           <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
         </template>
         <p v-if="documentSourceMode === 'url'" class="document-import-hint">{{ t('manuals.sourceHint') }}</p>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (!editingDocumentId && (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile))" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (!editingDocumentId && (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile))" type="submit">{{ saving ? t('manuals.archiving') : editingDocumentId ? 'Salva modifiche' : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
       </form>
     </div>
     <div v-if="previewDocumentItem" class="modal-backdrop document-preview-backdrop" @click.self="closeDocumentPreview" @keydown.esc="closeDocumentPreview">
