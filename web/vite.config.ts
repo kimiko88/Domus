@@ -9,6 +9,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       workbox: {
+        // PDF.js ships its worker as an .mjs asset; precache it with the app bundle.
+        globPatterns: ['**/*.{js,css,html,mjs}'],
         importScripts: ['/push-worker.js'],
         // The current application bundle is slightly larger than Workbox's
         // 2 MiB default. Keep it precached for reliable offline/PWA updates.

@@ -158,9 +158,9 @@ async function loadPdf(src: string) {
   error.value = ''
   if (!src) return
 
-  const task = getDocument({ url: src, isEvalSupported: false })
-  loadingTask = task
   try {
+    const task = getDocument({ url: src, isEvalSupported: false })
+    loadingTask = task
     const document = await task.promise
     if (currentGeneration !== generation) return
     pdfDocument = document
