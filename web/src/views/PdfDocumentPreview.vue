@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist'
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-
-GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-
 const props = defineProps<{ src: string }>()
 
-type PdfLoadingTask = ReturnType<typeof getDocument>
+type PdfModule = typeof import('pdfjs-dist')
+type PdfLoadingTask = ReturnType<PdfModule['getDocument']>
 type PdfDocument = Awaited<PdfLoadingTask['promise']>
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>
 type PdfRenderTask = ReturnType<PdfPage['render']>
@@ -157,7 +153,13 @@ async function loadPdf(src: string) {
   if (!src) return
 
   try {
-    const task = getDocument({ url: src, isEvalSupported: false })
+    const [pdfjs, worker] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ])
+    if (currentGeneration !== generation) return
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+    const task = pdfjs.getDocument({ url: src, isEvalSupported: false })
     loadingTask = task
     const document = await task.promise
     if (currentGeneration !== generation) return
