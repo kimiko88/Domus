@@ -732,12 +732,16 @@ func (h *HomeCareHandler) PreviewDocument(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnsupportedMediaType, "PREVIEW_UNSUPPORTED", "browser preview is available only for PDF, images and plain text documents")
 		return
 	}
+	serveHomeDocumentPreview(w, r, item)
+}
+
+func serveHomeDocumentPreview(w http.ResponseWriter, r *http.Request, item *domainhome.Document) {
 	w.Header().Set("Content-Type", item.ContentType)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(item.Content)))
 	w.Header().Set("Content-Disposition", mimeInline(item.Filename))
 	setHomeDocumentPreviewHeaders(w, item.ContentType)
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(item.Content)
+	// ServeContent implements byte ranges (206/Content-Range), which lets native
+	// mobile PDF viewers seek and progressively render larger documents.
+	http.ServeContent(w, r, item.Filename, item.CreatedAt, bytes.NewReader(item.Content))
 }
 
 func setHomeDocumentPreviewHeaders(w http.ResponseWriter, contentType string) {
