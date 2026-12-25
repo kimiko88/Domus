@@ -291,10 +291,22 @@ describe('HomeCareView asset management', () => {
       sha256: '',
       created_at: '2025-03-12T10:00:00Z'
     }
+    const unrelatedDocument = {
+      id: 'document-2',
+      asset_id: 'asset-2',
+      title: 'Manuale frigorifero',
+      category: 'manual' as const,
+      filename: 'frigorifero.pdf',
+      content_type: 'application/pdf',
+      size_bytes: 1024,
+      stored_size_bytes: 1024,
+      sha256: '',
+      created_at: '2025-03-12T10:00:00Z'
+    }
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url === '/api/v1/home-care/assets') return [savedAsset] as any
       if (url === '/api/v1/home-care/maintenance') return [linkedMaintenance] as any
-      if (url === '/api/v1/home-care/documents') return [linkedDocument] as any
+      if (url === '/api/v1/home-care/documents') return [linkedDocument, unrelatedDocument] as any
       return null as any
     })
 
