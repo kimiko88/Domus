@@ -210,7 +210,7 @@ func (s *Service) CreateDocument(ctx context.Context, document *domainhome.Docum
 }
 
 // UpdateDocument changes the association or metadata of an existing document.
- // When Content is omitted, the current verified bytes and source are retained.
+// When Content is omitted, the current verified bytes and source are retained.
 func (s *Service) UpdateDocument(ctx context.Context, document *domainhome.Document) error {
 	if document == nil || strings.TrimSpace(document.ID) == "" {
 		return domainhome.ErrInvalidDocument
