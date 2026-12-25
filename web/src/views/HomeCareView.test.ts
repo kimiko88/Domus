@@ -402,7 +402,12 @@ describe('HomeCareView asset management', () => {
   })
 
   it('keeps maintenance automation options tappable before their details are filled', async () => {
-    const { wrapper } = await mountMaintenanceForm()
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    const openButton = wrapper.findAll('button').find(button => button.text().includes('Pianifica intervento'))
+    expect(openButton).toBeDefined()
+    await openButton!.trigger('click')
+    await flushPromises()
     const form = wrapper.get('[data-testid="maintenance-form"]')
     const options = form.findAll('.maintenance-auto-link-option input[type="checkbox"]')
     expect(options).toHaveLength(3)
