@@ -110,6 +110,7 @@ const documentCategoryFilter = ref<'all' | HomeCareDocument['category']>(props.m
 const documentAssetFilter = ref('')
 const previewDocumentItem = ref<HomeCareDocument | null>(null)
 const previewDocumentURL = ref('')
+const previewDocumentBlob = ref<Blob | null>(null)
 const previewLoading = ref(false)
 const previewError = ref('')
 let previewObjectURL = ''
@@ -118,6 +119,7 @@ function revokePreviewURL() {
   if (previewObjectURL) URL.revokeObjectURL(previewObjectURL)
   previewObjectURL = ''
   previewDocumentURL.value = ''
+  previewDocumentBlob.value = null
 }
 onUnmounted(revokePreviewURL)
 
@@ -675,6 +677,7 @@ async function openDocumentPreview(item: HomeCareDocument) {
     if (previewDocumentItem.value?.id !== item.id) return
     previewObjectURL = URL.createObjectURL(blob)
     previewDocumentURL.value = previewObjectURL
+    previewDocumentBlob.value = blob
   } catch (error: any) {
     previewError.value = error?.message || 'Impossibile caricare il documento.'
   } finally {
@@ -1184,8 +1187,8 @@ onMounted(loadData)
           <p v-if="previewLoading" class="document-preview-message" role="status">Caricamento e verifica del documento…</p>
           <p v-else-if="previewError" class="document-preview-message document-preview-error" role="alert">{{ previewError }}</p>
           <PdfDocumentPreview
-            v-else-if="previewDocumentURL && isPdfDocument(previewDocumentItem)"
-            :src="previewDocumentURL"
+            v-else-if="previewDocumentBlob && isPdfDocument(previewDocumentItem)"
+            :blob="previewDocumentBlob"
           />
           <iframe v-else-if="previewDocumentURL" :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
         </div>
