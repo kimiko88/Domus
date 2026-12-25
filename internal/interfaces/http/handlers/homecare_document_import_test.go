@@ -83,3 +83,36 @@ func TestReadAndValidateRemotePDFRejectsMoreThan12MiB(t *testing.T) {
 	_, err := readAndValidateRemotePDF(bytes.NewReader(content), int64(len(content)))
 	require.ErrorIs(t, err, errHomeDocumentPDFTooLarge)
 }
+
+
+func TestHomeDocumentPreviewAllowsOnlySafeBrowserFormats(t *testing.T) {
+	for _, contentType := range []string{
+		"application/pdf",
+		"image/jpeg",
+		"image/png",
+		"image/webp",
+		"text/plain; charset=utf-8",
+	} {
+		t.Run(contentType, func(t *testing.T) {
+			require.True(t, homeDocumentCanPreview(contentType))
+		})
+	}
+
+	for _, contentType := range []string{
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		"text/html",
+		"application/octet-stream",
+		"",
+		"invalid content type",
+	} {
+		t.Run(contentType, func(t *testing.T) {
+			require.False(t, homeDocumentCanPreview(contentType))
+		})
+	}
+}
+
+func TestHomeDocumentInlineDispositionUsesSanitizedFilename(t *testing.T) {
+	require.Equal(t, "inline; filename=manuale.pdf", mimeInline("manuale.pdf"))
+	require.Equal(t, "inline; filename=manuale.pdf", mimeInline("../manuale.pdf"))
+}
