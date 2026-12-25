@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"net/http/httptest"
 	"testing"
 
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
@@ -110,6 +111,20 @@ func TestHomeDocumentPreviewAllowsOnlySafeBrowserFormats(t *testing.T) {
 			require.False(t, homeDocumentCanPreview(contentType))
 		})
 	}
+}
+
+func TestHomeDocumentPreviewHeadersAllowNativePDFViewerButSandboxOtherFormats(t *testing.T) {
+	pdf := httptest.NewRecorder()
+	setHomeDocumentPreviewHeaders(pdf, "application/pdf")
+	require.Empty(t, pdf.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "nosniff", pdf.Header().Get("X-Content-Type-Options"))
+	require.Equal(t, "private, no-store", pdf.Header().Get("Cache-Control"))
+	require.Equal(t, "SAMEORIGIN", pdf.Header().Get("X-Frame-Options"))
+
+	image := httptest.NewRecorder()
+	setHomeDocumentPreviewHeaders(image, "image/png")
+	require.Equal(t, "sandbox", image.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "nosniff", image.Header().Get("X-Content-Type-Options"))
 }
 
 func TestHomeDocumentInlineDispositionUsesSanitizedFilename(t *testing.T) {
