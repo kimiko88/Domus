@@ -5,7 +5,7 @@ import PdfDocumentPreview from './PdfDocumentPreview.vue'
 const mocks = vi.hoisted(() => {
   const page = {
     getViewport: vi.fn(({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale })),
-    render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }))
+    render: vi.fn((_params: Record<string, unknown>) => ({ promise: Promise.resolve(), cancel: vi.fn() }))
   }
   const document = {
     numPages: 2,
