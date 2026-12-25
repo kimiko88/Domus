@@ -96,7 +96,8 @@ describe('PdfDocumentPreview', () => {
     const renderedCanvas = wrapper.find('canvas').element as HTMLCanvasElement
     expect(renderedCanvas.style.width).toBe('100%')
     expect(renderedCanvas.style.height).toBe('auto')
-    expect(renderedCanvas.style.aspectRatio).toBe('600 / 800')
+    const renderedViewport = mocks.render.mock.calls[0][0].viewport as { width: number; height: number }
+    expect(renderedCanvas.style.aspectRatio).toBe(`${renderedViewport.width} / ${renderedViewport.height}`)
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.text()).toContain('2 pagine')
 
