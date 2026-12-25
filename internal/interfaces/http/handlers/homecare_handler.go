@@ -72,6 +72,7 @@ func (h *HomeCareHandler) RegisterRoutes(r chi.Router) {
 
 	r.Get("/documents", h.ListDocuments)
 	r.With(domusmw.RequireSettingsPermission()).Post("/documents", h.UploadDocument)
+	r.With(domusmw.RequireSettingsPermission()).Put("/documents/{id}", h.UpdateDocument)
 	r.With(domusmw.RequireSettingsPermission()).Post("/documents/import-url", h.ImportDocumentFromURL)
 	r.Get("/documents/{id}", h.GetDocument)
 	r.Get("/documents/{id}/download", h.DownloadDocument)
@@ -446,6 +447,69 @@ func (h *HomeCareHandler) UploadDocument(w http.ResponseWriter, r *http.Request)
 	}
 	item.Content = nil
 	writeJSON(w, http.StatusCreated, item)
+}
+
+// UpdateDocument changes the document association and metadata. A replacement
+// file is optional: omitting it preserves the existing stored bytes.
+func (h *HomeCareHandler) UpdateDocument(w http.ResponseWriter, r *http.Request) {
+	if !h.available(w) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, domainhome.MaxDocumentSize+(1<<20))
+	if err := r.ParseMultipartForm(domainhome.MaxDocumentSize); err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "document exceeds the 12 MiB limit or has invalid multipart data")
+		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+
+	item := &domainhome.Document{
+		ID: chi.URLParam(r, "id"),
+		Title: strings.TrimSpace(r.FormValue("title")),
+		Category: strings.TrimSpace(r.FormValue("category")),
+		AssetID: strings.TrimSpace(r.FormValue("asset_id")),
+		MaintenanceID: strings.TrimSpace(r.FormValue("maintenance_id")),
+	}
+	file, header, fileErr := r.FormFile("file")
+	if fileErr == nil {
+		defer file.Close()
+		if header.Size <= 0 || header.Size > domainhome.MaxDocumentSize {
+			writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "document must be between 1 byte and 12 MiB")
+			return
+		}
+		payload, readErr := io.ReadAll(io.LimitReader(file, domainhome.MaxDocumentSize+1))
+		if readErr != nil {
+			writeError(w, http.StatusBadRequest, "UPLOAD_READ_FAILED", "unable to read uploaded document")
+			return
+		}
+		if len(payload) == 0 || int64(len(payload)) > domainhome.MaxDocumentSize {
+			writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "document exceeds the 12 MiB limit")
+			return
+		}
+		filename := safeHomeFilename(header.Filename)
+		contentType, ok := validateHomeDocumentContent(filename, payload)
+		if !ok {
+			writeError(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_DOCUMENT_TYPE", "supported formats are PDF, JPG, PNG, WebP, TXT, DOCX and XLSX")
+			return
+		}
+		sum := sha256.Sum256(payload)
+		item.Filename = filename
+		item.ContentType = contentType
+		item.SizeBytes = int64(len(payload))
+		item.SHA256 = hex.EncodeToString(sum[:])
+		item.Content = payload
+	} else if !errors.Is(fileErr, http.ErrMissingFile) {
+		writeError(w, http.StatusBadRequest, "FILE_READ_FAILED", "unable to read replacement document")
+		return
+	}
+
+	if err := h.service.UpdateDocument(r.Context(), item); err != nil {
+		writeHomeCareValidationError(w, err)
+		return
+	}
+	item.Content = nil
+	writeJSON(w, http.StatusOK, item)
 }
 
 type importDocumentURLRequest struct {

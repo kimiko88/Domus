@@ -82,6 +82,7 @@ const showAssetForm = ref(false)
 const editingAssetId = ref<string | null>(null)
 const showMaintenanceForm = ref(false)
 const showDocumentForm = ref(false)
+const editingDocumentId = ref<string | null>(null)
 const selectedFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const readingValue = ref('')
@@ -354,7 +355,21 @@ async function deleteAsset(asset: HomeAsset) {
 }
 
 function openDocumentForm(assetId = '') {
+  editingDocumentId.value = null
   documentForm.value = { title: '', category: 'manual', asset_id: assetId, maintenance_id: '' }
+  documentSourceMode.value = 'upload'
+  documentSourceURL.value = ''
+  selectedFile.value = null
+  showDocumentForm.value = true
+}
+function openEditDocumentForm(item: HomeCareDocument) {
+  editingDocumentId.value = item.id
+  documentForm.value = {
+    title: item.title,
+    category: item.category,
+    asset_id: item.asset_id || '',
+    maintenance_id: item.maintenance_id || ''
+  }
   documentSourceMode.value = 'upload'
   documentSourceURL.value = ''
   selectedFile.value = null
@@ -564,7 +579,24 @@ async function uploadDocument() {
   if (saving.value) return
   saving.value = true
   try {
-    if (documentSourceMode.value === 'url') {
+    if (editingDocumentId.value) {
+      const file = selectedFile.value
+      if (file && file.size > 12 * 1024 * 1024) {
+        notify.error(t('manuals.tooLargeTitle'), t('manuals.tooLargeMessage'))
+        return
+      }
+      const body = new FormData()
+      body.append('title', documentForm.value.title.trim())
+      body.append('category', documentForm.value.category)
+      body.append('asset_id', documentForm.value.asset_id)
+      body.append('maintenance_id', documentForm.value.maintenance_id)
+      if (file) body.append('file', file)
+      await apiClient.request<HomeCareDocument>(
+        `/api/v1/home-care/documents/${encodeURIComponent(editingDocumentId.value)}`,
+        { method: 'PUT', body }
+      )
+      notify.success('Documento aggiornato', file ? 'Il nuovo file è stato associato mantenendo lo stesso documento.' : 'I dati sono stati aggiornati senza sostituire il file.')
+    } else if (documentSourceMode.value === 'url') {
       const source = documentSourceURL.value.trim()
       if (!source) return
       await apiClient.post<HomeCareDocument>('/api/v1/home-care/documents/import-url', {
@@ -592,6 +624,7 @@ async function uploadDocument() {
       notify.success(t('manuals.uploadedTitle'), t('manuals.uploadedMessage'))
     }
     showDocumentForm.value = false
+    editingDocumentId.value = null
     selectedFile.value = null
     documentSourceURL.value = ''
     documentForm.value = { title: '', category: 'manual', asset_id: '', maintenance_id: '' }
@@ -940,6 +973,7 @@ onMounted(loadData)
           <div class="document-actions">
             <button v-if="canPreviewDocument(item)" class="icon-action" type="button" :aria-label="`Anteprima ${item.title}`" title="Visualizza anteprima" @click="openDocumentPreview(item)"><Eye :size="17" /></button>
             <span v-else class="preview-unavailable" title="Formato non visualizzabile nel browser">Solo download</span>
+            <button v-if="auth.isAdmin" class="icon-action" type="button" :aria-label="`Modifica ${item.title}`" title="Modifica documento e file associato" @click="openEditDocumentForm(item)"><Pencil :size="17" /></button>
             <button class="icon-action" type="button" :aria-label="`Scarica ${item.title}`" title="Scarica file" @click="downloadDocument(item)"><Download :size="17" /></button>
             <button v-if="auth.isAdmin" class="icon-action danger-action" type="button" :aria-label="`Elimina ${item.title}`" @click="deleteDocument(item)"><Trash2 :size="17" /></button>
           </div>
@@ -1098,15 +1132,15 @@ onMounted(loadData)
         <section class="maintenance-auto-links" :aria-label="t('maintenanceAutomation.title')">
           <h3>{{ t('maintenanceAutomation.title') }}</h3>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_create_chore" name="auto_create_chore" type="checkbox" :disabled="!maintenanceForm.due_at && !maintenanceForm.auto_create_chore" />
+            <input v-model="maintenanceForm.auto_create_chore" name="auto_create_chore" type="checkbox" />
             <span>{{ t('maintenanceAutomation.createChore') }}</span>
           </label>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_create_appointment" name="auto_create_appointment" type="checkbox" :disabled="!maintenanceForm.appointment_at && !maintenanceForm.auto_create_appointment" />
+            <input v-model="maintenanceForm.auto_create_appointment" name="auto_create_appointment" type="checkbox" />
             <span>{{ t('maintenanceAutomation.createAppointment') }}</span>
           </label>
           <label class="maintenance-auto-link-option">
-            <input v-model="maintenanceForm.auto_add_shopping_item" name="auto_add_shopping_item" type="checkbox" :disabled="!maintenanceForm.purchase_item.trim() && !maintenanceForm.auto_add_shopping_item" />
+            <input v-model="maintenanceForm.auto_add_shopping_item" name="auto_add_shopping_item" type="checkbox" />
             <span>{{ t('maintenanceAutomation.addShoppingItem') }}</span>
           </label>
         </section>
@@ -1117,8 +1151,8 @@ onMounted(loadData)
 
     <div v-if="showDocumentForm" class="modal-backdrop" @click.self="showDocumentForm = false">
       <form class="modal-card document-modal-card" @submit.prevent="uploadDocument">
-        <div class="modal-heading"><div><h2>{{ documentSourceMode === 'url' ? t('manuals.importTitle') : t('manuals.uploadTitle') }}</h2><p>{{ t('manuals.modalDescription') }}</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
-        <div class="document-source-switch" role="group" aria-label="Origine del documento">
+        <div class="modal-heading"><div><h2>{{ editingDocumentId ? 'Modifica manuale / documento' : documentSourceMode === 'url' ? t('manuals.importTitle') : t('manuals.uploadTitle') }}</h2><p>{{ t('manuals.modalDescription') }}</p></div><button class="icon-action" type="button" aria-label="Chiudi" @click="showDocumentForm = false"><X :size="18" /></button></div>
+        <div v-if="!editingDocumentId" class="document-source-switch" role="group" aria-label="Origine del documento">
           <button type="button" :class="{ active: documentSourceMode === 'upload' }" @click="documentSourceMode = 'upload'">{{ t('manuals.uploadFromPhone') }}</button>
           <button type="button" :class="{ active: documentSourceMode === 'url' }" @click="documentSourceMode = 'url'">{{ t('manuals.importFromLink') }}</button>
         </div>
@@ -1129,11 +1163,12 @@ onMounted(loadData)
         </div>
         <label v-if="documentSourceMode === 'url'">{{ t('manuals.sourceURLLabel') }}<input v-model="documentSourceURL" type="url" inputmode="url" autocomplete="url" required placeholder="https://produttore.it/manuale.pdf" /></label>
         <template v-else>
-          <label>{{ t('manuals.fileLabel') }}<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" required @change="onFileChange" /></label>
+          <label>{{ editingDocumentId ? 'Sostituisci file (facoltativo)' : t('manuals.fileLabel') }}<input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx" :required="!editingDocumentId" @change="onFileChange" /></label>
+          <p v-if="editingDocumentId" class="document-import-hint">Se non selezioni un nuovo file, quello attualmente associato viene mantenuto.</p>
           <p v-if="selectedFile" class="muted">{{ selectedFile.name }} · {{ formatBytes(selectedFile.size) }}</p>
         </template>
         <p v-if="documentSourceMode === 'url'" class="document-import-hint">{{ t('manuals.sourceHint') }}</p>
-        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile)" type="submit">{{ saving ? t('manuals.archiving') : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
+        <div class="modal-actions"><button class="action-btn secondary" type="button" @click="showDocumentForm = false">{{ t('manuals.cancel') }}</button><button class="action-btn primary" :disabled="saving || (!editingDocumentId && (documentSourceMode === 'url' ? !documentSourceURL.trim() : !selectedFile))" type="submit">{{ saving ? t('manuals.archiving') : editingDocumentId ? 'Salva modifiche' : documentSourceMode === 'url' ? t('manuals.saveURL') : t('manuals.uploadDocument') }}</button></div>
       </form>
     </div>
     <div v-if="previewDocumentItem" class="modal-backdrop document-preview-backdrop" @click.self="closeDocumentPreview" @keydown.esc="closeDocumentPreview">
@@ -1234,13 +1269,32 @@ onMounted(loadData)
 .maintenance-auto-links h3 { margin: 0; font-size: 0.9rem; }
 .maintenance-auto-link-option {
   display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.35rem 0.5rem;
+  border-radius: 9px;
   color: var(--text-main);
   font-size: 0.85rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.maintenance-auto-link-option input { margin-top: 0.15rem; accent-color: var(--accent, #38bdf8); }
-.maintenance-auto-link-option input:disabled { opacity: 0.45; }
+.maintenance-auto-link-option input {
+  appearance: auto;
+  -webkit-appearance: checkbox;
+  width: 22px !important;
+  min-width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  accent-color: var(--accent, #38bdf8);
+  touch-action: manipulation;
+}
+.maintenance-auto-link-option span { flex: 1; pointer-events: none; }
 .maintenance-row { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(130px,1fr) 100px minmax(145px,auto); align-items:center; gap:.8rem; padding:.8rem 0; border-bottom:1px solid var(--border-subtle,rgba(148,163,184,.14)); }
 .maintenance-row:last-child { border-bottom:0; }
 .maintenance-main { display:flex; align-items:center; gap:.7rem; min-width:0; }

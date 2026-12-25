@@ -337,6 +337,51 @@ func (r *HomeCareRepository) CreateDocument(ctx context.Context, d *domainhome.D
 	return nil
 }
 
+// UpdateDocument replaces document metadata and bytes in one SQL update. The
+// previous payload remains intact unless the caller supplies a validated replacement.
+func (r *HomeCareRepository) UpdateDocument(ctx context.Context, d *domainhome.Document) error {
+	payload := append([]byte(nil), d.Content...)
+	encoding := "identity"
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(payload); err != nil {
+		_ = writer.Close()
+		return fmt.Errorf("sqlite: compress home document: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("sqlite: finalize home document compression: %w", err)
+	}
+	if compressed.Len() < len(payload) {
+		payload = append([]byte(nil), compressed.Bytes()...)
+		encoding = "gzip"
+	}
+	encrypted := 0
+	if r.cipher != nil {
+		ciphertext, err := r.cipher.EncryptBytes(payload)
+		if err != nil {
+			return fmt.Errorf("sqlite: encrypt home document: %w", err)
+		}
+		payload = append([]byte(nil), ciphertext...)
+		encrypted = 1
+	}
+	d.ContentEncoding = encoding
+	d.StoredSizeBytes = int64(len(payload))
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE home_documents SET
+			asset_id=?,maintenance_id=?,title=?,category=?,filename=?,content_type=?,size_bytes=?,
+			stored_size_bytes=?,content_encoding=?,source_url=?,sha256=?,content=?,content_encrypted=?
+		WHERE id=?
+	`,
+		nullableHomeString(d.AssetID), nullableHomeString(d.MaintenanceID), d.Title, d.Category,
+		d.Filename, d.ContentType, d.SizeBytes, d.StoredSizeBytes, encoding,
+		nullableHomeString(d.SourceURL), d.SHA256, payload, encrypted, d.ID,
+	)
+	if err != nil {
+		return fmt.Errorf("sqlite: update home document: %w", err)
+	}
+	return requireHomeRows(result, domainhome.ErrDocumentNotFound)
+}
+
 func (r *HomeCareRepository) GetDocument(ctx context.Context, id string) (*domainhome.Document, error) {
 	var (
 		d          domainhome.Document
