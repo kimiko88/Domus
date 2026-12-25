@@ -249,7 +249,7 @@ describe('HomeCareView asset management', () => {
     await wrapper.get('button[aria-label="Elimina impianto Caldaia piano terra"]').trigger('click')
     await flushPromises()
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('manutenzioni e i documenti collegati saranno mantenuti'))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('I documenti e lo storico collegati saranno mantenuti'))
     expect(remove).toHaveBeenCalledWith('/api/v1/home-care/assets/asset-1')
     expect(success).toHaveBeenCalledWith('Impianto eliminato', 'Caldaia piano terra')
   })
