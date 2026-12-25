@@ -49,12 +49,13 @@ function clearCurrentDocument() {
 }
 
 function setPageElement(pageNumber: number, element: Element | null) {
-  if (!(element instanceof HTMLElement)) {
+  if (!element || element.nodeType !== 1) {
     pageElements.delete(pageNumber)
     return
   }
-  pageElements.set(pageNumber, element)
-  if (intersectionObserver) intersectionObserver.observe(element)
+  const pageElement = element as HTMLElement
+  pageElements.set(pageNumber, pageElement)
+  if (intersectionObserver) intersectionObserver.observe(pageElement)
 }
 
 function visiblePageNumbers(): number[] {
@@ -130,6 +131,9 @@ function observePages() {
     }
   }, { root, rootMargin: '600px 0px', threshold: 0.01 })
 
+  // Render the first pages immediately: this avoids an empty initial preview
+  // while IntersectionObserver delivers its first callback (notably in iOS PWA).
+  for (const page of pages.value.slice(0, 2)) void renderPage(page.number)
   for (const element of pageElements.values()) intersectionObserver.observe(element)
 }
 
