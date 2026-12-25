@@ -353,7 +353,18 @@ describe('HomeCareView asset management', () => {
       return null as any
     })
 
-    const wrapper = mount(HomeCareView, { props: { initialTab: 'documents' }, global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(HomeCareView, {
+      props: { initialTab: 'documents' },
+      global: {
+        stubs: {
+          RouterLink: true,
+          PdfDocumentPreview: {
+            props: ['src'],
+            template: '<div class="pdf-preview-test-double" :data-src="src" />'
+          }
+        }
+      }
+    })
     await flushPromises()
 
     expect(wrapper.find('button[aria-label="Anteprima Manuale caldaia"]').exists()).toBe(true)
@@ -381,8 +392,9 @@ describe('HomeCareView asset management', () => {
       expect.objectContaining({ method: 'GET', credentials: 'include', cache: 'no-store' })
     )
     expect(createObjectURL).toHaveBeenCalledOnce()
-    expect(wrapper.get('.document-preview-frame iframe').attributes('src'))
+    expect(wrapper.get('.document-preview-frame .pdf-preview-test-double').attributes('data-src'))
       .toBe('blob:home-care-pdf-preview')
+    expect(wrapper.find('.document-preview-frame iframe').exists()).toBe(false)
     await wrapper.get('button[aria-label="Chiudi anteprima"]').trigger('click')
     expect(wrapper.find('.document-preview-modal').exists()).toBe(false)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:home-care-pdf-preview')

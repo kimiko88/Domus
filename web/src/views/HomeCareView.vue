@@ -13,6 +13,7 @@ import type {
   Device, Entity, HomeAsset, HomeAssetCategory, HomeCareDocument, HomeCareSummary,
   HomeMaintenanceRecord, UtilityMeter, UtilityMeterReading, MultiUtilitySummary
 } from '../api/types'
+import PdfDocumentPreview from './PdfDocumentPreview.vue'
 
 type Tab = 'assets' | 'documents' | 'emergencies' | 'reliability'
 
@@ -368,6 +369,10 @@ function openAssetDocuments(asset: HomeAsset) {
 function canPreviewDocument(item: HomeCareDocument): boolean {
   const contentType = item.content_type.split(';', 1)[0].trim().toLowerCase()
   return ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain'].includes(contentType)
+}
+function isPdfDocument(item: HomeCareDocument): boolean {
+  return item.content_type.split(';', 1)[0].trim().toLowerCase() === 'application/pdf' ||
+    item.filename.toLowerCase().endsWith('.pdf')
 }
 function categoryName(category: string): string {
   const labels: Record<string, string> = {
@@ -1143,6 +1148,10 @@ onMounted(loadData)
         <div class="document-preview-frame">
           <p v-if="previewLoading" class="document-preview-message" role="status">Caricamento e verifica del documento…</p>
           <p v-else-if="previewError" class="document-preview-message document-preview-error" role="alert">{{ previewError }}</p>
+          <PdfDocumentPreview
+            v-else-if="previewDocumentURL && isPdfDocument(previewDocumentItem)"
+            :src="previewDocumentURL"
+          />
           <iframe v-else-if="previewDocumentURL" :src="previewDocumentURL" :title="`Anteprima di ${previewDocumentItem.title}`" />
         </div>
         <div class="modal-actions">
