@@ -55,8 +55,7 @@ describe('PdfDocumentPreview', () => {
     await flushPromises()
 
     expect(mocks.getDocument).toHaveBeenCalledWith({
-      url: 'blob:home-care-pdf-preview',
-      isEvalSupported: false
+      url: 'blob:home-care-pdf-preview'
     })
     expect(wrapper.findAll('.pdf-preview-page')).toHaveLength(2)
     expect(wrapper.findAll('canvas')).toHaveLength(2)
