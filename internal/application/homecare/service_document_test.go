@@ -15,6 +15,7 @@ import (
 	"github.com/domus-hub/domus/internal/infrastructure/config"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 	"github.com/stretchr/testify/require"
+)
 
 func TestServiceUpdateDocumentPreservesOrReplacesFileAtomically(t *testing.T) {
 	ctx := context.Background()
