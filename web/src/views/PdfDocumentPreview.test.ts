@@ -86,8 +86,8 @@ describe('PdfDocumentPreview', () => {
     expect(mocks.render).toHaveBeenCalledTimes(2)
     // The exact raw class instance must be used as `this`; a Vue Proxy would
     // throw "Cannot read from private field" in PrivateFieldPdfPage.modifiedIds.
-    expect(mocks.render.mock.instances[0]).toBe(mocks.page)
-    expect(mocks.render.mock.instances[1]).toBe(mocks.page)
+    expect(mocks.render.mock.contexts[0]).toBe(mocks.page)
+    expect(mocks.render.mock.contexts[1]).toBe(mocks.page)
     for (const [renderArgs] of mocks.render.mock.calls) {
       expect(renderArgs.canvas).toBeInstanceOf(HTMLCanvasElement)
       expect(renderArgs.canvasContext).toBeUndefined()
