@@ -59,7 +59,19 @@ func (f *fakePaho) Unsubscribe(topics ...string) paho.Token {
 	}
 	return newFakeToken()
 }
-func (f *fakePaho) AddRoute(string, paho.MessageHandler)    {}
+func (f *fakePaho) AddRoute(topic string, handler paho.MessageHandler) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.handlers == nil {
+		f.handlers = map[string]paho.MessageHandler{}
+	}
+	f.handlers[topic] = handler
+}
+func (f *fakePaho) DeleteRoute(topic string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.handlers, topic)
+}
 func (f *fakePaho) OptionsReader() paho.ClientOptionsReader { return paho.ClientOptionsReader{} }
 
 func (f *fakePaho) subscribeCount(topic string) int {
