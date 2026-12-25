@@ -732,15 +732,29 @@ func (h *HomeCareHandler) PreviewDocument(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnsupportedMediaType, "PREVIEW_UNSUPPORTED", "browser preview is available only for PDF, images and plain text documents")
 		return
 	}
+	serveHomeDocumentPreview(w, r, item)
+}
+
+func serveHomeDocumentPreview(w http.ResponseWriter, r *http.Request, item *domainhome.Document) {
 	w.Header().Set("Content-Type", item.ContentType)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(item.Content)))
 	w.Header().Set("Content-Disposition", mimeInline(item.Filename))
+	setHomeDocumentPreviewHeaders(w, item.ContentType)
+	// ServeContent implements byte ranges (206/Content-Range), which lets native
+	// mobile PDF viewers seek and progressively render larger documents.
+	http.ServeContent(w, r, item.Filename, item.CreatedAt, bytes.NewReader(item.Content))
+}
+
+func setHomeDocumentPreviewHeaders(w http.ResponseWriter, contentType string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(item.Content)
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	// iOS Safari and other native PDF viewers cannot render a PDF plugin inside
+	// a CSP-sandboxed browsing context. Keep same-origin framing and nosniff,
+	// but do not sandbox PDF responses.
+	if !strings.EqualFold(mediaType, "application/pdf") {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+	}
 }
 
 func (h *HomeCareHandler) DownloadDocument(w http.ResponseWriter, r *http.Request) {

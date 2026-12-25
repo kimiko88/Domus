@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
 	"github.com/stretchr/testify/require"
@@ -110,6 +113,39 @@ func TestHomeDocumentPreviewAllowsOnlySafeBrowserFormats(t *testing.T) {
 			require.False(t, homeDocumentCanPreview(contentType))
 		})
 	}
+}
+
+func TestHomeDocumentPDFPreviewSupportsByteRanges(t *testing.T) {
+	payload := []byte("%PDF-1.7\\nmanuale di prova")
+	request := httptest.NewRequest(http.MethodGet, "/preview", nil)
+	request.Header.Set("Range", "bytes=0-7")
+	response := httptest.NewRecorder()
+	item := &domainhome.Document{
+		Filename: "manuale.pdf", ContentType: "application/pdf",
+		Content: payload, CreatedAt: time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC),
+	}
+
+	serveHomeDocumentPreview(response, request, item)
+
+	require.Equal(t, http.StatusPartialContent, response.Code)
+	require.Equal(t, "bytes 0-7/"+fmt.Sprint(len(payload)), response.Header().Get("Content-Range"))
+	require.Equal(t, payload[:8], response.Body.Bytes())
+	require.Empty(t, response.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "nosniff", response.Header().Get("X-Content-Type-Options"))
+}
+
+func TestHomeDocumentPreviewHeadersAllowNativePDFViewerButSandboxOtherFormats(t *testing.T) {
+	pdf := httptest.NewRecorder()
+	setHomeDocumentPreviewHeaders(pdf, "application/pdf")
+	require.Empty(t, pdf.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "nosniff", pdf.Header().Get("X-Content-Type-Options"))
+	require.Equal(t, "private, no-store", pdf.Header().Get("Cache-Control"))
+	require.Equal(t, "SAMEORIGIN", pdf.Header().Get("X-Frame-Options"))
+
+	image := httptest.NewRecorder()
+	setHomeDocumentPreviewHeaders(image, "image/png")
+	require.Equal(t, "sandbox", image.Header().Get("Content-Security-Policy"))
+	require.Equal(t, "nosniff", image.Header().Get("X-Content-Type-Options"))
 }
 
 func TestHomeDocumentInlineDispositionUsesSanitizedFilename(t *testing.T) {

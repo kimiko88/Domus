@@ -4448,7 +4448,7 @@
       "other": "Altro"
     },
     "purchasedOn": "Acquistato il {date}",
-    "storage": "Archiviazione: {size}",
+    "storage": "Archiviazione effettiva (cifratura inclusa): {size}",
     "compressed": "compresso",
     "originalPdf": "PDF originale",
     "noResults": "Nessun documento corrispondente",

@@ -1,6 +1,7 @@
 package crypto_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"sync"
@@ -34,6 +35,27 @@ func TestEnvelopeCipher_EncryptAndDecrypt(t *testing.T) {
 	reEncrypted, err := cipher.Encrypt(encrypted)
 	require.NoError(t, err)
 	assert.Equal(t, encrypted, reEncrypted)
+}
+
+func TestEnvelopeCipher_EncryptBytesIsCompactAndReadsLegacyRecords(t *testing.T) {
+	key, err := crypto.GenerateMasterKey()
+	require.NoError(t, err)
+	cipher, err := crypto.NewEnvelopeCipher(key)
+	require.NoError(t, err)
+
+	payload := bytes.Repeat([]byte("binary-pdf-content-"), 4096)
+	encrypted, err := cipher.EncryptBytes(payload)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(encrypted), len(payload)+64, "binary AES-GCM must avoid Base64 expansion")
+	decrypted, err := cipher.DecryptBytes(encrypted)
+	require.NoError(t, err)
+	require.Equal(t, payload, decrypted)
+
+	legacy, err := cipher.Encrypt(string(payload))
+	require.NoError(t, err)
+	legacyDecrypted, err := cipher.DecryptBytes([]byte(legacy))
+	require.NoError(t, err)
+	require.Equal(t, payload, legacyDecrypted)
 }
 
 func TestEnvelopeCipher_LegacyPlaintextFallback(t *testing.T) {

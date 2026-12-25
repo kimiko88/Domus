@@ -2,6 +2,7 @@
 package crypto
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -19,6 +20,8 @@ import (
 const (
 	// EncryptedPrefix identifies fields that have been encrypted at rest.
 	EncryptedPrefix = "ENC:v1:"
+	// documentBinaryPrefix marks compact binary AES-GCM payloads; legacy Base64 strings remain readable.
+	documentBinaryPrefix = "\x00DOMUS\x01"
 	// KeySize is the required byte length for AES-256 keys (32 bytes = 256 bits).
 	KeySize = 32
 	// GCMNonceSize is the standard 12-byte nonce length for AES-GCM.
@@ -118,6 +121,57 @@ func (c *EnvelopeCipher) Decrypt(ciphertext string) (string, error) {
 	}
 
 	return string(plaintext), nil
+}
+
+// EncryptBytes encrypts binary payloads without Base64 expansion. The binary marker
+// distinguishes this compact representation from legacy ENC:v1 Base64 records.
+func (c *EnvelopeCipher) EncryptBytes(plaintext []byte) ([]byte, error) {
+	if len(plaintext) == 0 {
+		return []byte{}, nil
+	}
+	nonce := make([]byte, GCMNonceSize)
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, fmt.Errorf("envelope: failed to generate random nonce: %w", err)
+	}
+	sealed := c.aead.Seal(nil, nonce, plaintext, nil)
+	result := make([]byte, 0, len(documentBinaryPrefix)+len(nonce)+len(sealed))
+	result = append(result, documentBinaryPrefix...)
+	result = append(result, nonce...)
+	result = append(result, sealed...)
+	return result, nil
+}
+
+// IsCompactEncryptedBytes reports whether a payload uses the compact binary representation.
+func (c *EnvelopeCipher) IsCompactEncryptedBytes(ciphertext []byte) bool {
+	return bytes.HasPrefix(ciphertext, []byte(documentBinaryPrefix))
+}
+
+// DecryptBytes reads compact binary records and legacy ENC:v1 Base64 records.
+func (c *EnvelopeCipher) DecryptBytes(ciphertext []byte) ([]byte, error) {
+	if len(ciphertext) == 0 {
+		return []byte{}, nil
+	}
+	if bytes.HasPrefix(ciphertext, []byte(documentBinaryPrefix)) {
+		payload := ciphertext[len(documentBinaryPrefix):]
+		if len(payload) < GCMNonceSize+c.aead.Overhead() {
+			return nil, ErrCiphertextTooShort
+		}
+		nonce := payload[:GCMNonceSize]
+		plaintext, err := c.aead.Open(nil, nonce, payload[GCMNonceSize:], nil)
+		if err != nil {
+			return nil, ErrDecryptionFailed
+		}
+		return plaintext, nil
+	}
+	// Existing rows store an ENC:v1: prefix and URL-safe Base64 ciphertext.
+	if bytes.HasPrefix(ciphertext, []byte(EncryptedPrefix)) {
+		plaintext, err := c.Decrypt(string(ciphertext))
+		if err != nil {
+			return nil, err
+		}
+		return []byte(plaintext), nil
+	}
+	return nil, ErrDecryptionFailed
 }
 
 // IsEncrypted returns true if the string begins with the envelope encryption prefix.
