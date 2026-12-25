@@ -908,7 +908,8 @@ func mimeInline(filename string) string {
 }
 
 func mimeDocumentDisposition(disposition, filename string) string {
-	// The filename is normalized and stripped of control characters before quoting.
+	// Apply the same path and control-character normalization used at upload time.
+	filename = safeHomeFilename(filename)
 	filename = strings.ReplaceAll(filename, "\\", "_")
 	filename = strings.ReplaceAll(filename, "\r", "_")
 	filename = strings.ReplaceAll(filename, "\n", "_")
