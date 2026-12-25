@@ -23,12 +23,12 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: { workerSrc: '' },
   getDocument: mocks.getDocument
 }))
 
-vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/mock-pdf.worker.mjs' }))
+vi.mock('pdfjs-dist/legacy/build/pdf.worker.mjs?url', () => ({ default: '/mock-pdf.worker.mjs' }))
 
 describe('PdfDocumentPreview', () => {
   beforeEach(() => {
@@ -50,13 +50,19 @@ describe('PdfDocumentPreview', () => {
   })
 
   it('renders PDF pages into canvases instead of embedding the native PDF viewer', async () => {
-    const wrapper = mount(PdfDocumentPreview, { props: { src: 'blob:home-care-pdf-preview' } })
+    const pdfBlob = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])], { type: 'application/pdf' })
+    const wrapper = mount(PdfDocumentPreview, { props: { blob: pdfBlob } })
     await flushPromises()
     await flushPromises()
 
-    expect(mocks.getDocument).toHaveBeenCalledWith({
-      url: 'blob:home-care-pdf-preview'
+    const documentOptions = mocks.getDocument.mock.calls[0][0] as Record<string, any>
+    expect(documentOptions).toMatchObject({
+      useWasm: false,
+      isOffscreenCanvasSupported: false,
+      isImageDecoderSupported: false
     })
+    expect(documentOptions.data).toBeInstanceOf(Uint8Array)
+    expect(Array.from(documentOptions.data as Uint8Array)).toEqual([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])
     expect(wrapper.findAll('.pdf-preview-page')).toHaveLength(2)
     expect(wrapper.findAll('canvas')).toHaveLength(2)
     expect(mocks.page.render).toHaveBeenCalledTimes(2)
