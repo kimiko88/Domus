@@ -189,6 +189,12 @@ describe('HomeCareView asset management', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+    // happy-dom does not implement window.confirm by default; provide a real spy target.
+    Object.defineProperty(window, 'confirm', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    })
     const auth = useAuthStore()
     auth.user = {
       id: 'admin-1',
@@ -215,11 +221,11 @@ describe('HomeCareView asset management', () => {
     await wrapper.get('button[aria-label="Modifica impianto Caldaia piano terra"]').trigger('click')
     const form = wrapper.get('[data-testid="asset-form"]')
     expect(form.text()).toContain('Modifica impianto')
-    expect((form.get('input[placeholder="Es. Caldaia piano terra"]').element as HTMLInputElement).value)
+    expect((form.get('input[placeholder="Es. Caldaia piano terra o detergente superfici"]').element as HTMLInputElement).value)
       .toBe('Caldaia piano terra')
     expect((form.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
 
-    await form.get('input[placeholder="Es. Caldaia piano terra"]').setValue('Caldaia aggiornata')
+    await form.get('input[placeholder="Es. Caldaia piano terra o detergente superfici"]').setValue('Caldaia aggiornata')
     await form.trigger('submit')
     await flushPromises()
 
@@ -243,7 +249,7 @@ describe('HomeCareView asset management', () => {
     await wrapper.get('button[aria-label="Elimina impianto Caldaia piano terra"]').trigger('click')
     await flushPromises()
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('manutenzioni e i documenti collegati saranno mantenuti'))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('I documenti e lo storico collegati saranno mantenuti'))
     expect(remove).toHaveBeenCalledWith('/api/v1/home-care/assets/asset-1')
     expect(success).toHaveBeenCalledWith('Impianto eliminato', 'Caldaia piano terra')
   })
