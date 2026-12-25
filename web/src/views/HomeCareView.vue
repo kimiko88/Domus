@@ -927,7 +927,7 @@ onMounted(loadData)
           <label>Device ID (opzionale)<input v-model="assetForm.device_id" placeholder="ID dispositivo Domus" /></label>
         </div>
         <label>Note<textarea v-model="assetForm.notes" rows="3" /></label>
-        <label class="asset-active-toggle"><input v-model="assetForm.active" type="checkbox" /> <span>Impianto attivo</span></label>
+        <label v-if="editingAssetId" class="asset-active-toggle"><input v-model="assetForm.active" type="checkbox" /> <span>Impianto attivo</span></label>
         <div class="modal-actions"><button class="action-btn secondary" type="button" @click="closeAssetForm">Annulla</button><button class="action-btn primary" :disabled="saving" type="submit">{{ saving ? 'Salvataggio…' : editingAssetId ? 'Aggiorna impianto' : 'Salva impianto' }}</button></div>
       </form>
     </div>
