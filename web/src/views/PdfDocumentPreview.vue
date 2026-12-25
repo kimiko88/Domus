@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 const props = defineProps<{ blob: Blob }>()
 
 type PdfModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -16,7 +16,10 @@ interface PdfPageEntry {
 }
 
 const scrollElement = ref<HTMLDivElement | null>(null)
-const pages = ref<PdfPageEntry[]>([])
+// PDF.js page proxies contain native JavaScript private fields. Vue's deep
+// ref() would wrap them in reactive Proxy objects and break private-field
+// access in methods/getters such as PDFPageProxy.render()/modifiedIds.
+const pages = shallowRef<PdfPageEntry[]>([])
 const loading = ref(false)
 const error = ref('')
 const pageElements = new Map<number, HTMLElement>()
