@@ -669,7 +669,7 @@ onMounted(loadData)
         <div><h2>Registro prodotti e impianti</h2><p>Registra impianti installati e prodotti domestici, con marca, modello, posizione, acquisto e garanzia.</p></div>
         <div v-if="auth.isAdmin" class="heading-actions">
           <button class="action-btn secondary" type="button" @click="showMaintenanceForm = true"><CalendarClock :size="16" /> Pianifica intervento</button>
-          <button class="action-btn secondary" type="button" @click="openAssetForm({ category: 'product' })><Plus :size="16" /> Nuovo prodotto</button>
+          <button class="action-btn secondary" type="button" @click="openAssetForm({ category: 'product' })"><Plus :size="16" /> Nuovo prodotto</button>
           <button class="action-btn primary" type="button" @click="openAssetForm()"><Plus :size="16" /> Nuovo impianto</button>
         </div>
       </div>
