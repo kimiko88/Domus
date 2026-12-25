@@ -353,7 +353,7 @@ describe('HomeCareView asset management', () => {
       return null as any
     })
 
-    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    const wrapper = mount(HomeCareView, { props: { initialTab: 'documents' }, global: { stubs: { RouterLink: true } } })
     await flushPromises()
 
     expect(wrapper.find('button[aria-label="Anteprima Manuale caldaia"]').exists()).toBe(true)
