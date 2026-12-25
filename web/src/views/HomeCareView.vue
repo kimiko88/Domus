@@ -270,7 +270,7 @@ function toLocalDateInput(value?: string): string {
   return `${year}-${month}-${day}`
 }
 
-function openAssetForm(asset?: HomeAsset) {
+function openAssetForm(asset?: Partial<HomeAsset>) {
   editingAssetId.value = asset?.id || null
   assetForm.value = {
     name: asset?.name || '',
@@ -300,7 +300,7 @@ function closeAssetForm() {
 async function deleteAsset(asset: HomeAsset) {
   if (saving.value) return
   const confirmed = window.confirm(
-    `Eliminare l’impianto “${asset.name}”? Le manutenzioni e i documenti collegati saranno mantenuti, ma non più associati all’impianto.`
+    `Eliminare ${asset.category === 'product' ? 'il prodotto' : 'l’impianto'} “${asset.name}”? I documenti e lo storico collegati saranno mantenuti, ma non più associati all’elemento.`
   )
   if (!confirmed) return
   saving.value = true
@@ -669,7 +669,7 @@ onMounted(loadData)
         <div><h2>Registro prodotti e impianti</h2><p>Registra impianti installati e prodotti domestici, con marca, modello, posizione, acquisto e garanzia.</p></div>
         <div v-if="auth.isAdmin" class="heading-actions">
           <button class="action-btn secondary" type="button" @click="showMaintenanceForm = true"><CalendarClock :size="16" /> Pianifica intervento</button>
-          <button class="action-btn secondary" type="button" @click="openAssetForm({ category: 'product' } as HomeAsset)"><Plus :size="16" /> Nuovo prodotto</button>
+          <button class="action-btn secondary" type="button" @click="openAssetForm({ category: 'product' })><Plus :size="16" /> Nuovo prodotto</button>
           <button class="action-btn primary" type="button" @click="openAssetForm()"><Plus :size="16" /> Nuovo impianto</button>
         </div>
       </div>
@@ -702,8 +702,8 @@ onMounted(loadData)
             <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <Download :size="14" /></button>
           </div>
           <div v-if="auth.isAdmin" class="asset-management-actions">
-            <button class="icon-action" type="button" :disabled="saving" :aria-label="`Modifica impianto ${asset.name}`" @click="openAssetForm(asset)"><Pencil :size="17" /></button>
-            <button class="icon-action danger-action" type="button" :disabled="saving" :aria-label="`Elimina impianto ${asset.name}`" @click="deleteAsset(asset)"><Trash2 :size="17" /></button>
+            <button class="icon-action" type="button" :disabled="saving"  :aria-label="`Modifica ${asset.category === 'product' ? 'prodotto' : 'impianto'} ${asset.name}`" @click="openAssetForm(asset)"><Pencil :size="17" /></button>
+            <button class="icon-action danger-action" type="button" :disabled="saving" :aria-label="`Elimina ${asset.category === 'product' ? 'prodotto' : 'impianto'} ${asset.name}`" @click="deleteAsset(asset)"><Trash2 :size="17" /></button>
           </div>
         </article>
       </div>
