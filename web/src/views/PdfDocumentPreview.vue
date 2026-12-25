@@ -1,0 +1,289 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+const props = defineProps<{ src: string }>()
+
+type PdfModule = typeof import('pdfjs-dist')
+type PdfLoadingTask = ReturnType<PdfModule['getDocument']>
+type PdfDocument = Awaited<PdfLoadingTask['promise']>
+type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>
+type PdfRenderTask = ReturnType<PdfPage['render']>
+
+interface PdfPageEntry {
+  number: number
+  width: number
+  height: number
+  page: PdfPage
+}
+
+const scrollElement = ref<HTMLDivElement | null>(null)
+const pages = ref<PdfPageEntry[]>([])
+const loading = ref(false)
+const error = ref('')
+const pageElements = new Map<number, HTMLElement>()
+const renderTasks = new Map<number, PdfRenderTask>()
+const renderedPages = new Set<number>()
+
+let loadingTask: PdfLoadingTask | null = null
+let intersectionObserver: IntersectionObserver | null = null
+let resizeObserver: ResizeObserver | null = null
+let generation = 0
+let lastRenderWidth = 0
+
+function isCancellationError(reason: unknown): boolean {
+  return !!reason && typeof reason === 'object' &&
+    ['RenderingCancelledException', 'AbortException'].includes(String((reason as { name?: string }).name || ''))
+}
+
+function clearCurrentDocument() {
+  intersectionObserver?.disconnect()
+  intersectionObserver = null
+  for (const task of renderTasks.values()) task.cancel()
+  renderTasks.clear()
+  renderedPages.clear()
+  pageElements.clear()
+  pages.value = []
+
+  const previousTask = loadingTask
+  loadingTask = null
+  if (previousTask) void previousTask.destroy().catch(() => undefined)
+}
+
+function setPageElement(pageNumber: number, element: Element | null) {
+  if (!(element instanceof HTMLElement)) {
+    pageElements.delete(pageNumber)
+    return
+  }
+  pageElements.set(pageNumber, element)
+  if (intersectionObserver) intersectionObserver.observe(element)
+}
+
+function visiblePageNumbers(): number[] {
+  const root = scrollElement.value
+  if (!root) return []
+  const rootRect = root.getBoundingClientRect()
+  return pages.value
+    .filter(page => {
+      const rect = pageElements.get(page.number)?.getBoundingClientRect()
+      return !!rect && rect.bottom >= rootRect.top - 600 && rect.top <= rootRect.bottom + 600
+    })
+    .map(page => page.number)
+}
+
+async function renderPage(pageNumber: number) {
+  if (renderedPages.has(pageNumber) || renderTasks.has(pageNumber)) return
+  const entry = pages.value.find(page => page.number === pageNumber)
+  const element = pageElements.get(pageNumber)
+  const canvas = element?.querySelector('canvas')
+  const root = scrollElement.value
+  if (!entry || !canvas || !root) return
+
+  const availableWidth = Math.max(1, Math.min(860, (root.clientWidth || 640) - 24))
+  lastRenderWidth = availableWidth
+  const scale = availableWidth / entry.width
+  const viewport = entry.page.getViewport({ scale })
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+  canvas.width = Math.ceil(viewport.width * pixelRatio)
+  canvas.height = Math.ceil(viewport.height * pixelRatio)
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
+
+  const context = canvas.getContext('2d', { alpha: false })
+  if (!context) {
+    error.value = 'Il browser non consente di inizializzare il rendering del PDF.'
+    return
+  }
+
+  const task = entry.page.render({
+    canvas,
+    canvasContext: context,
+    viewport,
+    transform: pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0] as [number, number, number, number, number, number],
+    background: 'rgb(255, 255, 255)'
+  })
+  renderTasks.set(pageNumber, task)
+  try {
+    await task.promise
+    renderedPages.add(pageNumber)
+  } catch (reason) {
+    if (!isCancellationError(reason)) {
+      error.value = 'Impossibile visualizzare una pagina del PDF. È possibile aprire il documento in una nuova scheda o scaricarlo.'
+    }
+  } finally {
+    if (renderTasks.get(pageNumber) === task) renderTasks.delete(pageNumber)
+  }
+}
+
+function observePages() {
+  const root = scrollElement.value
+  if (!root) return
+  intersectionObserver?.disconnect()
+  if (typeof IntersectionObserver === 'undefined') {
+    for (const page of pages.value) void renderPage(page.number)
+    return
+  }
+
+  intersectionObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber)
+      if (Number.isInteger(pageNumber) && pageNumber > 0) void renderPage(pageNumber)
+    }
+  }, { root, rootMargin: '600px 0px', threshold: 0.01 })
+
+  for (const element of pageElements.values()) intersectionObserver.observe(element)
+}
+
+function rerenderVisiblePages() {
+  const root = scrollElement.value
+  if (!root) return
+  const nextWidth = Math.max(1, Math.min(860, (root.clientWidth || 640) - 24))
+  if (nextWidth === lastRenderWidth) return
+  lastRenderWidth = nextWidth
+  for (const [pageNumber, task] of renderTasks) {
+    task.cancel()
+    renderTasks.delete(pageNumber)
+  }
+  renderedPages.clear()
+  if (intersectionObserver) {
+    intersectionObserver.disconnect()
+    observePages()
+  } else {
+    for (const pageNumber of visiblePageNumbers()) void renderPage(pageNumber)
+  }
+}
+
+async function loadPdf(src: string) {
+  const currentGeneration = ++generation
+  clearCurrentDocument()
+  loading.value = !!src
+  error.value = ''
+  if (!src) return
+
+  try {
+    const [pdfjs, worker] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ])
+    if (currentGeneration !== generation) return
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+    const task = pdfjs.getDocument({ url: src, isEvalSupported: false })
+    loadingTask = task
+    const document = await task.promise
+    if (currentGeneration !== generation) return
+
+    const pageEntries: PdfPageEntry[] = []
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber)
+      if (currentGeneration !== generation) return
+      const viewport = page.getViewport({ scale: 1 })
+      pageEntries.push({
+        number: pageNumber,
+        width: viewport.width,
+        height: viewport.height,
+        page
+      })
+    }
+
+    pages.value = pageEntries
+    await nextTick()
+    if (currentGeneration === generation) observePages()
+  } catch (reason) {
+    if (currentGeneration === generation && !isCancellationError(reason)) {
+      error.value = 'Il PDF non può essere letto o è danneggiato. Aprilo in una nuova scheda o scaricalo per verificarlo.'
+    }
+  } finally {
+    if (currentGeneration === generation) loading.value = false
+  }
+}
+
+watch(() => props.src, src => { void loadPdf(src) }, { immediate: true })
+
+onMounted(() => {
+  const root = scrollElement.value
+  if (root && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(rerenderVisiblePages)
+    resizeObserver.observe(root)
+  } else {
+    window.addEventListener('resize', rerenderVisiblePages)
+  }
+})
+
+onBeforeUnmount(() => {
+  generation += 1
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  window.removeEventListener('resize', rerenderVisiblePages)
+  clearCurrentDocument()
+})
+</script>
+
+<template>
+  <div ref="scrollElement" class="pdf-preview-scroll" aria-label="Anteprima PDF">
+    <p v-if="loading" class="pdf-preview-state" role="status">Preparazione delle pagine PDF…</p>
+    <p v-else-if="error" class="pdf-preview-state pdf-preview-error" role="alert">{{ error }}</p>
+    <div v-else-if="pages.length" class="pdf-preview-pages">
+      <article
+        v-for="page in pages"
+        :key="page.number"
+        :ref="element => setPageElement(page.number, element as Element | null)"
+        class="pdf-preview-page"
+        :data-page-number="page.number"
+        :style="{ aspectRatio: page.width + ' / ' + page.height }"
+      >
+        <canvas role="img" :aria-label="'Pagina PDF ' + page.number" />
+      </article>
+      <p class="pdf-preview-count">{{ pages.length }} {{ pages.length === 1 ? 'pagina' : 'pagine' }}</p>
+    </div>
+    <p v-else class="pdf-preview-state">Nessuna pagina PDF da visualizzare.</p>
+  </div>
+</template>
+
+<style scoped>
+.pdf-preview-scroll {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: .85rem;
+  box-sizing: border-box;
+  background: #e9edf2;
+}
+.pdf-preview-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .85rem;
+  width: 100%;
+}
+.pdf-preview-page {
+  width: 100%;
+  max-width: 860px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  background: #fff;
+  box-shadow: 0 2px 9px rgba(15, 23, 42, .18);
+}
+.pdf-preview-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-preview-state {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  color: #475569;
+  text-align: center;
+  font-size: .88rem;
+}
+.pdf-preview-error {
+  color: #b91c1c;
+}
+.pdf-preview-count {
+  margin: 0;
+  padding: .2rem .5rem .5rem;
+  color: #475569;
+  font-size: .75rem;
+}
+</style>
