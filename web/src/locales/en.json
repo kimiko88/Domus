@@ -4448,7 +4448,7 @@
       "other": "Other"
     },
     "purchasedOn": "Purchased on {date}",
-    "storage": "Stored size: {size}",
+    "storage": "Actual stored size (including encryption): {size}",
     "compressed": "compressed",
     "originalPdf": "Original PDF",
     "noResults": "No matching documents",
