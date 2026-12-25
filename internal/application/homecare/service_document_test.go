@@ -7,16 +7,14 @@ import (
 	"testing"
 	"time"
 
+	apphome "github.com/domus-hub/domus/internal/application/homecare"
 	domaincalendar "github.com/domus-hub/domus/internal/domain/calendar"
 	domainchore "github.com/domus-hub/domus/internal/domain/chore"
-	domainshopping "github.com/domus-hub/domus/internal/domain/shopping"
-
-	apphome "github.com/domus-hub/domus/internal/application/homecare"
 	domainhome "github.com/domus-hub/domus/internal/domain/homecare"
+	domainshopping "github.com/domus-hub/domus/internal/domain/shopping"
 	"github.com/domus-hub/domus/internal/infrastructure/config"
 	"github.com/domus-hub/domus/internal/infrastructure/sqlite"
 	"github.com/stretchr/testify/require"
-)
 
 func TestServiceUpdateDocumentPreservesOrReplacesFileAtomically(t *testing.T) {
 	ctx := context.Background()
