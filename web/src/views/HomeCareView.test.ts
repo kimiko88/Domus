@@ -265,4 +265,96 @@ describe('HomeCareView asset management', () => {
 
     expect(remove).not.toHaveBeenCalled()
   })
+
+  it('opens the documents associated with an asset, including maintenance-linked documents', async () => {
+    const linkedMaintenance = {
+      id: 'maintenance-1',
+      asset_id: 'asset-1',
+      title: 'Revisione annuale',
+      description: '',
+      kind: 'inspection',
+      cost_eur: 0,
+      status: 'planned',
+      recurrence: 'none',
+      created_at: '',
+      updated_at: ''
+    }
+    const linkedDocument = {
+      id: 'document-1',
+      maintenance_id: 'maintenance-1',
+      title: 'Verbale revisione caldaia',
+      category: 'certificate' as const,
+      filename: 'verbale.pdf',
+      content_type: 'application/pdf',
+      size_bytes: 2048,
+      stored_size_bytes: 2048,
+      sha256: '',
+      created_at: '2025-03-12T10:00:00Z'
+    }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/home-care/assets') return [savedAsset] as any
+      if (url === '/api/v1/home-care/maintenance') return [linkedMaintenance] as any
+      if (url === '/api/v1/home-care/documents') return [linkedDocument] as any
+      return null as any
+    })
+
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Apri documenti di Caldaia piano terra"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.document-filter-context').text()).toContain('Caldaia piano terra')
+    expect(wrapper.findAll('.document-card')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Verbale revisione caldaia')
+  })
+
+  it('previews browser-supported documents inline and keeps Office files download-only', async () => {
+    const pdfDocument = {
+      id: 'document-pdf',
+      asset_id: 'asset-1',
+      title: 'Manuale caldaia',
+      category: 'manual' as const,
+      filename: 'manuale.pdf',
+      content_type: 'application/pdf',
+      size_bytes: 4096,
+      stored_size_bytes: 4096,
+      sha256: '',
+      created_at: '2025-03-12T10:00:00Z'
+    }
+    const officeDocument = {
+      id: 'document-docx',
+      asset_id: 'asset-1',
+      title: 'Scheda tecnica',
+      category: 'other' as const,
+      filename: 'scheda.docx',
+      content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      size_bytes: 8192,
+      stored_size_bytes: 8192,
+      sha256: '',
+      created_at: '2025-03-12T10:00:00Z'
+    }
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/home-care/assets') return [savedAsset] as any
+      if (url === '/api/v1/home-care/maintenance') return [] as any
+      if (url === '/api/v1/home-care/documents') return [pdfDocument, officeDocument] as any
+      return null as any
+    })
+
+    const wrapper = mount(HomeCareView, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+
+    expect(wrapper.find('button[aria-label="Anteprima Manuale caldaia"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Anteprima Scheda tecnica"]').exists()).toBe(false)
+    expect(wrapper.find('.preview-unavailable').text()).toBe('Solo download')
+
+    await wrapper.get('button[aria-label="Anteprima Manuale caldaia"]').trigger('click')
+
+    expect(wrapper.find('.document-preview-modal').exists()).toBe(true)
+    expect(wrapper.get('.document-preview-frame iframe').attributes('src'))
+      .toBe('/api/v1/home-care/documents/document-pdf/preview')
+    await wrapper.get('button[aria-label="Chiudi anteprima"]').trigger('click')
+    expect(wrapper.find('.document-preview-modal').exists()).toBe(false)
+  })
+
 })
