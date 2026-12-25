@@ -755,7 +755,7 @@ onMounted(loadData)
               <button v-if="assetDocumentsCount(asset.id)" type="button" class="text-action" :aria-label="`Apri documenti di ${asset.name}`" @click="openAssetDocuments(asset)">
                 <FileText :size="14" /> Documenti ({{ assetDocumentsCount(asset.id) }})
               </button>
-              <button type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <UploadCloud :size="14" /></button>
+              <button v-if="auth.isAdmin" type="button" class="text-action" @click="openDocumentForm(asset.id)">Aggiungi documento <UploadCloud :size="14" /></button>
             </div>
           </div>
           <div v-if="auth.isAdmin" class="asset-management-actions">
@@ -847,6 +847,7 @@ onMounted(loadData)
         <button v-if="auth.isAdmin" class="action-btn primary" type="button" @click="openDocumentForm()"><UploadCloud :size="16" /> {{ t('manuals.add') }}</button>
       </div>
       <div class="document-note"><ShieldAlert :size="18" /><span>{{ t('manuals.fileNote') }}</span></div>
+      <div class="document-note"><Eye :size="18" /><span>Anteprima nel browser per PDF, immagini e file di testo. I documenti Word ed Excel restano disponibili per il download.</span></div>
       <div class="document-filters">
         <input v-model="documentSearch" type="search" :placeholder="t('manuals.search')" :aria-label="t('manuals.searchAria')" />
         <select v-if="!props.manualsOnly" v-model="documentCategoryFilter" :aria-label="t('manuals.filterAria')">
@@ -1208,7 +1209,7 @@ onMounted(loadData)
 .document-note { display:flex; align-items:flex-start; gap:.7rem; padding:.85rem 1rem; border:1px solid var(--border-subtle,rgba(148,163,184,.18)); border-radius:12px; color:var(--text-muted); background:var(--bg-glass); font-size:.8rem; line-height:1.5; }
 .document-note svg { flex:0 0 auto; color:var(--accent,#60a5fa); }
 .document-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; }
-.document-card { display:flex; align-items:flex-start; gap:.8rem; }
+.document-card { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:flex-start; gap:.8rem; }
 .document-icon { width:42px; height:42px; flex:0 0 auto; display:grid; place-items:center; border-radius:11px; background:var(--bg-surface-hover); }
 .document-info { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:.2rem; }
 .document-info h3 { margin:.15rem 0; font-size:.9rem; overflow-wrap:anywhere; }
