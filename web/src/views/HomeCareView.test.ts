@@ -448,6 +448,7 @@ describe('HomeCareView asset management', () => {
     const modal = wrapper.get('.document-modal-card')
     expect(modal.text()).toContain('Se non selezioni un nuovo file, quello attualmente associato viene mantenuto.')
     expect(modal.get('input[type="file"]').attributes('required')).toBeUndefined()
+    expect(modal.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
     await modal.get('input[placeholder="Es. Manuale lavatrice"]').setValue('Manuale caldaia aggiornato')
     await modal.trigger('submit')
     await flushPromises()
