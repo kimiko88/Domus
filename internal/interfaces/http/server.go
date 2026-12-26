@@ -1025,8 +1025,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					devRouter.Get("/", deviceH.List)
 					devRouter.Get("/{id}", deviceH.GetByID)
 					if srv.authService != nil {
+						devRouter.With(domusmw.RequireRole(user.RoleAdmin)).Post("/", deviceH.Create)
+						devRouter.With(domusmw.RequireRole(user.RoleAdmin)).Delete("/{id}", deviceH.Delete)
 						devRouter.With(domusmw.RequireRole(user.RoleAdmin)).Put("/{id}/area", deviceH.UpdateArea)
 					} else {
+						devRouter.Post("/", deviceH.Create)
+						devRouter.Delete("/{id}", deviceH.Delete)
 						devRouter.Put("/{id}/area", deviceH.UpdateArea)
 					}
 				})
