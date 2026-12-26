@@ -14,6 +14,8 @@ describe('PWA Icons & Manifest Configuration', () => {
     expect(manifest.name).toBe('Domus Smart Home')
     expect(manifest.short_name).toBe('Domus')
     expect(manifest.display).toBe('standalone')
+    expect(manifest.id).toBe('/')
+    expect(manifest.prefer_related_applications).toBe(false)
     expect(Array.isArray(manifest.icons)).toBe(true)
 
     // Check essential sizes

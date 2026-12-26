@@ -319,7 +319,7 @@ async function handleLogout() {
   justify-content: center;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .btn-menu-toggle {
     display: flex;
   }
@@ -430,6 +430,23 @@ async function handleLogout() {
   color: #f0f9ff;
   transform: translateY(-1px);
   box-shadow: 0 0 12px rgba(14, 165, 233, 0.3);
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .app-topbar { padding-inline: 14px; gap: 10px; }
+  .topbar-left { min-width: 0; flex: 1 1 auto; gap: 10px; }
+  .page-title {
+    min-width: 0;
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-right { min-width: 0; flex: 0 0 auto; gap: 8px; }
+  .guide-toggle-btn,
+  .assistant-toggle-btn,
+  .intercom-toggle-btn { display: none; }
+  .quick-actions-container { display: block; }
 }
 
 @media (max-width: 640px) {

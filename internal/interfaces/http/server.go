@@ -694,6 +694,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 	// populated the request context. Bearer-token clients remain unaffected.
 	r.Use(domusmw.CSRFProtection(srv.allowedOrigins...))
 
+	// The generated local CA bootstrap files are public trust anchors, not
+	// credentials. Register them only when Domus manages the LAN certificate.
+	if cfg.LAN.Enabled && cfg.LAN.TLSCertFile == "" && cfg.LAN.TLSKeyFile == "" {
+		registerLANTrustRoutes(r)
+	}
+
 	healthHandler := handlers.NewHealthHandler(version, startedAt, pinger)
 	swaggerHandler := swagger.NewHandler()
 
@@ -1883,12 +1889,15 @@ func (s *Server) Start() error {
 	}
 	endpoints := []endpoint{{name: "primary", server: s.httpServer, listener: primary}}
 	if s.cfg.LAN.Enabled {
-		cert, fingerprint, certErr := lantls.LoadOrCreate(s.cfg.LAN.TLSCertFile, s.cfg.LAN.TLSKeyFile)
+		cert, fingerprint, caFingerprint, certErr := lantls.LoadOrCreateTrusted(s.cfg.LAN.TLSCertFile, s.cfg.LAN.TLSKeyFile)
 		if certErr != nil {
 			_ = primary.Close()
 			return fmt.Errorf("load LAN TLS certificate: %w", certErr)
 		}
 		slog.Info("LAN HTTPS certificate ready", "sha256_fingerprint", fingerprint)
+		if caFingerprint != "" {
+			slog.Info("Domus LAN root CA available for browser trust", "ca_sha256_fingerprint", caFingerprint, "android_download", "/.well-known/domus/lan-ca.crt", "apple_profile", "/.well-known/domus/lan-ca.mobileconfig")
+		}
 		lan, listenErr := net.Listen("tcp", s.cfg.LAN.Addr())
 		if listenErr != nil {
 			_ = primary.Close()

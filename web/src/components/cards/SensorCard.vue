@@ -43,10 +43,33 @@ const displayValue = computed(() => {
     }
     return isTriggered.value ? 'Active' : 'Idle'
   }
-  return props.entity.state
+
+  const raw = String(props.entity.state ?? '')
+  if (raw.startsWith('{') || raw.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>
+        for (const candidate of [record.value, record.state, record.current_value]) {
+          if (typeof candidate === 'string' || typeof candidate === 'number') {
+            return String(candidate)
+          }
+        }
+        return '—'
+      }
+    } catch {
+      // Preserve a non-JSON state string; the backend may expose vendor text.
+    }
+  }
+  return raw
 })
 
-const unit = computed(() => props.entity.attributes?.unit_of_measurement || '')
+const unit = computed(() => {
+  if (isBinary.value) return ''
+  const numericValue = Number(displayValue.value)
+  if (displayValue.value.trim() === '' || !Number.isFinite(numericValue)) return ''
+  return props.entity.attributes?.unit_of_measurement || ''
+})
 const battery = computed(() => {
   if (typeof props.entity.attributes?.battery === 'number') {
     return props.entity.attributes.battery

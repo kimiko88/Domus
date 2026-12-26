@@ -22,9 +22,10 @@ cookie_secure = false
 
 # Optional HTTPS listener for home-network access (secure opt-in; the
 # primary listener stays plain HTTP for the trusted LAN/Tailscale only).
-# Set enabled=true and cookie_secure=true above: with no cert paths a
-# persistent self-signed certificate is generated under data/tls/ and its
-# SHA-256 fingerprint is logged at startup for mobile TOFU pairing.
+# Set enabled=true and cookie_secure=true above: with no cert paths Domus
+# creates a persistent local root CA plus a CA-signed LAN certificate under
+# data/tls/. The CA fingerprint is logged; install the public root certificate
+# on browser devices using the bootstrap URLs documented in docs/operations.
 # Restrict TCP 8081 to the home subnet.
 [server.lan]
 enabled = false

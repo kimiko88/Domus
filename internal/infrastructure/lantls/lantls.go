@@ -1,8 +1,7 @@
-// Package lantls provisions the LAN HTTPS certificate. When the operator
-// opts into the LAN TLS listener without supplying cert/key paths, a
-// persistent self-signed EC certificate is generated once (key 0600) and
-// reused, so enabling TLS is a one-flag opt-in and the fingerprint the
-// mobile apps pin stays stable across restarts.
+// Package lantls provisions LAN HTTPS certificates. The production server
+// uses LoadOrCreateTrusted to issue its LAN leaf from a persistent private
+// root CA so browsers can trust it after deliberate CA installation. The
+// legacy LoadOrCreate helper remains available for explicit custom/test paths.
 package lantls
 
 import (

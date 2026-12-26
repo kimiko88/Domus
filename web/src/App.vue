@@ -178,7 +178,7 @@ onMounted(() => {
   transition: margin-left var(--transition-normal);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .content-wrapper {
     margin-left: 0;
   }
