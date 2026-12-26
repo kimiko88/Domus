@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { X, Check, PiggyBank } from '@lucide/vue'
+import { X, Check, PiggyBank, Trash2 } from '@lucide/vue'
+import type { BudgetTarget } from '../../api/types'
 
 const { t } = useI18n()
 
 const props = defineProps<{
   isOpen: boolean
   currentBudget: number
+  budgets?: BudgetTarget[]
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'save', limit: number): void
+  (e: 'delete-budget', id: string): void
 }>()
 
 const limit = ref<number | ''>(props.currentBudget || 1500)
@@ -75,6 +78,15 @@ function submit() {
       </div>
 
       <form class="modal-form" @submit.prevent="submit">
+        <div v-if="props.budgets?.length" class="saved-budgets-list">
+          <h4>Budget salvati</h4>
+          <div v-for="budget in props.budgets" :key="budget.id" class="saved-budget-row">
+            <span>{{ budget.category }} · {{ budget.month_year }}: {{ budget.monthly_limit.toFixed(2) }} €</span>
+            <button type="button" class="btn-icon-danger" :aria-label="`Elimina budget ${budget.category}`" @click="emit('delete-budget', budget.id)">
+              <Trash2 :size="14" />
+            </button>
+          </div>
+        </div>
         <p class="budget-desc">
           {{ t('finance.budgetForm.description') }}
         </p>
