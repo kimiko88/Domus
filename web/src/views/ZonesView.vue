@@ -431,7 +431,7 @@ async function importZonesJson(event: Event) {
           id: person.id, name: person.name, user_id: person.user_id,
           device_trackers: person.device_trackers ?? []
         })),
-        identity: record => String(record.name ?? '').trim().toLowerCase(),
+        identity: record => [record.name ?? '', record.user_id ?? ''].map(value => String(value).trim().toLowerCase()).join('|'),
         create: record => apiClient.post('/api/v1/persons', { ...record, state: 'not_home' }),
         update: (id, record) => apiClient.put(`/api/v1/persons/${encodeURIComponent(id)}`, record)
       })
