@@ -237,6 +237,32 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 	if err != nil { return err }
 	n, _ := res.RowsAffected()
 	if n == 0 { return domain.ErrItemNotFound }
+	if item.Barcode != nil && strings.TrimSpace(*item.Barcode) != "" {
+		prefix := "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|"
+		rows, queryErr := tx.QueryContext(ctx, `
+			SELECT identity_key, pantry_item_id FROM pantry_intake_keys
+			WHERE substr(identity_key, 1, ?) = ?
+		`, len([]rune(prefix)), prefix)
+		if queryErr != nil { return queryErr }
+		for rows.Next() {
+			var existingIdentity, existingID string
+			if scanErr := rows.Scan(&existingIdentity, &existingID); scanErr != nil {
+				_ = rows.Close()
+				return scanErr
+			}
+			if existingID == item.ID { continue }
+			parts := strings.SplitN(existingIdentity, "|", 3)
+			if len(parts) > 1 && parts[1] != string(item.Unit) {
+				_ = rows.Close()
+				return domain.ErrPantryCodeUnitConflict
+			}
+		}
+		if rowsErr := rows.Err(); rowsErr != nil {
+			_ = rows.Close()
+			return rowsErr
+		}
+		if closeErr := rows.Close(); closeErr != nil { return closeErr }
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM pantry_intake_keys WHERE pantry_item_id = ?`, item.ID); err != nil {
 		return err
 	}
