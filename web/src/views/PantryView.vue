@@ -506,13 +506,17 @@ async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
       failed = payload.entries.length
     }
   } else if (payload.mode === 'meals') {
-    for (const entry of payload.entries) {
-      try {
-        await pantryStore.createMealPlan(entry)
-        created += 1
-      } catch {
-        failed += 1
+    try {
+      const result = await pantryStore.createMealPlansBulk(payload.entries)
+      created = result.createdCount
+      failed = result.failedCount
+      if (result.skippedCount > 0) {
+        showToast('Importazione pasti: ' + created + ' creati, ' + result.skippedCount + ' duplicati ignorati, ' + failed + ' non importati')
+        return
       }
+    } catch (error) {
+      console.error('Importazione JSON pasti non riuscita:', error)
+      failed = payload.entries.length
     }
   } else {
     return
