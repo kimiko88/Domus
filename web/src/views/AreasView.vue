@@ -7,6 +7,8 @@ import { useDevicesStore } from '../stores/devices'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 import type { Area, Device, Entity } from '../api/types'
 import BaseButton from '../components/ui/BaseButton.vue'
 import AreaEditorModal from '../components/modals/AreaEditorModal.vue'
@@ -44,6 +46,8 @@ const isDeviceManagerOpen = ref(false)
 const isSavingAreaDevices = ref(false)
 const selectedDeviceIds = ref<string[]>([])
 const isLoadingAssignableDevices = ref(false)
+const areasJsonInput = ref<HTMLInputElement | null>(null)
+const areasJsonBusy = ref(false)
 
 interface ExternalTuyaDevice {
   id: string
@@ -82,6 +86,38 @@ onMounted(async () => {
     isLoadingAssignableDevices.value = false
   }
 })
+
+function exportAreasJson() {
+  downloadJsonFile('domus-areas-export.json', {
+    schema: 'domus.areas.v1',
+    exported_at: new Date().toISOString(),
+    areas: areasStore.areas
+  })
+}
+
+async function importAreasJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  areasJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { areas?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.areas
+    const result = await importJsonRecords<Area>(records, {
+      existing: areasStore.areas,
+      identity: record => String(record.name ?? '').trim().toLowerCase(),
+      create: record => areasStore.createArea(record as { name: string; icon?: string; sort_order?: number; parent_area_id?: string }),
+      update: (id, record) => areasStore.updateArea(id, record as { name: string; icon?: string; sort_order?: number; parent_area_id?: string })
+    })
+    await areasStore.fetchAreas()
+    notificationsStore.success('Importazione JSON', `${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    notificationsStore.error('Importazione JSON', error instanceof Error ? error.message : 'File non valido.')
+  } finally {
+    areasJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 async function loadTuyaLocalDevices() {
   if (!authStore.isAdmin) {
@@ -419,6 +455,9 @@ async function handleSaveArea(payload: { name: string; icon: string; sort_order:
         <p class="section-subtitle">{{ t('areas.subtitle') }}</p>
       </div>
       <div class="header-actions">
+        <input ref="areasJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa aree JSON" @change="importAreasJson" />
+        <BaseButton variant="secondary" :disabled="areasJsonBusy" @click="exportAreasJson">Esporta JSON</BaseButton>
+        <BaseButton variant="secondary" :disabled="areasJsonBusy" @click="areasJsonInput?.click()">Importa JSON</BaseButton>
         <BaseButton variant="primary" @click="openNewModal">
           <Plus :size="16" />
           {{ t('areas.newArea') }}
