@@ -365,6 +365,60 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, &candidate)
 }
 
+// Update edits metadata for manually discovered devices while preserving their
+// integration identity and external ID. Adapter-owned records remain provider-managed.
+func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	current, err := h.repo.GetByID(r.Context(), id)
+	if errors.Is(err, device.ErrDeviceNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "device not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DEVICE_LOOKUP_FAILED", err.Error())
+		return
+	}
+	if current.IntegrationID != "network_discovery" {
+		writeError(w, http.StatusConflict, "INTEGRATION_OWNED_DEVICE", "edit this device in its owning integration")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	var req struct {
+		Name string `json:"name"`
+		Manufacturer string `json:"manufacturer"`
+		Model string `json:"model"`
+		AreaID string `json:"area_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed device payload")
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", device.ErrInvalidDeviceName.Error())
+		return
+	}
+	if req.AreaID != "" && h.areaRepo != nil {
+		if _, err := h.areaRepo.GetByID(r.Context(), req.AreaID); err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_AREA", "area does not exist")
+			return
+		}
+	}
+	current.Name = strings.TrimSpace(req.Name)
+	current.Manufacturer = strings.TrimSpace(req.Manufacturer)
+	current.Model = strings.TrimSpace(req.Model)
+	current.AreaID = strings.TrimSpace(req.AreaID)
+	current.UpdatedAt = time.Now().UTC()
+	if err := current.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if err := h.repo.Update(r.Context(), current); err != nil {
+		writeError(w, http.StatusInternalServerError, "DEVICE_UPDATE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, current)
+}
+
 // Delete removes only a manually discovered registry record. Adapter-managed
 // devices must be removed from their owning integration to prevent immediate recreation.
 func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
