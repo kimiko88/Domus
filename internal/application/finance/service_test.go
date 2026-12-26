@@ -216,6 +216,7 @@ func TestFinanceService_ImportExpensesDeduplicatesAndReportsInvalidRows(t *testi
 
 	result, err := svc.ImportExpenses(ctx, []*domainFinance.Expense{
 		{ID:"duplicate", Title:" spesa ", Amount:42.50, Category:domainFinance.CategoryFood, ExpenseDate:date},
+		{ID:"existing", Title:"Spesa aggiornata", Amount:50, Category:domainFinance.CategoryFood, ExpenseDate:date},
 		{ID:"new", Title:"Bolletta", Amount:75, Category:domainFinance.CategoryUtilities, ExpenseDate:date},
 		{ID:"invalid", Title:"", Amount:10, Category:domainFinance.CategoryFood, ExpenseDate:date},
 	})
@@ -223,8 +224,10 @@ func TestFinanceService_ImportExpensesDeduplicatesAndReportsInvalidRows(t *testi
 	if len(result.Created) != 1 || result.Created[0].ID != "new" {
 		t.Fatalf("expected one created expense, got %#v", result.Created)
 	}
+	if result.Updated != 1 { t.Fatalf("expected one update, got %d", result.Updated) }
 	if result.Skipped != 1 { t.Fatalf("expected one duplicate skipped, got %d", result.Skipped) }
-	if len(result.Failed) != 1 || result.Failed[0].Index != 2 {
+	if repo.expenses["existing"].Title != "Spesa aggiornata" { t.Fatalf("existing expense was not updated: %#v", repo.expenses["existing"]) }
+	if len(result.Failed) != 1 || result.Failed[0].Index != 3 {
 		t.Fatalf("expected invalid row at index 2, got %#v", result.Failed)
 	}
 }
