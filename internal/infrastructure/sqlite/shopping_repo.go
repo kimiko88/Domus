@@ -105,7 +105,7 @@ func (r *ShoppingRepository) GetItem(ctx context.Context, id string) (*domainSho
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("shopping item not found: %s", id)
+			return nil, domainShop.ErrItemNotFound
 		}
 		return nil, fmt.Errorf("sqlite: failed to get shopping item: %w", err)
 	}
@@ -195,10 +195,12 @@ func (r *ShoppingRepository) ListItems(ctx context.Context) ([]*domainShop.Item,
 // DeleteItem removes an item by ID.
 func (r *ShoppingRepository) DeleteItem(ctx context.Context, id string) error {
 	query := `DELETE FROM shopping_items WHERE id = ?`
-	_, err := r.db.ExecContext(ctx, query, id)
+	res, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: failed to delete shopping item: %w", err)
 	}
+	n, _ := res.RowsAffected()
+	if n == 0 { return domainShop.ErrItemNotFound }
 	return nil
 }
 
