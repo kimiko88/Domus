@@ -16,6 +16,7 @@ var (
 	ErrInvalidCategory    = errors.New("finance: invalid expense category")
 	ErrInvalidDate        = errors.New("finance: expense date is invalid or in the future")
 	ErrInvalidBudgetLimit = errors.New("finance: budget limit must be greater than zero")
+	ErrBudgetNotFound = errors.New("finance: budget target not found")
 )
 
 // Category identifies standard household expense domains.
@@ -220,4 +221,5 @@ type Repository interface {
 	SetBudget(ctx context.Context, budget *BudgetTarget) error
 	GetBudget(ctx context.Context, category, monthYear string) (*BudgetTarget, error)
 	ListBudgets(ctx context.Context, monthYear string) ([]*BudgetTarget, error)
+	DeleteBudget(ctx context.Context, id string) error
 }
