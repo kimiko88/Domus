@@ -225,3 +225,20 @@ func TestUpdateReceiptRejectsInvalidStoreAndDate(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Coop", stored.StoreName, "invalid edit must leave history unchanged")
 }
+func TestCreateRecipeMergesDuplicateIngredientRows(t *testing.T) {
+	service, _ := newReceiptImportService(t, nil)
+	ctx := context.Background()
+	recipe, err := service.CreateRecipe(ctx, appPantry.CreateRecipeRequest{
+		Title: "Pasta al pomodoro",
+		Category: domainPantry.RecipeFirstCourse,
+		PortionsBase: 2,
+		Ingredients: []appPantry.RecipeIngredientRequest{
+			{Name: "Pomodoro", Quantity: 150, Unit: domainPantry.UnitGram},
+			{Name: " pomodoro ", Quantity: 50, Unit: domainPantry.UnitGram},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, recipe.Ingredients, 1)
+	require.Equal(t, "Pomodoro", recipe.Ingredients[0].Name)
+	require.Equal(t, 200.0, recipe.Ingredients[0].Quantity)
+}
