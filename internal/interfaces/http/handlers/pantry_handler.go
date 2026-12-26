@@ -236,7 +236,11 @@ func (h *PantryHandler) UpdateItem(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "pantry item not found")
 			return
 		}
-		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) {
+		if errors.Is(err, domainPantry.ErrDuplicatePantryItem) {
+			writeError(w, http.StatusConflict, "DUPLICATE_ITEM", err.Error())
+			return
+		}
+		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) || errors.Is(err, domainPantry.ErrInvalidThreshold) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
