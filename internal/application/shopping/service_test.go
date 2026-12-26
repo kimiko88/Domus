@@ -53,3 +53,43 @@ func TestShoppingService_CrudAndToggle(t *testing.T) {
 	assert.Len(t, remaining, 1)
 	assert.Equal(t, item2.ID, remaining[0].ID)
 }
+
+func TestShoppingService_MergesRepeatedManualAndJSONIntake(t *testing.T) {
+	bus := eventbus.NewMemoryBus(eventbus.Config{BufferSize: 64, Workers: 1})
+	repo := shopping.NewMemoryRepository()
+	svc := shopping.NewService(repo, bus)
+	ctx := context.Background()
+
+	first, err := svc.AddItemWithStore(ctx, "Latte", "2 kg", domainShop.CategoryGrocery, "Coop", "Io")
+	require.NoError(t, err)
+	second, err := svc.AddItemWithStore(ctx, " latte ", "1 kg", domainShop.CategoryGrocery, "Coop", "Io")
+	require.NoError(t, err)
+	require.Equal(t, first.ID, second.ID)
+	require.Equal(t, "3 kg", second.Quantity)
+
+	batch, err := svc.ImportItems(ctx, []shopping.ImportItem{
+		{Name: "LATTE", Quantity: "500 g", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
+		{Name: "Pane", Quantity: "2 pezzi", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
+		{Name: "pane", Quantity: "1 pezzo", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, batch.Created)
+	require.Equal(t, 2, batch.Updated)
+
+	items, err := svc.ListItems(ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	var latte, pane *domainShop.Item
+	for _, item := range items {
+		switch item.Name {
+		case "Latte":
+			latte = item
+		case "Pane":
+			pane = item
+		}
+	}
+	require.NotNil(t, latte)
+	require.Equal(t, "3 kg + 500 g", latte.Quantity)
+	require.NotNil(t, pane)
+	require.Equal(t, "3 pezzi", pane.Quantity)
+}
