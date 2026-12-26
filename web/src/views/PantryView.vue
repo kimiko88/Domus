@@ -8,7 +8,8 @@ import {
   Calendar,
   Sparkles,
   AlertTriangle,
-  Upload
+  Upload,
+  Download
 } from '@lucide/vue'
 import { usePantryStore } from '../stores/pantry'
 import PantryKpiCards from '../components/pantry/PantryKpiCards.vue'
@@ -23,6 +24,7 @@ import type { PantryItem, PantryCategory, PantryLocation, Recipe, RecipeCategory
 import type { RecipeImportPayload } from '../utils/recipeImport'
 import type { HouseholdImportPayload } from '../utils/householdImport'
 import { calculateMissingShoppingItems } from '../utils/mealShoppingList'
+import { downloadJsonFile } from '../utils/jsonExport'
 
 const { t } = useI18n()
 const pantryStore = usePantryStore()
@@ -490,6 +492,79 @@ function openHouseholdJsonImport(mode: 'pantry' | 'meals') {
   isHouseholdJsonImportOpen.value = true
 }
 
+async function exportCurrentTabJson() {
+  try {
+    if (activeTab.value === 'inventory') {
+      const items = await apiClient.get<PantryItem[]>('/api/v1/pantry/items')
+      downloadJsonFile('domus-pantry-import.json', {
+        format: 'domus.pantry-import',
+        version: 1,
+        items: (items || []).map(item => ({
+          name: item.name,
+          category: item.category,
+          quantity: item.quantity,
+          unit: item.unit,
+          min_threshold: item.min_threshold,
+          expiration_date: item.expiration_date,
+          location: item.location,
+          barcode: item.barcode,
+          cost: item.cost ?? 0,
+          unit_cost: item.unit_cost
+        }))
+      })
+    } else if (activeTab.value === 'recipes') {
+      const recipes = await apiClient.get<Recipe[]>('/api/v1/recipes')
+      downloadJsonFile('domus-recipe-import.json', {
+        format: 'domus.recipe-import',
+        version: 1,
+        recipes: (recipes || []).map(recipe => ({
+          title: recipe.title,
+          description: recipe.description,
+          category: recipe.category,
+          portions_base: recipe.portions_base,
+          prep_time_minutes: recipe.prep_time_minutes,
+          cook_time_minutes: recipe.cook_time_minutes,
+          instructions: recipe.instructions,
+          appliances: recipe.appliances,
+          equipment: recipe.equipment,
+          allergens: recipe.allergens,
+          nutrition: recipe.nutrition,
+          storage: recipe.storage,
+          tags: recipe.tags,
+          prep_ahead: recipe.prep_ahead,
+          personal_notes: recipe.personal_notes,
+          family_rating: recipe.family_rating,
+          ingredients: recipe.ingredients.map(ingredient => ({
+            name: ingredient.name,
+            quantity: ingredient.quantity,
+            unit: ingredient.unit,
+            is_optional: Boolean(ingredient.is_optional),
+            allergens: ingredient.allergens,
+            substitutions: ingredient.substitutions
+          }))
+        }))
+      })
+    } else {
+      const meals = await apiClient.get<MealPlan[]>('/api/v1/meals')
+      downloadJsonFile('domus-meal-plan-import.json', {
+        format: 'domus.meal-plan-import',
+        version: 1,
+        meal_plans: (meals || []).map(meal => ({
+          plan_date: meal.plan_date,
+          meal_type: meal.meal_type,
+          persons_count: meal.persons_count,
+          ...(meal.recipe_id ? { recipe_id: meal.recipe_id } : {}),
+          ...(!meal.recipe_id && meal.custom_title ? { custom_title: meal.custom_title } : {}),
+          ...(meal.notes ? { notes: meal.notes } : {})
+        }))
+      })
+    }
+    showToast('File JSON esportato.')
+  } catch (error) {
+    console.error('Esportazione JSON non riuscita:', error)
+    showToast('Esportazione JSON non riuscita.')
+  }
+}
 async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
   let created = 0
   let updated = 0
@@ -723,7 +798,7 @@ async function handleDeleteMeal(id: string) {
 
     </div>
 
-    <div v-if="activeTab === 'inventory' || activeTab === 'calendar'" class="household-import-toolbar">
+    <div class="household-import-toolbar">
       <button
         v-if="activeTab === 'inventory'"
         type="button"
@@ -743,6 +818,15 @@ async function handleDeleteMeal(id: string) {
       >
         <Upload :size="17" />
         <span>{{ t('pantry.view.householdImport.openMealsButton') }}</span>
+      </button>
+      <button
+        type="button"
+        class="household-import-open-button"
+        data-testid="household-json-export"
+        @click="exportCurrentTabJson"
+      >
+        <Download :size="17" />
+        <span>Esporta JSON</span>
       </button>
     </div>
 
