@@ -239,3 +239,17 @@ func TestFinanceService_ImportExpensesDeduplicatesAndReportsInvalidRows(t *testi
 	}
 }
 
+
+func TestFinanceService_DeleteBudget(t *testing.T) {
+	repo := newMockRepo()
+	svc := appFinance.NewService(repo, nil)
+	repo.budgets["food"] = &domainFinance.BudgetTarget{ID:"budget-food", Category:"food", MonthlyLimit:250, MonthYear:"global"}
+	if err := svc.DeleteBudget(context.Background(), "budget-food"); err != nil {
+		t.Fatalf("DeleteBudget returned error: %v", err)
+	}
+	if len(repo.budgets) != 0 { t.Fatalf("expected budget to be deleted, remaining: %#v", repo.budgets) }
+	if err := svc.DeleteBudget(context.Background(), "missing"); err != domainFinance.ErrBudgetNotFound {
+		t.Fatalf("expected ErrBudgetNotFound, got %v", err)
+	}
+}
+
