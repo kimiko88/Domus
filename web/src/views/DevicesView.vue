@@ -112,10 +112,12 @@ async function confirmAddDiscoveredDevice() {
     await apiClient.post('/api/v1/devices', {
       name: newDeviceName.value,
       area_id: selectedAreaId.value,
-      integration_id: host.suggested_plugin || 'network_discovery',
+      integration_id: 'network_discovery',
+      external_id: host.ip,
       manufacturer: host.vendor || 'Generic IoT',
       model: host.hostname || host.ip,
-      status: 'online'
+      online: true,
+      metadata: JSON.stringify({ suggested_plugin: host.suggested_plugin || null, discovered_hostname: host.hostname || null })
     })
     notifStore.success(t('devices.view.deviceAddedTitle'), t('devices.view.deviceAddedMessage', { name: newDeviceName.value }))
     isSetupModalOpen.value = false
@@ -125,6 +127,18 @@ async function confirmAddDiscoveredDevice() {
     notifStore.error(t('devices.view.addDeviceErrorTitle'), t('devices.view.addDeviceErrorMessage'))
   } finally {
     isAddingDevice.value = false
+  }
+}
+
+async function removeDiscoveredDevice(device: Device) {
+  if (device.integration_id !== 'network_discovery') return
+  if (!window.confirm(`Rimuovere ${device.name} dall'elenco dei dispositivi?`)) return
+  try {
+    await apiClient.delete(`/api/v1/devices/${encodeURIComponent(device.id)}`)
+    await Promise.all([devicesStore.fetchDevices(), entitiesStore.fetchEntities()])
+    notifStore.success('Dispositivo rimosso', device.name)
+  } catch (error: any) {
+    notifStore.error('Rimozione non riuscita', error?.message || 'Impossibile rimuovere il dispositivo.')
   }
 }
 
@@ -616,6 +630,9 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
           {{ areasStore.byId(device.area_id)?.name || t('devices.view.roomArea') }}
         </div>
 
+        <div v-if="authStore.isAdmin && device.integration_id === 'network_discovery'" class="device-card-actions">
+          <button type="button" class="btn-secondary" @click="removeDiscoveredDevice(device)">Rimuovi dispositivo</button>
+        </div>
         <div class="device-card-footer">
           <span class="integration-badge">{{ device.source_label || device.integration_id }}</span>
           <div class="status-indicator">
