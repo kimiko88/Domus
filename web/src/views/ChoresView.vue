@@ -28,6 +28,8 @@ import { useAreasStore } from '../stores/areas'
 import { useFamilyStore } from '../stores/family'
 import { useNotificationsStore } from '../stores/notifications'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 import type { Chore, ChorePriority, ChoreRecurrence } from '../api/types'
 
 const { t, locale } = useI18n()
@@ -36,6 +38,8 @@ const areasStore = useAreasStore()
 const familyStore = useFamilyStore()
 const notifStore = useNotificationsStore()
 const rotatingChoreId = ref<string | null>(null)
+const choresJsonInput = ref<HTMLInputElement | null>(null)
+const choresJsonBusy = ref(false)
 
 const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed'>('all')
 const viewMode = ref<'list' | 'calendar'>('list')
@@ -62,6 +66,59 @@ const form = ref({
   recurrence_type: 'none' as ChoreRecurrence,
   recurrence_interval: 1
 })
+
+async function exportChoresJson() {
+  choresJsonBusy.value = true
+  try {
+    const chores = await choresStore.fetchAllChores()
+    downloadJsonFile('domus-chores-export.json', {
+      schema: 'domus.chores.v1',
+      exported_at: new Date().toISOString(),
+      chores
+    })
+  } catch (error) {
+    notifStore.error('Esportazione attività', error instanceof Error ? error.message : 'Impossibile esportare.')
+  } finally {
+    choresJsonBusy.value = false
+  }
+}
+
+async function importChoresJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  choresJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { chores?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.chores
+    const existing = await choresStore.fetchAllChores()
+    const result = await importJsonRecords<Chore>(records, {
+      existing,
+      identity: record => [record.title, record.due_date ?? '', record.assigned_user_id ?? ''].map(value => String(value ?? '').trim().toLowerCase()).join('|'),
+      create: record => {
+        if (!record.title) throw new Error('Titolo attività obbligatorio.')
+        return choresStore.createChore({
+          title: record.title,
+          description: record.description,
+          area_id: record.area_id,
+          assigned_user_id: record.assigned_user_id,
+          priority: record.priority,
+          due_date: record.due_date,
+          recurrence_type: record.recurrence_type,
+          recurrence_rule: record.recurrence_rule
+        })
+      },
+      update: (id, record) => choresStore.updateChore(id, record)
+    })
+    await Promise.all([choresStore.fetchChores({}, { page: 1 }), choresStore.fetchSummary()])
+    notifStore.success('Importazione attività', `${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    notifStore.error('Importazione attività', error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    choresJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 function activeChoreFilter() {
   return currentTab.value === 'all' ? {} : { status: currentTab.value }
@@ -550,6 +607,9 @@ function selectDayView(dateStr: string) {
       </div>
 
       <div class="header-action-group">
+        <input ref="choresJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa attività JSON" @change="importChoresJson" />
+        <button type="button" class="btn-secondary" :disabled="choresJsonBusy" @click="exportChoresJson">Esporta JSON</button>
+        <button type="button" class="btn-secondary" :disabled="choresJsonBusy" @click="choresJsonInput?.click()">Importa JSON</button>
         <!-- View Mode Switcher -->
         <div class="view-mode-toggle" role="tablist" :aria-label="t('chores.view.viewModes')">
           <button
