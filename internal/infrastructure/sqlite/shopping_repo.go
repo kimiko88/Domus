@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	domainShop "github.com/domus-hub/domus/internal/domain/shopping"
@@ -23,25 +24,16 @@ func NewShoppingRepository(db *sql.DB) *ShoppingRepository {
 
 // SaveItem inserts or updates a shopping list item.
 func (r *ShoppingRepository) SaveItem(ctx context.Context, item *domainShop.Item) error {
-	if item.ID == "" {
-		item.ID = "shop_" + uuid.NewString()[:8]
-	}
+	if item.ID == "" { item.ID = "shop_" + uuid.NewString()[:8] }
 	now := time.Now().UTC()
-	if item.CreatedAt.IsZero() {
-		item.CreatedAt = now
-	}
-
+	if item.CreatedAt.IsZero() { item.CreatedAt = now }
 	var completedAtStr *string
 	if item.CompletedAt != nil {
-		s := item.CompletedAt.Format(time.RFC3339)
-		completedAtStr = &s
+		value := item.CompletedAt.Format(time.RFC3339)
+		completedAtStr = &value
 	}
-
-	var completedInt int
-	if item.Completed {
-		completedInt = 1
-	}
-
+	completedInt := 0
+	if item.Completed { completedInt = 1 }
 	query := `
 		INSERT INTO shopping_items (id, name, quantity, category, supermarket, completed, added_by, completed_by, created_at, completed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -55,76 +47,116 @@ func (r *ShoppingRepository) SaveItem(ctx context.Context, item *domainShop.Item
 			completed_by = excluded.completed_by,
 			completed_at = excluded.completed_at
 	`
-	_, err := r.db.ExecContext(
-		ctx, query,
-		item.ID,
-		item.Name,
-		item.Quantity,
-		string(item.Category),
-		item.Supermarket,
-		completedInt,
-		item.AddedBy,
-		item.CompletedBy,
-		item.CreatedAt.Format(time.RFC3339),
-		completedAtStr,
-	)
-	if err != nil {
-		return fmt.Errorf("sqlite: failed to save shopping item: %w", err)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, query, item.ID, item.Name, item.Quantity, string(item.Category),
+		item.Supermarket, completedInt, item.AddedBy, item.CompletedBy,
+		item.CreatedAt.Format(time.RFC3339), completedAtStr)
+	if err != nil { return fmt.Errorf("sqlite: failed to save shopping item: %w", err) }
+	if _, err = tx.ExecContext(ctx, `DELETE FROM shopping_item_intake_keys WHERE shopping_item_id = ?`, item.ID); err != nil {
+		return fmt.Errorf("sqlite: failed to refresh shopping identity: %w", err)
 	}
+	if !item.Completed {
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO shopping_item_intake_keys (identity_key, shopping_item_id) VALUES (?, ?)
+		`, domainShop.ItemIdentity(item), item.ID)
+		if err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "unique constraint failed: shopping_item_intake_keys.identity_key") {
+				return domainShop.ErrDuplicateItem
+			}
+			return fmt.Errorf("sqlite: failed to index shopping item identity: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil { return fmt.Errorf("sqlite: failed to commit shopping item: %w", err) }
 	return nil
 }
 
+// IntakeItem inserts a new active item or atomically increments the existing item
+// sharing its canonical product/category/store identity.
+func (r *ShoppingRepository) IntakeItem(ctx context.Context, item *domainShop.Item) (*domainShop.Item, bool, error) {
+	if item == nil || strings.TrimSpace(item.Name) == "" { return nil, false, domainShop.ErrInvalidItem }
+	if item.ID == "" { item.ID = "shop_" + uuid.NewString()[:8] }
+	if item.CreatedAt.IsZero() { item.CreatedAt = time.Now().UTC() }
+	identity := domainShop.ItemIdentity(item)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return nil, false, err }
+	defer func() { _ = tx.Rollback() }()
+	var existingID string
+	err = tx.QueryRowContext(ctx, `SELECT shopping_item_id FROM shopping_item_intake_keys WHERE identity_key = ?`, identity).Scan(&existingID)
+	if err == nil {
+		existing, scanErr := scanShoppingItem(tx.QueryRowContext(ctx, `
+			SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by,
+			       completed_by, created_at, completed_at
+			FROM shopping_items WHERE id = ?
+		`, existingID))
+		if scanErr != nil { return nil, false, scanErr }
+		merged, changed := domainShop.MergeQuantities(existing.Quantity, item.Quantity)
+		if changed {
+			_, err = tx.ExecContext(ctx, `UPDATE shopping_items SET quantity = ? WHERE id = ?`, merged, existing.ID)
+			if err != nil { return nil, false, err }
+			existing.Quantity = merged
+		}
+		if err := tx.Commit(); err != nil { return nil, false, err }
+		return existing, false, nil
+	}
+	if err != sql.ErrNoRows { return nil, false, err }
+
+	var completedAtStr *string
+	if item.CompletedAt != nil { value := item.CompletedAt.Format(time.RFC3339); completedAtStr = &value }
+	completedInt := 0
+	if item.Completed { completedInt = 1 }
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO shopping_items (id, name, quantity, category, supermarket, completed, added_by, completed_by, created_at, completed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, item.ID, item.Name, item.Quantity, string(item.Category), item.Supermarket, completedInt,
+		item.AddedBy, item.CompletedBy, item.CreatedAt.Format(time.RFC3339), completedAtStr)
+	if err != nil { return nil, false, fmt.Errorf("sqlite: failed to insert shopping item: %w", err) }
+	if !item.Completed {
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO shopping_item_intake_keys (identity_key, shopping_item_id) VALUES (?, ?)
+		`, identity, item.ID)
+		if err != nil { return nil, false, err }
+	}
+	if err := tx.Commit(); err != nil { return nil, false, err }
+	return item, true, nil
+}
+
+
 // GetItem retrieves a shopping item by ID.
 func (r *ShoppingRepository) GetItem(ctx context.Context, id string) (*domainShop.Item, error) {
-	query := `
-		SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by, completed_by, created_at, completed_at
-		FROM shopping_items
-		WHERE id = ?
-	`
+	return scanShoppingItem(r.db.QueryRowContext(ctx, `
+		SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by,
+		       completed_by, created_at, completed_at
+		FROM shopping_items WHERE id = ?
+	`, id))
+}
+
+type shoppingRowScanner interface { Scan(dest ...any) error }
+
+func scanShoppingItem(row shoppingRowScanner) (*domainShop.Item, error) {
 	var (
-		item           domainShop.Item
-		categoryStr    string
-		completedInt   int
-		createdAtStr   string
-		completedAtStr sql.NullString
-		completedBy    sql.NullString
-		quantity       sql.NullString
+		item domainShop.Item
+		category string
+		completed int
+		createdAt string
+		completedAt sql.NullString
+		completedBy sql.NullString
+		quantity sql.NullString
 	)
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&item.ID,
-		&item.Name,
-		&quantity,
-		&categoryStr,
-		&item.Supermarket,
-		&completedInt,
-		&item.AddedBy,
-		&completedBy,
-		&createdAtStr,
-		&completedAtStr,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, domainShop.ErrItemNotFound
-		}
-		return nil, fmt.Errorf("sqlite: failed to get shopping item: %w", err)
+	if err := row.Scan(&item.ID, &item.Name, &quantity, &category, &item.Supermarket,
+		&completed, &item.AddedBy, &completedBy, &createdAt, &completedAt); err != nil {
+		if err == sql.ErrNoRows { return nil, domainShop.ErrItemNotFound }
+		return nil, fmt.Errorf("sqlite: failed to scan shopping item: %w", err)
 	}
-
-	item.Category = domainShop.Category(categoryStr)
-	item.Completed = completedInt == 1
 	item.Quantity = quantity.String
-	if completedBy.Valid {
-		item.CompletedBy = &completedBy.String
+	item.Category = domainShop.Category(category)
+	item.Completed = completed == 1
+	if completedBy.Valid { item.CompletedBy = &completedBy.String }
+	if parsed, err := time.Parse(time.RFC3339, createdAt); err == nil { item.CreatedAt = parsed }
+	if completedAt.Valid {
+		if parsed, err := time.Parse(time.RFC3339, completedAt.String); err == nil { item.CompletedAt = &parsed }
 	}
-	if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
-		item.CreatedAt = t
-	}
-	if completedAtStr.Valid {
-		if t, err := time.Parse(time.RFC3339, completedAtStr.String); err == nil {
-			item.CompletedAt = &t
-		}
-	}
-
 	return &item, nil
 }
 
