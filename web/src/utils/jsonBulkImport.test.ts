@@ -9,7 +9,8 @@ describe('importJsonRecords', () => {
       [
         { id: 'existing', name: 'Renamed' },
         { id: 'different-id', name: 'Already here' },
-        { id: 'new', name: 'New record' }
+        { id: 'new', name: 'New record' },
+        { id: 'new-old', name: 'Old name' }
       ],
       {
         existing: [{ id: 'existing', name: 'Old name' }, { id: 'other', name: 'Already here' }],
@@ -21,7 +22,7 @@ describe('importJsonRecords', () => {
     expect(update).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledWith('existing', { id: 'existing', name: 'Renamed' })
     expect(create).toHaveBeenCalledOnce()
-    expect(result).toEqual({ created: 1, updated: 1, skipped: 1, failed: [] })
+    expect(result).toEqual({ created: 2, updated: 1, skipped: 1, failed: [] })
   })
 
   it('isolates a failed record and rejects oversized batches', async () => {
