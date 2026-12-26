@@ -84,10 +84,13 @@ async function timerAction(h: Helper, action: 'start' | 'pause' | 'cancel') {
 }
 
 async function deleteHelper(id: string) {
-  helpers.value = helpers.value.filter(h => h.id !== id)
   try {
-    await apiClient.delete(`/api/v1/helpers/${id}`)
-  } catch {}
+    await apiClient.delete(`/api/v1/helpers/${encodeURIComponent(id)}`)
+    helpers.value = helpers.value.filter(helper => helper.id !== id)
+  } catch (error) {
+    console.error('Eliminazione helper non riuscita:', error)
+    window.alert('Impossibile eliminare l’helper. Riprova.')
+  }
 }
 
 function openCreateHelper() {
