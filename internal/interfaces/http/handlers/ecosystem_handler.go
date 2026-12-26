@@ -406,7 +406,14 @@ func (h *EcosystemHandler) CreateTag(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.tagSvc.RegisterTag(r.Context(), req.Name, req.TagID, req.ActionType, req.ActionTargetID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		switch {
+		case errors.Is(err, domainTag.ErrInvalidTag):
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		case errors.Is(err, domainTag.ErrTagAlreadyRegistered):
+			writeError(w, http.StatusConflict, "TAG_ALREADY_REGISTERED", err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
 		return
 	}
 	writeJSON(w, http.StatusCreated, t)
