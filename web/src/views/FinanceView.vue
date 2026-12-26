@@ -178,7 +178,7 @@ async function exportFinanceJson() {
   financeJsonBusy.value = true
   try {
     const expenses = await apiClient.get<Expense[]>('/api/v1/finance/expenses', { limit: 100000 })
-    const budgets = await financeStore.fetchBudgets()
+    const budgets = await financeStore.fetchBudgets("all")
     downloadJsonFile('domus-finance-export.json', {
       schema: 'domus.finance.v1',
       exported_at: new Date().toISOString(),
@@ -190,6 +190,16 @@ async function exportFinanceJson() {
     window.alert('Impossibile esportare i dati finanziari.')
   } finally {
     financeJsonBusy.value = false
+  }
+}
+
+async function handleDeleteBudget(id: string) {
+  if (!window.confirm('Eliminare questo budget?')) return
+  try {
+    await financeStore.deleteBudget(id)
+    await financeStore.fetchBudgets('all')
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'Impossibile eliminare il budget.')
   }
 }
 
@@ -519,8 +529,10 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
     <BudgetModal
       :is-open="isBudgetModalOpen"
       :current-budget="financeStore.monthlyBudget"
+      :budgets="financeStore.budgets"
       @close="isBudgetModalOpen = false"
       @save="handleSaveBudget"
+      @delete-budget="handleDeleteBudget"
     />
   </div>
 </template>
