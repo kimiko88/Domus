@@ -142,6 +142,57 @@ func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequ
 	return item, nil
 }
 
+// IntakePantryItem creates or increments stock using either a scanned identifier
+// (barcode/QR/NDEF token) or a canonical natural identity. Batch/expiry/location
+// distinctions are preserved so separate lots are not accidentally collapsed.
+func (s *Service) IntakePantryItem(ctx context.Context, req CreatePantryItemRequest) (*domain.PantryItem, bool, error) {
+	if req.Barcode != nil {
+		normalized := strings.ToUpper(strings.TrimSpace(*req.Barcode))
+		if normalized == "" || len(normalized) > 512 {
+			return nil, false, domain.ErrInvalidBarcode
+		}
+		req.Barcode = &normalized
+	}
+
+	now := time.Now().UTC()
+	item := &domain.PantryItem{
+		ID:             uuid.NewString(),
+		Name:           req.Name,
+		Category:       req.Category,
+		Quantity:       req.Quantity,
+		Unit:           req.Unit,
+		MinThreshold:   req.MinThreshold,
+		ExpirationDate: req.ExpirationDate,
+		Location:       req.Location,
+		Barcode:        req.Barcode,
+		Cost:           req.Cost,
+		SourceRecipeID: req.SourceRecipeID,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if req.UnitCost != nil {
+		item.UnitCost = *req.UnitCost
+		item.UnitCostProvided = true
+	} else if item.Cost > 0 && item.Quantity > 0 {
+		item.UnitCost = item.Cost / item.Quantity
+	}
+	if err := item.Validate(); err != nil {
+		return nil, false, err
+	}
+	repository, ok := s.repo.(domain.PantryStockIntakeRepository)
+	if !ok {
+		return nil, false, fmt.Errorf("pantry: repository does not support atomic stock intake")
+	}
+	saved, created, err := repository.IntakePantryItem(ctx, item)
+	if err != nil {
+		return nil, false, err
+	}
+	if saved.IsLowStock() {
+		s.publishLowStockEvent(saved)
+	}
+	return saved, created, nil
+}
+
 func (s *Service) GetPantryItem(ctx context.Context, id string) (*domain.PantryItem, error) {
 	return s.repo.GetPantryItem(ctx, id)
 }
