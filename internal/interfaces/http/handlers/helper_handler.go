@@ -82,6 +82,11 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.Create(r.Context(), newHelper); err != nil {
+		if errors.Is(err, domainHelper.ErrInvalidName) || errors.Is(err, domainHelper.ErrInvalidDomain) ||
+			errors.Is(err, domainHelper.ErrInvalidConfig) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
@@ -183,7 +188,12 @@ func (h *HelperHandler) Update(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "helper not found")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
+		if errors.Is(err, domainHelper.ErrInvalidName) || errors.Is(err, domainHelper.ErrInvalidDomain) ||
+			errors.Is(err, domainHelper.ErrInvalidConfig) {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
 	saved, err := h.svc.GetByID(r.Context(), id)
