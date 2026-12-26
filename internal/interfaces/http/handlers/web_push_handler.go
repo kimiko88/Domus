@@ -123,6 +123,20 @@ func (h *WebPushHandler) SavePreferences(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, preferences)
 }
 
+func (h *WebPushHandler) Diagnostics(w http.ResponseWriter, r *http.Request) {
+	currentUser := middleware.GetUser(r.Context())
+	if currentUser == nil {
+		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "authentication required")
+		return
+	}
+	diagnostics, err := h.service.Diagnostics(r.Context(), currentUser.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PUSH_DIAGNOSTICS_FAILED", "could not inspect browser push subscriptions")
+		return
+	}
+	writeJSON(w, http.StatusOK, diagnostics)
+}
+
 func (h *WebPushHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 	currentUser := middleware.GetUser(r.Context())
 	if currentUser == nil {
