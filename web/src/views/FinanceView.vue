@@ -19,6 +19,8 @@ import {
   Shield
 } from '@lucide/vue'
 import { useFinanceStore } from '@/stores/finance'
+import { apiClient } from '@/api/client'
+import { downloadJsonFile } from '@/utils/jsonExport'
 import FinanceKpiCards from '@/components/finance/FinanceKpiCards.vue'
 import FinanceCategoryChart from '@/components/finance/FinanceCategoryChart.vue'
 import FinanceTrendChart from '@/components/finance/FinanceTrendChart.vue'
@@ -33,6 +35,8 @@ const financeStore = useFinanceStore()
 
 const isExpenseModalOpen = ref(false)
 const isBudgetModalOpen = ref(false)
+const financeJsonInput = ref<HTMLInputElement | null>(null)
+const financeJsonBusy = ref(false)
 const expenseToEdit = ref<Expense | null>(null)
 const searchQuery = ref('')
 
@@ -170,6 +174,57 @@ function formatDate(iso: string): string {
   }).format(new Date(iso))
 }
 
+async function exportFinanceJson() {
+  financeJsonBusy.value = true
+  try {
+    const expenses = await apiClient.get<Expense[]>('/api/v1/finance/expenses', { limit: 100000 })
+    const budgets = await financeStore.fetchBudgets()
+    downloadJsonFile('domus-finance-export.json', {
+      schema: 'domus.finance.v1',
+      exported_at: new Date().toISOString(),
+      expenses: expenses ?? [],
+      budgets
+    })
+  } catch (error) {
+    console.error('Esportazione JSON finanza non riuscita:', error)
+    window.alert('Impossibile esportare i dati finanziari.')
+  } finally {
+    financeJsonBusy.value = false
+  }
+}
+
+async function importFinanceJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  financeJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { expenses?: Expense[] } | Expense[]
+    const expenses = Array.isArray(parsed) ? parsed : parsed.expenses
+    if (!Array.isArray(expenses) || expenses.length === 0) throw new Error('Il JSON non contiene expenses.')
+    let created = 0
+    let skipped = 0
+    let failed = 0
+    for (let offset = 0; offset < expenses.length; offset += 100) {
+      const result = await apiClient.post<{ created_count: number; skipped_count: number; failed_count: number }>(
+        '/api/v1/finance/expenses/import',
+        { expenses: expenses.slice(offset, offset + 100) }
+      )
+      created += result.created_count
+      skipped += result.skipped_count
+      failed += result.failed_count
+    }
+    await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary()])
+    window.alert(`Importazione completata: ${created} creati, ${skipped} duplicati ignorati, ${failed} non validi.`)
+  } catch (error) {
+    console.error('Importazione JSON finanza non riuscita:', error)
+    window.alert('Importazione non riuscita. Verifica il formato JSON e riprova.')
+  } finally {
+    financeJsonBusy.value = false
+    input.value = ''
+  }
+}
+
 function getCategoryIcon(cat: ExpenseCategory) {
   switch (cat) {
     case 'food':
@@ -241,6 +296,9 @@ function getCategoryBadgeColor(cat: ExpenseCategory): string {
 
         <!-- Action Buttons -->
         <div class="action-buttons">
+          <input ref="financeJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa JSON finanza" @change="importFinanceJson" />
+          <button type="button" class="btn-budget" :disabled="financeJsonBusy" @click="exportFinanceJson">Esporta JSON</button>
+          <button type="button" class="btn-budget" :disabled="financeJsonBusy" @click="financeJsonInput?.click()">Importa JSON</button>
           <button
             type="button"
             class="btn-budget"
