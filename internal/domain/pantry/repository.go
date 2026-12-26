@@ -27,6 +27,13 @@ type PantryItemListFilter struct {
 	Offset   int
 }
 
+// PantryStockIntakeRepository provides an atomic, idempotent stock intake by
+// barcode or canonical product identity. Implementations must increment existing
+// quantity instead of creating a duplicate row.
+type PantryStockIntakeRepository interface {
+	IntakePantryItem(ctx context.Context, item *PantryItem) (*PantryItem, bool, error)
+}
+
 // PagedPantryItemRepository is an optional extension used by paginated HTTP list views.
 type PagedPantryItemRepository interface {
 	ListPantryItemsPage(ctx context.Context, filter PantryItemListFilter) ([]PantryItem, int, error)
