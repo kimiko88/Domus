@@ -26,8 +26,8 @@ const (
 
 // ItemIdentity returns the canonical identity used to deduplicate active shopping items.
 func ItemIdentity(item *Item) string {
-	name := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Name)), " "))
-	store := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Supermarket)), " "))
+	name := strings.ToLower(strings.TrimSpace(item.Name))
+	store := strings.ToLower(strings.TrimSpace(item.Supermarket))
 	return name + "|" + string(item.Category) + "|" + store
 }
 
