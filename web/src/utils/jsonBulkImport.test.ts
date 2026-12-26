@@ -18,7 +18,7 @@ describe('importJsonRecords', () => {
         update
       }
     )
-    expect(update).toHaveBeenCalledOnce()
+    expect(update).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledWith('existing', { id: 'existing', name: 'Renamed' })
     expect(create).toHaveBeenCalledOnce()
     expect(result).toEqual({ created: 1, updated: 1, skipped: 1, failed: [] })
