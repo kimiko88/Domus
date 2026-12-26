@@ -6,6 +6,9 @@
         <p class="subtitle">{{ i18nT('templates.subtitle') }}</p>
       </div>
       <div class="header-actions">
+        <input ref="templatesJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa sensori template JSON" @change="importTemplatesJson" />
+        <button class="btn btn-secondary" type="button" :disabled="templatesJsonBusy" @click="exportTemplatesJson">Esporta JSON</button>
+        <button class="btn btn-secondary" type="button" :disabled="templatesJsonBusy" @click="templatesJsonInput?.click()">Importa JSON</button>
         <button class="btn btn-primary" @click="openCreateModal" :aria-label="i18nT('templates.createSensorAria')">
           {{ i18nT('templates.newSensor') }}
         </button>
@@ -167,6 +170,8 @@
 import { ref, onMounted } from 'vue'
 import { useTemplatesStore } from '../stores/templates'
 import type { TemplateEntity } from '../api/types'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 import { useI18n } from 'vue-i18n'
 
 const { t: i18nT } = useI18n()
@@ -177,6 +182,8 @@ const testingPreview = ref(false)
 const showModal = ref(false)
 const editingId = ref<string | null>(null)
 const saving = ref(false)
+const templatesJsonInput = ref<HTMLInputElement | null>(null)
+const templatesJsonBusy = ref(false)
 
 const form = ref<Partial<TemplateEntity>>({
   name: '',
@@ -191,6 +198,38 @@ const form = ref<Partial<TemplateEntity>>({
 onMounted(async () => {
   await store.fetchTemplates()
 })
+
+function exportTemplatesJson() {
+  downloadJsonFile('domus-template-entities-export.json', {
+    schema: 'domus.template-entities.v1',
+    exported_at: new Date().toISOString(),
+    templates: store.templates
+  })
+}
+
+async function importTemplatesJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  templatesJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { templates?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.templates
+    const result = await importJsonRecords<TemplateEntity>(records, {
+      existing: store.templates,
+      identity: record => String(record.entity_id ?? '').trim().toLowerCase(),
+      create: record => store.createTemplate(record),
+      update: (id, record) => store.updateTemplate(id, record)
+    })
+    await store.fetchTemplates()
+    window.alert(`Importazione completata: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    templatesJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 async function testPreview() {
   if (!playgroundCode.value) return
