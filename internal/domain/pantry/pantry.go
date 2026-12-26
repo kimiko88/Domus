@@ -108,10 +108,10 @@ func (p *PantryItem) Validate() error {
 		return ErrInvalidPantryName
 	}
 	p.Name = trimmed
-	if p.Quantity < 0 {
+	if p.Quantity < 0 || math.IsNaN(p.Quantity) || math.IsInf(p.Quantity, 0) {
 		return ErrInvalidQuantity
 	}
-	if p.MinThreshold < 0 {
+	if p.MinThreshold < 0 || math.IsNaN(p.MinThreshold) || math.IsInf(p.MinThreshold, 0) {
 		return ErrInvalidThreshold
 	}
 	if p.Cost < 0 || p.UnitCost < 0 || math.IsNaN(p.Cost) || math.IsNaN(p.UnitCost) || math.IsInf(p.Cost, 0) || math.IsInf(p.UnitCost, 0) {
