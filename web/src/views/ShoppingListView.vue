@@ -6,6 +6,7 @@ import {
   ShoppingCart,
   Plus,
   Trash2,
+  Edit2,
   CheckCircle,
   Circle,
   Apple,
@@ -59,6 +60,7 @@ const newItemName = ref('')
 const newItemQty = ref('')
 const newItemCategory = ref<'alimentari' | 'frutta_verdura' | 'bevande' | 'igiene' | 'casa' | 'altro'>('alimentari')
 const newItemSupermarket = ref('')
+const editingItemId = ref<string | null>(null)
 
 const categories = computed(() => [
   { key: 'alimentari', label: t('shopping.categories.alimentari'), icon: Package },
@@ -107,35 +109,51 @@ const filteredItems = computed(() => {
 const pendingCount = computed(() => items.value.filter(i => !i.completed).length)
 const completedCount = computed(() => items.value.filter(i => i.completed).length)
 
+function editItem(item: ShoppingItem) {
+  editingItemId.value = item.id
+  newItemName.value = item.name
+  newItemQty.value = item.quantity || ''
+  newItemCategory.value = item.category
+  newItemSupermarket.value = item.supermarket || ''
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function resetItemEditor() {
+  editingItemId.value = null
+  newItemName.value = ''
+  newItemQty.value = ''
+  newItemCategory.value = 'alimentari'
+  newItemSupermarket.value = ''
+}
+
 async function addItem() {
   if (!newItemName.value.trim()) return
 
   const payload = {
     name: newItemName.value.trim(),
-    quantity: newItemQty.value.trim() || undefined,
+    quantity: newItemQty.value.trim(),
     category: newItemCategory.value,
-    supermarket: newItemSupermarket.value.trim() || undefined,
+    supermarket: newItemSupermarket.value.trim(),
     added_by: 'Io'
   }
 
   try {
-    const created = await apiClient.post<ShoppingItem>('/api/v1/shopping', payload)
-    if (created) {
-      items.value.unshift(created)
+    if (editingItemId.value) {
+      const updated = await apiClient.put<ShoppingItem>('/api/v1/shopping/' + encodeURIComponent(editingItemId.value), payload)
+      const index = items.value.findIndex(item => item.id === updated.id)
+      if (index >= 0) items.value[index] = updated
+    } else {
+      const created = await apiClient.post<ShoppingItem>('/api/v1/shopping', payload)
+      if (created?.id) items.value.unshift(created)
     }
-  } catch {
-    // Optimistic fallback
-    items.value.unshift({
-      id: 'shop_' + Date.now(),
-      ...payload,
-      completed: false,
-      created_at: t('shopping.view.justNow')
-    })
+    resetItemEditor()
+  } catch (error) {
+    console.error('Salvataggio elemento lista spesa non riuscito:', error)
+    transferFeedback.value = {
+      message: editingItemId.value ? 'Modifica non salvata. Riprova.' : 'Elemento non aggiunto. Riprova.',
+      type: 'error'
+    }
   }
-
-  newItemName.value = ''
-  newItemQty.value = ''
-  // keep selected supermarket for easy batch adding
 }
 
 function selectSupermarketPreset(name: string) {
@@ -553,9 +571,10 @@ onMounted(async () => {
             </datalist>
           </div>
           <button type="submit" class="btn-add" :aria-label="t('shopping.view.addToList')">
-            <Plus :size="18" />
-            <span>{{ t('shopping.addBtn') }}</span>
+            <Plus v-if="!editingItemId" :size="18" />
+            <span>{{ editingItemId ? 'Salva modifiche' : t('shopping.addBtn') }}</span>
           </button>
+          <button v-if="editingItemId" type="button" class="btn-clear-completed" @click="resetItemEditor">Annulla</button>
         </div>
 
         <!-- Supermarket Quick Chips -->
@@ -701,6 +720,15 @@ onMounted(async () => {
         </div>
 
         <div class="item-card-actions">
+          <button
+            class="btn-edit-item"
+            type="button"
+            @click.stop="editItem(it)"
+            title="Modifica elemento"
+            aria-label="Modifica elemento"
+          >
+            <Edit2 :size="16" />
+          </button>
           <button
             class="btn-transfer-single"
             @click.stop="openTransferSingle(it)"
