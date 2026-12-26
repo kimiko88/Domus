@@ -26,7 +26,7 @@ interface NdefReaderLike {
   scan(options?: { signal?: AbortSignal }): Promise<void>
   addEventListener(type: 'reading', listener: (event: NdefReadingEventLike) => void): void
 }
-interface ScannerWindow extends Window {
+interface ScannerAPIs {
   BarcodeDetector?: BarcodeDetectorConstructor
   NDEFReader?: new () => NdefReaderLike
 }
@@ -44,8 +44,7 @@ let scanTimer: ReturnType<typeof setTimeout> | null = null
 let nfcAbort: AbortController | null = null
 let detector: BarcodeDetectorInstance | null = null
 
-const scannerWindow = () => window as ScannerWindow
-const supportsCameraScan = () => Boolean(scannerWindow().BarcodeDetector && navigator.mediaDevices?.getUserMedia)
+const scannerWindow = () => window as unknown as ScannerAPIs
 const supportsNfcScan = () => Boolean(scannerWindow().NDEFReader)
 
 function openScanner() {
