@@ -1434,6 +1434,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 
 				domainRouter.Route("/tags", func(tRouter chi.Router) {
 					tRouter.Get("/", ecoH.ListTags)
+					tRouter.Get("/{id}", ecoH.GetTag)
 					tRouter.With(domusmw.RequireSettingsPermission()).Post("/", ecoH.CreateTag)
 					tRouter.With(domusmw.RequireSettingsPermission()).Put("/{id}", ecoH.UpdateTag)
 					tRouter.With(domusmw.RequireSettingsPermission()).Delete("/{id}", ecoH.DeleteTag)
