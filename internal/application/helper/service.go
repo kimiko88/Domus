@@ -56,8 +56,8 @@ func validateHelperRecord(record *helper.Helper) error {
 			return fmt.Errorf("%w: input_number requires finite max >= min and step > 0", helper.ErrInvalidConfig)
 		}
 		value, err := strconv.ParseFloat(record.State, 64)
-		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-			return fmt.Errorf("%w: input_number state must be a finite number", helper.ErrInvalidConfig)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < cfg.Min || value > cfg.Max {
+			return fmt.Errorf("%w: input_number state must be finite and within min/max", helper.ErrInvalidConfig)
 		}
 	case helper.DomainTimer:
 		var cfg helper.TimerConfig
