@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"fmt"\n\t"log"
 	"strings"
 	"time"
 
@@ -18,8 +18,63 @@ type ShoppingRepository struct {
 
 // NewShoppingRepository creates a new SQLite-backed ShoppingRepository.
 func NewShoppingRepository(db *sql.DB) *ShoppingRepository {
-	_, _ = db.Exec(`ALTER TABLE shopping_items ADD COLUMN supermarket TEXT DEFAULT ''`)
-	return &ShoppingRepository{db: db}
+	// Older databases gain this optional field here. The identity-index
+	// migration intentionally creates only the index table; we backfill after
+	// this compatibility step so new and upgraded databases follow one path.
+	if _, err := db.Exec(`ALTER TABLE shopping_items ADD COLUMN supermarket TEXT DEFAULT ''`); err != nil {
+		if !strings.Contains(strings.ToLower(err.Error()), "duplicate column name: supermarket") {
+			log.Printf("sqlite: could not ensure shopping_items.supermarket column: %v", err)
+		}
+	}
+	repository := &ShoppingRepository{db: db}
+	if err := repository.backfillIntakeIdentities(context.Background()); err != nil {
+		log.Printf("sqlite: could not backfill shopping intake identities: %v", err)
+	}
+	return repository
+}
+
+func (r *ShoppingRepository) backfillIntakeIdentities(ctx context.Context) error {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name, category, COALESCE(supermarket, '')
+		FROM shopping_items WHERE completed = 0
+		ORDER BY created_at ASC, id ASC
+	`)
+	if err != nil { return err }
+	type row struct {
+		id, name, category, supermarket string
+	}
+	var records []row
+	for rows.Next() {
+		var record row
+		if err := rows.Scan(&record.id, &record.name, &record.category, &record.supermarket); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		records = append(records, record)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil { return err }
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer func() { _ = tx.Rollback() }()
+	for _, record := range records {
+		item := &domainShop.Item{
+			ID: record.id,
+			Name: record.name,
+			Category: domainShop.Category(record.category),
+			Supermarket: record.supermarket,
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO shopping_item_intake_keys (identity_key, shopping_item_id)
+			VALUES (?, ?)
+		`, domainShop.ItemIdentity(item), item.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // SaveItem inserts or updates a shopping list item.
