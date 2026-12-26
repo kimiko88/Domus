@@ -57,6 +57,7 @@ type ExpenseImportFailure struct {
 
 type ExpenseImportResult struct {
 	Created []*domainFinance.Expense `json:"created"`
+	Updated int `json:"updated"`
 	Skipped int `json:"skipped"`
 	Failed []ExpenseImportFailure `json:"failed"`
 }
@@ -78,7 +79,11 @@ func (s *Service) ImportExpenses(ctx context.Context, entries []*domainFinance.E
 		}, "|")
 	}
 	known := make(map[string]struct{}, len(existing)+len(entries))
-	for _, e := range existing { known[identity(e)] = struct{}{} }
+	existingByID := make(map[string]*domainFinance.Expense, len(existing))
+	for _, e := range existing {
+		known[identity(e)] = struct{}{}
+		if e != nil && e.ID != "" { existingByID[e.ID] = e }
+	}
 	for index, entry := range entries {
 		if entry == nil {
 			result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:"record is null"})
@@ -92,6 +97,19 @@ func (s *Service) ImportExpenses(ctx context.Context, entries []*domainFinance.E
 			entry.ExpenseDate = time.Now().UTC()
 		}
 		key := identity(entry)
+		if previous, found := existingByID[entry.ID]; entry.ID != "" && found {
+			delete(known, identity(previous))
+			entry.CreatedAt = previous.CreatedAt
+			if err := s.UpdateExpense(ctx, entry); err != nil {
+				result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:err.Error()})
+				known[identity(previous)] = struct{}{}
+				continue
+			}
+			known[key] = struct{}{}
+			existingByID[entry.ID] = entry
+			result.Updated++
+			continue
+		}
 		if _, duplicate := known[key]; duplicate {
 			result.Skipped++
 			continue
@@ -101,6 +119,7 @@ func (s *Service) ImportExpenses(ctx context.Context, entries []*domainFinance.E
 			continue
 		}
 		known[key] = struct{}{}
+		if entry.ID != "" { existingByID[entry.ID] = entry }
 		result.Created = append(result.Created, entry)
 	}
 	return result, nil
