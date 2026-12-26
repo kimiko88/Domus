@@ -17,6 +17,7 @@ import {
   Thermometer
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
 
 const { t } = useI18n()
 
@@ -30,6 +31,8 @@ interface Helper {
 }
 
 const helpers = ref<Helper[]>([])
+const helpersJsonInput = ref<HTMLInputElement | null>(null)
+const helpersJsonBusy = ref(false)
 
 const showCreateModal = ref(false)
 const editingHelperId = ref<string | null>(null)
@@ -168,6 +171,72 @@ async function createHelper() {
   }
 }
 
+function helperToImportRecord(helper: Helper): Record<string, unknown> {
+  const config = parseConfig(helper)
+  const record: Record<string, unknown> = {
+    name: helper.name,
+    domain: helper.domain,
+    entity_key: helper.entity_key
+  }
+  if (helper.domain === 'input_boolean') record.icon = String(config.icon ?? '')
+  if (helper.domain === 'input_number') {
+    record.min = Number(config.min ?? 0)
+    record.max = Number(config.max ?? 100)
+    record.step = Number(config.step ?? 1)
+    record.unit = String(config.unit ?? '')
+    record.initial_val = Number(helper.state)
+  }
+  if (helper.domain === 'timer') record.duration_sec = Number(config.duration_seconds ?? 60)
+  if (helper.domain === 'climate_room_compensator') {
+    record.trv_entity_key = String(config.target_trv_key ?? '')
+    record.room_temp_sensor_key = String(config.room_sensor_key ?? '')
+    record.window_sensor_key = String(config.window_sensor_key ?? '')
+    record.target_temperature = Number(config.target_temperature ?? 20)
+    record.delta_factor = Number(config.calibration_factor ?? 1.5)
+  }
+  return record
+}
+
+function exportHelpersJson() {
+  downloadJsonFile('domus-helpers-export.json', {
+    schema: 'domus.helpers.v1',
+    exported_at: new Date().toISOString(),
+    helpers: helpers.value.map(helperToImportRecord)
+  })
+}
+
+async function importHelpersJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  helpersJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { helpers?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.helpers
+    if (!Array.isArray(records) || records.length === 0) throw new Error('Il JSON non contiene helpers.')
+    let created = 0
+    let skipped = 0
+    let failed = 0
+    for (let offset = 0; offset < records.length; offset += 100) {
+      const result = await apiClient.post<{ created_count: number; skipped_count: number; failed_count: number }>(
+        '/api/v1/helpers/import',
+        { helpers: records.slice(offset, offset + 100) }
+      )
+      created += result.created_count
+      skipped += result.skipped_count
+      failed += result.failed_count
+    }
+    await loadHelpers()
+    window.alert(`Importazione completata: ${created} creati, ${skipped} duplicati ignorati, ${failed} non validi.`)
+  } catch (error) {
+    console.error('Importazione JSON helper non riuscita:', error)
+    window.alert('Importazione non riuscita. Verifica il formato JSON e riprova.')
+  } finally {
+    helpersJsonBusy.value = false
+    input.value = ''
+  }
+}
+
 function parseConfig(h: Helper) {
   try {
     return JSON.parse(h.config_json || '{}')
@@ -194,10 +263,15 @@ onMounted(() => {
         </div>
       </div>
 
-      <button class="create-btn" @click="openCreateHelper">
+      <div class="helper-header-actions">
+        <input ref="helpersJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa helper JSON" @change="importHelpersJson" />
+        <button class="create-btn" type="button" :disabled="helpersJsonBusy" @click="exportHelpersJson">Esporta JSON</button>
+        <button class="create-btn" type="button" :disabled="helpersJsonBusy" @click="helpersJsonInput?.click()">Importa JSON</button>
+        <button class="create-btn" @click="openCreateHelper">
         <Plus :size="18" />
         <span>{{ t('helpers.newHelper') }}</span>
-      </button>
+        </button>
+      </div>
     </header>
 
     <!-- Helpers Grid -->
