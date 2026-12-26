@@ -10,11 +10,12 @@ import Security
 /// - mDNS discovery is an unauthenticated hint, not trust: a discovered hub
 ///   is never saved or contacted with credentials until the user confirms
 ///   its TLS certificate fingerprint.
-/// - The hub LAN listener uses a self-signed certificate, so trust is TOFU
-///   pinning: the fingerprint confirmed at pairing is stored and every
-///   later connection must present exactly that leaf certificate. A changed
-///   certificate is rejected even if it chains to a public CA. Unpinned
-///   endpoints with a publicly valid certificate use normal system trust.
+/// - The hub LAN listener may use a Domus-local-CA-signed certificate (or an
+///   operator-provided certificate). Native trust remains TOFU leaf pinning:
+///   the fingerprint confirmed at pairing is stored and every later
+///   connection must present exactly that leaf certificate. A changed
+///   certificate is rejected even if it chains to a trusted CA. Unpinned
+///   endpoints use normal system trust and hostname validation.
 public enum HubEndpointPolicy {
 
     public static func isLoopbackHost(_ host: String) -> Bool {
