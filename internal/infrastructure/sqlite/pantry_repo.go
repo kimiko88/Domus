@@ -68,7 +68,13 @@ func (r *PantryRepository) IntakePantryItem(ctx context.Context, item *domain.Pa
 		if math.IsNaN(newQuantity) || math.IsInf(newQuantity, 0) || newQuantity > 1000000 {
 			return nil, false, domain.ErrInvalidQuantity
 		}
-		newCost := existing.Cost + item.Cost
+		addedCost := item.Cost
+		if item.UnitCostProvided {
+			addedCost = item.UnitCost * item.Quantity
+		} else if addedCost == 0 {
+			addedCost = existing.UnitCost * item.Quantity
+		}
+		newCost := existing.Cost + addedCost
 		if math.IsNaN(newCost) || math.IsInf(newCost, 0) || newCost < 0 {
 			return nil, false, domain.ErrInvalidPantryCost
 		}
@@ -89,23 +95,31 @@ func (r *PantryRepository) IntakePantryItem(ctx context.Context, item *domain.Pa
 	}
 	if err != sql.ErrNoRows { return nil, false, err }
 
-	// A code already associated with another unit must not silently create a second
-	// interpretation of the same physical product identifier.
+	// A barcode cannot silently refer to different measurement units across lots.
 	if item.Barcode != nil {
 		prefix := "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|"
-		var existingIdentity string
-		err = tx.QueryRowContext(ctx, `
+		rows, queryErr := tx.QueryContext(ctx, `
 			SELECT identity_key FROM pantry_intake_keys
-			WHERE substr(identity_key, 1, ?) = ? LIMIT 1
-		`, len(prefix), prefix).Scan(&existingIdentity)
-		if err == nil {
+			WHERE substr(identity_key, 1, ?) = ?
+		`, len([]rune(prefix)), prefix)
+		if queryErr != nil { return nil, false, queryErr }
+		for rows.Next() {
+			var existingIdentity string
+			if scanErr := rows.Scan(&existingIdentity); scanErr != nil {
+				_ = rows.Close()
+				return nil, false, scanErr
+			}
 			parts := strings.SplitN(existingIdentity, "|", 3)
 			if len(parts) > 1 && parts[1] != string(item.Unit) {
+				_ = rows.Close()
 				return nil, false, domain.ErrPantryCodeUnitConflict
 			}
-		} else if err != sql.ErrNoRows {
-			return nil, false, err
 		}
+		if rowsErr := rows.Err(); rowsErr != nil {
+			_ = rows.Close()
+			return nil, false, rowsErr
+		}
+		if closeErr := rows.Close(); closeErr != nil { return nil, false, closeErr }
 	}
 
 	_, err = tx.ExecContext(ctx, `
