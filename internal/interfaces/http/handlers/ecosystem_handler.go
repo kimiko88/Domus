@@ -419,6 +419,19 @@ func (h *EcosystemHandler) CreateTag(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
+func (h *EcosystemHandler) GetTag(w http.ResponseWriter, r *http.Request) {
+	item, err := h.tagSvc.GetTag(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainTag.ErrTagNotFound) {
+		writeError(w, http.StatusNotFound, "TAG_NOT_FOUND", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (h *EcosystemHandler) UpdateTag(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name           string               `json:"name"`
