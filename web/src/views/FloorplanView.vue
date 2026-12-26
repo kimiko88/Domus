@@ -166,7 +166,7 @@ async function importFloorplansJson(event: Event) {
     let failed = 0
     for (const record of parsed.floors) {
       try {
-        const existing = floorStore.floors.find(floor => floor.id === record.id)
+        const existing = floorStore.floors.find(floor => floor.id === record.id) ?? floorStore.floors.find(floor => floor.name.trim().toLowerCase() === record.name.trim().toLowerCase() && floor.level === record.level)
         const payload = {
           name: record.name,
           level: record.level,
