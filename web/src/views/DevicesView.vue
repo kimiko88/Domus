@@ -7,6 +7,7 @@ import { useAreasStore } from '../stores/areas'
 import { useNotificationsStore } from '../stores/notifications'
 import { useAuthStore } from '../stores/auth'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
 import type { Device, DiscoveredHost, Entity } from '../api/types'
 import { Cpu, Wifi, WifiOff, RefreshCw, QrCode, Plus, Sparkles, Check, CheckCircle, ShieldCheck, X, Search } from '@lucide/vue'
 
@@ -33,6 +34,8 @@ const newDeviceName = ref('')
 const selectedAreaId = ref('')
 const isAddingDevice = ref(false)
 const assigningRoomForDevice = ref<string | null>(null)
+const devicesJsonInput = ref<HTMLInputElement | null>(null)
+const devicesJsonBusy = ref(false)
 
 // Matter Commissioning State
 const matterPairingCode = ref('')
@@ -127,6 +130,68 @@ async function confirmAddDiscoveredDevice() {
     notifStore.error(t('devices.view.addDeviceErrorTitle'), t('devices.view.addDeviceErrorMessage'))
   } finally {
     isAddingDevice.value = false
+  }
+}
+
+function exportDiscoveredDevicesJson() {
+  const discovered = devicesStore.devices.filter(device => device.integration_id === 'network_discovery')
+  downloadJsonFile('domus-discovered-devices.json', {
+    schema: 'domus.discovered-devices.v1',
+    exported_at: new Date().toISOString(),
+    devices: discovered
+  })
+}
+
+async function importDiscoveredDevicesJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  devicesJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { devices?: Array<Partial<Device>> } | Array<Partial<Device>>
+    const records = Array.isArray(parsed) ? parsed : parsed.devices
+    if (!Array.isArray(records) || records.length === 0 || records.length > 500) {
+      throw new Error('Il JSON deve contenere da 1 a 500 dispositivi.')
+    }
+    const known = new Set(devicesStore.devices
+      .filter(device => device.integration_id === 'network_discovery')
+      .map(device => device.external_id))
+    let created = 0
+    let skipped = 0
+    let failed = 0
+    for (const record of records) {
+      if (record.integration_id !== 'network_discovery' || !record.external_id || !record.name) {
+        failed += 1
+        continue
+      }
+      if (known.has(record.external_id)) {
+        skipped += 1
+        continue
+      }
+      try {
+        await apiClient.post('/api/v1/devices', {
+          name: record.name,
+          integration_id: 'network_discovery',
+          external_id: record.external_id,
+          manufacturer: record.manufacturer,
+          model: record.model,
+          area_id: record.area_id,
+          online: record.online ?? false,
+          metadata: record.metadata
+        })
+        known.add(record.external_id)
+        created += 1
+      } catch {
+        failed += 1
+      }
+    }
+    await devicesStore.fetchDevices()
+    window.alert(`Dispositivi: ${created} creati, ${skipped} duplicati ignorati, ${failed} non validi o non importati.`)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    devicesJsonBusy.value = false
+    input.value = ''
   }
 }
 
@@ -481,6 +546,11 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
         <p class="section-subtitle">{{ t('devices.subtitle') }}</p>
       </div>
       <div class="header-actions">
+        <template v-if="authStore.isAdmin">
+          <input ref="devicesJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa dispositivi scoperti JSON" @change="importDiscoveredDevicesJson" />
+          <button type="button" class="btn-action-outline" :disabled="devicesJsonBusy" @click="exportDiscoveredDevicesJson">Esporta JSON</button>
+          <button type="button" class="btn-action-outline" :disabled="devicesJsonBusy" @click="devicesJsonInput?.click()">Importa JSON</button>
+        </template>
         <button
           class="btn-action-outline"
           :disabled="isRefreshing"
