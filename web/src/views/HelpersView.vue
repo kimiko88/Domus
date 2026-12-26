@@ -284,8 +284,8 @@ onMounted(() => {
             </div>
           </div>
           <div class="climate-targets-info">
-            <span>{{ t('helpers.view.sensor') }} <code>{{ parseConfig(h).room_temp_sensor_key }}</code></span>
-            <span>{{ t('helpers.view.valve') }} <code>{{ parseConfig(h).trv_entity_key }}</code></span>
+            <span>{{ t('helpers.view.sensor') }} <code>{{ (parseConfig(h).room_sensor_key || parseConfig(h).room_temp_sensor_key) }}</code></span>
+            <span>{{ t('helpers.view.valve') }} <code>{{ (parseConfig(h).target_trv_key || parseConfig(h).trv_entity_key) }}</code></span>
           </div>
         </div>
       </div>
