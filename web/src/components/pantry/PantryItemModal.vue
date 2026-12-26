@@ -5,6 +5,7 @@ import { X, Save, AlertCircle, AlertTriangle, Check } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, PantryUnit } from '../../api/types'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
+import PantryCodeScanner from './PantryCodeScanner.vue'
 
 interface Props {
   isOpen: boolean
@@ -33,6 +34,7 @@ const expiryMode = ref<ExpiryMode>('auto')
 const location = ref<PantryLocation>('pantry')
 const cost = ref<number>(0)
 const unitCost = ref<number>(0)
+const barcode = ref('')
 const unitCostManuallyEdited = ref(false)
 const errorMessage = ref<string | null>(null)
 
@@ -223,6 +225,7 @@ watch(
         cost.value = props.itemToEdit.cost || 0
         unitCost.value = props.itemToEdit.unit_cost ?? (props.itemToEdit.quantity > 0 ? (props.itemToEdit.cost || 0) / props.itemToEdit.quantity : 0)
         unitCostManuallyEdited.value = typeof props.itemToEdit.unit_cost === 'number'
+        barcode.value = props.itemToEdit.barcode || ''
       } else {
         name.value = ''
         category.value = 'pantry'
@@ -234,6 +237,7 @@ watch(
         location.value = 'pantry'
         cost.value = 0
         unitCost.value = 0
+        barcode.value = ''
       }
     }
   },
@@ -334,6 +338,7 @@ function handleSubmit() {
     min_threshold: Number(minThreshold.value),
     expiration_date: expirationDate.value ? expirationDate.value : undefined,
     location: location.value,
+    barcode: barcode.value.trim() || undefined,
     cost: Number(cost.value) || 0,
     unit_cost: Math.max(0, Number(unitCost.value) || 0)
   }
@@ -497,6 +502,24 @@ function executeSave(payload: Partial<PantryItem>) {
                 Soglia avviso predefinita: <strong>{{ matchedExistingProduct.min_threshold }} {{ matchedExistingProduct.unit }}</strong>.
               </span>
             </div>
+          </div>
+
+          <!-- Scannable product identifier -->
+          <div class="form-group">
+            <label for="pantry-barcode" class="form-label">Codice prodotto / QR / RFID</label>
+            <div class="barcode-input-row">
+              <input
+                id="pantry-barcode"
+                name="pantry_barcode"
+                v-model="barcode"
+                type="text"
+                class="form-control"
+                autocomplete="off"
+                placeholder="EAN, QR o identificativo tag"
+              />
+              <PantryCodeScanner @code="barcode = $event" />
+            </div>
+            <p class="form-hint">Alla scansione successiva dello stesso codice, la quantità verrà incrementata sul lotto compatibile. Puoi usare anche un lettore barcode/RFID che scrive come tastiera.</p>
           </div>
 
           <!-- Category & Location -->
@@ -797,6 +820,8 @@ function executeSave(payload: Partial<PantryItem>) {
   -webkit-overflow-scrolling: touch;
 }
 
+.barcode-input-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.barcode-input-row > input { flex: 1; min-width: 180px; }
 .form-group {
   display: flex;
   flex-direction: column;
