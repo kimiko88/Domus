@@ -49,19 +49,21 @@ func (m *MemoryRepository) SaveTag(ctx context.Context, t *tag.Tag) error {
 func (m *MemoryRepository) UpdateTag(ctx context.Context, t *tag.Tag) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	found := false
+	var oldKey string
 	for key, existing := range m.tags {
 		if existing.ID == t.ID {
-			delete(m.tags, key)
-			found = true
+			oldKey = key
 			break
 		}
 	}
-	if !found {
+	if oldKey == "" {
 		return tag.ErrTagNotFound
 	}
 	if existing, ok := m.tags[t.TagID]; ok && existing.ID != t.ID {
 		return tag.ErrTagAlreadyRegistered
+	}
+	if oldKey != t.TagID {
+		delete(m.tags, oldKey)
 	}
 	m.tags[t.TagID] = t
 	return nil
