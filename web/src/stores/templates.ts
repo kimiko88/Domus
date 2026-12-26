@@ -13,8 +13,8 @@ export const useTemplatesStore = defineStore('templates', () => {
     loading.value = true
     error.value = null
     try {
-      const data = await apiClient.get<{ templates: TemplateEntity[]; total: number }>('/api/v1/template-entities')
-      templates.value = data.templates || []
+      const data = await apiClient.get<{ templates?: TemplateEntity[]; template_entities?: TemplateEntity[]; total: number }>('/api/v1/template-entities')
+      templates.value = data.templates ?? data.template_entities ?? []
       return templates.value
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.loadFailed')
