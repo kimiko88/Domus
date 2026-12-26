@@ -39,6 +39,22 @@ export const useTemplatesStore = defineStore('templates', () => {
     }
   }
 
+  async function updateTemplate(id: string, template: Partial<TemplateEntity>): Promise<TemplateEntity> {
+    loading.value = true
+    error.value = null
+    try {
+      const updated = await apiClient.put<TemplateEntity>('/api/v1/template-entities/' + encodeURIComponent(id), template)
+      const index = templates.value.findIndex(item => item.id === id)
+      if (index >= 0) templates.value[index] = updated
+      return updated
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.updateFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function deleteTemplate(id: string): Promise<void> {
     loading.value = true
     error.value = null
@@ -68,6 +84,7 @@ export const useTemplatesStore = defineStore('templates', () => {
     error,
     fetchTemplates,
     createTemplate,
+    updateTemplate,
     deleteTemplate,
     previewTemplate,
   }
