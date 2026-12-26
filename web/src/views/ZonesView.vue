@@ -442,16 +442,18 @@ async function importZonesJson(event: Event) {
     let actionsFailed = 0
     if (!Array.isArray(parsed) && Array.isArray(parsed.vacation_actions)) {
       const knownActions = new Set(simulatedActions.value.map(action =>
-        [action.entity_id, action.command, action.typical_time, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
+        [action.entity_id, action.command, action.typical_time, action.jitter_min ?? -1, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
       ))
       for (const action of parsed.vacation_actions) {
-        const key = [action.entity_id, action.command, action.typical_time, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
+        const key = [action.entity_id, action.command, action.typical_time, action.jitter_min ?? -1, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
         if (knownActions.has(key)) { actionsSkipped += 1; continue }
         try {
           await apiClient.post('/api/v1/presence/vacation/actions', {
             entity_id: action.entity_id,
             command: action.command,
             typical_time: action.typical_time,
+            time_of_day_s: action.time_of_day_s,
+            jitter_min: action.jitter_min,
             days_of_week: action.days_of_week ?? []
           })
           knownActions.add(key)
