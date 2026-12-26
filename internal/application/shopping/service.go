@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"strconv"
 	"sync"
 	"time"
 
@@ -169,6 +170,90 @@ func (s *Service) ToggleItem(ctx context.Context, id, completedBy string) (*doma
 
 	s.publish(ctx, "shopping.item_toggled", it)
 	return it, nil
+}
+
+type ImportItem struct {
+	Name        string
+	Quantity    string
+	Category    domainShop.Category
+	Supermarket string
+	AddedBy     string
+}
+
+type ImportResult struct {
+	Created int
+	Updated int
+	Items   []*domainShop.Item
+}
+
+func shoppingIdentity(item *domainShop.Item) string {
+	name := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Name)), " "))
+	store := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Supermarket)), " "))
+	return name + "|" + string(item.Category) + "|" + store
+}
+
+func mergeShoppingQuantity(existing, incoming string) (string, bool) {
+	existing = strings.TrimSpace(existing)
+	incoming = strings.TrimSpace(incoming)
+	if incoming == "" { return existing, false }
+	if existing == "" { return incoming, true }
+	parse := func(value string) (float64, string, bool) {
+		fields := strings.Fields(value)
+		if len(fields) == 0 { return 0, "", false }
+		number, err := strconv.ParseFloat(fields[0], 64)
+		if err != nil { return 0, "", false }
+		return number, strings.ToLower(strings.Join(fields[1:], " ")), true
+	}
+	left, leftUnit, leftOK := parse(existing)
+	right, rightUnit, rightOK := parse(incoming)
+	if !leftOK || !rightOK || leftUnit != rightUnit { return existing, false }
+	total := left + right
+	if total < 0 || total > 1000000 { return existing, false }
+	value := strconv.FormatFloat(total, 'f', -1, 64)
+	if leftUnit != "" { value += " " + leftUnit }
+	return value, value != existing
+}
+
+// ImportItems imports a JSON list in one application operation. Active duplicate
+// products are merged; completed records are left intact and a new active item is created.
+func (s *Service) ImportItems(ctx context.Context, entries []ImportItem) (*ImportResult, error) {
+	if len(entries) == 0 || len(entries) > 100 {
+		return nil, fmt.Errorf("shopping: import must contain between 1 and 100 items")
+	}
+	items, err := s.repo.ListItems(ctx)
+	if err != nil { return nil, err }
+	active := make(map[string]*domainShop.Item)
+	for _, item := range items {
+		if !item.Completed { active[shoppingIdentity(item)] = item }
+	}
+	result := &ImportResult{Items: make([]*domainShop.Item, 0, len(entries))}
+	for _, entry := range entries {
+		entry.Name = strings.TrimSpace(entry.Name)
+		if entry.Name == "" || len(entry.Name) > 200 {
+			return nil, fmt.Errorf("shopping: every imported item must have a name of at most 200 characters")
+		}
+		if entry.Category == "" { entry.Category = domainShop.CategoryGrocery }
+		if entry.AddedBy == "" { entry.AddedBy = "Import JSON" }
+		probe := &domainShop.Item{Name: entry.Name, Category: entry.Category, Supermarket: entry.Supermarket}
+		key := shoppingIdentity(probe)
+		if existing := active[key]; existing != nil {
+			merged, changed := mergeShoppingQuantity(existing.Quantity, entry.Quantity)
+			if changed {
+				existing.Quantity = merged
+				if err := s.repo.SaveItem(ctx, existing); err != nil { return nil, err }
+				s.publish(ctx, "shopping.item_updated", existing)
+				result.Updated++
+			}
+			result.Items = append(result.Items, existing)
+			continue
+		}
+		created, err := s.AddItemWithStore(ctx, entry.Name, entry.Quantity, entry.Category, entry.Supermarket, entry.AddedBy)
+		if err != nil { return nil, err }
+		active[key] = created
+		result.Created++
+		result.Items = append(result.Items, created)
+	}
+	return result, nil
 }
 
 func (s *Service) DeleteItem(ctx context.Context, id string) error {
