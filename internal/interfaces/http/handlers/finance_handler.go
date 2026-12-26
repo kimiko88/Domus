@@ -126,6 +126,7 @@ func (h *FinanceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Import accepts up to 100 expenses and reports per-record results.
 func (h *FinanceHandler) Import(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	var req struct {
 		Expenses []*domainFinance.Expense `json:"expenses"`
 	}
