@@ -179,6 +179,34 @@ func (s *WebPushService) SavePreferences(ctx context.Context, userID string, pre
 	return s.repo.SaveWebPushPreferences(ctx, userID, preferences)
 }
 
+// Diagnostics returns only non-secret subscription metadata for the authenticated user.
+func (s *WebPushService) Diagnostics(ctx context.Context, userID string) (map[string]any, error) {
+	if s == nil || s.repo == nil {
+		return nil, errors.New("web push storage is not available")
+	}
+	subscriptions, err := s.repo.ListWebPushSubscriptions(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	providers := make([]map[string]string, 0, len(subscriptions))
+	for _, subscription := range subscriptions {
+		host := ""
+		if parsed, parseErr := url.Parse(subscription.Endpoint); parseErr == nil {
+			host = strings.ToLower(parsed.Hostname())
+		}
+		providers = append(providers, map[string]string{
+			"provider_host": host,
+			"locale": subscription.Locale,
+			"updated_at": subscription.UpdatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return map[string]any{
+		"enabled": s.Enabled(),
+		"subscription_count": len(subscriptions),
+		"providers": providers,
+	}, nil
+}
+
 func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, category string, data map[string]any) (int, error) {
 	if !s.Enabled() {
 		return 0, errors.New("web push is not configured on this server")
@@ -264,6 +292,11 @@ func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, cate
 			continue
 		}
 		sent++
+		s.logger.InfoContext(ctx, "web push accepted by provider",
+			"user_id", userID,
+			"provider_host", response.Request.URL.Hostname(),
+			"status", response.StatusCode,
+		)
 	}
 	if sent == 0 && firstErr != nil {
 		return 0, firstErr
