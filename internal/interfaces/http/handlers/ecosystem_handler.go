@@ -412,6 +412,47 @@ func (h *EcosystemHandler) CreateTag(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
+func (h *EcosystemHandler) UpdateTag(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name           string               `json:"name"`
+		TagID          string               `json:"tag_id"`
+		ActionType     domainTag.ActionType `json:"action_type"`
+		ActionTargetID string               `json:"action_target_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	updated, err := h.tagSvc.UpdateTag(r.Context(), chi.URLParam(r, "id"), req.Name, req.TagID, req.ActionType, req.ActionTargetID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domainTag.ErrInvalidTag):
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		case errors.Is(err, domainTag.ErrTagAlreadyRegistered):
+			writeError(w, http.StatusConflict, "TAG_ALREADY_REGISTERED", err.Error())
+		case errors.Is(err, domainTag.ErrTagNotFound):
+			writeError(w, http.StatusNotFound, "TAG_NOT_FOUND", err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *EcosystemHandler) DeleteTag(w http.ResponseWriter, r *http.Request) {
+	err := h.tagSvc.DeleteTag(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainTag.ErrTagNotFound) {
+		writeError(w, http.StatusNotFound, "TAG_NOT_FOUND", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"deleted": chi.URLParam(r, "id")})
+}
+
 func (h *EcosystemHandler) ScanTag(w http.ResponseWriter, r *http.Request) {
 	tagID := chi.URLParam(r, "id")
 	var req struct {
