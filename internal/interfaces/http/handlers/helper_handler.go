@@ -77,7 +77,7 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 		newHelper = domainHelper.NewClimateCompensator(id, req.Name, req.EntityKey, req.TRVEntityKey,
 			req.RoomTempSensorKey, req.WindowSensorKey, req.TargetTemperature, req.DeltaFactor)
 	default:
-		writeError(w, http.StatusBadRequest, "INVALID_DOMAIN", "domain must be input_boolean, input_number, or timer")
+		writeError(w, http.StatusBadRequest, "INVALID_DOMAIN", "domain must be input_boolean, input_number, timer, or climate_room_compensator")
 		return
 	}
 
