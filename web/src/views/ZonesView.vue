@@ -112,7 +112,10 @@
 
       <!-- Tracked Persons (Family) -->
       <section class="persons-section" :aria-label="t('zones.trackedPeopleAria')">
-        <h2>{{ t('zones.trackedPeople') }}</h2>
+        <div class="section-header">
+          <h2>{{ t('zones.trackedPeople') }}</h2>
+          <button type="button" class="btn btn-secondary" @click="addTrackedPerson">Aggiungi persona</button>
+        </div>
         <div v-if="store.persons.length === 0" class="empty-state">
           <p>{{ t('zones.noTrackedPeople') }}</p>
         </div>
@@ -122,6 +125,10 @@
             <div class="person-meta">
               <h3>{{ person.name }}</h3>
               <span class="person-state" :class="person.state">{{ person.state }}</span>
+            </div>
+            <div class="person-actions">
+              <button type="button" class="btn btn-secondary" @click="editTrackedPerson(person)">Modifica</button>
+              <button type="button" class="btn-icon-danger" @click="deleteTrackedPerson(person)" :aria-label="`Elimina ${person.name}`">🗑️</button>
             </div>
             <div class="person-trackers">
               <span
@@ -319,7 +326,7 @@ import { useI18n } from 'vue-i18n'
 import { useZonesStore } from '../stores/zones'
 import { apiClient } from '../api/client'
 import type { VacationModeStatus, VacationSimulatedAction } from '../api/types'
-import type { SpatialZone } from '../api/types'
+import type { SpatialZone, TrackedPerson } from '../api/types'
 import { downloadJsonFile } from '../utils/jsonExport'
 import { importJsonRecords } from '../utils/jsonBulkImport'
 
@@ -331,6 +338,7 @@ const editingZoneId = ref<string | null>(null)
 const saving = ref(false)
 const zonesJsonInput = ref<HTMLInputElement | null>(null)
 const zonesJsonBusy = ref(false)
+type PersonBackupRecord = Pick<TrackedPerson, 'id' | 'name' | 'user_id' | 'device_trackers'>
 
 const form = ref<Partial<SpatialZone>>({
   name: '',
@@ -351,11 +359,54 @@ const deletingActionId = ref('')
 const vacationError = ref('')
 const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] })
 
+async function addTrackedPerson() {
+  const name = window.prompt('Nome della persona da aggiungere')
+  if (!name?.trim()) return
+  try {
+    await apiClient.post<TrackedPerson>('/api/v1/persons', {
+      name: name.trim(), state: 'not_home', device_trackers: []
+    })
+    await store.fetchPersons()
+  } catch {
+    window.alert('Impossibile aggiungere la persona.')
+  }
+}
+
+async function editTrackedPerson(person: TrackedPerson) {
+  const name = window.prompt('Nome', person.name)
+  if (name === null || !name.trim()) return
+  const trackers = window.prompt('ID tracker separati da virgola', (person.device_trackers ?? []).join(', '))
+  if (trackers === null) return
+  try {
+    await apiClient.put<TrackedPerson>(`/api/v1/persons/${encodeURIComponent(person.id)}`, {
+      name: name.trim(), user_id: person.user_id,
+      device_trackers: trackers.split(',').map(value => value.trim()).filter(Boolean)
+    })
+    await store.fetchPersons()
+  } catch {
+    window.alert('Impossibile aggiornare la persona.')
+  }
+}
+
+async function deleteTrackedPerson(person: TrackedPerson) {
+  if (!window.confirm(`Eliminare il profilo di ${person.name}?`)) return
+  try {
+    await apiClient.delete(`/api/v1/persons/${encodeURIComponent(person.id)}`)
+    await store.fetchPersons()
+  } catch {
+    window.alert('Impossibile eliminare la persona.')
+  }
+}
+
 function exportZonesJson() {
   downloadJsonFile('domus-zones-export.json', {
     schema: 'domus.zones.v1',
     exported_at: new Date().toISOString(),
-    zones: store.zones
+    zones: store.zones,
+    persons: store.persons.map(person => ({
+      id: person.id, name: person.name, user_id: person.user_id,
+      device_trackers: person.device_trackers ?? []
+    }))
   })
 }
 
@@ -365,7 +416,7 @@ async function importZonesJson(event: Event) {
   if (!file) return
   zonesJsonBusy.value = true
   try {
-    const parsed = JSON.parse(await file.text()) as { zones?: unknown[] } | unknown[]
+    const parsed = JSON.parse(await file.text()) as { zones?: unknown[]; persons?: PersonBackupRecord[] } | unknown[]
     const records = Array.isArray(parsed) ? parsed : parsed.zones
     const result = await importJsonRecords<SpatialZone>(records, {
       existing: store.zones,
@@ -373,8 +424,20 @@ async function importZonesJson(event: Event) {
       create: record => store.createZone(record),
       update: (id, record) => store.updateZone(id, record)
     })
-    await store.fetchZones()
-    window.alert(`Importazione completata: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+    let peopleResult = { created: 0, updated: 0, skipped: 0, failed: [] as Array<{index:number;error:string}> }
+    if (!Array.isArray(parsed) && Array.isArray(parsed.persons)) {
+      peopleResult = await importJsonRecords<PersonBackupRecord>(parsed.persons, {
+        existing: store.persons.map(person => ({
+          id: person.id, name: person.name, user_id: person.user_id,
+          device_trackers: person.device_trackers ?? []
+        })),
+        identity: record => String(record.name ?? '').trim().toLowerCase(),
+        create: record => apiClient.post('/api/v1/persons', { ...record, state: 'not_home' }),
+        update: (id, record) => apiClient.put(`/api/v1/persons/${encodeURIComponent(id)}`, record)
+      })
+    }
+    await Promise.all([store.fetchZones(), store.fetchPersons()])
+    window.alert(`Zone: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate, ${result.failed.length} errori. Persone: ${peopleResult.created} create, ${peopleResult.updated} aggiornate, ${peopleResult.skipped} duplicate, ${peopleResult.failed.length} errori.`)
   } catch (error) {
     window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
   } finally {
