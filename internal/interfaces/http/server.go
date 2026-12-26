@@ -1296,6 +1296,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						hRouter.Get("/", helperH.List)
 						hRouter.Post("/", helperH.Create)
 						hRouter.Get("/{id}", helperH.Get)
+						hRouter.Put("/{id}", helperH.Update)
 						hRouter.Delete("/{id}", helperH.Delete)
 						hRouter.Post("/{id}/action", helperH.Action)
 					})
