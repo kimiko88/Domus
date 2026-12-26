@@ -62,6 +62,7 @@ func (m *MemoryRepository) ListItems(ctx context.Context) ([]*domainShop.Item, e
 func (m *MemoryRepository) DeleteItem(ctx context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if _, ok := m.items[id]; !ok { return domainShop.ErrItemNotFound }
 	delete(m.items, id)
 	return nil
 }
