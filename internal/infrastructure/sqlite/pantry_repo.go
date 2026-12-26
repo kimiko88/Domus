@@ -28,11 +28,17 @@ func NewPantryRepository(db *sql.DB) *PantryRepository {
 func pantryIntakeIdentity(item *domain.PantryItem) string {
 	expiry := ""
 	if item.ExpirationDate != nil { expiry = strings.TrimSpace(*item.ExpirationDate) }
-	if item.Barcode != nil && strings.TrimSpace(*item.Barcode) != "" {
-		return "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|" + string(item.Unit) + "|" + string(item.Location) + "|" + expiry
+	location := strings.ToLower(strings.TrimSpace(string(item.Location)))
+	switch location {
+	case "dispensa": location = "pantry"
+	case "frigo": location = "fridge"
+	case "cantina": location = "cellar"
 	}
-	name := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Name)), " "))
-	return "item:" + name + "|" + string(item.Category) + "|" + string(item.Unit) + "|" + string(item.Location) + "|" + expiry
+	if item.Barcode != nil && strings.TrimSpace(*item.Barcode) != "" {
+		return "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|" + string(item.Unit) + "|" + location + "|" + expiry
+	}
+	name := strings.ToLower(strings.TrimSpace(item.Name))
+	return "item:" + name + "|" + string(item.Category) + "|" + string(item.Unit) + "|" + location + "|" + expiry
 }
 
 // IntakePantryItem atomically merges an incoming stock lot into the canonical record,
@@ -217,41 +223,33 @@ func (r *PantryRepository) GetPantryItemByName(ctx context.Context, name string)
 
 func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.PantryItem) error {
 	item.UpdatedAt = time.Now().UTC()
-	query := `
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE pantry_items
 		SET name = ?, category = ?, quantity = ?, unit = ?, min_threshold = ?,
 		    expiration_date = ?, location = ?, barcode = ?, cost = ?, unit_cost = ?, source_recipe_id = ?, updated_at = ?
 		WHERE id = ?
-	`
-	res, err := r.db.ExecContext(ctx, query,
-		item.Name,
-		string(item.Category),
-		item.Quantity,
-		string(item.Unit),
-		item.MinThreshold,
-		item.ExpirationDate,
-		string(item.Location),
-		item.Barcode,
-		item.Cost,
-		item.UnitCost,
-		item.SourceRecipeID,
-		item.UpdatedAt.Format(time.RFC3339),
-		item.ID,
-	)
-	if err != nil {
-		return err
-	}
+	`, item.Name, string(item.Category), item.Quantity, string(item.Unit), item.MinThreshold,
+		item.ExpirationDate, string(item.Location), item.Barcode, item.Cost, item.UnitCost,
+		item.SourceRecipeID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+	if err != nil { return err }
 	n, _ := res.RowsAffected()
-	if n == 0 {
-		return domain.ErrItemNotFound
-	}
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM pantry_intake_keys WHERE pantry_item_id = ?`, item.ID); err != nil {
+	if n == 0 { return domain.ErrItemNotFound }
+	if _, err := tx.ExecContext(ctx, `DELETE FROM pantry_intake_keys WHERE pantry_item_id = ?`, item.ID); err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO pantry_intake_keys (identity_key, pantry_item_id) VALUES (?, ?)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO pantry_intake_keys (identity_key, pantry_item_id) VALUES (?, ?)
 	`, pantryIntakeIdentity(item), item.ID)
-	return err
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique constraint failed: pantry_intake_keys.identity_key") {
+			return domain.ErrDuplicatePantryItem
+		}
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *PantryRepository) DeletePantryItem(ctx context.Context, id string) error {
