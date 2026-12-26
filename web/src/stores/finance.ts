@@ -195,6 +195,21 @@ export const useFinanceStore = defineStore('finance', () => {
     }
   }
 
+  async function deleteBudget(id: string): Promise<void> {
+    try {
+      loading.value = true
+      error.value = null
+      await apiClient.delete(`/api/v1/finance/budgets/${encodeURIComponent(id)}`)
+      budgets.value = budgets.value.filter(budget => budget.id !== id)
+      fetchSummary().catch(() => {})
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.deleteFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function setBudget(
     category: string,
     monthlyLimit: number,
@@ -260,6 +275,7 @@ export const useFinanceStore = defineStore('finance', () => {
     deleteExpense,
     fetchBudgets,
     setBudget,
+    deleteBudget,
     setCategory
   }
 })
