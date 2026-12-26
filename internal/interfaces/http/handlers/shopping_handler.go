@@ -36,6 +36,10 @@ func (h *ShoppingHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
 		return
 	}
+	if errors.Is(err, domainShop.ErrDuplicateItem) {
+		writeError(w, http.StatusConflict, "DUPLICATE_ITEM", err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
@@ -61,6 +65,10 @@ func (h *ShoppingHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	it, err := h.svc.AddItemWithStore(r.Context(), req.Name, req.Quantity, req.Category, req.Supermarket, req.AddedBy)
+	if errors.Is(err, domainShop.ErrDuplicateItem) {
+		writeError(w, http.StatusConflict, "DUPLICATE_ITEM", err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
@@ -126,6 +134,10 @@ func (h *ShoppingHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 	it, err := h.svc.ToggleItem(r.Context(), id, req.CompletedBy)
 	if errors.Is(err, domainShop.ErrItemNotFound) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	}
+	if errors.Is(err, domainShop.ErrDuplicateItem) {
+		writeError(w, http.StatusConflict, "DUPLICATE_ITEM", err.Error())
 		return
 	}
 	if err != nil {
