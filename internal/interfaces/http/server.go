@@ -1645,6 +1645,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				shopH := handlers.NewShoppingHandler(shopSvc)
 				domainRouter.Route("/shopping", func(shRouter chi.Router) {
 					shRouter.Get("/", shopH.List)
+					shRouter.Get("/{id}", shopH.Get)
 					shRouter.Post("/", shopH.Create)
 					shRouter.Post("/import", shopH.Import)
 					shRouter.Put("/{id}", shopH.Update)
