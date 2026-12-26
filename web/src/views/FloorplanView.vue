@@ -29,6 +29,7 @@ import { useEntitiesStore } from '../stores/entities'
 import { useNotificationsStore } from '../stores/notifications'
 import { audioSynthesizer } from '../utils/audioSynthesizer'
 import { svgToImageSrc } from '../utils/svgImage'
+import { downloadJsonFile } from '../utils/jsonExport'
 import type { Floor, FloorMarker } from '../api/types'
 
 const { t } = useI18n()
@@ -44,6 +45,8 @@ const planSvgImageSrc = computed(() => svgToImageSrc(floorStore.activeFloor?.pla
 const activeMode = ref<'view' | 'edit_markers' | 'edit_rooms'>('view')
 
 const showFloorModal = ref(false)
+const floorJsonInput = ref<HTMLInputElement | null>(null)
+const floorJsonBusy = ref(false)
 const showRoomModal = ref(false)
 
 const floorForm = ref({
@@ -123,6 +126,89 @@ const heatmapMetric = ref<'temperature' | 'humidity'>('temperature')
 const heatmapCanvasRef = ref<HTMLCanvasElement | null>(null)
 
 // Persistence of Rooms
+async function exportFloorplansJson() {
+  floorJsonBusy.value = true
+  try {
+    const exportedFloors = await Promise.all(floorStore.floors.map(async floor => {
+      const markers = await floorStore.fetchMarkers(floor.id)
+      let savedRooms: FloorRoom[] = []
+      try {
+        const raw = localStorage.getItem(`domus_floor_rooms_${floor.id}`)
+        if (raw) savedRooms = JSON.parse(raw) as FloorRoom[]
+      } catch { savedRooms = [] }
+      return { ...floor, markers, rooms: savedRooms }
+    }))
+    downloadJsonFile('domus-floorplans-export.json', {
+      schema: 'domus.floorplans.v1',
+      exported_at: new Date().toISOString(),
+      floors: exportedFloors
+    })
+  } catch (error) {
+    notifStore.error('Esportazione planimetrie', error instanceof Error ? error.message : 'Impossibile esportare.')
+  } finally {
+    floorJsonBusy.value = false
+  }
+}
+
+async function importFloorplansJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  floorJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { floors?: Array<Floor & { markers?: FloorMarker[]; rooms?: FloorRoom[] }> }
+    if (!Array.isArray(parsed.floors) || parsed.floors.length === 0 || parsed.floors.length > 50) {
+      throw new Error('Il JSON deve contenere da 1 a 50 piani.')
+    }
+    const idMap = new Map<string, string>()
+    let created = 0
+    let updated = 0
+    let markersSaved = 0
+    let failed = 0
+    for (const record of parsed.floors) {
+      try {
+        const existing = floorStore.floors.find(floor => floor.id === record.id)
+        const payload = {
+          name: record.name,
+          level: record.level,
+          plan_svg: record.plan_svg,
+          plan_image: record.plan_image,
+          sort_order: record.sort_order
+        }
+        const saved = existing
+          ? await floorStore.updateFloor(existing.id, payload)
+          : await floorStore.createFloor(payload)
+        if (existing) updated += 1
+        else created += 1
+        idMap.set(record.id, saved.id)
+        for (const marker of record.markers ?? []) {
+          try {
+            await floorStore.saveMarker(saved.id, {
+              entity_key: marker.entity_key,
+              x_percent: marker.x_percent,
+              y_percent: marker.y_percent,
+              icon_override: marker.icon_override,
+              show_badge: marker.show_badge
+            })
+            markersSaved += 1
+          } catch { failed += 1 }
+        }
+        if (Array.isArray(record.rooms)) {
+          localStorage.setItem(`domus_floor_rooms_${saved.id}`, JSON.stringify(record.rooms))
+        }
+      } catch { failed += 1 }
+    }
+    await floorStore.fetchFloors()
+    if (floorStore.activeFloorId) loadRoomsForFloor(floorStore.activeFloorId)
+    notifStore.success('Importazione planimetrie', `${created} piani creati, ${updated} aggiornati, ${markersSaved} marker importati, ${failed} errori.`)
+  } catch (error) {
+    notifStore.error('Importazione planimetrie', error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    floorJsonBusy.value = false
+    input.value = ''
+  }
+}
+
 function loadRoomsForFloor(floorId: string) {
   try {
     const raw = localStorage.getItem(`domus_floor_rooms_${floorId}`)
@@ -467,6 +553,9 @@ const unplacedEntities = computed(() => {
       </div>
 
       <div class="header-actions">
+        <input ref="floorJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa planimetrie JSON" @change="importFloorplansJson" />
+        <button class="btn-heatmap-mode" type="button" :disabled="floorJsonBusy" @click="exportFloorplansJson">Esporta JSON</button>
+        <button class="btn-heatmap-mode" type="button" :disabled="floorJsonBusy" @click="floorJsonInput?.click()">Importa JSON</button>
         <!-- Mode Switcher Buttons -->
         <div class="mode-pill-group">
           <button
