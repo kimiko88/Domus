@@ -3,6 +3,7 @@ package tag
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 type Repository interface {
 	SaveTag(ctx context.Context, t *tag.Tag) error
+	UpdateTag(ctx context.Context, t *tag.Tag) error
 	GetTagByTagID(ctx context.Context, tagID string) (*tag.Tag, error)
 	ListTags(ctx context.Context) ([]*tag.Tag, error)
 	DeleteTag(ctx context.Context, id string) error
@@ -32,6 +34,35 @@ func NewMemoryRepository() *MemoryRepository {
 func (m *MemoryRepository) SaveTag(ctx context.Context, t *tag.Tag) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if existing, ok := m.tags[t.TagID]; ok && existing.ID != t.ID {
+		return tag.ErrTagAlreadyRegistered
+	}
+	for key, existing := range m.tags {
+		if existing.ID == t.ID {
+			delete(m.tags, key)
+		}
+	}
+	m.tags[t.TagID] = t
+	return nil
+}
+
+func (m *MemoryRepository) UpdateTag(ctx context.Context, t *tag.Tag) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	found := false
+	for key, existing := range m.tags {
+		if existing.ID == t.ID {
+			delete(m.tags, key)
+			found = true
+			break
+		}
+	}
+	if !found {
+		return tag.ErrTagNotFound
+	}
+	if existing, ok := m.tags[t.TagID]; ok && existing.ID != t.ID {
+		return tag.ErrTagAlreadyRegistered
+	}
 	m.tags[t.TagID] = t
 	return nil
 }
@@ -86,10 +117,18 @@ func NewService(repo Repository, bus events.Bus) *Service {
 }
 
 func (s *Service) RegisterTag(ctx context.Context, name, tagID string, actionType tag.ActionType, targetID string) (*tag.Tag, error) {
+	if err := validateTag(name, tagID, actionType, targetID); err != nil { return nil, err }
+	tags, err := s.repo.ListTags(ctx)
+	if err != nil { return nil, err }
+	for _, existing := range tags {
+		if strings.EqualFold(strings.TrimSpace(existing.TagID), strings.TrimSpace(tagID)) {
+			return nil, tag.ErrTagAlreadyRegistered
+		}
+	}
 	t := &tag.Tag{
 		ID:             "tag_" + uuid.NewString()[:8],
-		Name:           name,
-		TagID:          tagID,
+		Name:           strings.TrimSpace(name),
+		TagID:          strings.TrimSpace(tagID),
 		ActionType:     actionType,
 		ActionTargetID: targetID,
 		CreatedAt:      time.Now().UTC(),
@@ -98,6 +137,51 @@ func (s *Service) RegisterTag(ctx context.Context, name, tagID string, actionTyp
 		return nil, err
 	}
 	return t, nil
+}
+
+func validateTag(name, tagID string, actionType tag.ActionType, targetID string) error {
+	name = strings.TrimSpace(name)
+	tagID = strings.TrimSpace(tagID)
+	targetID = strings.TrimSpace(targetID)
+	if name == "" || len(name) > 120 || tagID == "" || len(tagID) > 512 || targetID == "" ||
+		(actionType != tag.ActionTypeScene && actionType != tag.ActionTypeAutomation && actionType != tag.ActionTypeService) {
+		return tag.ErrInvalidTag
+	}
+	return nil
+}
+
+func (s *Service) UpdateTag(ctx context.Context, id, name, tagID string, actionType tag.ActionType, targetID string) (*tag.Tag, error) {
+	if err := validateTag(name, tagID, actionType, targetID); err != nil { return nil, err }
+	tags, err := s.repo.ListTags(ctx)
+	if err != nil { return nil, err }
+	var current *tag.Tag
+	for _, candidate := range tags {
+		if candidate.ID == id || candidate.TagID == id { current = candidate; break }
+	}
+	if current == nil { return nil, tag.ErrTagNotFound }
+	normalizedID := strings.TrimSpace(tagID)
+	for _, candidate := range tags {
+		if candidate.ID != current.ID && strings.EqualFold(strings.TrimSpace(candidate.TagID), normalizedID) {
+			return nil, tag.ErrTagAlreadyRegistered
+		}
+	}
+	current.Name = strings.TrimSpace(name)
+	current.TagID = normalizedID
+	current.ActionType = actionType
+	current.ActionTargetID = strings.TrimSpace(targetID)
+	if err := s.repo.UpdateTag(ctx, current); err != nil { return nil, err }
+	return current, nil
+}
+
+func (s *Service) DeleteTag(ctx context.Context, id string) error {
+	tags, err := s.repo.ListTags(ctx)
+	if err != nil { return err }
+	for _, candidate := range tags {
+		if candidate.ID == id || candidate.TagID == id {
+			return s.repo.DeleteTag(ctx, id)
+		}
+	}
+	return tag.ErrTagNotFound
 }
 
 func (s *Service) ListTags(ctx context.Context) ([]*tag.Tag, error) {
