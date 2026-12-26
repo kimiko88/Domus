@@ -118,12 +118,15 @@ async function importDashboardsJson(event: Event) {
   try {
     const parsed = JSON.parse(await file.text()) as { dashboards?: unknown[] } | unknown[]
     const records = Array.isArray(parsed) ? parsed : parsed.dashboards
+    // Do not treat built-in fallback profiles as persisted records.
+    const persistedProfiles = await apiClient.get<DashboardProfile[]>('/api/v1/dashboards')
+    const existingProfiles = Array.isArray(persistedProfiles) ? persistedProfiles : []
     const result = await importJsonRecords<DashboardProfile>(records, {
-      existing: dashboards.value,
+      existing: existingProfiles,
       identity: record => String(record.title ?? '').trim().toLowerCase(),
       create: record => apiClient.post('/api/v1/dashboards', record),
       update: (id, record) => {
-        const current = dashboards.value.find(profile => profile.id === id)
+        const current = existingProfiles.find(profile => profile.id === id)
         let importedConfig: Record<string, unknown> = {}
         let currentConfig: Record<string, unknown> = {}
         try { importedConfig = JSON.parse(String(record.kiosk_config_json ?? '{}')) } catch { importedConfig = {} }
