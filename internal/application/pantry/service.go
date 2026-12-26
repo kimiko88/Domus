@@ -414,6 +414,47 @@ func (s *Service) GetRecipe(ctx context.Context, id string) (*domain.Recipe, err
 	return s.repo.GetRecipe(ctx, id)
 }
 
+type RecipeImportFailure struct {
+	Title string `json:"title"`
+	Error string `json:"error"`
+}
+
+type RecipeImportResult struct {
+	Created []*domain.Recipe  `json:"created"`
+	Failed  []RecipeImportFailure `json:"failed"`
+}
+
+func (s *Service) ImportRecipes(ctx context.Context, entries []CreateRecipeRequest) (*RecipeImportResult, error) {
+	if len(entries) == 0 || len(entries) > 100 {
+		return nil, fmt.Errorf("pantry: recipe import must contain between 1 and 100 records")
+	}
+	result := &RecipeImportResult{
+		Created: make([]*domain.Recipe, 0, len(entries)),
+		Failed: make([]RecipeImportFailure, 0),
+	}
+	seen := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		title := strings.TrimSpace(entry.Title)
+		key := normalizeRecipeTitle(title)
+		if title == "" {
+			result.Failed = append(result.Failed, RecipeImportFailure{Title: title, Error: domain.ErrInvalidRecipeTitle.Error()})
+			continue
+		}
+		if _, exists := seen[key]; exists {
+			result.Failed = append(result.Failed, RecipeImportFailure{Title: title, Error: domain.ErrDuplicateRecipeTitle.Error()})
+			continue
+		}
+		seen[key] = struct{}{}
+		recipe, err := s.CreateRecipe(ctx, entry)
+		if err != nil {
+			result.Failed = append(result.Failed, RecipeImportFailure{Title: title, Error: err.Error()})
+			continue
+		}
+		result.Created = append(result.Created, recipe)
+	}
+	return result, nil
+}
+
 func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeRequest) (*domain.Recipe, error) {
 	existing, err := s.repo.GetRecipe(ctx, id)
 	if err != nil {
@@ -701,6 +742,48 @@ func (s *Service) CreateMealPlan(ctx context.Context, req CreateMealPlanRequest)
 	}
 
 	return plan, nil
+}
+
+type MealPlanImportFailure struct {
+	Index int    `json:"index"`
+	Error string `json:"error"`
+}
+
+type MealPlanImportResult struct {
+	Created []*domain.MealPlan    `json:"created"`
+	Skipped int                   `json:"skipped"`
+	Failed  []MealPlanImportFailure `json:"failed"`
+}
+
+func (s *Service) ImportMealPlans(ctx context.Context, entries []CreateMealPlanRequest) (*MealPlanImportResult, error) {
+	if len(entries) == 0 || len(entries) > 100 {
+		return nil, fmt.Errorf("pantry: meal-plan import must contain between 1 and 100 records")
+	}
+	existing, err := s.repo.ListMealPlans(ctx, "", "")
+	if err != nil { return nil, err }
+	slots := make(map[string]struct{}, len(existing)+len(entries))
+	for _, plan := range existing {
+		slots[plan.PlanDate+"|"+string(plan.MealType)] = struct{}{}
+	}
+	result := &MealPlanImportResult{
+		Created: make([]*domain.MealPlan, 0, len(entries)),
+		Failed: make([]MealPlanImportFailure, 0),
+	}
+	for index, entry := range entries {
+		slot := strings.TrimSpace(entry.PlanDate) + "|" + string(entry.MealType)
+		if _, duplicate := slots[slot]; duplicate {
+			result.Skipped++
+			continue
+		}
+		plan, createErr := s.CreateMealPlan(ctx, entry)
+		if createErr != nil {
+			result.Failed = append(result.Failed, MealPlanImportFailure{Index: index, Error: createErr.Error()})
+			continue
+		}
+		slots[slot] = struct{}{}
+		result.Created = append(result.Created, plan)
+	}
+	return result, nil
 }
 
 func (s *Service) GetMealPlan(ctx context.Context, id string) (*domain.MealPlan, error) {
