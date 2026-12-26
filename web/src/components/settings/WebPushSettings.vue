@@ -200,7 +200,7 @@ async function runDiagnostics() {
   const registrations: PushDiagnostics['registrations'] = []
   // Keep the list outside the try block because it is also used to inspect
   // the active worker after the registration snapshot has been collected.
-  let currentRegistrations: ServiceWorkerRegistration[] = []
+  let currentRegistrations: readonly ServiceWorkerRegistration[] = []
   let subscriptionPresent = false
   let endpointProvider = ''
   let pushWorkerFetchable = false
