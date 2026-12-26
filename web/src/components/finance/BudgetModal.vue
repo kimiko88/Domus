@@ -187,6 +187,24 @@ function submit() {
   color: var(--text-main);
 }
 
+.saved-budgets-list {
+  margin: 0 0 1rem;
+  padding: .75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.saved-budgets-list h4 {
+  margin: 0 0 .5rem;
+  font-size: .875rem;
+}
+.saved-budget-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .35rem 0;
+  font-size: .8rem;
+}
 .budget-desc {
   font-size: 0.85rem;
   color: var(--text-muted);
