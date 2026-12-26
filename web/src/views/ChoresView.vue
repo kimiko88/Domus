@@ -70,7 +70,7 @@ const form = ref({
 async function exportChoresJson() {
   choresJsonBusy.value = true
   try {
-    const chores = await choresStore.fetchAllChores()
+    const chores = await choresStore.fetchAllChores({})
     downloadJsonFile('domus-chores-export.json', {
       schema: 'domus.chores.v1',
       exported_at: new Date().toISOString(),
@@ -91,22 +91,26 @@ async function importChoresJson(event: Event) {
   try {
     const parsed = JSON.parse(await file.text()) as { chores?: unknown[] } | unknown[]
     const records = Array.isArray(parsed) ? parsed : parsed.chores
-    const existing = await choresStore.fetchAllChores()
+    const existing = await choresStore.fetchAllChores({})
     const result = await importJsonRecords<Chore>(records, {
       existing,
       identity: record => [record.title, record.due_date ?? '', record.assigned_user_id ?? ''].map(value => String(value ?? '').trim().toLowerCase()).join('|'),
       create: record => {
         if (!record.title) throw new Error('Titolo attività obbligatorio.')
-        return choresStore.createChore({
-          title: record.title,
-          description: record.description,
-          area_id: record.area_id,
-          assigned_user_id: record.assigned_user_id,
-          priority: record.priority,
-          due_date: record.due_date,
-          recurrence_type: record.recurrence_type,
-          recurrence_rule: record.recurrence_rule
-        })
+        return (async () => {
+          const created = await choresStore.createChore({
+            title: record.title!,
+            description: record.description,
+            area_id: record.area_id,
+            assigned_user_id: record.assigned_user_id,
+            priority: record.priority,
+            due_date: record.due_date,
+            recurrence_type: record.recurrence_type,
+            recurrence_rule: record.recurrence_rule
+          })
+          if (record.status === 'completed') await choresStore.completeChore(created.id)
+          return created
+        })()
       },
       update: (id, record) => choresStore.updateChore(id, record)
     })
