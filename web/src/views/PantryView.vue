@@ -492,23 +492,18 @@ function openHouseholdJsonImport(mode: 'pantry' | 'meals') {
 
 async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
   let created = 0
+  let updated = 0
   let failed = 0
 
   if (payload.mode === 'pantry') {
-    for (const entry of payload.entries) {
-      try {
-        await pantryStore.createPantryItem(entry)
-        created += 1
-      } catch {
-        failed += 1
-      }
-    }
-    if (created > 0) {
-      await Promise.allSettled([
-        loadInventoryPage(1),
-        pantryStore.fetchExpiringItems(),
-        pantryStore.fetchLowStockItems()
-      ])
+    try {
+      const result = await pantryStore.importPantryItems(payload.entries)
+      created = result.createdCount
+      updated = result.updatedCount
+      failed = result.failedCount
+    } catch (error) {
+      console.error('Importazione JSON dispensa non riuscita:', error)
+      failed = payload.entries.length
     }
   } else if (payload.mode === 'meals') {
     for (const entry of payload.entries) {
@@ -523,9 +518,11 @@ async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
     return
   }
 
-  showToast(failed > 0
-    ? t('pantry.view.householdImport.partial', { created, failed })
-    : t('pantry.view.householdImport.success', { count: created }))
+  const total = created + updated
+  const message = failed > 0
+    ? t('pantry.view.householdImport.partial', { created: total, failed })
+    : t('pantry.view.householdImport.success', { count: total })
+  showToast(updated > 0 ? message + ' (' + updated + ' quantità unite a record esistenti)' : message)
 }
 
 async function handleConsumeMeal(id: string) {
