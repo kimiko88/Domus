@@ -204,14 +204,16 @@ async function importFinanceJson(event: Event) {
     const budgets = Array.isArray(parsed) ? [] : (parsed.budgets ?? [])
     if (!Array.isArray(expenses) || expenses.length === 0) throw new Error('Il JSON non contiene expenses.')
     let created = 0
+    let updated = 0
     let skipped = 0
     let failed = 0
     for (let offset = 0; offset < expenses.length; offset += 100) {
-      const result = await apiClient.post<{ created_count: number; skipped_count: number; failed_count: number }>(
+      const result = await apiClient.post<{ created_count: number; updated_count: number; skipped_count: number; failed_count: number }>(
         '/api/v1/finance/expenses/import',
         { expenses: expenses.slice(offset, offset + 100) }
       )
       created += result.created_count
+      updated += result.updated_count
       skipped += result.skipped_count
       failed += result.failed_count
     }
@@ -223,7 +225,7 @@ async function importFinanceJson(event: Event) {
       })
     }
     await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary(), financeStore.fetchBudgets()])
-    window.alert(`Importazione completata: ${created} spese create, ${skipped} duplicati ignorati, ${failed} non validi, ${budgets.length} budget importati/aggiornati.`)
+    window.alert(`Importazione completata: ${created} spese create, ${updated} aggiornate, ${skipped} duplicate ignorate, ${failed} non valide, ${budgets.length} budget importati/aggiornati.`)
   } catch (error) {
     console.error('Importazione JSON finanza non riuscita:', error)
     window.alert('Importazione non riuscita. Verifica il formato JSON e riprova.')
