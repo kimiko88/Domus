@@ -57,8 +57,8 @@ DOMUS_COOKIE_SECURE_EXPLICIT="${DOMUS_COOKIE_SECURE+x}"
 DOMUS_COOKIE_SECURE="${DOMUS_COOKIE_SECURE:-false}"
 DOMUS_LAN_TLS_CERT_FILE_EXPLICIT="${DOMUS_LAN_TLS_CERT_FILE+x}"
 DOMUS_LAN_TLS_KEY_FILE_EXPLICIT="${DOMUS_LAN_TLS_KEY_FILE+x}"
-DOMUS_LAN_TLS_CERT_FILE="${DOMUS_LAN_TLS_CERT_FILE:-${DOMUS_CONFIG_DIR}/tls/lan.crt}"
-DOMUS_LAN_TLS_KEY_FILE="${DOMUS_LAN_TLS_KEY_FILE:-${DOMUS_CONFIG_DIR}/tls/lan.key}"
+DOMUS_LAN_TLS_CERT_FILE="${DOMUS_LAN_TLS_CERT_FILE:-}"
+DOMUS_LAN_TLS_KEY_FILE="${DOMUS_LAN_TLS_KEY_FILE:-}"
 REQUESTED_VAPID_SUBJECT="${DOMUS_VAPID_SUBJECT:-}"
 if [[ "${DOMUS_COOKIE_SECURE}" != "true" && "${DOMUS_COOKIE_SECURE}" != "false" ]]; then
     printf '%s\n' 'DOMUS_COOKIE_SECURE must be true or false' >&2
@@ -711,16 +711,49 @@ if [[ "${DOMUS_LAN_TLS_KEY_FILE_EXPLICIT}" == "x" ]]; then
 else
     DOMUS_LAN_TLS_KEY_FILE="$(read_lan_config_path tls_key_file)"
 fi
-[[ -n "${DOMUS_LAN_TLS_CERT_FILE}" && -n "${DOMUS_LAN_TLS_KEY_FILE}" ]] || {
-    log_error "server.lan TLS certificate and key paths must not be empty"
+# Older installer versions populated /etc/domus/tls/lan.crt and lan.key
+# with a Domus-generated self-signed leaf. Leave those files untouched, but
+# stop pinning them as custom paths: the backend now provisions a persistent
+# root CA and a CA-signed leaf under its writable data directory. Explicit
+# operator paths and non-installer certificates remain unchanged.
+if [[ "${DOMUS_LAN_TLS_CERT_FILE_EXPLICIT}" != "x" && "${DOMUS_LAN_TLS_KEY_FILE_EXPLICIT}" != "x" ]]; then
+    legacy_cert="${DOMUS_CONFIG_DIR}/tls/lan.crt"
+    legacy_key="${DOMUS_CONFIG_DIR}/tls/lan.key"
+    if [[ "${DOMUS_LAN_TLS_CERT_FILE}" == "${legacy_cert}" && "${DOMUS_LAN_TLS_KEY_FILE}" == "${legacy_key}" ]]; then
+        if [[ -e "${legacy_cert}" || -e "${legacy_key}" ]]; then
+            if [[ ! -s "${legacy_cert}" || ! -s "${legacy_key}" ]]; then
+                log_error "An incomplete legacy LAN TLS pair exists; restore both files. Existing files were not overwritten."
+                exit 1
+            fi
+            legacy_subject="$(openssl x509 -in "${legacy_cert}" -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject=//')"
+            legacy_issuer="$(openssl x509 -in "${legacy_cert}" -noout -issuer -nameopt RFC2253 2>/dev/null | sed 's/^issuer=//')"
+            if [[ "${legacy_subject}" == "${legacy_issuer}" && "${legacy_subject}" == "CN=Domus LAN ("* ]]; then
+                set_lan_config_path tls_cert_file ""
+                set_lan_config_path tls_key_file ""
+                DOMUS_LAN_TLS_CERT_FILE=""
+                DOMUS_LAN_TLS_KEY_FILE=""
+                log_info "Migrating installer-generated LAN TLS to the Domus-managed local CA; legacy files are retained as backups"
+            else
+                log_info "Keeping operator-managed LAN TLS certificate paths"
+            fi
+        else
+            set_lan_config_path tls_cert_file ""
+            set_lan_config_path tls_key_file ""
+            DOMUS_LAN_TLS_CERT_FILE=""
+            DOMUS_LAN_TLS_KEY_FILE=""
+        fi
+    fi
+fi
+
+if [[ -n "${DOMUS_LAN_TLS_CERT_FILE}" && -z "${DOMUS_LAN_TLS_KEY_FILE}" ]] || [[ -z "${DOMUS_LAN_TLS_CERT_FILE}" && -n "${DOMUS_LAN_TLS_KEY_FILE}" ]]; then
+    log_error "server.lan TLS certificate and key paths must both be set, or both be empty for the Domus-managed local CA"
     exit 1
-}
+fi
 chown root:"${DOMUS_GROUP}" "${CONFIG_TARGET}"
 chmod 0640 "${CONFIG_TARGET}"
 
-# Prepare a persistent self-signed certificate for the optional LAN HTTPS listener.
-# It is safe to create these files while the listener remains disabled.
-# Existing pairs are preserved; incomplete or mismatched pairs fail closed.
+# Prepare custom certificate paths only when the operator explicitly selected
+# them. With both fields empty the backend creates its browser-trustable local CA.
 ensure_lan_tls_certificate() {
     local cert_file="$1" key_file="$2" cert_dir key_dir tmp_dir
     local short_host fqdn san_file dns_index ip_index cert_pub key_pub interface address
@@ -814,7 +847,9 @@ ensure_lan_tls_certificate() {
     log_info "LAN TLS private key installed with root:${DOMUS_GROUP} ownership and mode 0640"
 }
 
-ensure_lan_tls_certificate "${DOMUS_LAN_TLS_CERT_FILE}" "${DOMUS_LAN_TLS_KEY_FILE}"
+if [[ -n "${DOMUS_LAN_TLS_CERT_FILE}" && -n "${DOMUS_LAN_TLS_KEY_FILE}" ]]; then
+    ensure_lan_tls_certificate "${DOMUS_LAN_TLS_CERT_FILE}" "${DOMUS_LAN_TLS_KEY_FILE}"
+fi
 
 # Tailscale Serve can bind the Tailscale interface on the same TCP port that
 # it proxies to localhost. In that case Domus must bind loopback, not 0.0.0.0.
