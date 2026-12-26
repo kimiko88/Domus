@@ -114,17 +114,24 @@ func (h *PantryHandler) CreateItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
 		return
 	}
-
-	item, err := h.svc.CreatePantryItem(r.Context(), req)
+	item, created, err := h.svc.IntakePantryItem(r.Context(), req)
 	if err != nil {
-		if errors.Is(err, domainPantry.ErrInvalidPantryName) || errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) {
+		if errors.Is(err, domainPantry.ErrInvalidBarcode) || errors.Is(err, domainPantry.ErrInvalidPantryName) ||
+			errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) ||
+			errors.Is(err, domainPantry.ErrInvalidThreshold) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		if errors.Is(err, domainPantry.ErrPantryCodeUnitConflict) {
+			writeError(w, http.StatusConflict, "CODE_UNIT_CONFLICT", err.Error())
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, item)
+	status := http.StatusOK
+	if created { status = http.StatusCreated }
+	writeJSON(w, status, item)
 }
 
 // IntakeItem adds incoming stock by barcode/QR/NDEF token or canonical product identity.
