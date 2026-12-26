@@ -88,6 +88,9 @@ func (s *Service) ImportExpenses(ctx context.Context, entries []*domainFinance.E
 			result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:err.Error()})
 			continue
 		}
+		if entry.ExpenseDate.IsZero() {
+			entry.ExpenseDate = time.Now().UTC()
+		}
 		key := identity(entry)
 		if _, duplicate := known[key]; duplicate {
 			result.Skipped++
