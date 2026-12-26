@@ -17,6 +17,7 @@ var (
 	ErrItemNotFound        = errors.New("pantry: item not found")
 	ErrInvalidBarcode      = errors.New("pantry: barcode or scan identifier is invalid")
 	ErrPantryCodeUnitConflict = errors.New("pantry: scanned identifier is already registered with a different measurement unit")
+	ErrDuplicatePantryItem = errors.New("pantry: another record already uses this product/lot identity")
 	ErrInvalidRecipeTitle  = errors.New("pantry: recipe title cannot be empty")
 	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
 	ErrInvalidPortions     = errors.New("pantry: portions base must be strictly positive (>= 1)")
