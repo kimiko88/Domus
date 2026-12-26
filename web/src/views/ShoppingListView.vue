@@ -272,56 +272,44 @@ async function handleTransferConfirm(payload: {
 }) {
   let added = 0
   let updated = 0
+  let failed = 0
 
   for (const tr of payload.transfers) {
     try {
-      if (tr.matchedItemId) {
-        // Sums to existing item in pantry
-        await pantryStore.adjustQuantity(tr.matchedItemId, tr.quantity)
-        if (tr.expirationDate) {
-          await pantryStore.updatePantryItem(tr.matchedItemId, {
-            expiration_date: tr.expirationDate
-          })
-        }
-        updated++
-      } else {
-        // Creates a new item in pantry
-        await pantryStore.createPantryItem({
-          name: tr.name,
-          quantity: tr.quantity,
-          unit: tr.unit,
-          category: tr.category,
-          location: tr.location,
-          expiration_date: tr.expirationDate,
-          min_threshold: tr.unit === 'g' || tr.unit === 'ml' ? 100 : 1
-        })
-        added++
-      }
+      const existing = tr.matchedItemId
+        ? pantryStore.items.find(item => item.id === tr.matchedItemId)
+        : undefined
+      const intake = await pantryStore.intakePantryItem({
+        name: tr.name,
+        quantity: tr.quantity,
+        unit: tr.unit,
+        category: tr.category,
+        location: tr.location,
+        expiration_date: tr.expirationDate,
+        min_threshold: existing?.min_threshold ?? (tr.unit === 'g' || tr.unit === 'ml' ? 100 : 1)
+      })
+      if (intake.created) added++
+      else updated++
 
       if (payload.removeTransferredFromShopping) {
         await deleteItem(tr.shoppingId)
       }
     } catch (err) {
+      failed++
       console.error('Errore durante trasferimento in dispensa:', err)
     }
   }
 
   showTransferModal.value = false
-
   const parts: string[] = []
   if (added > 0) parts.push(t('shopping.view.itemsAdded', { count: added }))
   if (updated > 0) parts.push(t('shopping.view.itemsUpdated', { count: updated }))
+  if (failed > 0) parts.push(failed + ' non trasferiti')
   const summary = parts.length > 0 ? parts.join(', ') : t('shopping.view.itemsTransferred')
-
   const msg = t('shopping.view.transferCompleted', { summary })
-  transferFeedback.value = {
-    message: msg,
-    type: 'success'
-  }
+  transferFeedback.value = { message: msg, type: failed > 0 ? 'error' : 'success' }
   setTimeout(() => {
-    if (transferFeedback.value?.message === msg) {
-      transferFeedback.value = null
-    }
+    if (transferFeedback.value?.message === msg) transferFeedback.value = null
   }, 6000)
 }
 
