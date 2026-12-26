@@ -60,6 +60,10 @@ interface PushDiagnostics {
   registrations: Array<{ scope: string; active: boolean; state: string; scriptURL: string }>
   subscriptionPresent: boolean
   endpointProvider: string
+  pushWorkerFetchable: boolean
+  pushHandlerPresent: boolean
+  showNotificationPresent: boolean
+  workerImportsPushHandler: boolean
   backendEnabled: boolean
   backendSubscriptionCount: number
   backendProviders: Array<{ provider_host: string; locale: string; updated_at: string }>
@@ -196,6 +200,10 @@ async function runDiagnostics() {
   const registrations: PushDiagnostics['registrations'] = []
   let subscriptionPresent = false
   let endpointProvider = ''
+  let pushWorkerFetchable = false
+  let pushHandlerPresent = false
+  let showNotificationPresent = false
+  let workerImportsPushHandler = false
   try {
     if ('serviceWorker' in navigator) {
       const currentRegistrations = await navigator.serviceWorker.getRegistrations()
@@ -213,6 +221,27 @@ async function runDiagnostics() {
             try { endpointProvider = new URL(subscription.endpoint).hostname } catch { endpointProvider = 'endpoint non valido' }
           }
         }
+      }
+    }
+    const pushWorkerResponse = await fetch('/push-worker.js', { cache: 'no-store' })
+    if (pushWorkerResponse.ok) {
+      pushWorkerFetchable = true
+      const pushWorkerSource = await pushWorkerResponse.text()
+      pushHandlerPresent = pushWorkerSource.includes("addEventListener('push'")
+      showNotificationPresent = pushWorkerSource.includes('showNotification')
+    } else {
+      errors.push('push-worker.js non raggiungibile: HTTP ' + pushWorkerResponse.status)
+    }
+    for (const registration of currentRegistrations) {
+      if (!registration.active?.scriptURL || !location.href.startsWith(registration.scope)) continue
+      try {
+        const activeWorkerResponse = await fetch(registration.active.scriptURL, { cache: 'no-store' })
+        if (activeWorkerResponse.ok) {
+          const activeWorkerSource = await activeWorkerResponse.text()
+          workerImportsPushHandler = activeWorkerSource.includes('push-worker.js')
+        }
+      } catch {
+        // Cross-origin or opaque worker scripts cannot be inspected by the page.
       }
     }
   } catch (error) {
@@ -245,6 +274,10 @@ async function runDiagnostics() {
     registrations,
     subscriptionPresent,
     endpointProvider,
+    pushWorkerFetchable,
+    pushHandlerPresent,
+    showNotificationPresent,
+    workerImportsPushHandler,
     backendEnabled,
     backendSubscriptionCount,
     backendProviders,
@@ -373,6 +406,10 @@ onMounted(loadSettings)
             <span>{{ worker.scriptURL }}</span>
           </div>
           <div><strong>Subscription locale:</strong> {{ diagnostics.subscriptionPresent ? 'presente' : 'assente' }}</div>
+          <div><strong>push-worker.js raggiungibile:</strong> {{ diagnostics.pushWorkerFetchable ? 'Sì' : 'No' }}</div>
+          <div><strong>Gestore evento push:</strong> {{ diagnostics.pushHandlerPresent ? 'presente' : 'non trovato' }}</div>
+          <div><strong>showNotification:</strong> {{ diagnostics.showNotificationPresent ? 'presente' : 'non trovato' }}</div>
+          <div><strong>Worker attivo importa push-worker.js:</strong> {{ diagnostics.workerImportsPushHandler ? 'Sì' : 'Non rilevato' }}</div>
           <div v-if="diagnostics.endpointProvider"><strong>Provider browser:</strong> {{ diagnostics.endpointProvider }}</div>
           <div><strong>VAPID server:</strong> {{ diagnostics.backendEnabled ? 'configurato' : 'non configurato' }}</div>
           <div><strong>Subscription registrate sul server:</strong> {{ diagnostics.backendSubscriptionCount }}</div>
