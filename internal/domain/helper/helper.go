@@ -16,6 +16,7 @@ var (
 	ErrHelperNotFound = errors.New("helper: not found")
 	ErrInvalidDomain  = errors.New("helper: invalid domain, must be input_boolean, input_number, timer, or climate_room_compensator")
 	ErrInvalidName    = errors.New("helper: name cannot be empty")
+	ErrInvalidConfig  = errors.New("helper: invalid configuration")
 )
 
 const (
