@@ -2,7 +2,7 @@ import type { PantryUnit, RecipeCategory } from '../api/types'
 
 export const RECIPE_IMPORT_FORMAT = 'domus.recipe-import'
 export const RECIPE_IMPORT_VERSION = 1
-export const RECIPE_IMPORT_MAX_RECIPES = 50
+export const RECIPE_IMPORT_MAX_RECIPES = 100
 export const RECIPE_IMPORT_MAX_FILE_CHARS = 1_000_000
 
 const categories: RecipeCategory[] = [
