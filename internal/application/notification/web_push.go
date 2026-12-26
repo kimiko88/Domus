@@ -272,15 +272,19 @@ func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, cate
 		if len(providerMessage) > 512 {
 			providerMessage = providerMessage[:512]
 		}
+		providerHost := ""
+		if endpointURL, parseErr := url.Parse(subscription.Endpoint); parseErr == nil {
+			providerHost = endpointURL.Hostname()
+		}
 		if response.StatusCode == http.StatusGone || response.StatusCode == http.StatusNotFound {
-			_ = s.repo.DeleteWebPushSubscription(ctx, userID, subscription.Endpoint)
+			s.logger.WarnContext(ctx, "web push subscription rejected as expired; removing it",
+				"user_id", userID, "provider_host", providerHost, "status", response.StatusCode)
+			if deleteErr := s.repo.DeleteWebPushSubscription(ctx, userID, subscription.Endpoint); deleteErr != nil {
+				s.logger.ErrorContext(ctx, "could not remove expired web push subscription", "user_id", userID, "provider_host", providerHost, "error", deleteErr)
+			}
 			continue
 		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			providerHost := ""
-			if endpointURL, parseErr := url.Parse(subscription.Endpoint); parseErr == nil {
-				providerHost = endpointURL.Hostname()
-			}
 			err := fmt.Errorf("web push provider %s returned HTTP %d: %s", providerHost, response.StatusCode, providerMessage)
 			s.logger.WarnContext(ctx, "web push provider rejected notification",
 				"user_id", userID,
@@ -294,7 +298,7 @@ func (s *WebPushService) SendUser(ctx context.Context, userID, title, body, cate
 		sent++
 		s.logger.InfoContext(ctx, "web push accepted by provider",
 			"user_id", userID,
-			"provider_host", response.Request.URL.Hostname(),
+			"provider_host", providerHost,
 			"status", response.StatusCode,
 		)
 	}
