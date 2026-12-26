@@ -82,7 +82,7 @@ async function loadFinanceData() {
   const results = await Promise.allSettled([
     financeStore.fetchSummary(),
     financeStore.fetchExpenses({ page: 1, search: searchQuery.value }),
-    financeStore.fetchBudgets()
+    financeStore.fetchBudgets('all')
   ])
   summaryLoadFailed.value = results[0].status === 'rejected'
   expensesLoadFailed.value = results[1].status === 'rejected'
@@ -234,7 +234,7 @@ async function importFinanceJson(event: Event) {
         month_year: budget.month_year
       })
     }
-    await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary(), financeStore.fetchBudgets()])
+    await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary(), financeStore.fetchBudgets('all')])
     window.alert(`Importazione completata: ${created} spese create, ${updated} aggiornate, ${skipped} duplicate ignorate, ${failed} non valide, ${budgets.length} budget importati/aggiornati.`)
   } catch (error) {
     console.error('Importazione JSON finanza non riuscita:', error)
