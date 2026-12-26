@@ -23,6 +23,7 @@ import {
   Receipt,
   X,
   Upload,
+  Download,
   AlertTriangle
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
@@ -32,6 +33,7 @@ import PantryReceiptScannerTab from '../components/pantry/PantryReceiptScannerTa
 import ReceiptHistoryPanel from '../components/pantry/ReceiptHistoryPanel.vue'
 import HouseholdJsonImportModal from '../components/pantry/HouseholdJsonImportModal.vue'
 import type { HouseholdImportPayload } from '../utils/householdImport'
+import { downloadJsonFile } from '../utils/jsonExport'
 import type { Receipt as ReceiptData } from '../api/types'
 
 const { t } = useI18n()
@@ -199,6 +201,25 @@ const itemsToTransfer = ref<ShoppingItemForTransfer[]>([])
 const transferFeedback = ref<{ message: string; type: 'success' | 'error' } | null>(null)
 const showHouseholdImportModal = ref(false)
 
+async function exportShoppingJson() {
+  try {
+    const allItems = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
+    downloadJsonFile('domus-shopping-list-import.json', {
+      format: 'domus.shopping-list-import',
+      version: 1,
+      items: (allItems || []).map(item => ({
+        name: item.name,
+        quantity: item.quantity || '',
+        category: item.category,
+        supermarket: item.supermarket || ''
+      }))
+    })
+    transferFeedback.value = { message: 'Lista esportata in JSON.', type: 'success' }
+  } catch (error) {
+    console.error('Esportazione lista JSON non riuscita:', error)
+    transferFeedback.value = { message: 'Esportazione JSON non riuscita.', type: 'error' }
+  }
+}
 async function handleShoppingJsonImport(payload: HouseholdImportPayload) {
   if (payload.mode !== 'shopping') return
 
@@ -480,6 +501,15 @@ onMounted(async () => {
         >
           <Upload :size="16" />
           <span>{{ t('pantry.view.householdImport.openShoppingButton') }}</span>
+        </button>        <button
+          class="btn-transfer-pantry"
+          type="button"
+          data-testid="shopping-json-export"
+          @click="exportShoppingJson"
+          title="Esporta lista in JSON"
+        >
+          <Download :size="16" />
+          <span>Esporta JSON</span>
         </button>
         <button
           class="btn-scan-receipt"
