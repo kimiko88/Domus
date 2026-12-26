@@ -91,14 +91,23 @@ port-forward the plain-HTTP listener to the internet.
 ## LAN TLS + mDNS discovery (P1)
 
 - The primary listener remains plain HTTP for a trusted LAN/Tailscale
-  only. The secure opt-in is `[server.lan] enabled = true` plus
-  `cookie_secure = true`: with no cert paths a persistent self-signed
-  certificate is generated under `data/tls/` and its fingerprint logged.
-- While LAN TLS is enabled the hub announces `_domus._tcp` (TLS port,
-  TXT `fp=<sha256 fingerprint>`) for mobile discovery; set
-  `mdns_enabled = false` to silence it. The announcement is
-  unauthenticated — apps treat it as a hint and pin the fingerprint the
-  user confirms, never the TXT value alone.
+  bootstrap only. The secure opt-in is [server.lan] enabled = true plus
+  cookie_secure = true.
+- When no custom certificate paths are supplied, Domus creates a persistent
+  local root CA at data/tls/lan-ca.crt (private key data/tls/lan-ca.key,
+  mode 0600) and a CA-signed LAN server certificate. Only the public root
+  certificate is downloadable; the private CA key is never served.
+- The startup log prints both the server-leaf and CA SHA-256 fingerprints.
+  Browser devices must verify the CA fingerprint against the hub log before
+  installing the root certificate. Android and Apple bootstrap downloads are
+  documented in docs/operations/pwa-lan-install.md.
+- A DHCP/IP or host-name change causes the leaf certificate to be reissued
+  with updated SAN entries while the root CA remains stable. Native companion
+  apps pin the leaf certificate with TOFU and therefore require confirmation
+  after a leaf change.
+- While LAN TLS is enabled the hub announces _domus._tcp (TLS port,
+  TXT fp=<sha256 fingerprint>) for mobile discovery; set mdns_enabled = false
+  to silence the announcement. mDNS is unauthenticated and is only a hint.
 
 ## Backup / restore (P1)
 

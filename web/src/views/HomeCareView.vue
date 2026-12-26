@@ -1413,6 +1413,19 @@ onMounted(loadData)
   .asset-filters input { grid-column:1 / -1; }
   .asset-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .summary-grid, .consumption-grid, .reliability-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+  /* At tablet widths the action toolbar must not consume the document title
+     column. Put actions on their own row and give metadata the full width. */
+  .document-grid { grid-template-columns:minmax(0,1fr); }
+  .document-card { grid-template-columns:42px minmax(0,1fr); }
+  .document-actions {
+    grid-column:2;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    max-width:100%;
+    gap:.4rem;
+  }
 }
 @media (max-width: 700px) {
   .home-care-view { padding:1rem; }

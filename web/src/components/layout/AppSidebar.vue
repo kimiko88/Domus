@@ -423,7 +423,7 @@ onUnmounted(() => {
   transition: transform var(--transition-normal);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .app-sidebar {
     transform: translateX(-100%);
   }
@@ -683,7 +683,7 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .app-sidebar {
     width: min(var(--sidebar-width), calc(100vw - 40px));
     max-width: calc(100vw - 40px);

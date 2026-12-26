@@ -28,12 +28,13 @@ import javax.net.ssl.X509TrustManager
  * - mDNS discovery is an unauthenticated hint, not trust: a discovered hub
  *   is never saved or contacted with credentials until the user confirms
  *   its TLS certificate fingerprint (see [probeHubCertificate]).
- * - The hub LAN listener uses a self-signed certificate, so trust is
- *   TOFU pinning: after the user confirms the fingerprint at pairing time
- *   it is stored (encrypted prefs) and every later connection must present
- *   exactly that leaf certificate. A changed certificate is rejected even
- *   if it would chain to a public CA. Endpoints with a publicly valid
- *   certificate and no pin use normal system trust + hostname checks.
+ * - The hub LAN listener may use a Domus-local-CA-signed certificate (or an
+ *   operator-provided certificate). Native trust remains TOFU leaf pinning:
+ *   after the user confirms the fingerprint at pairing time it is stored
+ *   (encrypted prefs) and every later connection must present exactly that
+ *   leaf certificate. A changed certificate is rejected even if it would
+ *   chain to a trusted CA. Unpinned endpoints use normal system trust and
+ *   hostname checks.
  */
 object HubEndpointPolicy {
 

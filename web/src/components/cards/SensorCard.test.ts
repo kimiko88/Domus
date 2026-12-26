@@ -27,6 +27,37 @@ describe('SensorCard.vue', () => {
     expect(wrapper.text()).toContain('°C')
   })
 
+  it('extracts scalar state from JSON and suppresses an incompatible unit', () => {
+    const entity: Entity = {
+      id: 'sensor.smart_thermostat',
+      domain: 'sensor',
+      name: 'Smart Thermostat',
+      state: '{"state":"active"}',
+      attributes: { unit_of_measurement: '°C', device_class: 'temperature' },
+      last_changed: '2026-10-04T00:00:00Z',
+      last_updated: '2026-10-04T00:00:00Z'
+    }
+    const wrapper = mount(SensorCard, { props: { entity } })
+    expect(wrapper.find('.value').text()).toBe('active')
+    expect(wrapper.find('.unit').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('{"state":"active"}')
+  })
+
+  it('reads numeric value from JSON state and keeps its unit', () => {
+    const entity: Entity = {
+      id: 'sensor.boiler_temperature',
+      domain: 'sensor',
+      name: 'Boiler Temperature',
+      state: '{"value": 54.2, "state":"ok"}',
+      attributes: { unit_of_measurement: '°C', device_class: 'temperature' },
+      last_changed: '2026-10-04T00:00:00Z',
+      last_updated: '2026-10-04T00:00:00Z'
+    }
+    const wrapper = mount(SensorCard, { props: { entity } })
+    expect(wrapper.find('.value').text()).toBe('54.2')
+    expect(wrapper.find('.unit').text()).toBe('°C')
+  })
+
   it('renders binary sensor state (motion detected)', () => {
     const entity: Entity = {
       id: 'binary_sensor.front_door',

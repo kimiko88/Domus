@@ -1,0 +1,97 @@
+package http
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"os"
+
+	"github.com/domus-hub/domus/internal/infrastructure/lantls"
+	"github.com/go-chi/chi/v5"
+)
+
+const (
+	lanCACertificatePath = "/.well-known/domus/lan-ca.crt"
+	lanCAProfilePath     = "/.well-known/domus/lan-ca.mobileconfig"
+)
+
+func registerLANTrustRoutes(router chi.Router) {
+	router.Get(lanCACertificatePath, serveLANCACertificate)
+	router.Get(lanCAProfilePath, serveLANCAAppleProfile)
+}
+
+func readLANCACertificate() ([]byte, []byte, string, error) {
+	data, err := os.ReadFile(lantls.LocalCAPath())
+	if err != nil { return nil, nil, "", err }
+	cert, der, err := lantls.ParseLocalCAPEM(data)
+	if err != nil { return nil, nil, "", err }
+	return data, der, lantls.Fingerprint(cert), nil
+}
+
+func serveLANCACertificate(w http.ResponseWriter, _ *http.Request) {
+	data, _, fingerprint, err := readLANCACertificate()
+	if err != nil { http.Error(w, "LAN CA certificate is not available", http.StatusNotFound); return }
+	setLANCACacheHeaders(w, fingerprint)
+	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+	w.Header().Set("Content-Disposition", "attachment; filename=domus-lan-ca.crt")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func serveLANCAAppleProfile(w http.ResponseWriter, _ *http.Request) {
+	_, der, fingerprint, err := readLANCACertificate()
+	if err != nil { http.Error(w, "LAN CA certificate is not available", http.StatusNotFound); return }
+	certUUID := certificateProfileUUID(der, "certificate")
+	profileUUID := certificateProfileUUID(der, "profile")
+	encodedCert := base64.StdEncoding.EncodeToString(der)
+	profile := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadContent</key><data>%s</data>
+      <key>PayloadDescription</key><string>Domus local HTTPS root certificate</string>
+      <key>PayloadDisplayName</key><string>Domus LAN Root CA</string>
+      <key>PayloadIdentifier</key><string>org.domus.lan.rootca</string>
+      <key>PayloadType</key><string>com.apple.security.root</string>
+      <key>PayloadUUID</key><string>%s</string>
+      <key>PayloadVersion</key><integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDescription</key><string>Trust the Domus hub on the local network</string>
+  <key>PayloadDisplayName</key><string>Domus LAN Certificate</string>
+  <key>PayloadIdentifier</key><string>org.domus.lan.trust.%s</string>
+  <key>PayloadOrganization</key><string>Domus</string>
+  <key>PayloadRemovalDisallowed</key><false/>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadUUID</key><string>%s</string>
+  <key>PayloadVersion</key><integer>1</integer>
+</dict>
+</plist>`, encodedCert, certUUID, fingerprint[:16], profileUUID)
+	setLANCACacheHeaders(w, fingerprint)
+	w.Header().Set("Content-Type", "application/x-apple-aspen-config")
+	w.Header().Set("Content-Disposition", "attachment; filename=domus-lan-ca.mobileconfig")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(profile))
+}
+
+func setLANCACacheHeaders(w http.ResponseWriter, fingerprint string) {
+	w.Header().Set("Cache-Control", "no-store, max-age=0")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Domus-CA-SHA256", fingerprint)
+}
+
+func certificateProfileUUID(certificateDER []byte, purpose string) string {
+	input := append([]byte(purpose+"\x00"), certificateDER...)
+	sum := sha256.Sum256(input)
+	value := append([]byte(nil), sum[:16]...)
+	value[6] = (value[6] & 0x0f) | 0x50
+	value[8] = (value[8] & 0x3f) | 0x80
+	raw := hex.EncodeToString(value)
+	return raw[:8] + "-" + raw[8:12] + "-" + raw[12:16] + "-" + raw[16:20] + "-" + raw[20:]
+}

@@ -49,8 +49,8 @@ type LANServerConfig struct {
 	Enabled bool   `toml:"enabled"`
 	Host    string `toml:"host"`
 	Port    int    `toml:"port"`
-	// TLSCertFile/TLSKeyFile may be empty: a persistent self-signed
-	// certificate is generated under data/tls/ (secure opt-in).
+	// TLSCertFile/TLSKeyFile may be empty: Domus creates a persistent local
+	// root CA and a CA-signed LAN server certificate under data/tls/.
 	TLSCertFile string `toml:"tls_cert_file"`
 	TLSKeyFile  string `toml:"tls_key_file"`
 	// MDNSEnabled announces _domus._tcp (TLS port + cert fingerprint)
@@ -351,7 +351,7 @@ func validateLANServerConfig(server ServerConfig) error {
 		return fmt.Errorf("server.cookie_secure must be true when the HTTPS LAN listener is enabled")
 	}
 	if (lan.TLSCertFile == "") != (lan.TLSKeyFile == "") {
-		return fmt.Errorf("server.lan.tls_cert_file and server.lan.tls_key_file must be set together, or both omitted for a generated self-signed certificate")
+		return fmt.Errorf("server.lan.tls_cert_file and server.lan.tls_key_file must be set together, or both omitted for a Domus-managed local-CA certificate")
 	}
 	return nil
 }

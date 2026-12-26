@@ -122,3 +122,25 @@ describe('mobile first-run and manual archive journeys', () => {
     expect(medicines).toContain('isQuickScanMode.value = false')
   })
 })
+
+
+describe('tablet navigation and manuals layout regressions', () => {
+  const appShell = readFileSync(resolve(process.cwd(), 'src', 'App.vue'), 'utf8')
+  const sidebar = readFileSync(resolve(process.cwd(), 'src', 'components/layout/AppSidebar.vue'), 'utf8')
+  const topbar = readFileSync(resolve(process.cwd(), 'src', 'components/layout/AppTopbar.vue'), 'utf8')
+  const homeCare = readFileSync(resolve(process.cwd(), 'src', 'views/HomeCareView.vue'), 'utf8')
+
+  it('switches the persistent sidebar to an overlay drawer on tablets', () => {
+    expect(appShell).toContain('@media (max-width: 1024px)')
+    expect(sidebar).toContain('@media (max-width: 1024px)')
+    expect(topbar).toContain('@media (max-width: 1024px)')
+    expect(topbar).toContain('.quick-actions-container { display: block; }')
+  })
+
+  it('moves manual actions below metadata rather than squeezing titles into narrow columns', () => {
+    expect(homeCare).toContain('.document-grid { grid-template-columns:minmax(0,1fr); }')
+    expect(homeCare).toContain('.document-card { grid-template-columns:42px minmax(0,1fr); }')
+    expect(homeCare).toContain('grid-column:2;')
+    expect(homeCare).toContain('flex-wrap:wrap;')
+  })
+})
