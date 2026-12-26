@@ -62,7 +62,7 @@ function closeScanner() {
 }
 
 function emitCode(value: string) {
-  const cleaned = value.trim()
+  const cleaned = normalizeNdefPayload(value)
   if (!cleaned) return
   closeScanner()
   emit('code', cleaned)
