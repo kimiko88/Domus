@@ -6,6 +6,9 @@
         <p class="subtitle">{{ t('zones.subtitle') }}</p>
       </div>
       <div class="header-actions">
+        <input ref="zonesJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa zone JSON" @change="importZonesJson" />
+        <button class="btn btn-secondary" type="button" :disabled="zonesJsonBusy" @click="exportZonesJson">Esporta JSON</button>
+        <button class="btn btn-secondary" type="button" :disabled="zonesJsonBusy" @click="zonesJsonInput?.click()">Importa JSON</button>
         <button
           class="btn btn-primary"
           @click="openCreateModal"
@@ -317,6 +320,8 @@ import { useZonesStore } from '../stores/zones'
 import { apiClient } from '../api/client'
 import type { VacationModeStatus, VacationSimulatedAction } from '../api/types'
 import type { SpatialZone } from '../api/types'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 
 const { t } = useI18n()
 const store = useZonesStore()
@@ -324,6 +329,8 @@ const selectedZone = ref<SpatialZone | null>(null)
 const showModal = ref(false)
 const editingZoneId = ref<string | null>(null)
 const saving = ref(false)
+const zonesJsonInput = ref<HTMLInputElement | null>(null)
+const zonesJsonBusy = ref(false)
 
 const form = ref<Partial<SpatialZone>>({
   name: '',
@@ -343,6 +350,38 @@ const savingAction = ref(false)
 const deletingActionId = ref('')
 const vacationError = ref('')
 const actionForm = ref<VacationSimulatedAction>({ entity_id: '', command: 'turn_on', typical_time: '20:00', days_of_week: [] })
+
+function exportZonesJson() {
+  downloadJsonFile('domus-zones-export.json', {
+    schema: 'domus.zones.v1',
+    exported_at: new Date().toISOString(),
+    zones: store.zones
+  })
+}
+
+async function importZonesJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  zonesJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { zones?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.zones
+    const result = await importJsonRecords<SpatialZone>(records, {
+      existing: store.zones,
+      identity: record => String(record.name ?? '').trim().toLowerCase(),
+      create: record => store.createZone(record),
+      update: (id, record) => store.updateZone(id, record)
+    })
+    await store.fetchZones()
+    window.alert(`Importazione completata: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    zonesJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 async function fetchVacationStatus() {
   try {
