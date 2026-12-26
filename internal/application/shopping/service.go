@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"strconv"
 	"sync"
 	"time"
 
@@ -215,34 +214,11 @@ type ImportResult struct {
 }
 
 func shoppingIdentity(item *domainShop.Item) string {
-	name := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Name)), " "))
-	store := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Supermarket)), " "))
-	return name + "|" + string(item.Category) + "|" + store
+	return domainShop.ItemIdentity(item)
 }
 
 func mergeShoppingQuantity(existing, incoming string) (string, bool) {
-	existing = strings.TrimSpace(existing)
-	incoming = strings.TrimSpace(incoming)
-	if incoming == "" { return existing, false }
-	if existing == "" { return incoming, true }
-	parse := func(value string) (float64, string, bool) {
-		fields := strings.Fields(value)
-		if len(fields) == 0 { return 0, "", false }
-		number, err := strconv.ParseFloat(fields[0], 64)
-		if err != nil { return 0, "", false }
-		return number, strings.ToLower(strings.Join(fields[1:], " ")), true
-	}
-	left, leftUnit, leftOK := parse(existing)
-	right, rightUnit, rightOK := parse(incoming)
-	if !leftOK || !rightOK || leftUnit != rightUnit {
-		combined := existing + " + " + incoming
-		return combined, combined != existing
-	}
-	total := left + right
-	if total < 0 || total > 1000000 { return existing, false }
-	value := strconv.FormatFloat(total, 'f', -1, 64)
-	if leftUnit != "" { value += " " + leftUnit }
-	return value, value != existing
+	return domainShop.MergeQuantities(existing, incoming)
 }
 
 // ImportItems imports a JSON list in one application operation. Active duplicate
