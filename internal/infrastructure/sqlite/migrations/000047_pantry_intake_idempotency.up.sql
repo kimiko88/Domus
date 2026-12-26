@@ -10,7 +10,7 @@ INSERT OR IGNORE INTO pantry_intake_keys (identity_key, pantry_item_id)
 SELECT
     CASE
         WHEN barcode IS NOT NULL AND TRIM(barcode) <> '' THEN
-            'code:' || LOWER(TRIM(barcode)) || '|' || unit || '|' || COALESCE(location, '') || '|' || COALESCE(expiration_date, '')
+            'code:' || LOWER(TRIM(barcode)) || '|' || unit || '|' || CASE LOWER(TRIM(COALESCE(location, ''))) WHEN 'dispensa' THEN 'pantry' WHEN 'frigo' THEN 'fridge' WHEN 'cantina' THEN 'cellar' ELSE LOWER(TRIM(COALESCE(location, ''))) END || '|' || COALESCE(expiration_date, '')
         ELSE
             'item:' || LOWER(TRIM(name)) || '|' || category || '|' || unit || '|' || COALESCE(location, '') || '|' || COALESCE(expiration_date, '')
     END,
