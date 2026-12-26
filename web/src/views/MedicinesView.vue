@@ -22,6 +22,9 @@ import {
   MinusCircle
 } from '@lucide/vue'
 import { useMedicineStore } from '../stores/medicine'
+import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 import PaginationControls from '../components/ui/PaginationControls.vue'
 import { useFamilyStore } from '../stores/family'
 import { useAuthStore } from '../stores/auth'
@@ -32,6 +35,8 @@ const medicineStore = useMedicineStore()
 const familyStore = useFamilyStore()
 const authStore = useAuthStore()
 const canManageTherapies = computed(() => authStore.user?.role === "admin" || authStore.user?.role === "operator")
+const medicinesJsonInput = ref<HTMLInputElement | null>(null)
+const medicinesJsonBusy = ref(false)
 
 // --- MODAL STATE ---
 const showAddModal = ref(false)
@@ -85,6 +90,103 @@ const therapyMembersLoading = ref(false)
 const therapyMembersError = ref('')
 const therapyError = ref('')
 const intakeActionFeedback = ref('')
+
+async function fetchAllMedicineRecords(): Promise<Medicine[]> {
+  const first = await apiClient.get<{ items: Medicine[]; total_pages: number }>('/api/v1/medicines', { page: 1, page_size: 100 })
+  const all = [...(first?.items ?? [])]
+  for (let page = 2; page <= (first?.total_pages ?? 1); page += 1) {
+    const next = await apiClient.get<{ items: Medicine[] }>('/api/v1/medicines', { page, page_size: 100 })
+    all.push(...(next?.items ?? []))
+  }
+  return all
+}
+
+async function exportMedicinesJson() {
+  medicinesJsonBusy.value = true
+  try {
+    const [medicines, therapies] = await Promise.all([
+      fetchAllMedicineRecords(),
+      medicineStore.fetchTherapies()
+    ])
+    downloadJsonFile('domus-medicines-export.json', {
+      schema: 'domus.medicines.v1',
+      exported_at: new Date().toISOString(),
+      medicines,
+      therapies
+    })
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'Impossibile esportare i farmaci.')
+  } finally {
+    medicinesJsonBusy.value = false
+  }
+}
+
+async function importMedicinesJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  medicinesJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { medicines?: unknown[]; therapies?: unknown[] }
+    if (!Array.isArray(parsed.medicines) || parsed.medicines.length === 0) {
+      throw new Error('Il JSON deve contenere un array medicines non vuoto.')
+    }
+    const existingMedicines = await fetchAllMedicineRecords()
+    const medicineResult = await importJsonRecords<Medicine>(parsed.medicines, {
+      existing: existingMedicines,
+      identity: record => record.package_group_id
+        ? `${record.package_group_id}|${record.package_number ?? 0}`
+        : record.barcode
+          ? `${record.barcode}|${record.lot_number ?? ''}|${record.expiration_date ?? ''}`
+          : `${record.name ?? ''}|${record.lot_number ?? ''}|${record.expiration_date ?? ''}`.trim().toLowerCase(),
+      create: record => medicineStore.createMedicine(record),
+      update: (id, record) => medicineStore.updateMedicine(id, record)
+    })
+    let therapyResult = { created: 0, updated: 0, skipped: 0, failed: [] as Array<{ index: number; error: string }> }
+    if (Array.isArray(parsed.therapies) && parsed.therapies.length > 0) {
+      const existingTherapies = await medicineStore.fetchTherapies()
+      therapyResult = await importJsonRecords<MedicineTherapy>(parsed.therapies, {
+        existing: existingTherapies,
+        identity: record => [record.medicine_id, record.assigned_user_id, record.start_date, (record.times ?? []).join(',')].join('|'),
+        create: record => {
+          if (!record.medicine_id || !record.assigned_user_id || !record.start_date || !record.dose) {
+            throw new Error('Terapia priva dei campi obbligatori.')
+          }
+          return medicineStore.createTherapy({
+            medicine_id: record.medicine_id,
+            assigned_user_id: record.assigned_user_id,
+            dose: record.dose,
+            instructions: record.instructions,
+            times: record.times ?? [],
+            start_date: record.start_date,
+            end_date: record.end_date ?? '',
+            notify_family: record.notify_family ?? true,
+            active: record.active ?? true
+          })
+        },
+        update: (id, record) => medicineStore.updateTherapy(id, {
+          id,
+          medicine_id: record.medicine_id ?? '',
+          assigned_user_id: record.assigned_user_id ?? '',
+          dose: record.dose ?? '',
+          instructions: record.instructions,
+          times: record.times ?? [],
+          start_date: record.start_date ?? '',
+          end_date: record.end_date ?? '',
+          notify_family: record.notify_family ?? true,
+          active: record.active ?? true
+        })
+      })
+    }
+    await Promise.all([medicineStore.fetchMedicines({ page: 1 }), medicineStore.fetchSummary(), medicineStore.fetchTherapies()])
+    window.alert(`Farmaci: ${medicineResult.created} creati, ${medicineResult.updated} aggiornati, ${medicineResult.skipped} duplicati, ${medicineResult.failed.length} errori. Terapie: ${therapyResult.created} create, ${therapyResult.updated} aggiornate, ${therapyResult.skipped} duplicate, ${therapyResult.failed.length} errori.`)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'Importazione farmaci non riuscita.')
+  } finally {
+    medicinesJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 function localDateString(date = new Date()): string {
   const year = date.getFullYear()
@@ -585,6 +687,9 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
+        <input ref="medicinesJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa farmaci JSON" @change="importMedicinesJson" />
+        <button type="button" class="btn-secondary" :disabled="medicinesJsonBusy" @click="exportMedicinesJson">Esporta JSON</button>
+        <button type="button" class="btn-secondary" :disabled="medicinesJsonBusy" @click="medicinesJsonInput?.click()">Importa JSON</button>
         <button
           v-if="canManageTherapies"
           class="btn-therapy-plan-header"
