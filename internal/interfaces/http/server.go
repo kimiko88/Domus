@@ -1663,6 +1663,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 					domainRouter.Route("/finance", func(finRouter chi.Router) {
 						finRouter.Get("/expenses", financeH.List)
 						finRouter.Post("/expenses", financeH.Create)
+						finRouter.Post("/expenses/import", financeH.Import)
 						finRouter.Get("/expenses/{id}", financeH.GetByID)
 						finRouter.Put("/expenses/{id}", financeH.Update)
 						finRouter.Delete("/expenses/{id}", financeH.Delete)
