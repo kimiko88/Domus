@@ -403,6 +403,7 @@ function exportZonesJson() {
     schema: 'domus.zones.v1',
     exported_at: new Date().toISOString(),
     zones: store.zones,
+    vacation_actions: simulatedActions.value,
     persons: store.persons.map(person => ({
       id: person.id, name: person.name, user_id: person.user_id,
       device_trackers: person.device_trackers ?? []
@@ -416,7 +417,7 @@ async function importZonesJson(event: Event) {
   if (!file) return
   zonesJsonBusy.value = true
   try {
-    const parsed = JSON.parse(await file.text()) as { zones?: unknown[]; persons?: PersonBackupRecord[] } | unknown[]
+    const parsed = JSON.parse(await file.text()) as { zones?: unknown[]; persons?: PersonBackupRecord[]; vacation_actions?: VacationSimulatedAction[] } | unknown[]
     const records = Array.isArray(parsed) ? parsed : parsed.zones
     const result = await importJsonRecords<SpatialZone>(records, {
       existing: store.zones,
@@ -436,8 +437,31 @@ async function importZonesJson(event: Event) {
         update: (id, record) => apiClient.put(`/api/v1/persons/${encodeURIComponent(id)}`, record)
       })
     }
+    let actionsCreated = 0
+    let actionsSkipped = 0
+    let actionsFailed = 0
+    if (!Array.isArray(parsed) && Array.isArray(parsed.vacation_actions)) {
+      const knownActions = new Set(simulatedActions.value.map(action =>
+        [action.entity_id, action.command, action.typical_time, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
+      ))
+      for (const action of parsed.vacation_actions) {
+        const key = [action.entity_id, action.command, action.typical_time, [...(action.days_of_week ?? [])].sort().join(',')].join('|')
+        if (knownActions.has(key)) { actionsSkipped += 1; continue }
+        try {
+          await apiClient.post('/api/v1/presence/vacation/actions', {
+            entity_id: action.entity_id,
+            command: action.command,
+            typical_time: action.typical_time,
+            days_of_week: action.days_of_week ?? []
+          })
+          knownActions.add(key)
+          actionsCreated += 1
+        } catch { actionsFailed += 1 }
+      }
+      await fetchVacationActions()
+    }
     await Promise.all([store.fetchZones(), store.fetchPersons()])
-    window.alert(`Zone: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate, ${result.failed.length} errori. Persone: ${peopleResult.created} create, ${peopleResult.updated} aggiornate, ${peopleResult.skipped} duplicate, ${peopleResult.failed.length} errori.`)
+    window.alert(`Zone: ${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate, ${result.failed.length} errori. Persone: ${peopleResult.created} create, ${peopleResult.updated} aggiornate, ${peopleResult.skipped} duplicate, ${peopleResult.failed.length} errori. Azioni vacanza: ${actionsCreated} create, ${actionsSkipped} duplicate, ${actionsFailed} errori.`)
   } catch (error) {
     window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
   } finally {
