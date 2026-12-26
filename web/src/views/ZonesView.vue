@@ -94,6 +94,7 @@
             </div>
             <div class="zone-card-details">
               <span>{{ t('zones.radius', { radius: zone.radius }) }}</span>
+              <button class="btn-icon-edit" type="button" @click.stop="openEditModal(zone)" :aria-label="`Modifica ${zone.name}`">✏️</button>
               <button
                 class="btn-icon-danger"
                 @click.stop="handleDelete(zone.id)"
@@ -269,7 +270,7 @@
     <!-- Create/Edit Zone Modal -->
     <div v-if="showModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-card">
-        <h2 id="modal-title">{{ t('zones.createModalTitle') }}</h2>
+        <h2 id="modal-title">{{ editingZoneId ? 'Modifica zona' : t('zones.createModalTitle') }}</h2>
         <form @submit.prevent="saveZone" class="modal-form">
           <div class="form-group">
             <label for="zone-name">{{ t('zones.zoneName') }}</label>
@@ -321,6 +322,7 @@ const { t } = useI18n()
 const store = useZonesStore()
 const selectedZone = ref<SpatialZone | null>(null)
 const showModal = ref(false)
+const editingZoneId = ref<string | null>(null)
 const saving = ref(false)
 
 const form = ref<Partial<SpatialZone>>({
@@ -439,6 +441,7 @@ function selectZone(zone: SpatialZone) {
 }
 
 function openCreateModal() {
+  editingZoneId.value = null
   form.value = {
     name: '',
     latitude: undefined,
@@ -447,6 +450,12 @@ function openCreateModal() {
     icon: '📍',
     passive: false,
   }
+  showModal.value = true
+}
+
+function openEditModal(zone: SpatialZone) {
+  editingZoneId.value = zone.id
+  form.value = { ...zone }
   showModal.value = true
 }
 
@@ -464,8 +473,10 @@ async function saveZone() {
   }
   saving.value = true
   try {
-    await store.createZone(form.value)
+    if (editingZoneId.value) await store.updateZone(editingZoneId.value, form.value)
+    else await store.createZone(form.value)
     closeModal()
+    editingZoneId.value = null
   } finally {
     saving.value = false
   }
