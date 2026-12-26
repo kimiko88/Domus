@@ -1,6 +1,14 @@
 package shopping
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var (
+	ErrItemNotFound = errors.New("shopping: item not found")
+	ErrInvalidItem = errors.New("shopping: item name is required and must be at most 200 characters")
+)
 
 type Category string
 
