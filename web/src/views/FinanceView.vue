@@ -28,7 +28,7 @@ import FinanceSavingsInsights from '@/components/finance/FinanceSavingsInsights.
 import ExpenseModal from '@/components/finance/ExpenseModal.vue'
 import BudgetModal from '@/components/finance/BudgetModal.vue'
 import PaginationControls from '@/components/ui/PaginationControls.vue'
-import type { Expense, ExpenseCategory } from '@/api/types'
+import type { Expense, ExpenseCategory, BudgetTarget } from '@/api/types'
 
 const { t, locale } = useI18n()
 const financeStore = useFinanceStore()
@@ -199,8 +199,9 @@ async function importFinanceJson(event: Event) {
   if (!file) return
   financeJsonBusy.value = true
   try {
-    const parsed = JSON.parse(await file.text()) as { expenses?: Expense[] } | Expense[]
+    const parsed = JSON.parse(await file.text()) as { expenses?: Expense[]; budgets?: BudgetTarget[] } | Expense[]
     const expenses = Array.isArray(parsed) ? parsed : parsed.expenses
+    const budgets = Array.isArray(parsed) ? [] : (parsed.budgets ?? [])
     if (!Array.isArray(expenses) || expenses.length === 0) throw new Error('Il JSON non contiene expenses.')
     let created = 0
     let skipped = 0
@@ -214,8 +215,15 @@ async function importFinanceJson(event: Event) {
       skipped += result.skipped_count
       failed += result.failed_count
     }
-    await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary()])
-    window.alert(`Importazione completata: ${created} creati, ${skipped} duplicati ignorati, ${failed} non validi.`)
+    for (const budget of budgets) {
+      await apiClient.post<BudgetTarget>('/api/v1/finance/budgets', {
+        category: budget.category,
+        monthly_limit: budget.monthly_limit,
+        month_year: budget.month_year
+      })
+    }
+    await Promise.all([financeStore.fetchExpenses({ page: 1 }), financeStore.fetchSummary(), financeStore.fetchBudgets()])
+    window.alert(`Importazione completata: ${created} spese create, ${skipped} duplicati ignorati, ${failed} non validi, ${budgets.length} budget importati/aggiornati.`)
   } catch (error) {
     console.error('Importazione JSON finanza non riuscita:', error)
     window.alert('Importazione non riuscita. Verifica il formato JSON e riprova.')
