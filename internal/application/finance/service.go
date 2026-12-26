@@ -243,10 +243,18 @@ func (s *Service) SetBudget(ctx context.Context, b *domainFinance.BudgetTarget) 
 
 // ListBudgets returns active budget limits for a month.
 func (s *Service) ListBudgets(ctx context.Context, monthYear string) ([]*domainFinance.BudgetTarget, error) {
-	if monthYear == "" {
-		monthYear = time.Now().Format("2006-01")
-	}
+	if monthYear == "" { monthYear = time.Now().Format("2006-01") }
 	return s.repo.ListBudgets(ctx, monthYear)
+}
+
+// ListAllBudgets returns every saved target for complete backup and administration.
+func (s *Service) ListAllBudgets(ctx context.Context) ([]*domainFinance.BudgetTarget, error) {
+	return s.repo.ListBudgets(ctx, "all")
+}
+
+// DeleteBudget removes a budget target by ID.
+func (s *Service) DeleteBudget(ctx context.Context, id string) error {
+	return s.repo.DeleteBudget(ctx, id)
 }
 
 // RecordShoppingTrip records an expense originating from a completed shopping trip.
