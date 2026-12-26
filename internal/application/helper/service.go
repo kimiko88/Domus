@@ -45,6 +45,28 @@ func (s *Service) Create(ctx context.Context, h *helper.Helper) error {
 	return nil
 }
 
+// Update changes user-editable helper configuration while keeping the persisted
+// entity key and runtime identity stable.
+func (s *Service) Update(ctx context.Context, id string, updated *helper.Helper) error {
+	if updated == nil || strings.TrimSpace(updated.Name) == "" {
+		return helper.ErrInvalidName
+	}
+	existing, err := s.repo.GetByID(ctx, id)
+	if err != nil { return err }
+	if updated.Domain != existing.Domain || (updated.EntityKey != "" && updated.EntityKey != existing.EntityKey) {
+		return helper.ErrInvalidDomain
+	}
+	updated.ID = existing.ID
+	updated.EntityKey = existing.EntityKey
+	updated.Domain = existing.Domain
+	updated.CreatedAt = existing.CreatedAt
+	updated.Name = strings.TrimSpace(updated.Name)
+	updated.UpdatedAt = time.Now().UTC()
+	if err := s.repo.Update(ctx, updated); err != nil { return err }
+	s.publishState(ctx, updated)
+	return nil
+}
+
 // GetByID returns a helper by its ID.
 func (s *Service) GetByID(ctx context.Context, id string) (*helper.Helper, error) {
 	return s.repo.GetByID(ctx, id)
