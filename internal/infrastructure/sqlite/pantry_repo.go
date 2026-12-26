@@ -171,6 +171,10 @@ func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.Pa
 		item.CreatedAt.Format(time.RFC3339),
 		item.UpdatedAt.Format(time.RFC3339),
 	)
+	if err != nil { return err }
+	_, err = r.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO pantry_intake_keys (identity_key, pantry_item_id) VALUES (?, ?)
+	`, pantryIntakeIdentity(item), item.ID)
 	return err
 }
 
@@ -227,7 +231,13 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 	if n == 0 {
 		return domain.ErrItemNotFound
 	}
-	return nil
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM pantry_intake_keys WHERE pantry_item_id = ?`, item.ID); err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO pantry_intake_keys (identity_key, pantry_item_id) VALUES (?, ?)
+	`, pantryIntakeIdentity(item), item.ID)
+	return err
 }
 
 func (r *PantryRepository) DeletePantryItem(ctx context.Context, id string) error {
