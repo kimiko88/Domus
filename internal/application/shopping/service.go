@@ -20,6 +20,11 @@ type Repository interface {
 	ClearCompleted(ctx context.Context) (int, error)
 }
 
+// IdempotentIntakeRepository atomically merges an active item with the same canonical identity.
+type IdempotentIntakeRepository interface {
+	IntakeItem(ctx context.Context, item *domainShop.Item) (*domainShop.Item, bool, error)
+}
+
 type MemoryRepository struct {
 	mu    sync.RWMutex
 	items map[string]*domainShop.Item
@@ -36,6 +41,21 @@ func (m *MemoryRepository) SaveItem(ctx context.Context, item *domainShop.Item) 
 	defer m.mu.Unlock()
 	m.items[item.ID] = item
 	return nil
+}
+
+func (m *MemoryRepository) IntakeItem(ctx context.Context, item *domainShop.Item) (*domainShop.Item, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, existing := range m.items {
+		if existing.Completed || domainShop.ItemIdentity(existing) != domainShop.ItemIdentity(item) { continue }
+		merged, changed := domainShop.MergeQuantities(existing.Quantity, item.Quantity)
+		if changed { existing.Quantity = merged }
+		return existing, false, nil
+	}
+	if item.ID == "" { item.ID = "shop_" + uuid.NewString()[:8] }
+	if item.CreatedAt.IsZero() { item.CreatedAt = time.Now().UTC() }
+	m.items[item.ID] = item
+	return item, true, nil
 }
 
 func (m *MemoryRepository) GetItem(ctx context.Context, id string) (*domainShop.Item, error) {
@@ -102,47 +122,42 @@ func (s *Service) AddItemWithStore(ctx context.Context, name, quantity string, c
 	}
 	quantity = strings.TrimSpace(quantity)
 	supermarket = strings.TrimSpace(supermarket)
-	if category == "" {
-		category = domainShop.CategoryGrocery
+	if category == "" { category = domainShop.CategoryGrocery }
+	if addedBy == "" { addedBy = "Famiglia" }
+
+	item := &domainShop.Item{
+		ID: "shop_" + uuid.NewString()[:8],
+		Name: name,
+		Quantity: quantity,
+		Category: category,
+		Supermarket: supermarket,
+		Completed: false,
+		AddedBy: addedBy,
+		CreatedAt: time.Now().UTC(),
 	}
-	if addedBy == "" {
-		addedBy = "Famiglia"
+	if intakeRepo, ok := s.repo.(IdempotentIntakeRepository); ok {
+		saved, created, err := intakeRepo.IntakeItem(ctx, item)
+		if err != nil { return nil, err }
+		if created { s.publish(ctx, "shopping.item_added", saved) } else { s.publish(ctx, "shopping.item_updated", saved) }
+		return saved, nil
 	}
 
-	// Reuse an active item for the same normalized product/category/store.
-	// Compatible numeric quantities are summed; non-numeric or incompatible
-	// quantities are retained together as text rather than silently discarded.
+	// Safe fallback for non-transactional repository adapters.
 	existingItems, err := s.repo.ListItems(ctx)
 	if err != nil { return nil, err }
-	probe := &domainShop.Item{Name: name, Category: category, Supermarket: supermarket}
 	for _, existing := range existingItems {
-		if existing.Completed || shoppingIdentity(existing) != shoppingIdentity(probe) { continue }
-		mergedQuantity, changed := mergeShoppingQuantity(existing.Quantity, quantity)
+		if existing.Completed || domainShop.ItemIdentity(existing) != domainShop.ItemIdentity(item) { continue }
+		merged, changed := domainShop.MergeQuantities(existing.Quantity, item.Quantity)
 		if changed {
-			existing.Quantity = mergedQuantity
+			existing.Quantity = merged
 			if err := s.repo.SaveItem(ctx, existing); err != nil { return nil, err }
 			s.publish(ctx, "shopping.item_updated", existing)
 		}
 		return existing, nil
 	}
-
-	it := &domainShop.Item{
-		ID:          "shop_" + uuid.NewString()[:8],
-		Name:        name,
-		Quantity:    quantity,
-		Category:    category,
-		Supermarket: supermarket,
-		Completed:   false,
-		AddedBy:     addedBy,
-		CreatedAt:   time.Now().UTC(),
-	}
-
-	if err := s.repo.SaveItem(ctx, it); err != nil {
-		return nil, err
-	}
-
-	s.publish(ctx, "shopping.item_added", it)
-	return it, nil
+	if err := s.repo.SaveItem(ctx, item); err != nil { return nil, err }
+	s.publish(ctx, "shopping.item_added", item)
+	return item, nil
 }
 
 // UpdateItem changes the editable fields of a shopping-list record while preserving completion metadata.
