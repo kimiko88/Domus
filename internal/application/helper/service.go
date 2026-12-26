@@ -3,8 +3,10 @@ package helper
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -36,8 +38,51 @@ func NewService(repo helper.Repository, bus events.Bus) *Service {
 	return s
 }
 
+func validateHelperRecord(record *helper.Helper) error {
+	if record == nil || strings.TrimSpace(record.Name) == "" {
+		return helper.ErrInvalidName
+	}
+	switch record.Domain {
+	case helper.DomainInputBoolean:
+		var cfg helper.InputBooleanConfig
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("helper: invalid input_boolean config: %w", err) }
+		if record.State != "on" && record.State != "off" { return fmt.Errorf("helper: input_boolean state must be on or off") }
+	case helper.DomainInputNumber:
+		var cfg helper.InputNumberConfig
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("helper: invalid input_number config: %w", err) }
+		if math.IsNaN(cfg.Min) || math.IsNaN(cfg.Max) || math.IsNaN(cfg.Step) ||
+			math.IsInf(cfg.Min, 0) || math.IsInf(cfg.Max, 0) || math.IsInf(cfg.Step, 0) ||
+			cfg.Max < cfg.Min || cfg.Step <= 0 {
+			return fmt.Errorf("helper: input_number requires finite max >= min and step > 0")
+		}
+		value, err := strconv.ParseFloat(record.State, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return fmt.Errorf("helper: input_number state must be a finite number")
+		}
+	case helper.DomainTimer:
+		var cfg helper.TimerConfig
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("helper: invalid timer config: %w", err) }
+		if cfg.DurationSeconds <= 0 || cfg.RemainingSeconds < 0 {
+			return fmt.Errorf("helper: timer duration must be positive and remaining time non-negative")
+		}
+	case helper.DomainClimateCompensator:
+		var cfg helper.ClimateCompensatorConfig
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("helper: invalid climate compensator config: %w", err) }
+		if strings.TrimSpace(cfg.TargetTRVKey) == "" || strings.TrimSpace(cfg.RoomSensorKey) == "" ||
+			cfg.TargetTemperature < 5 || cfg.TargetTemperature > 30 || cfg.CalibrationFactor <= 0 ||
+			math.IsNaN(cfg.TargetTemperature) || math.IsInf(cfg.TargetTemperature, 0) ||
+			math.IsNaN(cfg.CalibrationFactor) || math.IsInf(cfg.CalibrationFactor, 0) {
+			return fmt.Errorf("helper: climate compensator requires target TRV, room sensor, target temperature 5..30 and positive finite factor")
+		}
+	default:
+		return helper.ErrInvalidDomain
+	}
+	return nil
+}
+
 // Create creates a helper and emits an EntityStateChanged event.
 func (s *Service) Create(ctx context.Context, h *helper.Helper) error {
+	if err := validateHelperRecord(h); err != nil { return err }
 	if err := s.repo.Create(ctx, h); err != nil {
 		return err
 	}
@@ -48,9 +93,7 @@ func (s *Service) Create(ctx context.Context, h *helper.Helper) error {
 // Update changes user-editable helper configuration while keeping the persisted
 // entity key and runtime identity stable.
 func (s *Service) Update(ctx context.Context, id string, updated *helper.Helper) error {
-	if updated == nil || strings.TrimSpace(updated.Name) == "" {
-		return helper.ErrInvalidName
-	}
+	if err := validateHelperRecord(updated); err != nil { return err }
 	existing, err := s.repo.GetByID(ctx, id)
 	if err != nil { return err }
 	if updated.Domain != existing.Domain || (updated.EntityKey != "" && updated.EntityKey != existing.EntityKey) {
