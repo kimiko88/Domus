@@ -151,6 +151,9 @@ func (s *Service) IntakePantryItem(ctx context.Context, req CreatePantryItemRequ
 		if normalized == "" || len(normalized) > 512 {
 			return nil, false, domain.ErrInvalidBarcode
 		}
+		if req.Quantity <= 0 {
+			return nil, false, domain.ErrInvalidQuantity
+		}
 		req.Barcode = &normalized
 	}
 
