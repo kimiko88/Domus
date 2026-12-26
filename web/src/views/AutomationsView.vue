@@ -12,6 +12,8 @@ import AutomationFlowchartModal from '../components/modals/AutomationFlowchartMo
 import BaseButton from '../components/ui/BaseButton.vue'
 import { Zap, Plus, Search, Globe, Copy, Check, Trash2, Key, Link2, X, Layers, Workflow } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 import type { InboundWebhook } from '../api/types'
 
 const { t } = useI18n()
@@ -26,6 +28,8 @@ const filterStatus = ref<'all' | 'active' | 'disabled'>('all')
 const isEditorOpen = ref(false)
 const editingAutomation = ref<Automation | null>(null)
 const isFlowchartOpen = ref(false)
+const automationJsonInput = ref<HTMLInputElement | null>(null)
+const automationJsonBusy = ref(false)
 
 const isRunsModalOpen = ref(false)
 const activeRunAutomation = ref<Automation | null>(null)
@@ -43,6 +47,38 @@ async function loadAutomations() {
     await automationsStore.fetchAutomations()
   } catch (err) {
     console.warn('Failed to load automations:', err)
+  }
+}
+
+function exportAutomationsJson() {
+  downloadJsonFile('domus-automations-export.json', {
+    schema: 'domus.automations.v1',
+    exported_at: new Date().toISOString(),
+    automations: automationsStore.automations
+  })
+}
+
+async function importAutomationsJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  automationJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { automations?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.automations
+    const result = await importJsonRecords<Automation>(records, {
+      existing: automationsStore.automations,
+      identity: record => String(record.name ?? '').trim().toLowerCase(),
+      create: record => automationsStore.createAutomation(record),
+      update: (id, record) => automationsStore.updateAutomation(id, record)
+    })
+    await loadAutomations()
+    notificationsStore.success('Importazione JSON', `${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    notificationsStore.error('Importazione JSON', error instanceof Error ? error.message : 'File non valido.')
+  } finally {
+    automationJsonBusy.value = false
+    input.value = ''
   }
 }
 
@@ -182,6 +218,9 @@ async function handleSaveAutomation(data: Partial<Automation>) {
       </div>
 
       <div class="header-actions">
+        <input ref="automationJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa automazioni JSON" @change="importAutomationsJson" />
+        <BaseButton variant="secondary" :disabled="automationJsonBusy" @click="exportAutomationsJson">Esporta JSON</BaseButton>
+        <BaseButton variant="secondary" :disabled="automationJsonBusy" @click="automationJsonInput?.click()">Importa JSON</BaseButton>
         <router-link to="/automations/flow" class="btn-flow-editor glass-panel"  :title="t('automations.view.nodeEditorTitle')">
           <Workflow :size="16" />
           <span>{{ t('automations.view.nodeEditorButton') }}</span>
