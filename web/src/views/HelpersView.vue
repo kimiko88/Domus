@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Plus,
   Trash2,
+  Edit2,
   CheckCircle,
   Sparkles,
   Thermometer
@@ -31,6 +32,7 @@ interface Helper {
 const helpers = ref<Helper[]>([])
 
 const showCreateModal = ref(false)
+const editingHelperId = ref<string | null>(null)
 const newName = ref('')
 const newDomain = ref<'input_boolean' | 'input_number' | 'timer' | 'climate_room_compensator'>('input_boolean')
 const newMin = ref(10)
@@ -88,14 +90,48 @@ async function deleteHelper(id: string) {
   } catch {}
 }
 
+function openCreateHelper() {
+  editingHelperId.value = null
+  newName.value = ''
+  newDomain.value = 'input_boolean'
+  newMin.value = 10
+  newMax.value = 30
+  newStep.value = 0.5
+  newUnit.value = '°C'
+  newDurationSec.value = 300
+  newTrvKey.value = ''
+  newRoomTempKey.value = ''
+  newWindowKey.value = ''
+  newTargetTemp.value = 20
+  newDeltaFactor.value = 1.5
+  showCreateModal.value = true
+}
+
+function openEditHelper(helper: Helper) {
+  editingHelperId.value = helper.id
+  newName.value = helper.name
+  newDomain.value = helper.domain
+  const config = parseConfig(helper)
+  if (helper.domain === 'input_number') {
+    newMin.value = Number(config.min ?? 0)
+    newMax.value = Number(config.max ?? 100)
+    newStep.value = Number(config.step ?? 1)
+    newUnit.value = String(config.unit ?? '')
+  } else if (helper.domain === 'timer') {
+    newDurationSec.value = Number(config.duration_seconds ?? 60)
+  } else if (helper.domain === 'climate_room_compensator') {
+    newTrvKey.value = String(config.target_trv_key ?? '')
+    newRoomTempKey.value = String(config.room_sensor_key ?? config.room_temp_sensor_key ?? '')
+    newWindowKey.value = String(config.window_sensor_key ?? '')
+    newTargetTemp.value = Number(config.target_temperature ?? 20)
+    newDeltaFactor.value = Number(config.calibration_factor ?? 1.5)
+  }
+  showCreateModal.value = true
+}
+
 async function createHelper() {
   if (!newName.value.trim()) return
-
-  const payload: any = {
-    name: newName.value,
-    domain: newDomain.value
-  }
-
+  const payload: Record<string, unknown> = { name: newName.value.trim(), domain: newDomain.value }
   if (newDomain.value === 'input_number') {
     payload.min = Number(newMin.value)
     payload.max = Number(newMax.value)
@@ -111,14 +147,22 @@ async function createHelper() {
     payload.target_temperature = Number(newTargetTemp.value)
     payload.delta_factor = Number(newDeltaFactor.value)
   }
-
   try {
-    const created = await apiClient.post<Helper>('/api/v1/helpers', payload)
-    if (created) helpers.value.push(created)
-  } catch {}
-
-  showCreateModal.value = false
-  newName.value = ''
+    if (editingHelperId.value) {
+      const updated = await apiClient.put<Helper>('/api/v1/helpers/' + encodeURIComponent(editingHelperId.value), payload)
+      const index = helpers.value.findIndex(helper => helper.id === updated.id)
+      if (index >= 0) helpers.value[index] = updated
+    } else {
+      const created = await apiClient.post<Helper>('/api/v1/helpers', payload)
+      if (created) helpers.value.push(created)
+    }
+    showCreateModal.value = false
+    editingHelperId.value = null
+    newName.value = ''
+  } catch (error) {
+    console.error('Salvataggio helper non riuscito:', error)
+    window.alert('Impossibile salvare l’helper. Controlla i dati e riprova.')
+  }
 }
 
 function parseConfig(h: Helper) {
@@ -147,7 +191,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <button class="create-btn" @click="showCreateModal = true">
+      <button class="create-btn" @click="openCreateHelper">
         <Plus :size="18" />
         <span>{{ t('helpers.newHelper') }}</span>
       </button>
@@ -172,9 +216,14 @@ onMounted(() => {
             </div>
           </div>
 
+          <div class="helper-card-actions">
+          <button class="edit-btn" type="button" @click="openEditHelper(h)" title="Modifica helper" aria-label="Modifica helper">
+            <Edit2 :size="16" />
+          </button>
           <button class="delete-btn" @click="deleteHelper(h.id)" :title="t('helpers.view.delete')">
             <Trash2 :size="16" />
           </button>
+          </div>
         </div>
 
         <!-- Body per Domain -->
@@ -245,7 +294,7 @@ onMounted(() => {
     <!-- Modal Crea Helper -->
     <div v-if="showCreateModal" class="modal-backdrop">
       <div class="modal-dialog glass-panel">
-        <h2 class="modal-title">{{ t('helpers.view.createTitle') }}</h2>
+        <h2 class="modal-title">{{ editingHelperId ? 'Modifica helper' : t('helpers.view.createTitle') }}</h2>
 
         <div class="form-group">
           <label>{{ t('helpers.view.name') }}</label>
@@ -312,8 +361,8 @@ onMounted(() => {
         </div>
 
         <div class="modal-actions">
-          <button class="cancel-btn" @click="showCreateModal = false">{{ t('helpers.view.cancel') }}</button>
-          <button class="submit-btn" @click="createHelper">{{ t('helpers.view.create') }}</button>
+          <button class="cancel-btn" @click="showCreateModal = false; editingHelperId = null">{{ t('helpers.view.cancel') }}</button>
+          <button class="submit-btn" @click="createHelper">{{ editingHelperId ? 'Salva modifiche' : t('helpers.view.create') }}</button>
         </div>
       </div>
     </div>
@@ -429,6 +478,8 @@ onMounted(() => {
   font-family: monospace;
 }
 
+.helper-card-actions { display: flex; align-items: center; gap: .35rem; }
+.edit-btn { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; padding: 8px; color: var(--text-main); background: var(--bg-surface-hover); cursor: pointer; }
 .delete-btn {
   background: transparent;
   border: none;
