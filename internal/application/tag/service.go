@@ -180,7 +180,7 @@ func (s *Service) DeleteTag(ctx context.Context, id string) error {
 	if err != nil { return err }
 	for _, candidate := range tags {
 		if candidate.ID == id || candidate.TagID == id {
-			return s.repo.DeleteTag(ctx, id)
+			return s.repo.DeleteTag(ctx, candidate.ID)
 		}
 	}
 	return tag.ErrTagNotFound
