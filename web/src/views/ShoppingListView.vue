@@ -202,41 +202,29 @@ const showHouseholdImportModal = ref(false)
 async function handleShoppingJsonImport(payload: HouseholdImportPayload) {
   if (payload.mode !== 'shopping') return
 
-  let createdCount = 0
-  let failedCount = 0
-  for (const entry of payload.entries) {
-    try {
-      const created = await apiClient.post<ShoppingItem>('/api/v1/shopping', {
-        ...entry,
-        added_by: 'Io'
-      })
-      if (created?.id) {
-        items.value.unshift(created)
-        createdCount += 1
-      } else {
-        failedCount += 1
-      }
-    } catch {
-      failedCount += 1
+  try {
+    const result = await apiClient.post<{
+      created_count: number
+      updated_count: number
+      items: ShoppingItem[]
+    }>('/api/v1/shopping/import', {
+      items: payload.entries.map(entry => ({ ...entry, added_by: 'Io' }))
+    })
+    const refreshed = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
+    if (Array.isArray(refreshed)) items.value = refreshed
+    const total = (result.created_count || 0) + (result.updated_count || 0)
+    const detail = result.updated_count > 0 ? ' (' + result.updated_count + ' quantità unite a record esistenti)' : ''
+    transferFeedback.value = {
+      message: t('pantry.view.householdImport.success', { count: total }) + detail,
+      type: 'success'
+    }
+  } catch (error) {
+    console.error('Importazione JSON lista spesa non riuscita:', error)
+    transferFeedback.value = {
+      message: 'Importazione non riuscita. Riprova.',
+      type: 'error'
     }
   }
-
-  if (createdCount > 0) {
-    try {
-      const refreshed = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
-      if (Array.isArray(refreshed)) items.value = refreshed
-    } catch {
-      // Keep the successfully created response objects visible if refresh fails.
-    }
-  }
-
-  const message = failedCount > 0
-    ? t('pantry.view.householdImport.partial', { created: createdCount, failed: failedCount })
-    : t('pantry.view.householdImport.success', { count: createdCount })
-  transferFeedback.value = { message, type: failedCount > 0 ? 'error' : 'success' }
-  setTimeout(() => {
-    if (transferFeedback.value?.message === message) transferFeedback.value = null
-  }, 6000)
 }
 
 async function openTransferModal() {
