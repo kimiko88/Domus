@@ -253,16 +253,17 @@ func (r *PantryRepository) UpdatePantryItem(ctx context.Context, item *domain.Pa
 }
 
 func (r *PantryRepository) DeletePantryItem(ctx context.Context, id string) error {
-	query := `DELETE FROM pantry_items WHERE id = ?`
-	res, err := r.db.ExecContext(ctx, query, id)
-	if err != nil {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM pantry_intake_keys WHERE pantry_item_id = ?`, id); err != nil {
 		return err
 	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM pantry_items WHERE id = ?`, id)
+	if err != nil { return err }
 	n, _ := res.RowsAffected()
-	if n == 0 {
-		return domain.ErrItemNotFound
-	}
-	return nil
+	if n == 0 { return domain.ErrItemNotFound }
+	return tx.Commit()
 }
 
 func (r *PantryRepository) ListPantryItems(ctx context.Context, category domain.Category, location domain.Location) ([]domain.PantryItem, error) {
