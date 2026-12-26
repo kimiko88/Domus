@@ -105,7 +105,7 @@ async function importAreasJson(event: Event) {
     const records = Array.isArray(parsed) ? parsed : parsed.areas
     const result = await importJsonRecords<Area>(records, {
       existing: areasStore.areas,
-      identity: record => String(record.name ?? '').trim().toLowerCase(),
+      identity: record => [record.name ?? '', record.parent_area_id ?? ''].map(value => String(value).trim().toLowerCase()).join('|'),
       create: record => areasStore.createArea(record as { name: string; icon?: string; sort_order?: number; parent_area_id?: string }),
       update: (id, record) => areasStore.updateArea(id, record as { name: string; icon?: string; sort_order?: number; parent_area_id?: string })
     })
