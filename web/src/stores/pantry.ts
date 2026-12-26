@@ -205,6 +205,66 @@ export const usePantryStore = defineStore('pantry', () => {
     }
   }
 
+  async function intakePantryItem(item: Partial<PantryItem>): Promise<{ item: PantryItem; created: boolean }> {
+    try {
+      loading.value = true
+      error.value = null
+      const result = await apiClient.post<{ item: PantryItem; created: boolean }>('/api/v1/pantry/items/intake', item)
+      const saved = result.item
+      const index = items.value.findIndex(entry => entry.id === saved.id)
+      if (index >= 0) items.value[index] = saved
+      else if (result.created) {
+        items.value.unshift(saved)
+        itemsTotal.value += 1
+      }
+      const lowIndex = lowStockItems.value.findIndex(entry => entry.id === saved.id)
+      if (saved.quantity <= saved.min_threshold) {
+        if (lowIndex < 0) lowStockItems.value.unshift(saved)
+        else lowStockItems.value[lowIndex] = saved
+      } else if (lowIndex >= 0) {
+        lowStockItems.value.splice(lowIndex, 1)
+      }
+      return { item: saved, created: result.created }
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.createFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function importPantryItems(entries: Partial<PantryItem>[]): Promise<{
+    createdCount: number
+    updatedCount: number
+    failedCount: number
+  }> {
+    if (entries.length === 0) return { createdCount: 0, updatedCount: 0, failedCount: 0 }
+    try {
+      loading.value = true
+      error.value = null
+      const result = await apiClient.post<{
+        created_count: number
+        updated_count: number
+        failed_count: number
+      }>('/api/v1/pantry/items/import', { items: entries })
+      await Promise.all([
+        fetchPantryItems(undefined, undefined, { page: 1 }),
+        fetchExpiringItems(),
+        fetchLowStockItems()
+      ])
+      return {
+        createdCount: result.created_count || 0,
+        updatedCount: result.updated_count || 0,
+        failedCount: result.failed_count || 0
+      }
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.createFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   async function updatePantryItem(id: string, item: Partial<PantryItem>): Promise<PantryItem> {
     try {
       loading.value = true
@@ -679,6 +739,8 @@ export const usePantryStore = defineStore('pantry', () => {
     fetchExpiringItems,
     fetchLowStockItems,
     createPantryItem,
+    intakePantryItem,
+    importPantryItems,
     updatePantryItem,
     deletePantryItem,
     adjustQuantity,
