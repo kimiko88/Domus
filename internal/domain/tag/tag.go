@@ -1,7 +1,14 @@
 package tag
 
 import (
+	"errors"
 	"time"
+)
+
+var (
+	ErrInvalidTag = errors.New("tag: name, tag ID, action type and target are required")
+	ErrTagAlreadyRegistered = errors.New("tag: identifier already registered")
+	ErrTagNotFound = errors.New("tag: not found")
 )
 
 type ActionType string
