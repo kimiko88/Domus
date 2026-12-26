@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"strings"
 	"context"
 	"database/sql"
 	"fmt"
@@ -57,6 +58,9 @@ func (r *TagRepository) SaveTag(ctx context.Context, t *tag.Tag) error {
 		t.CreatedAt.Format(time.RFC3339),
 	)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique constraint failed: nfc_tags.tag_id") {
+			return tag.ErrTagAlreadyRegistered
+		}
 		return fmt.Errorf("sqlite: failed to save tag: %w", err)
 	}
 	return nil
@@ -74,6 +78,9 @@ func (r *TagRepository) UpdateTag(ctx context.Context, t *tag.Tag) error {
 		WHERE id = ?
 	`, t.Name, t.TagID, string(t.ActionType), t.ActionTargetID, lastScanned, t.ID)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique constraint failed: nfc_tags.tag_id") {
+			return tag.ErrTagAlreadyRegistered
+		}
 		return fmt.Errorf("sqlite: failed to update tag: %w", err)
 	}
 	n, _ := res.RowsAffected()
@@ -180,9 +187,11 @@ func (r *TagRepository) ListTags(ctx context.Context) ([]*tag.Tag, error) {
 // DeleteTag removes a tag by ID.
 func (r *TagRepository) DeleteTag(ctx context.Context, id string) error {
 	query := `DELETE FROM nfc_tags WHERE id = ? OR tag_id = ?`
-	_, err := r.db.ExecContext(ctx, query, id, id)
+	result, err := r.db.ExecContext(ctx, query, id, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: failed to delete tag: %w", err)
 	}
+	affected, err := result.RowsAffected()
+	if err == nil && affected == 0 { return tag.ErrTagNotFound }
 	return nil
 }
