@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,6 +48,59 @@ func (s *Service) CreateExpense(ctx context.Context, e *domainFinance.Expense) e
 		})
 	}
 	return nil
+}
+
+type ExpenseImportFailure struct {
+	Index int `json:"index"`
+	Error string `json:"error"`
+}
+
+type ExpenseImportResult struct {
+	Created []*domainFinance.Expense `json:"created"`
+	Skipped int `json:"skipped"`
+	Failed []ExpenseImportFailure `json:"failed"`
+}
+
+// ImportExpenses validates and imports a bounded JSON batch. Natural-key duplicates
+// are skipped, while each invalid row is reported without aborting unrelated rows.
+func (s *Service) ImportExpenses(ctx context.Context, entries []*domainFinance.Expense) (*ExpenseImportResult, error) {
+	result := &ExpenseImportResult{Created: make([]*domainFinance.Expense, 0), Failed: make([]ExpenseImportFailure, 0)}
+	existing, err := s.repo.List(ctx, domainFinance.Filter{})
+	if err != nil { return nil, err }
+	identity := func(e *domainFinance.Expense) string {
+		if e == nil { return "" }
+		return strings.Join([]string{
+			strings.ToLower(strings.TrimSpace(e.Title)),
+			fmt.Sprintf("%.2f", e.Amount),
+			string(e.Category), string(e.Subcategory),
+			e.ExpenseDate.UTC().Format("2006-01-02"),
+			strings.TrimSpace(e.PayerUserID),
+		}, "|")
+	}
+	known := make(map[string]struct{}, len(existing)+len(entries))
+	for _, e := range existing { known[identity(e)] = struct{}{} }
+	for index, entry := range entries {
+		if entry == nil {
+			result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:"record is null"})
+			continue
+		}
+		if err := entry.Validate(); err != nil {
+			result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:err.Error()})
+			continue
+		}
+		key := identity(entry)
+		if _, duplicate := known[key]; duplicate {
+			result.Skipped++
+			continue
+		}
+		if err := s.CreateExpense(ctx, entry); err != nil {
+			result.Failed = append(result.Failed, ExpenseImportFailure{Index:index, Error:err.Error()})
+			continue
+		}
+		known[key] = struct{}{}
+		result.Created = append(result.Created, entry)
+	}
+	return result, nil
 }
 
 // GetExpenseByID retrieves a single expense.
