@@ -123,6 +123,32 @@ func (h *FinanceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, exp)
 }
 
+// Import accepts up to 100 expenses and reports per-record results.
+func (h *FinanceHandler) Import(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Expenses []*domainFinance.Expense `json:"expenses"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if len(req.Expenses) == 0 || len(req.Expenses) > 100 {
+		writeError(w, http.StatusBadRequest, "INVALID_BATCH_SIZE", "expenses must contain between 1 and 100 records")
+		return
+	}
+	result, err := h.svc.ImportExpenses(r.Context(), req.Expenses)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "IMPORT_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created": result.Created, "created_count": len(result.Created),
+		"skipped_count": result.Skipped, "failed": result.Failed, "failed_count": len(result.Failed),
+	})
+}
+
 // GetByID returns a single expense by ID.
 func (h *FinanceHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
