@@ -45,11 +45,11 @@ func validateHelperRecord(record *helper.Helper) error {
 	switch record.Domain {
 	case helper.DomainInputBoolean:
 		var cfg helper.InputBooleanConfig
-		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid input_boolean config: %w", er", helper.ErrInvalidConfig, err) }
-		if record.State != "on" && record.State != "off" { return fmt.Errorf("helper: input_boolean state must be on or off") }
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid input_boolean config: %v", helper.ErrInvalidConfig, err) }
+		if record.State != "on" && record.State != "off" { return fmt.Errorf("%w: input_boolean state must be on or off", helper.ErrInvalidConfig) }
 	case helper.DomainInputNumber:
 		var cfg helper.InputNumberConfig
-		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid input_number config: %w", er", helper.ErrInvalidConfig, err) }
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid input_number config: %v", helper.ErrInvalidConfig, err) }
 		if math.IsNaN(cfg.Min) || math.IsNaN(cfg.Max) || math.IsNaN(cfg.Step) ||
 			math.IsInf(cfg.Min, 0) || math.IsInf(cfg.Max, 0) || math.IsInf(cfg.Step, 0) ||
 			cfg.Max < cfg.Min || cfg.Step <= 0 {
@@ -61,13 +61,13 @@ func validateHelperRecord(record *helper.Helper) error {
 		}
 	case helper.DomainTimer:
 		var cfg helper.TimerConfig
-		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid timer config: %w", er", helper.ErrInvalidConfig, err) }
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid timer config: %v", helper.ErrInvalidConfig, err) }
 		if cfg.DurationSeconds <= 0 || cfg.RemainingSeconds < 0 {
 			return fmt.Errorf("%w: timer duration must be positive and remaining time non-negative", helper.ErrInvalidConfig)
 		}
 	case helper.DomainClimateCompensator:
 		var cfg helper.ClimateCompensatorConfig
-		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid climate compensator config: %w", er", helper.ErrInvalidConfig, err) }
+		if err := json.Unmarshal([]byte(record.ConfigJSON), &cfg); err != nil { return fmt.Errorf("%w: invalid climate compensator config: %v", helper.ErrInvalidConfig, err) }
 		if strings.TrimSpace(cfg.TargetTRVKey) == "" || strings.TrimSpace(cfg.RoomSensorKey) == "" ||
 			cfg.TargetTemperature < 5 || cfg.TargetTemperature > 30 || cfg.CalibrationFactor <= 0 ||
 			math.IsNaN(cfg.TargetTemperature) || math.IsInf(cfg.TargetTemperature, 0) ||
