@@ -71,6 +71,14 @@
             <span v-if="t.unit_of_measurement" class="meta-unit">{{ i18nT('templates.unit', { unit: t.unit_of_measurement }) }}</span>
             <span v-if="t.device_class" class="meta-class">{{ i18nT('templates.deviceClass', { class: t.device_class }) }}</span>
             <button
+              class="btn-edit-template"
+              type="button"
+              @click="openEditModal(t)"
+              :aria-label="'Modifica ' + t.name"
+            >
+              ✏️
+            </button>
+            <button
               class="btn-delete"
               @click="handleDelete(t.id)"
               :aria-label="i18nT('templates.deleteSensorAria', { name: t.name })"
@@ -85,7 +93,7 @@
     <!-- Create Modal -->
     <div v-if="showModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-template-title">
       <div class="modal-card">
-        <h2 id="modal-template-title">{{ i18nT('templates.createTitle') }}</h2>
+        <h2 id="modal-template-title">{{ editingId ? 'Modifica sensore template' : i18nT('templates.createTitle') }}</h2>
         <form @submit.prevent="saveTemplate" class="modal-form">
           <div class="form-group">
             <label for="template-name">{{ i18nT('templates.name') }}</label>
@@ -106,6 +114,7 @@
                 id="template-id"
                 name="template_entity_id"
                 v-model="form.entity_id"
+                :disabled="Boolean(editingId)"
                 required
                 :placeholder="i18nT('templates.entityPlaceholder')"
                 class="input"
@@ -113,7 +122,7 @@
             </div>
             <div class="form-group">
               <label for="template-domain">{{ i18nT('templates.domain') }}</label>
-              <select id="template-domain" name="template_domain" v-model="form.domain" class="input">
+              <select id="template-domain" name="template_domain" v-model="form.domain" class="input" :disabled="Boolean(editingId)">
                 <option value="sensor">{{ i18nT('templates.sensorNumeric') }}</option>
                 <option value="binary_sensor">{{ i18nT('templates.binarySensor') }}</option>
               </select>
@@ -146,7 +155,7 @@
 
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" @click="closeModal">{{ i18nT('templates.cancel') }}</button>
-            <button type="submit" class="btn btn-primary" :disabled="saving">{{ i18nT('templates.create') }}</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving">{{ editingId ? 'Salva modifiche' : i18nT('templates.create') }}</button>
           </div>
         </form>
       </div>
@@ -166,6 +175,7 @@ const playgroundCode = ref("{{ states('sensor.temperatura') | float + 2.5 }}")
 const previewResult = ref('')
 const testingPreview = ref(false)
 const showModal = ref(false)
+const editingId = ref<string | null>(null)
 const saving = ref(false)
 
 const form = ref<Partial<TemplateEntity>>({
@@ -195,6 +205,7 @@ async function testPreview() {
 }
 
 function openCreateModal() {
+  editingId.value = null
   form.value = {
     name: '',
     entity_id: 'sensor.',
@@ -211,10 +222,17 @@ function closeModal() {
   showModal.value = false
 }
 
+function openEditModal(template: TemplateEntity) {
+  editingId.value = template.id
+  form.value = { ...template }
+  showModal.value = true
+}
+
 async function saveTemplate() {
   saving.value = true
   try {
-    await store.createTemplate(form.value)
+    if (editingId.value) await store.updateTemplate(editingId.value, form.value)
+    else await store.createTemplate(form.value)
     closeModal()
   } finally {
     saving.value = false
@@ -388,8 +406,9 @@ h1 {
   margin-top: auto;
 }
 
+.btn-edit-template { margin-left: auto; background: transparent; border: 0; cursor: pointer; padding: .25rem .5rem; border-radius: 4px; color: var(--text-main); }
+.btn-edit-template:hover { background: rgba(59,130,246,.15); }
 .btn-delete {
-  margin-left: auto;
   background: transparent;
   border: none;
   cursor: pointer;
