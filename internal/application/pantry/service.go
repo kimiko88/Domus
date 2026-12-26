@@ -101,46 +101,8 @@ type CreatePantryItemRequest struct {
 }
 
 func (s *Service) CreatePantryItem(ctx context.Context, req CreatePantryItemRequest) (*domain.PantryItem, error) {
-	now := time.Now().UTC()
-	item := &domain.PantryItem{
-		ID:             uuid.NewString(),
-		Name:           req.Name,
-		Category:       req.Category,
-		Quantity:       req.Quantity,
-		Unit:           req.Unit,
-		MinThreshold:   req.MinThreshold,
-		ExpirationDate: req.ExpirationDate,
-		Location:       req.Location,
-		Barcode:        req.Barcode,
-		Cost:           req.Cost,
-		SourceRecipeID: req.SourceRecipeID,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-
-	if req.UnitCost != nil {
-		item.UnitCost = *req.UnitCost
-		item.UnitCostProvided = true
-	}
-	if req.UnitCost == nil && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
-		item.UnitCost = item.Cost / item.Quantity
-	}
-
-	if err := item.Validate(); err != nil {
-		return nil, err
-	}
-
-	if err := s.repo.CreatePantryItem(ctx, item); err != nil {
-		return nil, fmt.Errorf("pantry: failed to create item: %w", err)
-	}
-	// This flag only distinguishes omitted from explicitly supplied zero on insert.
-	item.UnitCostProvided = false
-
-	if item.IsLowStock() {
-		s.publishLowStockEvent(item)
-	}
-
-	return item, nil
+	item, _, err := s.IntakePantryItem(ctx, req)
+	return item, err
 }
 
 // IntakePantryItem creates or increments stock using either a scanned identifier
