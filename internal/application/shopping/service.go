@@ -110,6 +110,23 @@ func (s *Service) AddItemWithStore(ctx context.Context, name, quantity string, c
 		addedBy = "Famiglia"
 	}
 
+	// Reuse an active item for the same normalized product/category/store.
+	// Compatible numeric quantities are summed; non-numeric or incompatible
+	// quantities are retained together as text rather than silently discarded.
+	existingItems, err := s.repo.ListItems(ctx)
+	if err != nil { return nil, err }
+	probe := &domainShop.Item{Name: name, Category: category, Supermarket: supermarket}
+	for _, existing := range existingItems {
+		if existing.Completed || shoppingIdentity(existing) != shoppingIdentity(probe) { continue }
+		mergedQuantity, changed := mergeShoppingQuantity(existing.Quantity, quantity)
+		if changed {
+			existing.Quantity = mergedQuantity
+			if err := s.repo.SaveItem(ctx, existing); err != nil { return nil, err }
+			s.publish(ctx, "shopping.item_updated", existing)
+		}
+		return existing, nil
+	}
+
 	it := &domainShop.Item{
 		ID:          "shop_" + uuid.NewString()[:8],
 		Name:        name,
@@ -217,7 +234,10 @@ func mergeShoppingQuantity(existing, incoming string) (string, bool) {
 	}
 	left, leftUnit, leftOK := parse(existing)
 	right, rightUnit, rightOK := parse(incoming)
-	if !leftOK || !rightOK || leftUnit != rightUnit { return existing, false }
+	if !leftOK || !rightOK || leftUnit != rightUnit {
+		combined := existing + " + " + incoming
+		return combined, combined != existing
+	}
 	total := left + right
 	if total < 0 || total > 1000000 { return existing, false }
 	value := strconv.FormatFloat(total, 'f', -1, 64)
