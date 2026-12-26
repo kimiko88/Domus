@@ -336,6 +336,63 @@ type CreateRecipeRequest struct {
 	FamilyRating    float64                   `json:"family_rating,omitempty"`
 }
 
+// normalizeRecipeIngredients combines repeated lines for the same product, unit,
+// optionality and pantry mapping. Quantities are summed before persistence, so
+// imported recipes cannot silently contain duplicate ingredient rows.
+func normalizeRecipeIngredients(entries []RecipeIngredientRequest) ([]RecipeIngredientRequest, error) {
+	out := make([]RecipeIngredientRequest, 0, len(entries))
+	indexByKey := make(map[string]int, len(entries))
+	for _, entry := range entries {
+		entry.Name = strings.Join(strings.Fields(strings.TrimSpace(entry.Name)), " ")
+		pantryID := ""
+		if entry.PantryItemID != nil { pantryID = strings.TrimSpace(*entry.PantryItemID) }
+		key := strings.ToLower(entry.Name) + "|" + string(entry.Unit) + "|" + strconv.FormatBool(entry.IsOptional) + "|" + pantryID
+		if index, exists := indexByKey[key]; exists {
+			merged := &out[index]
+			merged.Quantity += entry.Quantity
+			if merged.Quantity > 1000000 { return nil, domain.ErrInvalidRecipeMetadata }
+			merged.Allergens = mergeUniqueRecipeStrings(merged.Allergens, entry.Allergens)
+			merged.Substitutions = mergeRecipeSubstitutions(merged.Substitutions, entry.Substitutions)
+			continue
+		}
+		entry.Allergens = mergeUniqueRecipeStrings(nil, entry.Allergens)
+		entry.Substitutions = mergeRecipeSubstitutions(nil, entry.Substitutions)
+		indexByKey[key] = len(out)
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+func mergeUniqueRecipeStrings(current, incoming []string) []string {
+	seen := make(map[string]struct{}, len(current)+len(incoming))
+	out := make([]string, 0, len(current)+len(incoming))
+	for _, value := range append(append([]string(nil), current...), incoming...) {
+		normalized := strings.TrimSpace(value)
+		key := strings.ToLower(normalized)
+		if normalized == "" { continue }
+		if _, exists := seen[key]; exists { continue }
+		seen[key] = struct{}{}
+		out = append(out, normalized)
+	}
+	return out
+}
+
+func mergeRecipeSubstitutions(current, incoming []domain.RecipeIngredientSubstitution) []domain.RecipeIngredientSubstitution {
+	out := append([]domain.RecipeIngredientSubstitution(nil), current...)
+	seen := make(map[string]struct{}, len(out)+len(incoming))
+	for _, item := range out {
+		key := strings.ToLower(strings.TrimSpace(item.Name)) + "|" + string(item.Unit) + "|" + strconv.FormatFloat(item.Quantity, 'g', -1, 64) + "|" + strings.TrimSpace(item.Note)
+		seen[key] = struct{}{}
+	}
+	for _, item := range incoming {
+		key := strings.ToLower(strings.TrimSpace(item.Name)) + "|" + string(item.Unit) + "|" + strconv.FormatFloat(item.Quantity, 'g', -1, 64) + "|" + strings.TrimSpace(item.Note)
+		if _, exists := seen[key]; exists { continue }
+		seen[key] = struct{}{}
+		out = append(out, item)
+	}
+	return out
+}
+
 func normalizeRecipeTitle(title string) string {
 	return strings.ToLower(strings.Join(strings.Fields(title), " "))
 }
@@ -357,9 +414,11 @@ func (s *Service) ensureUniqueRecipeTitle(ctx context.Context, title, excludingI
 func (s *Service) CreateRecipe(ctx context.Context, req CreateRecipeRequest) (*domain.Recipe, error) {
 	now := time.Now().UTC()
 	recipeID := uuid.NewString()
+	normalizedIngredients, err := normalizeRecipeIngredients(req.Ingredients)
+	if err != nil { return nil, err }
 
-	ingredients := make([]domain.RecipeIngredient, len(req.Ingredients))
-	for i, ing := range req.Ingredients {
+	ingredients := make([]domain.RecipeIngredient, len(normalizedIngredients))
+	for i, ing := range normalizedIngredients {
 		ingredients[i] = domain.RecipeIngredient{
 			ID:           uuid.NewString(),
 			RecipeID:     recipeID,
@@ -463,9 +522,11 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, req CreateRecipeR
 	if err != nil {
 		return nil, err
 	}
+	normalizedIngredients, err := normalizeRecipeIngredients(req.Ingredients)
+	if err != nil { return nil, err }
 
-	ingredients := make([]domain.RecipeIngredient, len(req.Ingredients))
-	for i, ing := range req.Ingredients {
+	ingredients := make([]domain.RecipeIngredient, len(normalizedIngredients))
+	for i, ing := range normalizedIngredients {
 		ingredients[i] = domain.RecipeIngredient{
 			ID:           uuid.NewString(),
 			RecipeID:     id,
