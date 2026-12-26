@@ -146,7 +146,11 @@ async function addItem() {
       if (index >= 0) items.value[index] = updated
     } else {
       const created = await apiClient.post<ShoppingItem>('/api/v1/shopping', payload)
-      if (created?.id) items.value.unshift(created)
+      if (created?.id) {
+        const existingIndex = items.value.findIndex(item => item.id === created.id)
+        if (existingIndex >= 0) items.value[existingIndex] = created
+        else items.value.unshift(created)
+      }
     }
     resetItemEditor()
   } catch (error) {
