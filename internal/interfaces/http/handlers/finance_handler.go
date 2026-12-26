@@ -145,7 +145,7 @@ func (h *FinanceHandler) Import(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"created": result.Created, "created_count": len(result.Created),
-		"skipped_count": result.Skipped, "failed": result.Failed, "failed_count": len(result.Failed),
+		"updated_count": result.Updated, "skipped_count": result.Skipped, "failed": result.Failed, "failed_count": len(result.Failed),
 	})
 }
 
