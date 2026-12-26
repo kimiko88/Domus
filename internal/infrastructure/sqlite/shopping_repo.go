@@ -226,23 +226,30 @@ func (r *ShoppingRepository) ListItems(ctx context.Context) ([]*domainShop.Item,
 
 // DeleteItem removes an item by ID.
 func (r *ShoppingRepository) DeleteItem(ctx context.Context, id string) error {
-	query := `DELETE FROM shopping_items WHERE id = ?`
-	res, err := r.db.ExecContext(ctx, query, id)
-	if err != nil {
-		return fmt.Errorf("sqlite: failed to delete shopping item: %w", err)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM shopping_item_intake_keys WHERE shopping_item_id = ?`, id); err != nil {
+		return fmt.Errorf("sqlite: failed to remove shopping identity: %w", err)
 	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM shopping_items WHERE id = ?`, id)
+	if err != nil { return fmt.Errorf("sqlite: failed to delete shopping item: %w", err) }
 	n, _ := res.RowsAffected()
 	if n == 0 { return domainShop.ErrItemNotFound }
-	return nil
+	return tx.Commit()
 }
 
 // ClearCompleted removes all completed items and returns the number of deleted records.
 func (r *ShoppingRepository) ClearCompleted(ctx context.Context) (int, error) {
-	query := `DELETE FROM shopping_items WHERE completed = 1`
-	res, err := r.db.ExecContext(ctx, query)
-	if err != nil {
-		return 0, fmt.Errorf("sqlite: failed to clear completed shopping items: %w", err)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return 0, err }
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM shopping_item_intake_keys WHERE shopping_item_id IN (SELECT id FROM shopping_items WHERE completed = 1)`); err != nil {
+		return 0, fmt.Errorf("sqlite: failed to clear shopping identities: %w", err)
 	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM shopping_items WHERE completed = 1`)
+	if err != nil { return 0, fmt.Errorf("sqlite: failed to clear completed shopping items: %w", err) }
 	n, _ := res.RowsAffected()
+	if err := tx.Commit(); err != nil { return 0, err }
 	return int(n), nil
 }
