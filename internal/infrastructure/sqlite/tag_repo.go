@@ -39,8 +39,9 @@ func (r *TagRepository) SaveTag(ctx context.Context, t *tag.Tag) error {
 	query := `
 		INSERT INTO nfc_tags (id, name, tag_id, action_type, action_target_id, last_scanned_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(tag_id) DO UPDATE SET
+		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
+			tag_id = excluded.tag_id,
 			action_type = excluded.action_type,
 			action_target_id = excluded.action_target_id,
 			last_scanned_at = excluded.last_scanned_at
@@ -57,6 +58,27 @@ func (r *TagRepository) SaveTag(ctx context.Context, t *tag.Tag) error {
 	)
 	if err != nil {
 		return fmt.Errorf("sqlite: failed to save tag: %w", err)
+	}
+	return nil
+}
+
+// UpdateTag replaces mutable tag fields without changing its creation timestamp.
+func (r *TagRepository) UpdateTag(ctx context.Context, t *tag.Tag) error {
+	var lastScanned any
+	if t.LastScannedAt != nil {
+		lastScanned = t.LastScannedAt.Format(time.RFC3339)
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE nfc_tags
+		SET name = ?, tag_id = ?, action_type = ?, action_target_id = ?, last_scanned_at = ?
+		WHERE id = ?
+	`, t.Name, t.TagID, string(t.ActionType), t.ActionTargetID, lastScanned, t.ID)
+	if err != nil {
+		return fmt.Errorf("sqlite: failed to update tag: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return tag.ErrTagNotFound
 	}
 	return nil
 }
