@@ -82,6 +82,13 @@ func (m *mockRepo) GetBudget(ctx context.Context, category, monthYear string) (*
 	return b, nil
 }
 
+func (m *mockRepo) DeleteBudget(ctx context.Context, id string) error {
+	for key, budget := range m.budgets {
+		if budget.ID == id { delete(m.budgets, key); return nil }
+	}
+	return domainFinance.ErrBudgetNotFound
+}
+
 func (m *mockRepo) ListBudgets(ctx context.Context, monthYear string) ([]*domainFinance.BudgetTarget, error) {
 	var res []*domainFinance.BudgetTarget
 	for _, b := range m.budgets {
