@@ -130,6 +130,10 @@ func (s *Service) AddItemWithStore(ctx context.Context, name, quantity string, c
 }
 
 // UpdateItem changes the editable fields of a shopping-list record while preserving completion metadata.
+func (s *Service) GetItem(ctx context.Context, id string) (*domainShop.Item, error) {
+	return s.repo.GetItem(ctx, id)
+}
+
 func (s *Service) UpdateItem(ctx context.Context, id, name, quantity string, category domainShop.Category, supermarket string) (*domainShop.Item, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 200 {
