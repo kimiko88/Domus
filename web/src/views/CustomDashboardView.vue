@@ -94,10 +94,19 @@ const newWidgetEntity = ref('')
 const customWidgets = ref<DashboardWidget[]>([])
 const availableEntities = ref<any[]>([])
 function exportDashboardsJson() {
+  const safeDashboards = dashboards.value.map(profile => {
+    let kioskConfig: Record<string, unknown> = {}
+    try {
+      kioskConfig = JSON.parse(profile.kiosk_config_json || '{}')
+    } catch { kioskConfig = {} }
+    // Kiosk PINs are credentials, never include them in portable backups.
+    delete kioskConfig.pinCode
+    return { ...profile, kiosk_config_json: JSON.stringify(kioskConfig) }
+  })
   downloadJsonFile('domus-dashboards-export.json', {
     schema: 'domus.dashboards.v1',
     exported_at: new Date().toISOString(),
-    dashboards: dashboards.value
+    dashboards: safeDashboards
   })
 }
 
@@ -113,7 +122,18 @@ async function importDashboardsJson(event: Event) {
       existing: dashboards.value,
       identity: record => String(record.title ?? '').trim().toLowerCase(),
       create: record => apiClient.post('/api/v1/dashboards', record),
-      update: (id, record) => apiClient.put(`/api/v1/dashboards/${encodeURIComponent(id)}`, record)
+      update: (id, record) => {
+        const current = dashboards.value.find(profile => profile.id === id)
+        let importedConfig: Record<string, unknown> = {}
+        let currentConfig: Record<string, unknown> = {}
+        try { importedConfig = JSON.parse(String(record.kiosk_config_json ?? '{}')) } catch { importedConfig = {} }
+        try { currentConfig = JSON.parse(current?.kiosk_config_json ?? '{}') } catch { currentConfig = {} }
+        if (currentConfig.pinCode) importedConfig.pinCode = currentConfig.pinCode
+        return apiClient.put(`/api/v1/dashboards/${encodeURIComponent(id)}`, {
+          ...record,
+          kiosk_config_json: JSON.stringify(importedConfig)
+        })
+      }
     })
     const refreshed = await apiClient.get<DashboardProfile[]>('/api/v1/dashboards')
     if (Array.isArray(refreshed)) dashboards.value = refreshed
