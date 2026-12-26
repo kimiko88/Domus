@@ -50,7 +50,11 @@ export async function importJsonRecords<T extends { id?: string }>(
     const key = options.identity(record)
     try {
       if (id && byId.has(id)) {
+        const previous = byId.get(id)
+        const previousKey = previous ? options.identity(previous) : ''
         await options.update(id, record)
+        if (previousKey) identities.delete(previousKey)
+        byId.set(id, { ...previous, ...record } as T)
         result.updated += 1
         if (key) identities.add(key)
         continue
