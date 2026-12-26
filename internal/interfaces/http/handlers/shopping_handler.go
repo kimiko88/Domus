@@ -54,6 +54,26 @@ func (h *ShoppingHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, it)
 }
 
+func (h *ShoppingHandler) Update(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var req struct {
+		Name        string              `json:"name"`
+		Quantity    string              `json:"quantity"`
+		Category    domainShop.Category `json:"category"`
+		Supermarket string              `json:"supermarket"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	item, err := h.svc.UpdateItem(r.Context(), id, req.Name, req.Quantity, req.Category, req.Supermarket)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (h *ShoppingHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req struct {
