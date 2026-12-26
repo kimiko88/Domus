@@ -202,3 +202,30 @@ func TestFinanceService_SavingsInsights(t *testing.T) {
 		t.Errorf("missing contract_expiry insight")
 	}
 }
+
+func TestFinanceService_ImportExpensesDeduplicatesAndReportsInvalidRows(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepo()
+	svc := appFinance.NewService(repo, nil)
+	date := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	existing := &domainFinance.Expense{
+		ID: "existing", Title: "Spesa", Amount: 42.50,
+		Category: domainFinance.CategoryFood, ExpenseDate: date,
+	}
+	if err := repo.Create(ctx, existing); err != nil { t.Fatal(err) }
+
+	result, err := svc.ImportExpenses(ctx, []*domainFinance.Expense{
+		{ID:"duplicate", Title:" spesa ", Amount:42.50, Category:domainFinance.CategoryFood, ExpenseDate:date},
+		{ID:"new", Title:"Bolletta", Amount:75, Category:domainFinance.CategoryUtilities, ExpenseDate:date},
+		{ID:"invalid", Title:"", Amount:10, Category:domainFinance.CategoryFood, ExpenseDate:date},
+	})
+	if err != nil { t.Fatalf("ImportExpenses returned error: %v", err) }
+	if len(result.Created) != 1 || result.Created[0].ID != "new" {
+		t.Fatalf("expected one created expense, got %#v", result.Created)
+	}
+	if result.Skipped != 1 { t.Fatalf("expected one duplicate skipped, got %d", result.Skipped) }
+	if len(result.Failed) != 1 || result.Failed[0].Index != 2 {
+		t.Fatalf("expected invalid row at index 2, got %#v", result.Failed)
+	}
+}
+
