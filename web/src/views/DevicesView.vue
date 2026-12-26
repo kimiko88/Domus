@@ -195,6 +195,24 @@ async function importDiscoveredDevicesJson(event: Event) {
   }
 }
 
+async function editDiscoveredDevice(device: Device) {
+  if (device.integration_id !== 'network_discovery') return
+  const name = window.prompt('Nome dispositivo', device.name)
+  if (name === null || !name.trim()) return
+  try {
+    await apiClient.put(`/api/v1/devices/${encodeURIComponent(device.id)}`, {
+      name: name.trim(),
+      manufacturer: device.manufacturer || '',
+      model: device.model || '',
+      area_id: device.area_id || ''
+    })
+    await devicesStore.fetchDevices()
+    notifStore.success('Dispositivo aggiornato', name.trim())
+  } catch (error: any) {
+    notifStore.error('Modifica non riuscita', error?.message || 'Impossibile aggiornare il dispositivo.')
+  }
+}
+
 async function removeDiscoveredDevice(device: Device) {
   if (device.integration_id !== 'network_discovery') return
   if (!window.confirm(`Rimuovere ${device.name} dall'elenco dei dispositivi?`)) return
@@ -701,6 +719,7 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
         </div>
 
         <div v-if="authStore.isAdmin && device.integration_id === 'network_discovery'" class="device-card-actions">
+          <button type="button" class="btn-secondary" @click="editDiscoveredDevice(device)">Modifica</button>
           <button type="button" class="btn-secondary" @click="removeDiscoveredDevice(device)">Rimuovi dispositivo</button>
         </div>
         <div class="device-card-footer">
