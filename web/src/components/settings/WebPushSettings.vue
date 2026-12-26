@@ -198,6 +198,9 @@ async function runDiagnostics() {
   isDiagnosing.value = true
   const errors: string[] = []
   const registrations: PushDiagnostics['registrations'] = []
+  // Keep the list outside the try block because it is also used to inspect
+  // the active worker after the registration snapshot has been collected.
+  let currentRegistrations: ServiceWorkerRegistration[] = []
   let subscriptionPresent = false
   let endpointProvider = ''
   let pushWorkerFetchable = false
@@ -206,7 +209,7 @@ async function runDiagnostics() {
   let workerImportsPushHandler = false
   try {
     if ('serviceWorker' in navigator) {
-      const currentRegistrations = await navigator.serviceWorker.getRegistrations()
+      currentRegistrations = await navigator.serviceWorker.getRegistrations()
       for (const registration of currentRegistrations) {
         registrations.push({
           scope: registration.scope,
