@@ -3,7 +3,8 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"fmt"\n\t"log"
+	"fmt"
+	"log"
 	"strings"
 	"time"
 
