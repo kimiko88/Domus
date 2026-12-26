@@ -30,6 +30,8 @@ func (h *PantryHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/pantry", func(pr chi.Router) {
 		pr.Get("/items", h.ListItems)
 		pr.Post("/items", h.CreateItem)
+		pr.Post("/items/intake", h.IntakeItem)
+		pr.Post("/items/import", h.ImportItems)
 		pr.Get("/items/{id}", h.GetItem)
 		pr.Put("/items/{id}", h.UpdateItem)
 		pr.Delete("/items/{id}", h.DeleteItem)
@@ -121,6 +123,80 @@ func (h *PantryHandler) CreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, item)
+}
+
+// IntakeItem adds incoming stock by barcode/QR/NDEF token or canonical product identity.
+// Existing lots are incremented atomically rather than duplicated.
+func (h *PantryHandler) IntakeItem(w http.ResponseWriter, r *http.Request) {
+	var req appPantry.CreatePantryItemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	item, created, err := h.svc.IntakePantryItem(r.Context(), req)
+	if err != nil {
+		switch {
+		case errors.Is(err, domainPantry.ErrPantryCodeUnitConflict):
+			writeError(w, http.StatusConflict, "CODE_UNIT_CONFLICT", err.Error())
+		case errors.Is(err, domainPantry.ErrInvalidBarcode), errors.Is(err, domainPantry.ErrInvalidPantryName),
+			errors.Is(err, domainPantry.ErrInvalidQuantity), errors.Is(err, domainPantry.ErrInvalidPantryCost),
+			errors.Is(err, domainPantry.ErrInvalidThreshold):
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		return
+	}
+	status := http.StatusOK
+	if created { status = http.StatusCreated }
+	writeJSON(w, status, map[string]any{"item": item, "created": created, "merged": !created})
+}
+
+// ImportItems applies a validated household JSON batch through the same idempotent
+// intake path used by QR/barcode/NFC scans. A bad row does not discard successful rows.
+func (h *PantryHandler) ImportItems(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Items []appPantry.CreatePantryItemRequest `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	if len(req.Items) == 0 || len(req.Items) > 100 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "items must contain between 1 and 100 records")
+		return
+	}
+	type failure struct {
+		Index int    `json:"index"`
+		Code  string `json:"code"`
+		Error string `json:"error"`
+	}
+	created := make([]domainPantry.PantryItem, 0, len(req.Items))
+	updated := make([]domainPantry.PantryItem, 0, len(req.Items))
+	failed := make([]failure, 0)
+	for index, entry := range req.Items {
+		item, wasCreated, err := h.svc.IntakePantryItem(r.Context(), entry)
+		if err != nil {
+			code := "IMPORT_FAILED"
+			if errors.Is(err, domainPantry.ErrPantryCodeUnitConflict) { code = "CODE_UNIT_CONFLICT" }
+			if errors.Is(err, domainPantry.ErrInvalidBarcode) || errors.Is(err, domainPantry.ErrInvalidPantryName) ||
+				errors.Is(err, domainPantry.ErrInvalidQuantity) || errors.Is(err, domainPantry.ErrInvalidPantryCost) ||
+				errors.Is(err, domainPantry.ErrInvalidThreshold) {
+				code = "VALIDATION_ERROR"
+			}
+			failed = append(failed, failure{Index: index, Code: code, Error: err.Error()})
+			continue
+		}
+		if wasCreated { created = append(created, *item) } else { updated = append(updated, *item) }
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created": created,
+		"updated": updated,
+		"created_count": len(created),
+		"updated_count": len(updated),
+		"failed": failed,
+		"failed_count": len(failed),
+	})
 }
 
 func (h *PantryHandler) GetItem(w http.ResponseWriter, r *http.Request) {
