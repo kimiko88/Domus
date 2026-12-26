@@ -235,7 +235,7 @@ func TestFinanceService_ImportExpensesDeduplicatesAndReportsInvalidRows(t *testi
 	if result.Skipped != 1 { t.Fatalf("expected one duplicate skipped, got %d", result.Skipped) }
 	if repo.expenses["existing"].Title != "Spesa aggiornata" { t.Fatalf("existing expense was not updated: %#v", repo.expenses["existing"]) }
 	if len(result.Failed) != 1 || result.Failed[0].Index != 3 {
-		t.Fatalf("expected invalid row at index 2, got %#v", result.Failed)
+		t.Fatalf("expected invalid row at index 3, got %#v", result.Failed)
 	}
 }
 
