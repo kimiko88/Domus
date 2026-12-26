@@ -31,6 +31,23 @@ browser cannot yet trust the LAN HTTPS certificate. Keep this bootstrap on a
 trusted home network and verify the fingerprint out of band before installing
 the CA.
 
+
+## Existing installations using the standard installer
+
+On older standard installations, the installer may have configured
+`/etc/domus/tls/lan.crt` and `lan.key` as a self-signed server certificate.
+Re-run the updated `deployments/scripts/install.sh`: it recognizes only the
+installer-generated self-signed certificate (subject and issuer beginning
+with `CN=Domus LAN (...)`), clears those two configuration paths, and leaves
+the old files in place as backups. On the next service start Domus creates
+the managed CA and the new LAN leaf below its writable data directory
+(`/var/lib/domus/data/tls/` for the supplied systemd unit).
+
+Operator-provided certificate paths are not migrated. For a manually managed
+installation, leave a trusted custom certificate/key pair configured, or set
+both `tls_cert_file` and `tls_key_file` to empty strings to opt into the
+Domus-managed CA. Never clear only one of the two fields.
+
 ## Android (Chrome / Brave / Chromium)
 
 1. Download lan-ca.crt and verify its fingerprint.
