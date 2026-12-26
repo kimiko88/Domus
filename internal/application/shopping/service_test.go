@@ -69,8 +69,8 @@ func TestShoppingService_MergesRepeatedManualAndJSONIntake(t *testing.T) {
 
 	batch, err := svc.ImportItems(ctx, []shopping.ImportItem{
 		{Name: "LATTE", Quantity: "500 g", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
-		{Name: "Pane", Quantity: "2 pezzi", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
-		{Name: "pane", Quantity: "1 pezzo", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
+		{Name: "Pane", Quantity: "2 pz", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
+		{Name: "pane", Quantity: "1 pz", Category: domainShop.CategoryGrocery, Supermarket: "Coop"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, 1, batch.Created)
@@ -91,5 +91,5 @@ func TestShoppingService_MergesRepeatedManualAndJSONIntake(t *testing.T) {
 	require.NotNil(t, latte)
 	require.Equal(t, "3 kg + 500 g", latte.Quantity)
 	require.NotNil(t, pane)
-	require.Equal(t, "3 pezzi", pane.Quantity)
+	require.Equal(t, "3 pz", pane.Quantity)
 }
