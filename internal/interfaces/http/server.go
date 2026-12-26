@@ -1295,6 +1295,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						hRouter.Use(domusmw.RequireRole(user.RoleAdmin))
 						hRouter.Get("/", helperH.List)
 						hRouter.Post("/", helperH.Create)
+						hRouter.Post("/import", helperH.Import)
 						hRouter.Get("/{id}", helperH.Get)
 						hRouter.Put("/{id}", helperH.Update)
 						hRouter.Delete("/{id}", helperH.Delete)
