@@ -23,6 +23,116 @@ func NewPantryRepository(db *sql.DB) *PantryRepository {
 	return &PantryRepository{db: db}
 }
 
+// pantryIntakeIdentity intentionally includes the lot's unit, storage location,
+// and expiry date: the same product can have multiple independent lots.
+func pantryIntakeIdentity(item *domain.PantryItem) string {
+	expiry := ""
+	if item.ExpirationDate != nil { expiry = strings.TrimSpace(*item.ExpirationDate) }
+	if item.Barcode != nil && strings.TrimSpace(*item.Barcode) != "" {
+		return "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|" + string(item.Unit) + "|" + string(item.Location) + "|" + expiry
+	}
+	name := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(item.Name)), " "))
+	return "item:" + name + "|" + string(item.Category) + "|" + string(item.Unit) + "|" + string(item.Location) + "|" + expiry
+}
+
+// IntakePantryItem atomically merges an incoming stock lot into the canonical record,
+// or creates a new lot when its expiry/location identity differs.
+func (r *PantryRepository) IntakePantryItem(ctx context.Context, item *domain.PantryItem) (*domain.PantryItem, bool, error) {
+	if item == nil || (item.Barcode != nil && strings.TrimSpace(*item.Barcode) == "") {
+		return nil, false, domain.ErrInvalidBarcode
+	}
+	if item.ID == "" { item.ID = "pantry_" + uuid.NewString() }
+	now := time.Now().UTC()
+	if item.CreatedAt.IsZero() { item.CreatedAt = now }
+	item.UpdatedAt = now
+	if !item.UnitCostProvided && item.UnitCost <= 0 && item.Cost > 0 && item.Quantity > 0 {
+		item.UnitCost = item.Cost / item.Quantity
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil { return nil, false, err }
+	defer func() { _ = tx.Rollback() }()
+
+	identity := pantryIntakeIdentity(item)
+	var existingID string
+	err = tx.QueryRowContext(ctx, `SELECT pantry_item_id FROM pantry_intake_keys WHERE identity_key = ?`, identity).Scan(&existingID)
+	if err == nil {
+		existing, getErr := scanPantryItem(tx.QueryRowContext(ctx, `
+			SELECT id, name, category, quantity, unit, min_threshold, expiration_date, location,
+			       barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+			FROM pantry_items WHERE id = ?
+		`, existingID))
+		if getErr != nil { return nil, false, getErr }
+		if existing.Unit != item.Unit { return nil, false, domain.ErrPantryCodeUnitConflict }
+		newQuantity := existing.Quantity + item.Quantity
+		if math.IsNaN(newQuantity) || math.IsInf(newQuantity, 0) || newQuantity > 1000000 {
+			return nil, false, domain.ErrInvalidQuantity
+		}
+		newCost := existing.Cost + item.Cost
+		if math.IsNaN(newCost) || math.IsInf(newCost, 0) || newCost < 0 {
+			return nil, false, domain.ErrInvalidPantryCost
+		}
+		newUnitCost := existing.UnitCost
+		if newQuantity > 0 && newCost > 0 { newUnitCost = newCost / newQuantity }
+		_, err = tx.ExecContext(ctx, `
+			UPDATE pantry_items SET quantity = ?, cost = ?, unit_cost = ?, updated_at = ? WHERE id = ?
+		`, newQuantity, newCost, newUnitCost, now.Format(time.RFC3339), existing.ID)
+		if err != nil { return nil, false, err }
+		updated, err := scanPantryItem(tx.QueryRowContext(ctx, `
+			SELECT id, name, category, quantity, unit, min_threshold, expiration_date, location,
+			       barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+			FROM pantry_items WHERE id = ?
+		`, existing.ID))
+		if err != nil { return nil, false, err }
+		if err := tx.Commit(); err != nil { return nil, false, err }
+		return updated, false, nil
+	}
+	if err != sql.ErrNoRows { return nil, false, err }
+
+	// A code already associated with another unit must not silently create a second
+	// interpretation of the same physical product identifier.
+	if item.Barcode != nil {
+		prefix := "code:" + strings.ToLower(strings.TrimSpace(*item.Barcode)) + "|"
+		var existingIdentity string
+		err = tx.QueryRowContext(ctx, `
+			SELECT identity_key FROM pantry_intake_keys
+			WHERE substr(identity_key, 1, ?) = ? LIMIT 1
+		`, len(prefix), prefix).Scan(&existingIdentity)
+		if err == nil {
+			parts := strings.SplitN(existingIdentity, "|", 3)
+			if len(parts) > 1 && parts[1] != string(item.Unit) {
+				return nil, false, domain.ErrPantryCodeUnitConflict
+			}
+		} else if err != sql.ErrNoRows {
+			return nil, false, err
+		}
+	}
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO pantry_items (
+			id, name, category, quantity, unit, min_threshold, expiration_date,
+			location, barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, item.ID, item.Name, string(item.Category), item.Quantity, string(item.Unit),
+		item.MinThreshold, item.ExpirationDate, string(item.Location), item.Barcode,
+		item.Cost, item.UnitCost, item.SourceRecipeID, item.CreatedAt.Format(time.RFC3339),
+		item.UpdatedAt.Format(time.RFC3339))
+	if err != nil { return nil, false, err }
+	if _, err = tx.ExecContext(ctx, `
+		INSERT INTO pantry_intake_keys (identity_key, pantry_item_id) VALUES (?, ?)
+	`, identity, item.ID); err != nil {
+		return nil, false, err
+	}
+	created, err := scanPantryItem(tx.QueryRowContext(ctx, `
+		SELECT id, name, category, quantity, unit, min_threshold, expiration_date, location,
+		       barcode, cost, unit_cost, source_recipe_id, created_at, updated_at
+		FROM pantry_items WHERE id = ?
+	`, item.ID))
+	if err != nil { return nil, false, err }
+	if err := tx.Commit(); err != nil { return nil, false, err }
+	return created, true, nil
+}
+
 // --- PANTRY ITEMS ---
 
 func (r *PantryRepository) CreatePantryItem(ctx context.Context, item *domain.PantryItem) error {
