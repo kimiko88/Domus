@@ -17,6 +17,8 @@ import {
   Tablet
 } from '@lucide/vue'
 import { apiClient } from '../api/client'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 
 const { t, locale } = useI18n()
 
@@ -77,6 +79,8 @@ const defaultDashboards: DashboardProfile[] = [
 ]
 
 const dashboards = ref<DashboardProfile[]>([])
+const dashboardJsonInput = ref<HTMLInputElement | null>(null)
+const dashboardJsonBusy = ref(false)
 const currentDashboardId = ref('')
 const isDashboardEditorOpen = ref(false)
 const isCreatingDashboard = ref(false)
@@ -89,6 +93,43 @@ const newWidgetTitle = ref('')
 const newWidgetEntity = ref('')
 const customWidgets = ref<DashboardWidget[]>([])
 const availableEntities = ref<any[]>([])
+function exportDashboardsJson() {
+  downloadJsonFile('domus-dashboards-export.json', {
+    schema: 'domus.dashboards.v1',
+    exported_at: new Date().toISOString(),
+    dashboards: dashboards.value
+  })
+}
+
+async function importDashboardsJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  dashboardJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { dashboards?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.dashboards
+    const result = await importJsonRecords<DashboardProfile>(records, {
+      existing: dashboards.value,
+      identity: record => String(record.title ?? '').trim().toLowerCase(),
+      create: record => apiClient.post('/api/v1/dashboards', record),
+      update: (id, record) => apiClient.put(`/api/v1/dashboards/${encodeURIComponent(id)}`, record)
+    })
+    const refreshed = await apiClient.get<DashboardProfile[]>('/api/v1/dashboards')
+    if (Array.isArray(refreshed)) dashboards.value = refreshed
+    if (!dashboards.value.some(profile => profile.id === currentDashboardId.value)) {
+      currentDashboardId.value = dashboards.value[0]?.id ?? ''
+    }
+    switchDashboardProfile()
+    window.alert(`Dashboard: ${result.created} creati, ${result.updated} aggiornati, ${result.skipped} duplicati ignorati, ${result.failed.length} errori.`)
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'File JSON non valido.')
+  } finally {
+    dashboardJsonBusy.value = false
+    input.value = ''
+  }
+}
+
 function getWidgetEntityState(entityKey?: string) {
   if (!entityKey) return 'Seleziona un’entità'
   const entity = availableEntities.value.find(item => item.id === entityKey || item.entity_key === entityKey)
@@ -461,6 +502,9 @@ onUnmounted(() => {
       </div>
 
       <div class="dash-actions">
+        <input ref="dashboardJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa dashboard JSON" @change="importDashboardsJson" />
+        <button type="button" class="btn-action-outline" :disabled="dashboardJsonBusy" @click="exportDashboardsJson">Esporta JSON</button>
+        <button type="button" class="btn-action-outline" :disabled="dashboardJsonBusy" @click="dashboardJsonInput?.click()">Importa JSON</button>
         <!-- Profile Selector -->
         <select
           id="profile-select"
