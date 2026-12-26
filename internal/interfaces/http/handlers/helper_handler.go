@@ -100,6 +100,7 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 // Import accepts a bounded JSON batch, skips helpers already present by domain/name,
 // and reuses the normal Create validation and persistence path for every row.
 func (h *HelperHandler) Import(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var req struct {
 		Helpers []CreateHelperRequest `json:"helpers"`
 	}
