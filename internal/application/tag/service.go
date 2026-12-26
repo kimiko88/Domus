@@ -186,6 +186,15 @@ func (s *Service) DeleteTag(ctx context.Context, id string) error {
 	return tag.ErrTagNotFound
 }
 
+func (s *Service) GetTag(ctx context.Context, id string) (*tag.Tag, error) {
+	tags, err := s.repo.ListTags(ctx)
+	if err != nil { return nil, err }
+	for _, candidate := range tags {
+		if candidate.ID == id || candidate.TagID == id { return candidate, nil }
+	}
+	return nil, tag.ErrTagNotFound
+}
+
 func (s *Service) ListTags(ctx context.Context) ([]*tag.Tag, error) {
 	return s.repo.ListTags(ctx)
 }
