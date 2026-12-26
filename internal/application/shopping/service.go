@@ -3,6 +3,7 @@ package shopping
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,6 +118,30 @@ func (s *Service) AddItemWithStore(ctx context.Context, name, quantity string, c
 	}
 
 	s.publish(ctx, "shopping.item_added", it)
+	return it, nil
+}
+
+// UpdateItem changes the editable fields of a shopping-list record while preserving completion metadata.
+func (s *Service) UpdateItem(ctx context.Context, id, name, quantity string, category domainShop.Category, supermarket string) (*domainShop.Item, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 200 {
+		return nil, fmt.Errorf("shopping: item name is required and must be at most 200 characters")
+	}
+	it, err := s.repo.GetItem(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if category == "" {
+		category = it.Category
+	}
+	it.Name = name
+	it.Quantity = strings.TrimSpace(quantity)
+	it.Category = category
+	it.Supermarket = strings.TrimSpace(supermarket)
+	if err := s.repo.SaveItem(ctx, it); err != nil {
+		return nil, err
+	}
+	s.publish(ctx, "shopping.item_updated", it)
 	return it, nil
 }
 
