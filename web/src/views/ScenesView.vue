@@ -8,6 +8,8 @@ import SceneCard from '../components/cards/SceneCard.vue'
 import SceneEditorModal from '../components/modals/SceneEditorModal.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import { Clapperboard, Plus } from '@lucide/vue'
+import { downloadJsonFile } from '../utils/jsonExport'
+import { importJsonRecords } from '../utils/jsonBulkImport'
 
 const { t } = useI18n()
 const scenesStore = useScenesStore()
@@ -15,6 +17,40 @@ const notificationsStore = useNotificationsStore()
 
 const isEditorOpen = ref(false)
 const editingScene = ref<Scene | null>(null)
+const sceneJsonInput = ref<HTMLInputElement | null>(null)
+const sceneJsonBusy = ref(false)
+
+function exportScenesJson() {
+  downloadJsonFile('domus-scenes-export.json', {
+    schema: 'domus.scenes.v1',
+    exported_at: new Date().toISOString(),
+    scenes: scenesStore.scenes
+  })
+}
+
+async function importScenesJson(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  sceneJsonBusy.value = true
+  try {
+    const parsed = JSON.parse(await file.text()) as { scenes?: unknown[] } | unknown[]
+    const records = Array.isArray(parsed) ? parsed : parsed.scenes
+    const result = await importJsonRecords<Scene>(records, {
+      existing: scenesStore.scenes,
+      identity: record => String(record.name ?? '').trim().toLowerCase(),
+      create: record => scenesStore.createScene(record),
+      update: (id, record) => scenesStore.updateScene(id, record)
+    })
+    await loadScenes()
+    notificationsStore.success('Importazione JSON', `${result.created} create, ${result.updated} aggiornate, ${result.skipped} duplicate ignorate, ${result.failed.length} errori.`)
+  } catch (error) {
+    notificationsStore.error('Importazione JSON', error instanceof Error ? error.message : 'File non valido.')
+  } finally {
+    sceneJsonBusy.value = false
+    input.value = ''
+  }
+}
 
 async function loadScenes() {
   try {
@@ -75,6 +111,9 @@ async function handleSaveScene(data: Partial<Scene>) {
       </div>
 
       <div class="header-actions">
+        <input ref="sceneJsonInput" type="file" accept="application/json,.json" class="sr-only" aria-label="Importa scene JSON" @change="importScenesJson" />
+        <BaseButton variant="secondary" :disabled="sceneJsonBusy" @click="exportScenesJson">Esporta JSON</BaseButton>
+        <BaseButton variant="secondary" :disabled="sceneJsonBusy" @click="sceneJsonInput?.click()">Importa JSON</BaseButton>
         <BaseButton variant="primary" class="btn-new-scene" @click="openNewModal">
           <Plus :size="16" />
           <span>{{ t('scenes.newScene') }}</span>
