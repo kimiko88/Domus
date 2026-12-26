@@ -50,6 +50,29 @@ const feedback = ref('')
 const feedbackError = ref(false)
 let currentSubscription: PushSubscription | null = null
 
+interface PushDiagnostics {
+  checkedAt: string
+  origin: string
+  secureContext: boolean
+  permission: string
+  serviceWorkerSupported: boolean
+  pushSupported: boolean
+  registrations: Array<{ scope: string; active: boolean; state: string; scriptURL: string }>
+  subscriptionPresent: boolean
+  endpointProvider: string
+  pushWorkerFetchable: boolean
+  pushHandlerPresent: boolean
+  showNotificationPresent: boolean
+  workerImportsPushHandler: boolean
+  backendEnabled: boolean
+  backendSubscriptionCount: number
+  backendProviders: Array<{ provider_host: string; locale: string; updated_at: string }>
+  errors: string[]
+}
+const diagnostics = ref<PushDiagnostics | null>(null)
+const isDiagnosing = ref(false)
+const testResult = ref('')
+
 const isSupported = computed(() =>
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
@@ -171,6 +194,101 @@ async function enablePush() {
   }
 }
 
+async function runDiagnostics() {
+  isDiagnosing.value = true
+  const errors: string[] = []
+  const registrations: PushDiagnostics['registrations'] = []
+  // Keep the list outside the try block because it is also used to inspect
+  // the active worker after the registration snapshot has been collected.
+  let currentRegistrations: ServiceWorkerRegistration[] = []
+  let subscriptionPresent = false
+  let endpointProvider = ''
+  let pushWorkerFetchable = false
+  let pushHandlerPresent = false
+  let showNotificationPresent = false
+  let workerImportsPushHandler = false
+  try {
+    if ('serviceWorker' in navigator) {
+      currentRegistrations = await navigator.serviceWorker.getRegistrations()
+      for (const registration of currentRegistrations) {
+        registrations.push({
+          scope: registration.scope,
+          active: Boolean(registration.active),
+          state: registration.active?.state || 'missing',
+          scriptURL: registration.active?.scriptURL || ''
+        })
+        if (location.href.startsWith(registration.scope)) {
+          const subscription = await registration.pushManager.getSubscription()
+          if (subscription) {
+            subscriptionPresent = true
+            try { endpointProvider = new URL(subscription.endpoint).hostname } catch { endpointProvider = 'endpoint non valido' }
+          }
+        }
+      }
+    }
+    const pushWorkerResponse = await fetch('/push-worker.js', { cache: 'no-store' })
+    if (pushWorkerResponse.ok) {
+      pushWorkerFetchable = true
+      const pushWorkerSource = await pushWorkerResponse.text()
+      pushHandlerPresent = pushWorkerSource.includes("addEventListener('push'")
+      showNotificationPresent = pushWorkerSource.includes('showNotification')
+    } else {
+      errors.push('push-worker.js non raggiungibile: HTTP ' + pushWorkerResponse.status)
+    }
+    for (const registration of currentRegistrations) {
+      if (!registration.active?.scriptURL || !location.href.startsWith(registration.scope)) continue
+      try {
+        const activeWorkerResponse = await fetch(registration.active.scriptURL, { cache: 'no-store' })
+        if (activeWorkerResponse.ok) {
+          const activeWorkerSource = await activeWorkerResponse.text()
+          workerImportsPushHandler = activeWorkerSource.includes('push-worker.js')
+        }
+      } catch {
+        // Cross-origin or opaque worker scripts cannot be inspected by the page.
+      }
+    }
+  } catch (error) {
+    errors.push('Lettura locale Service Worker/Push: ' + (error instanceof Error ? error.message : String(error)))
+  }
+
+  let backendEnabled = false
+  let backendSubscriptionCount = 0
+  let backendProviders: PushDiagnostics['backendProviders'] = []
+  try {
+    const server = await apiClient.get<{
+      enabled: boolean
+      subscription_count: number
+      providers: PushDiagnostics['backendProviders']
+    }>('/api/v1/notifications/push/diagnostics')
+    backendEnabled = Boolean(server.enabled)
+    backendSubscriptionCount = Number(server.subscription_count || 0)
+    backendProviders = Array.isArray(server.providers) ? server.providers : []
+  } catch (error) {
+    errors.push('Lettura diagnostica server: ' + (error instanceof Error ? error.message : String(error)))
+  }
+
+  diagnostics.value = {
+    checkedAt: new Date().toLocaleString(),
+    origin: location.origin,
+    secureContext: window.isSecureContext,
+    permission: 'Notification' in window ? Notification.permission : 'non supportato',
+    serviceWorkerSupported: 'serviceWorker' in navigator,
+    pushSupported: 'PushManager' in window,
+    registrations,
+    subscriptionPresent,
+    endpointProvider,
+    pushWorkerFetchable,
+    pushHandlerPresent,
+    showNotificationPresent,
+    workerImportsPushHandler,
+    backendEnabled,
+    backendSubscriptionCount,
+    backendProviders,
+    errors
+  }
+  isDiagnosing.value = false
+}
+
 async function loadPreferencesOnly() {
   const saved = await apiClient.get<WebPushPreferences>('/api/v1/notifications/push/preferences')
   Object.assign(preferences, defaults, saved || {})
@@ -211,10 +329,15 @@ async function savePreferences() {
 
 async function sendTest() {
   isTesting.value = true
+  testResult.value = ''
   try {
-    await apiClient.post('/api/v1/notifications/push/test', {})
+    const result = await apiClient.post<{ sent: number }>('/api/v1/notifications/push/test', {})
+    testResult.value = `Provider Push: ${result.sent} invio/i accettato/i. Non equivale alla conferma di visualizzazione sul tablet.`
     setFeedback(t('settings.webPush.testSent'))
+    await runDiagnostics()
   } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    testResult.value = 'Invio non riuscito: ' + detail
     console.error('Web Push test failed:', error)
     setFeedback(t('settings.webPush.testFailed'), true)
   } finally {
@@ -264,6 +387,42 @@ onMounted(loadSettings)
         <span v-if="isSupported" class="permission-state">
           {{ t('settings.webPush.permission') }}: {{ t('settings.webPush.permissionStates.' + permission) }}
         </span>
+      </div>
+
+      <div class="push-diagnostics">
+        <div class="push-section-heading">Diagnostica notifiche su questo dispositivo</div>
+        <p class="push-diagnostic-hint">Controlla direttamente da Brave lo stato del Service Worker, dei permessi e della Push Subscription, confrontandoli con le registrazioni sul server. Non mostra endpoint o chiavi segrete e non richiede un computer.</p>
+        <button class="push-secondary" type="button" :disabled="isDiagnosing" @click="runDiagnostics">
+          <RefreshCw v-if="isDiagnosing" :size="14" class="spin" />
+          {{ isDiagnosing ? 'Controllo in corso…' : 'Esegui diagnostica' }}
+        </button>
+        <div v-if="diagnostics" class="push-diagnostic-results" aria-live="polite">
+          <div><strong>Origine:</strong> {{ diagnostics.origin }}</div>
+          <div><strong>Contesto HTTPS sicuro:</strong> {{ diagnostics.secureContext ? 'Sì' : 'No' }}</div>
+          <div><strong>Permesso notifiche:</strong> {{ diagnostics.permission }}</div>
+          <div><strong>Service Worker API:</strong> {{ diagnostics.serviceWorkerSupported ? 'supportata' : 'non supportata' }}</div>
+          <div><strong>Push API:</strong> {{ diagnostics.pushSupported ? 'supportata' : 'non supportata' }}</div>
+          <div><strong>Worker registrati:</strong> {{ diagnostics.registrations.length }}</div>
+          <div v-for="worker in diagnostics.registrations" :key="worker.scope" class="push-diagnostic-worker">
+            <strong>Worker:</strong> {{ worker.state }} · {{ worker.active ? 'attivo' : 'non attivo' }}<br />
+            <span>{{ worker.scope }}</span><br />
+            <span>{{ worker.scriptURL }}</span>
+          </div>
+          <div><strong>Subscription locale:</strong> {{ diagnostics.subscriptionPresent ? 'presente' : 'assente' }}</div>
+          <div><strong>push-worker.js raggiungibile:</strong> {{ diagnostics.pushWorkerFetchable ? 'Sì' : 'No' }}</div>
+          <div><strong>Gestore evento push:</strong> {{ diagnostics.pushHandlerPresent ? 'presente' : 'non trovato' }}</div>
+          <div><strong>showNotification:</strong> {{ diagnostics.showNotificationPresent ? 'presente' : 'non trovato' }}</div>
+          <div><strong>Worker attivo importa push-worker.js:</strong> {{ diagnostics.workerImportsPushHandler ? 'Sì' : 'Non rilevato' }}</div>
+          <div v-if="diagnostics.endpointProvider"><strong>Provider browser:</strong> {{ diagnostics.endpointProvider }}</div>
+          <div><strong>VAPID server:</strong> {{ diagnostics.backendEnabled ? 'configurato' : 'non configurato' }}</div>
+          <div><strong>Subscription registrate sul server:</strong> {{ diagnostics.backendSubscriptionCount }}</div>
+          <div v-for="(provider, index) in diagnostics.backendProviders" :key="index">
+            <strong>Provider server:</strong> {{ provider.provider_host }} · {{ provider.locale }} · {{ provider.updated_at }}
+          </div>
+          <div v-for="(error, index) in diagnostics.errors" :key="index" class="push-diagnostic-error">{{ error }}</div>
+          <small>Ultimo controllo: {{ diagnostics.checkedAt }}</small>
+        </div>
+        <p v-if="testResult" class="push-diagnostic-hint" role="status">{{ testResult }}</p>
       </div>
 
       <div class="push-preferences" :class="{ 'is-disabled': !isSubscribed }">
@@ -328,6 +487,12 @@ onMounted(loadSettings)
 .push-secondary { color: var(--text-main); background: var(--bg-surface-hover); border: 1px solid var(--border-card); }
 .push-primary:disabled, .push-secondary:disabled { opacity: .5; cursor: not-allowed; }
 .permission-state { color: var(--text-muted); font-size: 11px; }
+.push-diagnostics { border-top: 1px solid var(--border-card); border-bottom: 1px solid var(--border-card); padding: 12px 0; margin: 12px 0; }
+.push-diagnostic-hint { color: var(--text-muted); font-size: 11px; line-height: 1.5; margin: 6px 0 10px; }
+.push-diagnostic-results { display: grid; gap: 6px; margin-top: 10px; padding: 10px; border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font-size: 11px; overflow-wrap: anywhere; }
+.push-diagnostic-worker { padding: 7px; border: 1px solid var(--border-card); border-radius: var(--radius-sm); }
+.push-diagnostic-error { color: var(--color-danger); }
+.push-diagnostic-results small { color: var(--text-muted); }
 .push-preferences { border-top: 1px solid var(--border-card); padding-top: 14px; }
 .push-preferences.is-disabled { opacity: .55; }
 .push-section-heading { margin: 12px 0 8px; color: var(--text-main); font-size: 13px; font-weight: 750; }

@@ -1466,6 +1466,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 							pRouter.Post("/subscriptions", webPushH.RegisterSubscription)
 							pRouter.Delete("/subscriptions", webPushH.DeleteSubscription)
 							pRouter.Get("/preferences", webPushH.GetPreferences)
+							pRouter.Get("/diagnostics", webPushH.Diagnostics)
 							pRouter.Put("/preferences", webPushH.SavePreferences)
 							pRouter.Post("/test", webPushH.SendTest)
 						}
