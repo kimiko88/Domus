@@ -4,6 +4,7 @@ package finance
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"time"
 )
@@ -101,7 +102,7 @@ func (e *Expense) Validate() error {
 	if e.Title == "" || len(e.Title) > 150 {
 		return ErrInvalidTitle
 	}
-	if e.Amount <= 0 {
+	if e.Amount <= 0 || math.IsNaN(e.Amount) || math.IsInf(e.Amount, 0) {
 		return ErrInvalidAmount
 	}
 	if !isValidCategory(e.Category) {
