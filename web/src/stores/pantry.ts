@@ -419,29 +419,23 @@ export const usePantryStore = defineStore('pantry', () => {
 
 
   async function createRecipesBulk(drafts: Partial<Recipe>[]): Promise<{ created: Recipe[]; failedTitle?: string }> {
-    const created: Recipe[] = []
-    let failedTitle: string | undefined
     loading.value = true
     error.value = null
     try {
-      for (const draft of drafts) {
-        try {
-          const recipe = await apiClient.post<Recipe>('/api/v1/recipes', draft)
-          created.push(recipe)
-        } catch {
-          failedTitle = draft.title || i18n.global.t('pantry.view.recipeImport.unknownRecipe')
-          error.value = i18n.global.t('common.errors.createFailed')
-          break
-        }
-      }
-
-      // Reconcile only the selected page. Never re-read the complete recipe catalogue.
+      const result = await apiClient.post<{
+        created: Recipe[]
+        created_count: number
+        failed: Array<{ title: string; error: string }>
+      }>('/api/v1/recipes/import', { recipes: drafts })
       await refreshRecipePageAfterMutation()
-      return { created, failedTitle }
+      const failedTitle = result.failed?.[0]?.title
+      if (failedTitle) error.value = i18n.global.t('common.errors.createFailed')
+      return { created: result.created || [], failedTitle }
     } finally {
       loading.value = false
     }
   }
+
 
   async function updateRecipe(id: string, recipe: Partial<Recipe>): Promise<Recipe> {
     try {
@@ -559,6 +553,34 @@ export const usePantryStore = defineStore('pantry', () => {
       mealPlans.value = mealPlans.value.filter((m) => m.id !== id)
     } catch (err: any) {
       error.value = i18n.global.t('common.errors.deleteFailed')
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function createMealPlansBulk(entries: Partial<MealPlan>[]): Promise<{
+    createdCount: number
+    skippedCount: number
+    failedCount: number
+  }> {
+    if (entries.length === 0) return { createdCount: 0, skippedCount: 0, failedCount: 0 }
+    loading.value = true
+    error.value = null
+    try {
+      const result = await apiClient.post<{
+        created_count: number
+        skipped_count: number
+        failed_count: number
+      }>('/api/v1/meals/import', { meals: entries })
+      await fetchMealPlans()
+      return {
+        createdCount: result.created_count || 0,
+        skippedCount: result.skipped_count || 0,
+        failedCount: result.failed_count || 0
+      }
+    } catch (err: any) {
+      error.value = i18n.global.t('common.errors.createFailed')
       throw err
     } finally {
       loading.value = false
@@ -753,6 +775,7 @@ export const usePantryStore = defineStore('pantry', () => {
     deleteRecipesBulk,
     fetchMealPlans,
     createMealPlan,
+    createMealPlansBulk,
     updateMealPlan,
     deleteMealPlan,
     consumeMealPlan,
