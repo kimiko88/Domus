@@ -54,6 +54,26 @@ func (h *ShoppingHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, it)
 }
 
+func (h *ShoppingHandler) Import(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Items []appShop.ImportItem `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	result, err := h.svc.ImportItems(r.Context(), req.Items)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created_count": result.Created,
+		"updated_count": result.Updated,
+		"items": result.Items,
+	})
+}
+
 func (h *ShoppingHandler) Update(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var req struct {
