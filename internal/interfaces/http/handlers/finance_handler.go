@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -233,7 +234,9 @@ func (h *FinanceHandler) SetBudget(w http.ResponseWriter, r *http.Request) {
 // ListBudgets returns the list of budgets for a given month.
 func (h *FinanceHandler) ListBudgets(w http.ResponseWriter, r *http.Request) {
 	monthYear := r.URL.Query().Get("month_year")
-	budgets, err := h.svc.ListBudgets(r.Context(), monthYear)
+	var budgets []*domainFinance.BudgetTarget
+	var err error
+	if monthYear == "all" { budgets, err = h.svc.ListAllBudgets(r.Context()) } else { budgets, err = h.svc.ListBudgets(r.Context(), monthYear) }
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
@@ -242,6 +245,20 @@ func (h *FinanceHandler) ListBudgets(w http.ResponseWriter, r *http.Request) {
 		budgets = []*domainFinance.BudgetTarget{}
 	}
 	writeJSON(w, http.StatusOK, budgets)
+}
+
+// DeleteBudget removes a saved budget target.
+func (h *FinanceHandler) DeleteBudget(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := h.svc.DeleteBudget(r.Context(), id); err != nil {
+		if errors.Is(err, domainFinance.ErrBudgetNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "budget target not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // GetInsights returns automated smart savings tips.
