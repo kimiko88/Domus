@@ -15,6 +15,8 @@ var (
 	ErrInvalidThreshold    = errors.New("pantry: threshold cannot be negative")
 	ErrInvalidPantryCost   = errors.New("pantry: acquisition and unit costs must be finite and nonnegative")
 	ErrItemNotFound        = errors.New("pantry: item not found")
+	ErrInvalidBarcode      = errors.New("pantry: barcode or scan identifier is invalid")
+	ErrPantryCodeUnitConflict = errors.New("pantry: scanned identifier is already registered with a different measurement unit")
 	ErrInvalidRecipeTitle  = errors.New("pantry: recipe title cannot be empty")
 	ErrDuplicateRecipeTitle = errors.New("pantry: recipe title already exists")
 	ErrInvalidPortions     = errors.New("pantry: portions base must be strictly positive (>= 1)")
