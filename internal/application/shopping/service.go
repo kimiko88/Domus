@@ -39,6 +39,14 @@ func NewMemoryRepository() *MemoryRepository {
 func (m *MemoryRepository) SaveItem(ctx context.Context, item *domainShop.Item) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !item.Completed {
+		for id, existing := range m.items {
+			if id == item.ID || existing.Completed { continue }
+			if domainShop.ItemIdentity(existing) == domainShop.ItemIdentity(item) {
+				return domainShop.ErrDuplicateItem
+			}
+		}
+	}
 	m.items[item.ID] = item
 	return nil
 }
@@ -181,6 +189,15 @@ func (s *Service) UpdateItem(ctx context.Context, id, name, quantity string, cat
 	it.Quantity = strings.TrimSpace(quantity)
 	it.Category = category
 	it.Supermarket = strings.TrimSpace(supermarket)
+	if !it.Completed {
+		items, listErr := s.repo.ListItems(ctx)
+		if listErr != nil { return nil, listErr }
+		for _, other := range items {
+			if other.ID != it.ID && !other.Completed && domainShop.ItemIdentity(other) == domainShop.ItemIdentity(it) {
+				return nil, domainShop.ErrDuplicateItem
+			}
+		}
+	}
 	if err := s.repo.SaveItem(ctx, it); err != nil {
 		return nil, err
 	}
