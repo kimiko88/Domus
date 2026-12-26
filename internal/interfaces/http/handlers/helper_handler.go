@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"strconv"
 
 	appHelper "github.com/domus-hub/domus/internal/application/helper"
@@ -92,6 +95,65 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusCreated, newHelper)
+}
+
+// Import accepts a bounded JSON batch, skips helpers already present by domain/name,
+// and reuses the normal Create validation and persistence path for every row.
+func (h *HelperHandler) Import(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Helpers []CreateHelperRequest `json:"helpers"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if len(req.Helpers) == 0 || len(req.Helpers) > 100 {
+		writeError(w, http.StatusBadRequest, "INVALID_BATCH_SIZE", "helpers must contain between 1 and 100 records")
+		return
+	}
+	type failure struct { Index int `json:"index"`; Error string `json:"error"` }
+	created := make([]*domainHelper.Helper, 0)
+	failed := make([]failure, 0)
+	skipped := 0
+	existing, err := h.svc.List(r.Context(), "")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	known := make(map[string]struct{}, len(existing)+len(req.Helpers))
+	identity := func(domain, name string) string {
+		return strings.ToLower(strings.TrimSpace(domain)) + "|" + strings.ToLower(strings.TrimSpace(name))
+	}
+	for _, item := range existing { known[identity(item.Domain, item.Name)] = struct{}{} }
+	for index, item := range req.Helpers {
+		key := identity(item.Domain, item.Name)
+		if _, duplicate := known[key]; duplicate { skipped++; continue }
+		payload, marshalErr := json.Marshal(item)
+		if marshalErr != nil {
+			failed = append(failed, failure{Index:index, Error:marshalErr.Error()})
+			continue
+		}
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/helpers", bytes.NewReader(payload)).WithContext(r.Context())
+		h.Create(recorder, request)
+		if recorder.Code != http.StatusCreated {
+			failed = append(failed, failure{Index:index, Error:strings.TrimSpace(recorder.Body.String())})
+			continue
+		}
+		var saved domainHelper.Helper
+		if decodeErr := json.Unmarshal(recorder.Body.Bytes(), &saved); decodeErr != nil {
+			failed = append(failed, failure{Index:index, Error:decodeErr.Error()})
+			continue
+		}
+		known[key] = struct{}{}
+		created = append(created, &saved)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created":created, "created_count":len(created),
+		"skipped_count":skipped, "failed":failed, "failed_count":len(failed),
+	})
 }
 
 // Get handles GET /api/v1/helpers/{id}.
