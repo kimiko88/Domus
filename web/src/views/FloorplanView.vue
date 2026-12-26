@@ -160,7 +160,6 @@ async function importFloorplansJson(event: Event) {
     if (!Array.isArray(parsed.floors) || parsed.floors.length === 0 || parsed.floors.length > 50) {
       throw new Error('Il JSON deve contenere da 1 a 50 piani.')
     }
-    const idMap = new Map<string, string>()
     let created = 0
     let updated = 0
     let markersSaved = 0
@@ -180,7 +179,6 @@ async function importFloorplansJson(event: Event) {
           : await floorStore.createFloor(payload)
         if (existing) updated += 1
         else created += 1
-        idMap.set(record.id, saved.id)
         for (const marker of record.markers ?? []) {
           try {
             await floorStore.saveMarker(saved.id, {
