@@ -9,7 +9,7 @@ Domus provides JSON backup/import in the management views for the principal user
 | Areas | Areas and hierarchy references |
 | Automations and scenes | Definitions, triggers, conditions and actions |
 | Helpers | Re-creatable helper configuration (not runtime internals) |
-| Zones | Zones and tracked-person configuration (not live coordinates) |
+| Zones | Zones, tracked-person configuration (not live coordinates) and vacation simulation actions |
 | Devices | Manually discovered device records only |
 | Templates | Template entity definitions |
 | Floorplans | Floors, entity markers and browser-local room layouts |
