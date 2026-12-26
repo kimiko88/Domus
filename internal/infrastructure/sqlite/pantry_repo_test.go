@@ -296,3 +296,50 @@ func TestRecipeRepositoryRejectsDuplicateTitles(t *testing.T) {
 		t.Fatalf("expected ErrDuplicateRecipeTitle on update, got %v", err)
 	}
 }
+
+func TestPantryStockIntakeMergesSameLotAndRejectsUnitMismatch(t *testing.T) {
+	repo := setupPantryTestDB(t)
+	ctx := context.Background()
+	barcode := "EAN-12345"
+	expiry := "2027-02-01"
+
+	first := &domain.PantryItem{
+		Name: "Caffe", Category: domain.CategoryPantry, Quantity: 2,
+		Unit: domain.UnitPiece, Location: domain.LocationPantry,
+		Barcode: &barcode, ExpirationDate: &expiry, Cost: 2.00,
+	}
+	created, wasCreated, err := repo.IntakePantryItem(ctx, first)
+	if err != nil { t.Fatalf("first intake failed: %v", err) }
+	if !wasCreated || created.Quantity != 2 { t.Fatalf("expected new lot with quantity 2, got created=%v quantity=%v", wasCreated, created.Quantity) }
+
+	second := &domain.PantryItem{
+		Name: "Caffè", Category: domain.CategoryPantry, Quantity: 3,
+		Unit: domain.UnitPiece, Location: domain.LocationPantry,
+		Barcode: &barcode, ExpirationDate: &expiry, Cost: 3.00,
+	}
+	merged, wasCreated, err := repo.IntakePantryItem(ctx, second)
+	if err != nil { t.Fatalf("second intake failed: %v", err) }
+	if wasCreated { t.Fatal("same lot must be merged, not inserted as a duplicate") }
+	if merged.ID != created.ID || merged.Quantity != 5 { t.Fatalf("expected original record at quantity 5, got id=%q quantity=%v", merged.ID, merged.Quantity) }
+	if math.Abs(merged.Cost-5.0) > 1e-9 { t.Fatalf("expected acquisition cost to sum to 5, got %v", merged.Cost) }
+
+	differentLot := &domain.PantryItem{
+		Name: "Caffe", Category: domain.CategoryPantry, Quantity: 1,
+		Unit: domain.UnitPiece, Location: domain.LocationPantry,
+		Barcode: &barcode, ExpirationDate: ptrString("2027-04-01"),
+	}
+	other, wasCreated, err := repo.IntakePantryItem(ctx, differentLot)
+	if err != nil { t.Fatalf("separate lot intake failed: %v", err) }
+	if !wasCreated || other.ID == created.ID { t.Fatal("different expiry must remain a separate lot") }
+
+	wrongUnit := &domain.PantryItem{
+		Name: "Caffe", Category: domain.CategoryPantry, Quantity: 250,
+		Unit: domain.UnitGram, Location: domain.LocationPantry,
+		Barcode: &barcode, ExpirationDate: ptrString("2027-05-01"),
+	}
+	if _, _, err := repo.IntakePantryItem(ctx, wrongUnit); err != domain.ErrPantryCodeUnitConflict {
+		t.Fatalf("expected unit conflict for a code used with multiple lots, got %v", err)
+	}
+}
+
+func ptrString(value string) *string { return &value }
