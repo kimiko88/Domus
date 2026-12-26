@@ -44,6 +44,7 @@ func (h *PantryHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/recipes", func(rr chi.Router) {
 		rr.Get("/", h.ListRecipes)
 		rr.Post("/", h.CreateRecipe)
+		rr.Post("/import", h.ImportRecipes)
 		rr.Get("/cookable", h.FindCookableRecipes)
 		rr.Get("/{id}", h.GetRecipe)
 		rr.Put("/{id}", h.UpdateRecipe)
@@ -54,6 +55,7 @@ func (h *PantryHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/meals", func(mr chi.Router) {
 		mr.Get("/", h.ListMealPlans)
 		mr.Post("/", h.CreateMealPlan)
+		mr.Post("/import", h.ImportMealPlans)
 		mr.Get("/suggestions", h.SuggestMeals)
 		mr.Get("/{id}", h.GetMealPlan)
 		mr.Put("/{id}", h.UpdateMealPlan)
@@ -394,6 +396,28 @@ func (h *PantryHandler) CreateRecipe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, recipe)
 }
 
+// ImportRecipes accepts one JSON batch and returns created rows and per-row failures.
+func (h *PantryHandler) ImportRecipes(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Recipes []appPantry.CreateRecipeRequest `json:"recipes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	result, err := h.svc.ImportRecipes(r.Context(), req.Recipes)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created": result.Created,
+		"created_count": len(result.Created),
+		"failed": result.Failed,
+		"failed_count": len(result.Failed),
+	})
+}
+
 func (h *PantryHandler) GetRecipe(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	recipe, err := h.svc.GetRecipe(r.Context(), id)
@@ -533,6 +557,29 @@ func (h *PantryHandler) CreateMealPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, plan)
+}
+
+// ImportMealPlans accepts one JSON batch and avoids duplicate date/meal-type slots.
+func (h *PantryHandler) ImportMealPlans(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Meals []appPantry.CreateMealPlanRequest `json:"meals"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request body")
+		return
+	}
+	result, err := h.svc.ImportMealPlans(r.Context(), req.Meals)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created": result.Created,
+		"created_count": len(result.Created),
+		"skipped_count": result.Skipped,
+		"failed": result.Failed,
+		"failed_count": len(result.Failed),
+	})
 }
 
 func (h *PantryHandler) GetMealPlan(w http.ResponseWriter, r *http.Request) {
