@@ -488,12 +488,14 @@ func (r *FinanceRepository) GetBudget(ctx context.Context, category, monthYear s
 
 // ListBudgets returns all defined budget limits for a given month.
 func (r *FinanceRepository) ListBudgets(ctx context.Context, monthYear string) ([]*finance.BudgetTarget, error) {
-	query := `
-		SELECT id, category, monthly_limit, month_year, created_at, updated_at
-		FROM budget_targets
-		WHERE month_year = ? OR month_year = 'global'
-	`
-	rows, err := r.db.QueryContext(ctx, query, monthYear)
+	query := `SELECT id, category, monthly_limit, month_year, created_at, updated_at FROM budget_targets`
+	args := []any{}
+	if monthYear != "all" {
+		query += ` WHERE month_year = ? OR month_year = 'global'`
+		args = append(args, monthYear)
+	}
+	query += ` ORDER BY month_year DESC, category ASC`
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -511,6 +513,16 @@ func (r *FinanceRepository) ListBudgets(ctx context.Context, monthYear string) (
 		result = append(result, &b)
 	}
 	return result, rows.Err()
+}
+
+// DeleteBudget removes a budget target by its stable ID.
+func (r *FinanceRepository) DeleteBudget(ctx context.Context, id string) error {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM budget_targets WHERE id = ?`, id)
+	if err != nil { return err }
+	affected, err := result.RowsAffected()
+	if err != nil { return err }
+	if affected == 0 { return finance.ErrBudgetNotFound }
+	return nil
 }
 
 func scanExpense(s scannable) (*finance.Expense, error) {
