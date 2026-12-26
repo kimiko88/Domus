@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/domus-hub/domus/internal/domain/area"
 	"github.com/domus-hub/domus/internal/domain/device"
 	"github.com/domus-hub/domus/internal/domain/entity"
@@ -299,6 +301,100 @@ func (h *DeviceHandler) canViewDevice(r *http.Request, dev *device.Device) (bool
 		}
 	}
 	return false, nil
+}
+
+// Create registers a manually discovered device. Integration-owned devices must be
+// provisioned by their adapter; this endpoint is intentionally limited to discovery records.
+func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+	var candidate device.Device
+	if err := json.NewDecoder(r.Body).Decode(&candidate); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed device payload")
+		return
+	}
+	if candidate.IntegrationID != "network_discovery" {
+		writeError(w, http.StatusBadRequest, "INVALID_INTEGRATION", "only manually discovered devices can be registered through this endpoint")
+		return
+	}
+	if err := candidate.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if candidate.AreaID != "" && h.areaRepo != nil {
+		if _, err := h.areaRepo.GetByID(r.Context(), candidate.AreaID); err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_AREA", "area does not exist")
+			return
+		}
+	}
+	if h.integrationRepo == nil {
+		writeError(w, http.StatusServiceUnavailable, "INTEGRATION_REGISTRY_UNAVAILABLE", "integration repository is unavailable")
+		return
+	}
+	if _, err := h.integrationRepo.GetByID(r.Context(), candidate.IntegrationID); errors.Is(err, integration.ErrIntegrationNotFound) {
+		now := time.Now().UTC()
+		placeholder := &integration.Integration{
+			ID: candidate.IntegrationID, Type: candidate.IntegrationID,
+			Name: "Network discovery", Enabled: false, Status: "disconnected",
+			CreatedAt: now, UpdatedAt: now,
+		}
+		if createErr := h.integrationRepo.Create(r.Context(), placeholder); createErr != nil {
+			if _, readErr := h.integrationRepo.GetByID(r.Context(), candidate.IntegrationID); readErr != nil {
+				writeError(w, http.StatusInternalServerError, "INTEGRATION_CREATE_FAILED", createErr.Error())
+				return
+			}
+		}
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTEGRATION_LOOKUP_FAILED", err.Error())
+		return
+	}
+	if existing, err := h.repo.GetByExternalID(r.Context(), candidate.IntegrationID, candidate.ExternalID); err == nil {
+		writeJSON(w, http.StatusOK, existing)
+		return
+	} else if !errors.Is(err, device.ErrDeviceNotFound) {
+		writeError(w, http.StatusInternalServerError, "DEVICE_LOOKUP_FAILED", err.Error())
+		return
+	}
+	candidate.ID = uuid.NewString()
+	now := time.Now().UTC()
+	candidate.CreatedAt = now
+	candidate.UpdatedAt = now
+	if err := h.repo.Create(r.Context(), &candidate); err != nil {
+		writeError(w, http.StatusInternalServerError, "DEVICE_CREATE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, &candidate)
+}
+
+// Delete removes only a manually discovered registry record. Adapter-managed
+// devices must be removed from their owning integration to prevent immediate recreation.
+func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if id == "" || len(id) > 256 {
+		writeError(w, http.StatusBadRequest, "INVALID_DEVICE_ID", "invalid device ID")
+		return
+	}
+	current, err := h.repo.GetByID(r.Context(), id)
+	if errors.Is(err, device.ErrDeviceNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "device not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DEVICE_LOOKUP_FAILED", err.Error())
+		return
+	}
+	if current.IntegrationID != "network_discovery" {
+		writeError(w, http.StatusConflict, "INTEGRATION_OWNED_DEVICE", "remove this device from its owning integration")
+		return
+	}
+	if err := h.repo.Delete(r.Context(), id); err != nil {
+		if errors.Is(err, device.ErrDeviceNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "device not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "DEVICE_DELETE_FAILED", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // List returns devices matching query parameters.
