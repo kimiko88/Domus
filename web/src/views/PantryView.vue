@@ -517,35 +517,55 @@ async function exportCurrentTabJson() {
       downloadJsonFile('domus-recipe-import.json', {
         format: 'domus.recipe-import',
         version: 1,
-        recipes: (recipes || []).map(recipe => ({
-          title: recipe.title,
-          description: recipe.description,
-          category: recipe.category,
-          portions_base: recipe.portions_base,
-          prep_time_minutes: recipe.prep_time_minutes,
-          cook_time_minutes: recipe.cook_time_minutes,
-          instructions: recipe.instructions,
-          appliances: recipe.appliances,
-          equipment: recipe.equipment,
-          allergens: recipe.allergens,
-          nutrition: recipe.nutrition,
-          storage: recipe.storage,
-          tags: recipe.tags,
-          prep_ahead: recipe.prep_ahead,
-          personal_notes: recipe.personal_notes,
-          family_rating: recipe.family_rating,
-          ingredients: recipe.ingredients.map(ingredient => ({
-            name: ingredient.name,
-            quantity: ingredient.quantity,
-            unit: ingredient.unit,
-            is_optional: Boolean(ingredient.is_optional),
-            allergens: ingredient.allergens,
-            substitutions: ingredient.substitutions
-          }))
-        }))
+        recipes: (recipes || []).map(recipe => {
+          let steps: Array<{ text: string; time_minutes: number }> = []
+          try {
+            const parsed = JSON.parse(recipe.instructions || '[]') as unknown
+            if (Array.isArray(parsed)) {
+              steps = parsed.flatMap(step => {
+                if (typeof step !== 'object' || step === null || !('text' in step)) return []
+                const value = step as { text: unknown; time_minutes?: unknown }
+                if (typeof value.text !== 'string' || !value.text.trim()) return []
+                return [{ text: value.text, time_minutes: typeof value.time_minutes === 'number' ? value.time_minutes : 0 }]
+              })
+            }
+          } catch {
+            if (recipe.instructions?.trim()) steps = [{ text: recipe.instructions.trim(), time_minutes: 0 }]
+          }
+          return {
+            title: recipe.title,
+            description: recipe.description,
+            category: recipe.category,
+            portions_base: recipe.portions_base,
+            prep_time_minutes: recipe.prep_time_minutes,
+            cook_time_minutes: recipe.cook_time_minutes,
+            steps,
+            appliances: recipe.appliances,
+            equipment: recipe.equipment,
+            allergens: recipe.allergens,
+            nutrition: recipe.nutrition,
+            storage: recipe.storage,
+            tags: recipe.tags,
+            prep_ahead: recipe.prep_ahead,
+            personal_notes: recipe.personal_notes,
+            family_rating: recipe.family_rating,
+            ingredients: recipe.ingredients.map(ingredient => ({
+              name: ingredient.name,
+              quantity: ingredient.quantity,
+              unit: ingredient.unit,
+              is_optional: Boolean(ingredient.is_optional),
+              allergens: ingredient.allergens,
+              substitutions: ingredient.substitutions
+            }))
+          }
+        })
       })
     } else {
-      const meals = await apiClient.get<MealPlan[]>('/api/v1/meals')
+      const [meals, recipes] = await Promise.all([
+        apiClient.get<MealPlan[]>('/api/v1/meals'),
+        apiClient.get<Recipe[]>('/api/v1/recipes')
+      ])
+      const recipeTitles = new Map((recipes || []).map(recipe => [recipe.id, recipe.title]))
       downloadJsonFile('domus-meal-plan-import.json', {
         format: 'domus.meal-plan-import',
         version: 1,
@@ -553,7 +573,7 @@ async function exportCurrentTabJson() {
           plan_date: meal.plan_date,
           meal_type: meal.meal_type,
           persons_count: meal.persons_count,
-          ...(meal.recipe_id ? { recipe_id: meal.recipe_id } : {}),
+          ...(meal.recipe_id && recipeTitles.has(meal.recipe_id) ? { recipe_title: recipeTitles.get(meal.recipe_id) } : {}),
           ...(!meal.recipe_id && meal.custom_title ? { custom_title: meal.custom_title } : {}),
           ...(meal.notes ? { notes: meal.notes } : {})
         }))
