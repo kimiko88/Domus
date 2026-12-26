@@ -1677,6 +1677,7 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 						finRouter.Get("/summary", financeH.GetSummary)
 						finRouter.Get("/budgets", financeH.ListBudgets)
 						finRouter.Post("/budgets", financeH.SetBudget)
+						finRouter.Delete("/budgets/{id}", financeH.DeleteBudget)
 						finRouter.Get("/insights", financeH.GetInsights)
 					})
 				}
