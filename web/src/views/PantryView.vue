@@ -353,8 +353,8 @@ async function handleSaveItem(payload: Partial<PantryItem>) {
     await pantryStore.updatePantryItem(itemToEdit.value.id, payload)
     showToast(t('pantry.view.itemUpdated'))
   } else {
-    await pantryStore.createPantryItem(payload)
-    showToast(t('pantry.view.itemCreated'))
+    const intake = await pantryStore.intakePantryItem(payload)
+    showToast(intake.created ? t('pantry.view.itemCreated') : `Quantità aggiornata: ${intake.item.name} (${intake.item.quantity} ${intake.item.unit})`)
   }
 }
 
