@@ -810,7 +810,7 @@ async function handleDeleteMeal(id: string) {
         <span>{{ t('pantry.view.householdImport.openPantryButton') }}</span>
       </button>
       <button
-        v-else
+        v-else-if="activeTab === 'calendar'"
         type="button"
         class="household-import-open-button"
         data-testid="meals-json-import-open"
