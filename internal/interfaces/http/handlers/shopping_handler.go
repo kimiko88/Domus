@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	appShop "github.com/domus-hub/domus/internal/application/shopping"
@@ -27,6 +28,19 @@ func (h *ShoppingHandler) List(w http.ResponseWriter, r *http.Request) {
 		items = []*domainShop.Item{}
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *ShoppingHandler) Get(w http.ResponseWriter, r *http.Request) {
+	item, err := h.svc.GetItem(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, domainShop.ErrItemNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
 }
 
 func (h *ShoppingHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -87,8 +101,16 @@ func (h *ShoppingHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.svc.UpdateItem(r.Context(), id, req.Name, req.Quantity, req.Category, req.Supermarket)
-	if err != nil {
+	if errors.Is(err, domainShop.ErrItemNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	}
+	if errors.Is(err, domainShop.ErrInvalidItem) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -102,8 +124,12 @@ func (h *ShoppingHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	it, err := h.svc.ToggleItem(r.Context(), id, req.CompletedBy)
-	if err != nil {
+	if errors.Is(err, domainShop.ErrItemNotFound) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, it)
@@ -111,7 +137,10 @@ func (h *ShoppingHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 
 func (h *ShoppingHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := h.svc.DeleteItem(r.Context(), id); err != nil {
+	if err := h.svc.DeleteItem(r.Context(), id); errors.Is(err, domainShop.ErrItemNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
