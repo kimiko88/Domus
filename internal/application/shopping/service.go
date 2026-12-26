@@ -173,11 +173,11 @@ func (s *Service) ToggleItem(ctx context.Context, id, completedBy string) (*doma
 }
 
 type ImportItem struct {
-	Name        string
-	Quantity    string
-	Category    domainShop.Category
-	Supermarket string
-	AddedBy     string
+	Name        string              `json:"name"`
+	Quantity    string              `json:"quantity"`
+	Category    domainShop.Category `json:"category"`
+	Supermarket string              `json:"supermarket"`
+	AddedBy     string              `json:"added_by"`
 }
 
 type ImportResult struct {
@@ -219,6 +219,12 @@ func mergeShoppingQuantity(existing, incoming string) (string, bool) {
 func (s *Service) ImportItems(ctx context.Context, entries []ImportItem) (*ImportResult, error) {
 	if len(entries) == 0 || len(entries) > 100 {
 		return nil, fmt.Errorf("shopping: import must contain between 1 and 100 items")
+	}
+	for i := range entries {
+		entries[i].Name = strings.TrimSpace(entries[i].Name)
+		if entries[i].Name == "" || len(entries[i].Name) > 200 {
+			return nil, fmt.Errorf("shopping: every imported item must have a name of at most 200 characters")
+		}
 	}
 	items, err := s.repo.ListItems(ctx)
 	if err != nil { return nil, err }
