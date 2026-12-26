@@ -1,11 +1,9 @@
 package handlers
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"strconv"
 
@@ -59,16 +57,9 @@ type CreateHelperRequest struct {
 }
 
 // Create handles POST /api/v1/helpers.
-func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
-	var req CreateHelperRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
-		return
-	}
-
+func (h *HelperHandler) createHelper(ctx context.Context, req CreateHelperRequest) (*domainHelper.Helper, error) {
 	id := uuid.NewString()
 	var newHelper *domainHelper.Helper
-
 	switch req.Domain {
 	case domainHelper.DomainInputBoolean:
 		newHelper = domainHelper.NewInputBoolean(id, req.Name, req.EntityKey, req.Icon, false)
@@ -80,11 +71,20 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 		newHelper = domainHelper.NewClimateCompensator(id, req.Name, req.EntityKey, req.TRVEntityKey,
 			req.RoomTempSensorKey, req.WindowSensorKey, req.TargetTemperature, req.DeltaFactor)
 	default:
-		writeError(w, http.StatusBadRequest, "INVALID_DOMAIN", "domain must be input_boolean, input_number, timer, or climate_room_compensator")
+		return nil, domainHelper.ErrInvalidDomain
+	}
+	if err := h.svc.Create(ctx, newHelper); err != nil { return nil, err }
+	return newHelper, nil
+}
+
+func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
+	var req CreateHelperRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "malformed request payload")
 		return
 	}
-
-	if err := h.svc.Create(r.Context(), newHelper); err != nil {
+	created, err := h.createHelper(r.Context(), req)
+	if err != nil {
 		if errors.Is(err, domainHelper.ErrInvalidName) || errors.Is(err, domainHelper.ErrInvalidDomain) ||
 			errors.Is(err, domainHelper.ErrInvalidConfig) {
 			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
@@ -93,8 +93,7 @@ func (h *HelperHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
-
-	writeJSON(w, http.StatusCreated, newHelper)
+	writeJSON(w, http.StatusCreated, created)
 }
 
 // Import accepts a bounded JSON batch, skips helpers already present by domain/name,
@@ -130,25 +129,13 @@ func (h *HelperHandler) Import(w http.ResponseWriter, r *http.Request) {
 	for index, item := range req.Helpers {
 		key := identity(item.Domain, item.Name)
 		if _, duplicate := known[key]; duplicate { skipped++; continue }
-		payload, marshalErr := json.Marshal(item)
-		if marshalErr != nil {
-			failed = append(failed, failure{Index:index, Error:marshalErr.Error()})
-			continue
-		}
-		recorder := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodPost, "/api/v1/helpers", bytes.NewReader(payload)).WithContext(r.Context())
-		h.Create(recorder, request)
-		if recorder.Code != http.StatusCreated {
-			failed = append(failed, failure{Index:index, Error:strings.TrimSpace(recorder.Body.String())})
-			continue
-		}
-		var saved domainHelper.Helper
-		if decodeErr := json.Unmarshal(recorder.Body.Bytes(), &saved); decodeErr != nil {
-			failed = append(failed, failure{Index:index, Error:decodeErr.Error()})
+		saved, createErr := h.createHelper(r.Context(), item)
+		if createErr != nil {
+			failed = append(failed, failure{Index:index, Error:createErr.Error()})
 			continue
 		}
 		known[key] = struct{}{}
-		created = append(created, &saved)
+		created = append(created, saved)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"created":created, "created_count":len(created),
