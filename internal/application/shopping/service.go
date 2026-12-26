@@ -44,7 +44,7 @@ func (m *MemoryRepository) GetItem(ctx context.Context, id string) (*domainShop.
 	defer m.mu.RUnlock()
 	it, ok := m.items[id]
 	if !ok {
-		return nil, fmt.Errorf("shopping item not found: %s", id)
+		return nil, domainShop.ErrItemNotFound
 	}
 	return it, nil
 }
@@ -96,6 +96,12 @@ func (s *Service) AddItem(ctx context.Context, name, quantity string, category d
 }
 
 func (s *Service) AddItemWithStore(ctx context.Context, name, quantity string, category domainShop.Category, supermarket, addedBy string) (*domainShop.Item, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 200 {
+		return nil, domainShop.ErrInvalidItem
+	}
+	quantity = strings.TrimSpace(quantity)
+	supermarket = strings.TrimSpace(supermarket)
 	if category == "" {
 		category = domainShop.CategoryGrocery
 	}
