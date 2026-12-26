@@ -95,13 +95,13 @@ func (m *MemoryRepository) ListTags(ctx context.Context) ([]*tag.Tag, error) {
 func (m *MemoryRepository) DeleteTag(ctx context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for k, v := range m.tags {
-		if v.ID == id {
-			delete(m.tags, k)
-			break
+	for key, existing := range m.tags {
+		if existing.ID == id || key == id || existing.TagID == id {
+			delete(m.tags, key)
+			return nil
 		}
 	}
-	return nil
+	return tag.ErrTagNotFound
 }
 
 type Service struct {
