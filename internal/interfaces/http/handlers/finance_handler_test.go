@@ -94,6 +94,13 @@ func (m *memoryFinanceRepo) GetBudget(ctx context.Context, category, monthYear s
 	return b, nil
 }
 
+func (m *memoryFinanceRepo) DeleteBudget(ctx context.Context, id string) error {
+	for key, budget := range m.budgets {
+		if budget.ID == id { delete(m.budgets, key); return nil }
+	}
+	return domainFinance.ErrBudgetNotFound
+}
+
 func (m *memoryFinanceRepo) ListBudgets(ctx context.Context, monthYear string) ([]*domainFinance.BudgetTarget, error) {
 	var list []*domainFinance.BudgetTarget
 	for _, b := range m.budgets {
