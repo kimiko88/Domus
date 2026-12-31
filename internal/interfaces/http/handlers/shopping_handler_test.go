@@ -25,7 +25,9 @@ func setupShoppingRouter() (*chi.Mux, *handlers.ShoppingHandler) {
 	r := chi.NewRouter()
 	r.Get("/shopping", h.List)
 	r.Post("/shopping", h.Create)
+	r.Post("/shopping/reorder", h.Reorder)
 	r.Post("/shopping/{id}/toggle", h.Toggle)
+	r.Put("/shopping/{id}", h.Update)
 	r.Delete("/shopping/{id}", h.Delete)
 	r.Post("/shopping/clear-completed", h.ClearCompleted)
 
@@ -91,4 +93,51 @@ func TestShoppingHandler_Endpoints(t *testing.T) {
 	err = json.Unmarshal(rr.Body.Bytes(), &list)
 	require.NoError(t, err)
 	assert.Len(t, list, 0)
+}
+
+
+func TestShoppingHandler_UpdateAndReorder(t *testing.T) {
+	r, _ := setupShoppingRouter()
+
+	create := func(name string) domainShop.Item {
+		body, err := json.Marshal(map[string]any{"name": name, "category": domainShop.CategoryGrocery, "added_by": "Test"})
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/shopping", bytes.NewReader(body))
+		rr := httptest.NewRecorder()
+		r.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusCreated, rr.Code)
+		var item domainShop.Item
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &item))
+		return item
+	}
+	first := create("Pasta")
+	second := create("Pomodori")
+
+	updateBody := []byte(`{"supermarket":"Coop"}`)
+	req := httptest.NewRequest(http.MethodPut, "/shopping/"+first.ID, bytes.NewReader(updateBody))
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var updated domainShop.Item
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &updated))
+	assert.Equal(t, "Coop", updated.Supermarket)
+
+	reorderBody, err := json.Marshal(map[string][]string{"ids": {second.ID, first.ID}})
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPost, "/shopping/reorder", bytes.NewReader(reorderBody))
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var ordered []domainShop.Item
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &ordered))
+	require.Len(t, ordered, 2)
+	assert.Equal(t, second.ID, ordered[0].ID)
+	assert.Equal(t, 0, ordered[0].Position)
+	assert.Equal(t, first.ID, ordered[1].ID)
+	assert.Equal(t, 1, ordered[1].Position)
+
+	req = httptest.NewRequest(http.MethodPut, "/shopping/"+first.ID, bytes.NewReader([]byte(`{}`)))
+	rr = httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
