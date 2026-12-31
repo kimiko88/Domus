@@ -230,11 +230,12 @@ describe('HouseholdJsonImportModal.vue', () => {
     await flushPromises()
 
     const body = wrapper.get('[data-testid="household-import-body"]')
-    ;(body.element as HTMLDivElement).scrollTop = 240
+    const bodyElement = body.element as HTMLDivElement
+    bodyElement.scrollTop = 240
     const errors = wrapper.get('[data-testid="household-import-errors"]')
     const tools = wrapper.get('.household-import-tools')
     expect(errors.element.closest('[data-modal-scrollable]')).toBe(body.element)
-    expect((body.element as HTMLDivElement).scrollTop).toBe(0)
+    expect(bodyElement.scrollTop).toBe(0)
     expect(errors.element.compareDocumentPosition(tools.element) & 4).toBe(4)
     expect(errors.text()).toContain('$.meal_plans[0].plan_date')
     expect(errors.text()).toContain('$.meal_plans[0].meal_type')
