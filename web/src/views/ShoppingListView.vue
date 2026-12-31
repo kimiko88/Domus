@@ -882,7 +882,7 @@ onMounted(async () => {
               <span
                 v-if="it.supermarket"
                 class="supermarket-tag"
-                @click.stop="filterSupermarket = it.supermarket"
+                @click.stop="!shoppingMode && (filterSupermarket = it.supermarket)"
                 :title="t('shopping.view.filterSupermarket', { name: it.supermarket })"
               >
                 <Building2 :size="12" />
