@@ -48,12 +48,17 @@ interface ShoppingItem {
   completed_by?: string
   created_at: string
   completed_at?: string
+  position?: number
 }
 
 const items = ref<ShoppingItem[]>([])
 
 const filterStatus = ref<'all' | 'active' | 'completed'>('all')
 const filterSupermarket = ref<string>('all')
+const shoppingMode = ref(false)
+const selectionMode = ref(false)
+const selectedItemIds = ref<string[]>([])
+const bulkSupermarket = ref('')
 
 const newItemName = ref('')
 const newItemQty = ref('')
@@ -93,6 +98,7 @@ const availableSupermarkets = computed(() => {
 
 const filteredItems = computed(() => {
   return items.value.filter(it => {
+    if (shoppingMode.value && it.completed) return false
     if (filterStatus.value === 'active' && it.completed) return false
     if (filterStatus.value === 'completed' && !it.completed) return false
     if (filterSupermarket.value !== 'all') {
@@ -106,6 +112,129 @@ const filteredItems = computed(() => {
 
 const pendingCount = computed(() => items.value.filter(i => !i.completed).length)
 const completedCount = computed(() => items.value.filter(i => i.completed).length)
+const selectedCount = computed(() => selectedItemIds.value.length)
+
+function printList() {
+  if (typeof window !== 'undefined' && typeof window.print === 'function') window.print()
+}
+
+function toggleSelectionMode() {
+  selectionMode.value = !selectionMode.value
+  selectedItemIds.value = []
+  bulkSupermarket.value = ''
+}
+
+function toggleSelectedItem(id: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  const selected = new Set(selectedItemIds.value)
+  if (checked) selected.add(id)
+  else selected.delete(id)
+  selectedItemIds.value = [...selected]
+}
+
+function toggleSelectAllVisible() {
+  const visibleIds = filteredItems.value.map(item => item.id)
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedItemIds.value.includes(id))
+  const selected = new Set(selectedItemIds.value)
+  for (const id of visibleIds) {
+    if (allVisibleSelected) selected.delete(id)
+    else selected.add(id)
+  }
+  selectedItemIds.value = [...selected]
+}
+
+async function refreshShoppingItems() {
+  const refreshed = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
+  if (Array.isArray(refreshed)) items.value = refreshed
+}
+
+async function deleteSelectedItems() {
+  const ids = [...selectedItemIds.value]
+  if (ids.length === 0) return
+  const results = await Promise.allSettled(ids.map(id => apiClient.delete(`/api/v1/shopping/${id}`)))
+  const failed = results.filter(result => result.status === 'rejected').length
+  if (failed > 0) {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  } else {
+    const deleted = new Set(ids)
+    items.value = items.value.filter(item => !deleted.has(item.id))
+    transferFeedback.value = { message: t('shopping.view.deletedSelected', { count: ids.length }), type: 'success' }
+  }
+  selectedItemIds.value = []
+}
+
+async function updateSelectedSupermarket(supermarket: string) {
+  const ids = [...selectedItemIds.value]
+  if (ids.length === 0) return
+  const results = await Promise.allSettled(
+    ids.map(id => apiClient.put(`/api/v1/shopping/${id}`, { supermarket }))
+  )
+  const failed = results.filter(result => result.status === 'rejected').length
+  if (failed > 0) {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  } else {
+    const selected = new Set(ids)
+    items.value = items.value.map(item => selected.has(item.id) ? { ...item, supermarket } : item)
+    transferFeedback.value = { message: t('shopping.view.storeUpdated', { count: ids.length }), type: 'success' }
+  }
+  selectedItemIds.value = []
+  bulkSupermarket.value = ''
+}
+
+function applySelectedSupermarket() {
+  const supermarket = bulkSupermarket.value.trim()
+  if (supermarket) void updateSelectedSupermarket(supermarket)
+}
+
+function clearSelectedSupermarket() {
+  void updateSelectedSupermarket('')
+}
+
+function reorderGroup(group: ShoppingItem[], selected: Set<string>, direction: 'top' | 'up' | 'down' | 'bottom') {
+  const result = [...group]
+  if (direction === 'top') return [...result.filter(item => selected.has(item.id)), ...result.filter(item => !selected.has(item.id))]
+  if (direction === 'bottom') return [...result.filter(item => !selected.has(item.id)), ...result.filter(item => selected.has(item.id))]
+  if (direction === 'up') {
+    for (let index = 1; index < result.length; index += 1) {
+      if (selected.has(result[index].id) && !selected.has(result[index - 1].id)) {
+        const previous = result[index - 1]
+        result[index - 1] = result[index]
+        result[index] = previous
+      }
+    }
+    return result
+  }
+  for (let index = result.length - 2; index >= 0; index -= 1) {
+    if (selected.has(result[index].id) && !selected.has(result[index + 1].id)) {
+      const next = result[index + 1]
+      result[index + 1] = result[index]
+      result[index] = next
+    }
+  }
+  return result
+}
+
+async function moveSelectedItems(direction: 'top' | 'up' | 'down' | 'bottom') {
+  const selected = new Set(selectedItemIds.value)
+  if (selected.size === 0) return
+  const ordered = [
+    ...reorderGroup(items.value.filter(item => !item.completed), selected, direction),
+    ...reorderGroup(items.value.filter(item => item.completed), selected, direction)
+  ]
+  if (ordered.every((item, index) => item.id === items.value[index]?.id)) return
+  items.value = ordered.map((item, position) => ({ ...item, position }))
+  try {
+    const response = await apiClient.post<ShoppingItem[]>('/api/v1/shopping/reorder', {
+      ids: ordered.map(item => item.id)
+    })
+    if (Array.isArray(response)) items.value = response
+  } catch {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  }
+}
 
 async function addItem() {
   if (!newItemName.value.trim()) return
