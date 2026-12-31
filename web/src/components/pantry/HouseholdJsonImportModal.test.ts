@@ -212,6 +212,43 @@ describe('HouseholdJsonImportModal.vue', () => {
   })
 
 
+  it('shows meal-plan validation errors at the top of the scrollable modal', async () => {
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'meals' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      format: 'domus.meal-plan-import',
+      version: 1,
+      meal_plans: [
+        { plan_date: '2026-13-01', meal_type: 'brunch', persons_count: 2 },
+        { plan_date: '2026-12-21', meal_type: 'dinner', recipe_id: 'recipe-1', custom_title: 'Pasta', persons_count: 2 }
+      ]
+    }))
+
+    const body = wrapper.get('[data-testid="household-import-body"]')
+    const bodyElement = body.element as HTMLDivElement
+    bodyElement.scrollTop = 240
+
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    await flushPromises()
+
+    const errors = wrapper.get('[data-testid="household-import-errors"]')
+    const tools = wrapper.get('.household-import-tools')
+    // Vue may replace the scroll container when the validation panel is rendered.
+    // Always assert against the live element rather than the pre-validation wrapper.
+    const currentBody = wrapper.get('[data-testid="household-import-body"]').element as HTMLDivElement
+    expect(errors.element.closest('[data-modal-scrollable]')).toBe(currentBody)
+    expect(currentBody.scrollTop).toBe(0)
+    expect(errors.element.compareDocumentPosition(tools.element) & 4).toBe(4)
+    expect(errors.text()).toContain('$.meal_plans[0].plan_date')
+    expect(errors.text()).toContain('$.meal_plans[0].meal_type')
+    expect(errors.text()).toContain('$.meal_plans[0].custom_title')
+    expect(errors.text()).toContain('$.meal_plans[1]')
+    expect((wrapper.get('[data-testid="household-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
   it('requires revalidation after the JSON is edited', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'shopping' },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiClient } from '../../api/client'
 import type { PaginatedResponse, Recipe } from '../../api/types'
@@ -22,6 +22,8 @@ useModalScrollLock(() => props.isOpen)
 
 const { t } = useI18n()
 const fileInput = ref<HTMLInputElement | null>(null)
+const scrollBody = ref<HTMLDivElement | null>(null)
+const errorsPanel = ref<HTMLDivElement | null>(null)
 const jsonText = ref('')
 const checkedInput = ref<{ text: string; mode: HouseholdImportMode; validation: HouseholdImportValidation } | null>(null)
 const hasCheckedJson = computed(() => checkedInput.value?.text === jsonText.value && checkedInput.value?.mode === props.mode)
@@ -100,6 +102,12 @@ function invalidateValidation() {
 
 watch(() => props.mode, invalidateValidation, { flush: 'sync' })
 
+async function revealValidationErrors() {
+  await nextTick()
+  if (scrollBody.value) scrollBody.value.scrollTop = 0
+  errorsPanel.value?.focus({ preventScroll: true })
+}
+
 async function handleValidate() {
   const revision = ++recipeCheckRevision
   const text = jsonText.value
@@ -112,7 +120,10 @@ async function handleValidate() {
   const current = validation.value ?? { payload: null, issues: [] }
   checkedInput.value = { text, mode, validation: current }
 
-  if (!props.isOpen || !current.payload || current.issues.length > 0 || fileError.value) return
+  if (!props.isOpen || !current.payload || current.issues.length > 0 || fileError.value) {
+    if (props.isOpen && (current.issues.length > 0 || fileError.value)) await revealValidationErrors()
+    return
+  }
   if (current.payload.mode !== 'meals') return
 
   const lookups = new Map<string, { kind: 'id' | 'title'; value: string; rows: number[] }>()
@@ -177,6 +188,7 @@ async function handleValidate() {
   resolvedRecipeIds.value = foundIds
   recipeIssues.value = foundIssues
   checkingRecipes.value = false
+  if (foundIssues.length > 0) await revealValidationErrors()
 }
 watch(() => props.isOpen, open => {
   if (open) return
@@ -196,16 +208,19 @@ async function handleFileChange(event: Event) {
   jsonText.value = ''
   if (!file.name.toLowerCase().endsWith('.json')) {
     fileError.value = { path: '$', code: 'fileMustBeJson' }
+    await revealValidationErrors()
     return
   }
   if (file.size > MAX_FILE_BYTES) {
     fileError.value = { path: '$', code: 'fileTooLarge' }
+    await revealValidationErrors()
     return
   }
   try {
     jsonText.value = await file.text()
   } catch {
     fileError.value = { path: '$', code: 'invalidJson' }
+    await revealValidationErrors()
   }
 }
 
@@ -247,7 +262,24 @@ function handleImport() {
           <button type="button" class="household-import-close" :aria-label="t('pantry.view.householdImport.close')" @click="emit('close')">×</button>
         </header>
 
-        <div class="household-import-body" data-modal-scrollable>
+        <div ref="scrollBody" class="household-import-body" data-testid="household-import-body" data-modal-scrollable>
+          <div
+            v-if="(hasCheckedJson || !!fileError) && issues.length > 0"
+            ref="errorsPanel"
+            class="household-import-errors"
+            role="alert"
+            aria-live="assertive"
+            tabindex="-1"
+            data-testid="household-import-errors"
+          >
+            <strong>{{ t('pantry.view.householdImport.validationFailed') }}</strong>
+            <ul>
+              <li v-for="(issue, index) in issues.slice(0, 30)" :key="issue.path + '-' + index">
+                <code>{{ issue.path }}</code> — {{ t('pantry.view.householdImport.errors.' + issue.code) }}
+              </li>
+            </ul>
+            <p v-if="issues.length > 30">{{ t('pantry.view.householdImport.moreErrors', { count: issues.length - 30 }) }}</p>
+          </div>
           <div class="household-import-tools">
             <label class="household-import-file">
               <span>{{ t('pantry.view.householdImport.chooseFile') }}</span>
@@ -269,24 +301,14 @@ function handleImport() {
             rows="11"
             spellcheck="false"
             :placeholder="placeholder"
-            :aria-invalid="hasCheckedJson && issues.length > 0"
+            :aria-invalid="(hasCheckedJson || !!fileError) && issues.length > 0"
             @input="handleTextInput"
           />
 
           <p v-if="!jsonText.trim() && !fileError" class="household-import-hint">{{ t('pantry.view.householdImport.hint', { max: 100 }) }}</p>
           <p v-if="checkingRecipes" class="household-import-checking" role="status">{{ t('pantry.view.householdImport.checkingRecipes') }}</p>
 
-          <div v-if="hasCheckedJson && issues.length > 0" class="household-import-errors" role="alert" data-testid="household-import-errors">
-            <strong>{{ t('pantry.view.householdImport.validationFailed') }}</strong>
-            <ul>
-              <li v-for="(issue, index) in issues.slice(0, 30)" :key="issue.path + '-' + index">
-                <code>{{ issue.path }}</code> — {{ t('pantry.view.householdImport.errors.' + issue.code) }}
-              </li>
-            </ul>
-            <p v-if="issues.length > 30">{{ t('pantry.view.householdImport.moreErrors', { count: issues.length - 30 }) }}</p>
-          </div>
-
-          <div v-else-if="hasCheckedJson && canImport" class="household-import-valid" role="status">
+          <div v-if="hasCheckedJson && canImport" class="household-import-valid" role="status">
             {{ t('pantry.view.householdImport.validCount', { count: entryCount }) }}
           </div>
 
@@ -319,14 +341,14 @@ function handleImport() {
 
 <style scoped>
 .household-import-backdrop{position:fixed;inset:0;z-index:1090;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,10,20,.76);overscroll-behavior:contain}
-.household-import-dialog{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(92dvh,900px);overflow:hidden;min-height:0;border:1px solid var(--border-card,rgba(255,255,255,.14));border-radius:18px;background:var(--bg-surface,#111827);color:var(--text-main,#f8fafc);box-shadow:0 24px 80px rgba(0,0,0,.4)}
-.household-import-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 22px 14px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.12))}
+.household-import-dialog{box-sizing:border-box;display:flex;flex-direction:column;width:min(760px,100%);height:min(92dvh,900px);max-height:min(92dvh,900px);overflow:hidden;min-height:0;border:1px solid var(--border-card,rgba(255,255,255,.14));border-radius:18px;background:var(--bg-surface,#111827);color:var(--text-main,#f8fafc);box-shadow:0 24px 80px rgba(0,0,0,.4)}
+.household-import-header{display:flex;flex:0 0 auto;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 22px 14px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.12))}
 .household-import-header h2{margin:0;font-size:1.2rem}
 .household-import-header p{margin:6px 0 0;color:var(--text-muted,#94a3b8);font-size:.88rem;line-height:1.45}
 .household-import-eyebrow{font-size:.72rem!important;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
 .household-import-allowed{font-size:.77rem!important;opacity:.82}
 .household-import-close{width:40px;height:40px;flex:0 0 40px;border:1px solid var(--border-card,rgba(255,255,255,.15));border-radius:10px;background:transparent;color:inherit;font-size:24px;cursor:pointer}
-.household-import-body{padding:18px 22px;overflow-y:auto;min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.household-import-body{box-sizing:border-box;flex:1 1 0%;min-height:0;padding:18px 22px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .household-import-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
 .household-import-file{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font-weight:650;cursor:pointer}
 .household-import-file input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
@@ -337,7 +359,8 @@ function handleImport() {
 .household-import-hint,.household-import-checking{margin:8px 0 0;color:var(--text-muted,#94a3b8);font-size:.8rem}
 .household-import-checking{color:var(--primary,#60a5fa)}
 .household-import-errors,.household-import-valid{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:.82rem}
-.household-import-errors{border:1px solid rgba(239,68,68,.4);background:rgba(239,68,68,.09)}
+.household-import-errors{border:1px solid rgba(239,68,68,.4);background:var(--bg-surface,#111827);background:color-mix(in srgb,var(--bg-surface,#111827) 94%,#ef4444 6%);scroll-margin-top:8px;overflow-wrap:anywhere}
+.household-import-errors:focus{outline:2px solid rgba(239,68,68,.55);outline-offset:2px}
 .household-import-errors ul{margin:7px 0 0;padding-left:20px}
 .household-import-errors li{margin:3px 0;overflow-wrap:anywhere}
 .household-import-errors p{margin:7px 0 0}
@@ -347,7 +370,7 @@ function handleImport() {
 .household-import-preview-card{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:9px}
 .household-import-preview-card strong{font-size:.88rem}
 .household-import-preview-card pre{margin:0;color:var(--text-muted,#94a3b8);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.household-import-footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:14px 22px;border-top:1px solid var(--border-card,rgba(255,255,255,.12))}
+.household-import-footer{display:flex;flex:0 0 auto;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:14px 22px;border-top:1px solid var(--border-card,rgba(255,255,255,.12))}
 .household-import-footer button{min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-size:.88rem;font-weight:650;cursor:pointer}
 .household-import-cancel{border:1px solid var(--border-card,rgba(255,255,255,.16));background:transparent;color:inherit}
 .household-import-validate{border:1px solid var(--border-card,rgba(255,255,255,.16));background:var(--bg-surface-hover,rgba(255,255,255,.08));color:inherit}
@@ -356,7 +379,7 @@ function handleImport() {
 .household-import-confirm:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:560px){
 .household-import-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;align-items:flex-end;overflow:hidden}
-.household-import-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}
+.household-import-dialog{width:100%;height:calc(100dvh - 66px - max(8px,env(safe-area-inset-top,0px)) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 66px - max(8px,env(safe-area-inset-top,0px)) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}
 .household-import-header,.household-import-body,.household-import-footer{padding-left:16px;padding-right:16px}
 .household-import-footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px}
 .household-import-footer button{width:100%;min-width:0}
