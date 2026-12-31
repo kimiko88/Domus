@@ -18,6 +18,7 @@ type ShoppingRepository struct {
 // NewShoppingRepository creates a new SQLite-backed ShoppingRepository.
 func NewShoppingRepository(db *sql.DB) *ShoppingRepository {
 	_, _ = db.Exec(`ALTER TABLE shopping_items ADD COLUMN supermarket TEXT DEFAULT ''`)
+	_, _ = db.Exec(`ALTER TABLE shopping_items ADD COLUMN position INTEGER NOT NULL DEFAULT 0`)
 	return &ShoppingRepository{db: db}
 }
 
@@ -43,13 +44,14 @@ func (r *ShoppingRepository) SaveItem(ctx context.Context, item *domainShop.Item
 	}
 
 	query := `
-		INSERT INTO shopping_items (id, name, quantity, category, supermarket, completed, added_by, completed_by, created_at, completed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO shopping_items (id, name, quantity, category, supermarket, position, completed, added_by, completed_by, created_at, completed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			quantity = excluded.quantity,
 			category = excluded.category,
 			supermarket = excluded.supermarket,
+			position = excluded.position,
 			completed = excluded.completed,
 			added_by = excluded.added_by,
 			completed_by = excluded.completed_by,
@@ -62,6 +64,7 @@ func (r *ShoppingRepository) SaveItem(ctx context.Context, item *domainShop.Item
 		item.Quantity,
 		string(item.Category),
 		item.Supermarket,
+		item.Position,
 		completedInt,
 		item.AddedBy,
 		item.CompletedBy,
@@ -77,7 +80,7 @@ func (r *ShoppingRepository) SaveItem(ctx context.Context, item *domainShop.Item
 // GetItem retrieves a shopping item by ID.
 func (r *ShoppingRepository) GetItem(ctx context.Context, id string) (*domainShop.Item, error) {
 	query := `
-		SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by, completed_by, created_at, completed_at
+		SELECT id, name, quantity, category, COALESCE(supermarket, ''), position, completed, added_by, completed_by, created_at, completed_at
 		FROM shopping_items
 		WHERE id = ?
 	`
@@ -97,6 +100,7 @@ func (r *ShoppingRepository) GetItem(ctx context.Context, id string) (*domainSho
 		&quantity,
 		&categoryStr,
 		&item.Supermarket,
+		&item.Position,
 		&completedInt,
 		&item.AddedBy,
 		&completedBy,
@@ -133,7 +137,7 @@ func (r *ShoppingRepository) ListItems(ctx context.Context) ([]*domainShop.Item,
 	query := `
 		SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by, completed_by, created_at, completed_at
 		FROM shopping_items
-		ORDER BY completed ASC, created_at DESC
+		ORDER BY completed ASC, position ASC, created_at DESC
 	`
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
@@ -158,6 +162,7 @@ func (r *ShoppingRepository) ListItems(ctx context.Context) ([]*domainShop.Item,
 			&quantity,
 			&categoryStr,
 			&item.Supermarket,
+			&item.Position,
 			&completedInt,
 			&item.AddedBy,
 			&completedBy,
