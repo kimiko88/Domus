@@ -1993,7 +1993,9 @@
       "shoppingProgress": "{count} items left to buy",
       "operationFailed": "The operation failed. The list has been refreshed from the server.",
       "printHeading": "Shopping list",
-      "printGenerated": "Printed on {date}"
+      "printGenerated": "Printed on {date}",
+      "deletedSelected": "Deleted {count} selected items",
+      "storeUpdated": "Supermarket updated for {count} items"
     }
   },
   "chores": {
