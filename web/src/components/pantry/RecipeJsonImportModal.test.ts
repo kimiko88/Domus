@@ -1,12 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import RecipeJsonImportModal from './RecipeJsonImportModal.vue'
 import { i18n } from '../../locales'
-import { downloadJsonTemplate } from '../../utils/jsonTemplateDownload'
-
-vi.mock('../../utils/jsonTemplateDownload', () => ({
-  downloadJsonTemplate: vi.fn().mockResolvedValue(undefined)
-}))
 
 const validDocument = {
   format: 'domus.recipe-import',
@@ -23,14 +18,15 @@ const validDocument = {
 }
 
 describe('RecipeJsonImportModal.vue', () => {
-  it('downloads the recipe template as a JSON file', async () => {
+  it('provides a direct JSON download link for the recipe template', () => {
     const wrapper = mount(RecipeJsonImportModal, {
       props: { isOpen: true, existingTitles: [] },
       global: { plugins: [i18n], stubs: { teleport: true } }
     })
-
-    await wrapper.get('[data-testid="recipe-template-download"]').trigger('click')
-    expect(downloadJsonTemplate).toHaveBeenCalledWith('/templates/recipe-import.template.json', 'recipe-import.template.json')
+    const link = wrapper.get('[data-testid="recipe-template-download"]')
+    expect(link.element.tagName).toBe('A')
+    expect(link.attributes('href')).toBe('/templates/recipe-import.template.json')
+    expect(link.attributes('download')).toBe('recipe-import.template.json')
     wrapper.unmount()
   })
 

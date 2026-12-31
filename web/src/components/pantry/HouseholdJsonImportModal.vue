@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, apiClient } from '../../api/client'
 import type { PaginatedResponse, Recipe } from '../../api/types'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
-import { downloadJsonTemplate } from '../../utils/jsonTemplateDownload'
 import {
   validateHouseholdImportJson,
   type HouseholdImportIssue,
@@ -27,8 +26,6 @@ const jsonText = ref('')
 const checkedInput = ref<{ text: string; mode: HouseholdImportMode; validation: HouseholdImportValidation } | null>(null)
 const hasCheckedJson = computed(() => checkedInput.value?.text === jsonText.value && checkedInput.value?.mode === props.mode)
 const fileError = ref<HouseholdImportIssue | null>(null)
-const downloadingTemplate = ref(false)
-const templateDownloadError = ref(false)
 const recipeIssues = ref<HouseholdImportIssue[]>([])
 const resolvedRecipeIds = ref<Record<string, string>>({})
 const checkingRecipes = ref(false)
@@ -102,19 +99,6 @@ function invalidateValidation() {
 }
 
 watch(() => props.mode, invalidateValidation, { flush: 'sync' })
-
-async function handleDownloadTemplate() {
-  if (downloadingTemplate.value) return
-  downloadingTemplate.value = true
-  templateDownloadError.value = false
-  try {
-    await downloadJsonTemplate(templateHref.value, `household-${props.mode}-import.template.json`)
-  } catch {
-    templateDownloadError.value = true
-  } finally {
-    downloadingTemplate.value = false
-  }
-}
 
 async function handleValidate() {
   const revision = ++recipeCheckRevision
@@ -269,17 +253,13 @@ function handleImport() {
               <span>{{ t('pantry.view.householdImport.chooseFile') }}</span>
               <input ref="fileInput" type="file" accept=".json,application/json" @change="handleFileChange" />
             </label>
-            <button
-              type="button"
+            <a
               class="household-import-template"
               data-testid="household-template-download"
-              :disabled="downloadingTemplate"
-              @click="handleDownloadTemplate"
-            >{{ t('pantry.view.householdImport.downloadTemplate') }}</button>
+              :href="templateHref"
+              :download="'household-' + mode + '-import.template.json'"
+            >{{ t('pantry.view.householdImport.downloadTemplate') }}</a>
           </div>
-          <p v-if="templateDownloadError" class="household-import-download-error" role="alert">
-            {{ t('pantry.view.householdImport.templateDownloadFailed') }}
-          </p>
 
           <label class="household-import-label" for="household-import-json">{{ t('pantry.view.householdImport.pasteLabel') }}</label>
           <textarea
@@ -350,9 +330,7 @@ function handleImport() {
 .household-import-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
 .household-import-file{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font-weight:650;cursor:pointer}
 .household-import-file input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-.household-import-template{border:0;padding:0;background:transparent;color:var(--primary,#60a5fa);font:inherit;font-size:.88rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.household-import-template:disabled{opacity:.55;cursor:wait}
-.household-import-download-error{margin:0 0 12px;color:var(--danger,#f87171);font-size:.8rem}
+.household-import-template{color:var(--primary,#60a5fa);font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
 .household-import-label{display:block;margin-bottom:7px;color:var(--text-muted,#cbd5e1);font-size:.85rem;font-weight:650}
 .household-import-textarea{box-sizing:border-box;display:block;width:100%;min-height:190px;resize:vertical;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:10px;background:var(--bg-surface-hover,rgba(255,255,255,.05));color:var(--text-main,#f8fafc);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
 .household-import-textarea:focus-visible{outline:2px solid var(--primary,#3b82f6);outline-offset:2px}

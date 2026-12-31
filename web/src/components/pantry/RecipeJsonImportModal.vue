@@ -7,7 +7,6 @@ import {
 } from '../../utils/recipeImport'
 import type { RecipeImportIssueCode, RecipeImportPayload } from '../../utils/recipeImport'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
-import { downloadJsonTemplate } from '../../utils/jsonTemplateDownload'
 
 interface Props {
   isOpen: boolean
@@ -25,8 +24,6 @@ const { t } = useI18n()
 const fileInput = ref<HTMLInputElement | null>(null)
 const jsonText = ref('')
 const fileError = ref<RecipeImportIssueCode | null>(null)
-const downloadingTemplate = ref(false)
-const templateDownloadError = ref(false)
 
 const validation = computed(() => {
   if (!jsonText.value.trim()) return null
@@ -43,19 +40,6 @@ const canImport = computed(() =>
   validation.value.issues.length === 0 &&
   validation.value.recipes.length > 0
 )
-
-async function handleDownloadTemplate() {
-  if (downloadingTemplate.value) return
-  downloadingTemplate.value = true
-  templateDownloadError.value = false
-  try {
-    await downloadJsonTemplate('/templates/recipe-import.template.json', 'recipe-import.template.json')
-  } catch {
-    templateDownloadError.value = true
-  } finally {
-    downloadingTemplate.value = false
-  }
-}
 
 watch(
   () => props.isOpen,
@@ -137,19 +121,15 @@ function handleImport() {
                 @change="handleFileChange"
               />
             </label>
-            <button
-              type="button"
+            <a
               class="recipe-import-template"
               data-testid="recipe-template-download"
-              :disabled="downloadingTemplate"
-              @click="handleDownloadTemplate"
+              href="/templates/recipe-import.template.json"
+              download="recipe-import.template.json"
             >
               {{ t('pantry.view.recipeImport.downloadTemplate') }}
-            </button>
+            </a>
           </div>
-          <p v-if="templateDownloadError" class="recipe-import-download-error" role="alert">
-            {{ t('pantry.view.recipeImport.templateDownloadFailed') }}
-          </p>
 
           <label class="recipe-import-label" for="recipe-import-json">
             {{ t('pantry.view.recipeImport.pasteLabel') }}
@@ -248,9 +228,7 @@ function handleImport() {
   border-radius: 10px; background: var(--primary, #3b82f6); color: #fff; font-weight: 650; cursor: pointer;
 }
 .recipe-import-file input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-.recipe-import-template { border: 0; padding: 0; background: transparent; color: var(--primary, #60a5fa); font: inherit; font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.recipe-import-template:disabled { opacity: .55; cursor: wait; }
-.recipe-import-download-error { margin: 0 0 12px; color: var(--danger, #f87171); font-size: .8rem; }
+.recipe-import-template { color: var(--primary, #60a5fa); font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; }
 .recipe-import-label { display: block; margin-bottom: 7px; color: var(--text-muted, #cbd5e1); font-size: .85rem; font-weight: 650; }
 .recipe-import-textarea {
   box-sizing: border-box; display: block; width: 100%; min-height: 190px; resize: vertical; padding: 12px;
