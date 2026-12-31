@@ -19,6 +19,7 @@ type Item struct {
 	Quantity    string     `json:"quantity,omitempty"`
 	Category    Category   `json:"category"`
 	Supermarket string     `json:"supermarket,omitempty"`
+	Position    int        `json:"position"`
 	Completed   bool       `json:"completed"`
 	AddedBy     string     `json:"added_by"`
 	CompletedBy *string    `json:"completed_by,omitempty"`

@@ -95,7 +95,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Collaborative Shopping (`internal/domain/shopping`, `internal/application/shopping`, `web/src/views/ShoppingListView.vue`)**:
     - Real-time collaborative shopping checklist with WebSocket synchronization.
     - Automatic grocery department categorization and one-click archiving of completed items.
-    - REST endpoints: `GET /api/v1/shopping`, `POST /api/v1/shopping`, `POST /api/v1/shopping/{id}/toggle`, `DELETE /api/v1/shopping/{id}`, `POST /api/v1/shopping/clear-completed`.
+    - New in-store shopping mode with a large, touch-friendly pending-items checklist and purchase progress.
+    - Printable shopping list export with a clean paper layout, all items, quantities and supermarket assignments.
+    - Multi-selection actions to delete products, assign or clear supermarkets in bulk, and move selected items up, down, to the top or to the bottom.
+    - Persisted ordering and supermarket updates through `PUT /api/v1/shopping/{id}` and `POST /api/v1/shopping/reorder`, backed by SQLite migration `000047_shopping_item_order`.
+    - REST endpoints: `GET /api/v1/shopping`, `POST /api/v1/shopping`, `POST /api/v1/shopping/{id}/toggle`, `PUT /api/v1/shopping/{id}`, `POST /api/v1/shopping/reorder`, `DELETE /api/v1/shopping/{id}`, `POST /api/v1/shopping/clear-completed`.
 - **Full Frontend Localization Parity (i18n)**:
   - 100% key and subkey parity across all 5 supported languages (`it`, `en`, `fr`, `es`, `de`).
   - Complete coverage across all views, dialogs, charts, flasher terminal, and navigation elements.

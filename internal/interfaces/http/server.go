@@ -1644,7 +1644,9 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				domainRouter.Route("/shopping", func(shRouter chi.Router) {
 					shRouter.Get("/", shopH.List)
 					shRouter.Post("/", shopH.Create)
+					shRouter.Post("/reorder", shopH.Reorder)
 					shRouter.Post("/{id}/toggle", shopH.Toggle)
+					shRouter.Put("/{id}", shopH.Update)
 					shRouter.Delete("/{id}", shopH.Delete)
 					shRouter.Post("/clear-completed", shopH.ClearCompleted)
 				})

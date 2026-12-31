@@ -1173,7 +1173,7 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 | **Alta Disponibilità** | `GET /api/v1/system/failover/status` · `POST /api/v1/system/failover/promote` |
 | **Assistente Vocale** | `POST /api/v1/assistant/chat` · `GET /api/v1/assistant/satellites` · `POST /api/v1/assistant/satellites` |
 | **Centrale Allarme** | `GET /api/v1/alarm` · `POST /api/v1/alarm/arm` · `POST /api/v1/alarm/disarm` · `PUT /api/v1/alarm/config` |
-| **Lista della Spesa** | `GET /api/v1/shopping` · `POST /api/v1/shopping` · `POST /api/v1/shopping/{id}/toggle` · `POST /api/v1/shopping/clear-completed` |
+| **Lista della Spesa** | `GET /api/v1/shopping` · `POST /api/v1/shopping` · `POST /api/v1/shopping/{id}/toggle` · `PUT /api/v1/shopping/{id}` · `POST /api/v1/shopping/reorder` · `DELETE /api/v1/shopping/{id}` · `POST /api/v1/shopping/clear-completed` |
 | **Dispensa & Ricettario** | `GET /api/v1/pantry/items` · `GET /api/v1/recipes` |
 | **Farmaci** | `GET /api/v1/medicines` |
 | **Spese Casa** | `GET /api/v1/finance/expenses` |
@@ -1189,6 +1189,8 @@ Documentazione completa e interattiva: `http://domus.local/docs`
 | **OS Diagnostica** | `GET /api/v1/system/diagnostics` · `GET /api/v1/system/diagnostics/export` |
 | **OS Manutenzione** | `POST /api/v1/system/maintenance/enable` · `POST /api/v1/system/maintenance/disable` |
 | **Audit** | `GET /api/v1/audit` |
+
+La Lista della Spesa include una modalità dedicata all’acquisto in negozio, con articoli ancora da comprare ben visibili e spunta rapida degli articoli acquistati. La selezione multipla consente di eliminare prodotti, assegnare o rimuovere in blocco il supermercato e spostare gli articoli in cima, in fondo o di una posizione; l’ordinamento è persistente e condiviso. Il comando **Stampa lista** prepara una versione essenziale su carta, includendo tutti gli articoli e i relativi supermercati.
 
 Gli endpoint di Dispensa, Ricettario, Farmaci, Spese, Faccende e Audit supportano la paginazione con `page` e `page_size` quando è richiesta la nuova risposta paginata. I valori ammessi per `page_size` sono 10, 25 e 100. Quando entrambi i parametri sono omessi, le risposte legacy restano disponibili. La Lista della Spesa non usa questo contratto.
 

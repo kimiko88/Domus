@@ -338,6 +338,19 @@ func TestMigrate_UpgradesSchemaVersion27ToLatest(t *testing.T) {
 			updated_at TEXT NOT NULL
 		);
 		CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_type TEXT NOT NULL, actor_id TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, payload TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+		CREATE TABLE shopping_items (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			quantity TEXT,
+			category TEXT NOT NULL DEFAULT 'alimentari',
+			supermarket TEXT DEFAULT '',
+			completed INTEGER NOT NULL DEFAULT 0,
+			added_by TEXT NOT NULL,
+			completed_by TEXT,
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			completed_at TIMESTAMP
+		);
+		CREATE INDEX idx_shopping_items_completed ON shopping_items(completed);
 		CREATE TABLE user_two_factor (user_id TEXT PRIMARY KEY, secret TEXT NOT NULL, is_enabled INTEGER NOT NULL DEFAULT 0, backup_codes TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 	`)
 	require.NoError(t, err)
@@ -353,9 +366,23 @@ func TestMigrate_UpgradesSchemaVersion27ToLatest(t *testing.T) {
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&found))
 		assert.Equal(t, table, found)
 	}
+	shoppingColumns := map[string]bool{}
+	shoppingRows, err := db.QueryContext(ctx, "PRAGMA table_info(shopping_items)")
+	require.NoError(t, err)
+	for shoppingRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, shoppingRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		shoppingColumns[name] = true
+	}
+	require.NoError(t, shoppingRows.Err())
+	require.NoError(t, shoppingRows.Close())
+	assert.True(t, shoppingColumns["position"], "migration 47 must add shopping_items.position")
+
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 46, maxVersion)
+	assert.Equal(t, 47, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")

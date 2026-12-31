@@ -69,6 +69,49 @@ func (h *ShoppingHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, it)
 }
 
+// Update changes optional item fields such as its supermarket or display position.
+func (h *ShoppingHandler) Update(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Supermarket *string `json:"supermarket"`
+		Position    *int    `json:"position"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	if req.Supermarket == nil && req.Position == nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "at least one field must be provided")
+		return
+	}
+	if req.Position != nil && *req.Position < 0 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "position cannot be negative")
+		return
+	}
+	item, err := h.svc.UpdateItem(r.Context(), chi.URLParam(r, "id"), req.Supermarket, req.Position)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+// Reorder persists the complete ordered sequence of shopping item IDs.
+func (h *ShoppingHandler) Reorder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	items, err := h.svc.ReorderItems(r.Context(), req.IDs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
 func (h *ShoppingHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteItem(r.Context(), id); err != nil {

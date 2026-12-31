@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -48,12 +48,17 @@ interface ShoppingItem {
   completed_by?: string
   created_at: string
   completed_at?: string
+  position?: number
 }
 
 const items = ref<ShoppingItem[]>([])
 
 const filterStatus = ref<'all' | 'active' | 'completed'>('all')
 const filterSupermarket = ref<string>('all')
+const shoppingMode = ref(false)
+const selectionMode = ref(false)
+const selectedItemIds = ref<string[]>([])
+const bulkSupermarket = ref('')
 
 const newItemName = ref('')
 const newItemQty = ref('')
@@ -93,6 +98,7 @@ const availableSupermarkets = computed(() => {
 
 const filteredItems = computed(() => {
   return items.value.filter(it => {
+    if (shoppingMode.value && it.completed) return false
     if (filterStatus.value === 'active' && it.completed) return false
     if (filterStatus.value === 'completed' && !it.completed) return false
     if (filterSupermarket.value !== 'all') {
@@ -106,6 +112,150 @@ const filteredItems = computed(() => {
 
 const pendingCount = computed(() => items.value.filter(i => !i.completed).length)
 const completedCount = computed(() => items.value.filter(i => i.completed).length)
+const selectedCount = computed(() => selectedItemIds.value.length)
+
+async function printList() {
+  // A printed export should always contain the complete list, regardless of
+  // the current screen filters or whether the user is in shopping mode.
+  filterStatus.value = 'all'
+  filterSupermarket.value = 'all'
+  shoppingMode.value = false
+  selectionMode.value = false
+  selectedItemIds.value = []
+  await nextTick()
+  if (typeof window !== 'undefined' && typeof window.print === 'function') window.print()
+}
+
+function toggleShoppingMode() {
+  shoppingMode.value = !shoppingMode.value
+  selectionMode.value = false
+  selectedItemIds.value = []
+  if (shoppingMode.value) {
+    filterStatus.value = 'active'
+    filterSupermarket.value = 'all'
+  } else {
+    filterStatus.value = 'all'
+    filterSupermarket.value = 'all'
+  }
+}
+
+function toggleSelectionMode() {
+  selectionMode.value = !selectionMode.value
+  selectedItemIds.value = []
+  bulkSupermarket.value = ''
+}
+
+function toggleSelectedItem(id: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  const selected = new Set(selectedItemIds.value)
+  if (checked) selected.add(id)
+  else selected.delete(id)
+  selectedItemIds.value = [...selected]
+}
+
+function toggleSelectAllVisible() {
+  const visibleIds = filteredItems.value.map(item => item.id)
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedItemIds.value.includes(id))
+  const selected = new Set(selectedItemIds.value)
+  for (const id of visibleIds) {
+    if (allVisibleSelected) selected.delete(id)
+    else selected.add(id)
+  }
+  selectedItemIds.value = [...selected]
+}
+
+async function refreshShoppingItems() {
+  const refreshed = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
+  if (Array.isArray(refreshed)) items.value = refreshed
+}
+
+async function deleteSelectedItems() {
+  const ids = [...selectedItemIds.value]
+  if (ids.length === 0) return
+  const results = await Promise.allSettled(ids.map(id => apiClient.delete(`/api/v1/shopping/${id}`)))
+  const failed = results.filter(result => result.status === 'rejected').length
+  if (failed > 0) {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  } else {
+    const deleted = new Set(ids)
+    items.value = items.value.filter(item => !deleted.has(item.id))
+    transferFeedback.value = { message: t('shopping.view.deletedSelected', { count: ids.length }), type: 'success' }
+  }
+  selectedItemIds.value = []
+}
+
+async function updateSelectedSupermarket(supermarket: string) {
+  const ids = [...selectedItemIds.value]
+  if (ids.length === 0) return
+  const results = await Promise.allSettled(
+    ids.map(id => apiClient.put(`/api/v1/shopping/${id}`, { supermarket }))
+  )
+  const failed = results.filter(result => result.status === 'rejected').length
+  if (failed > 0) {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  } else {
+    const selected = new Set(ids)
+    items.value = items.value.map(item => selected.has(item.id) ? { ...item, supermarket } : item)
+    transferFeedback.value = { message: t('shopping.view.storeUpdated', { count: ids.length }), type: 'success' }
+  }
+  selectedItemIds.value = []
+  bulkSupermarket.value = ''
+}
+
+function applySelectedSupermarket() {
+  const supermarket = bulkSupermarket.value.trim()
+  if (supermarket) void updateSelectedSupermarket(supermarket)
+}
+
+function clearSelectedSupermarket() {
+  void updateSelectedSupermarket('')
+}
+
+function reorderGroup(group: ShoppingItem[], selected: Set<string>, direction: 'top' | 'up' | 'down' | 'bottom') {
+  const result = [...group]
+  if (direction === 'top') return [...result.filter(item => selected.has(item.id)), ...result.filter(item => !selected.has(item.id))]
+  if (direction === 'bottom') return [...result.filter(item => !selected.has(item.id)), ...result.filter(item => selected.has(item.id))]
+  if (direction === 'up') {
+    for (let index = 1; index < result.length; index += 1) {
+      if (selected.has(result[index].id) && !selected.has(result[index - 1].id)) {
+        const previous = result[index - 1]
+        result[index - 1] = result[index]
+        result[index] = previous
+      }
+    }
+    return result
+  }
+  for (let index = result.length - 2; index >= 0; index -= 1) {
+    if (selected.has(result[index].id) && !selected.has(result[index + 1].id)) {
+      const next = result[index + 1]
+      result[index + 1] = result[index]
+      result[index] = next
+    }
+  }
+  return result
+}
+
+async function moveSelectedItems(direction: 'top' | 'up' | 'down' | 'bottom') {
+  const selected = new Set(selectedItemIds.value)
+  if (selected.size === 0) return
+  const ordered = [
+    ...reorderGroup(items.value.filter(item => !item.completed), selected, direction),
+    ...reorderGroup(items.value.filter(item => item.completed), selected, direction)
+  ]
+  if (ordered.every((item, index) => item.id === items.value[index]?.id)) return
+  items.value = ordered.map((item, position) => ({ ...item, position }))
+  try {
+    const response = await apiClient.post<ShoppingItem[]>('/api/v1/shopping/reorder', {
+      ids: ordered.map(item => item.id)
+    })
+    if (Array.isArray(response)) items.value = response
+  } catch {
+    try { await refreshShoppingItems() } catch {}
+    transferFeedback.value = { message: t('shopping.view.operationFailed'), type: 'error' }
+  }
+}
 
 async function addItem() {
   if (!newItemName.value.trim()) return
@@ -154,6 +304,9 @@ async function toggleItem(it: ShoppingItem): Promise<boolean> {
 
   try {
     await apiClient.post(`/api/v1/shopping/${it.id}/toggle`, { completed_by: 'Io' })
+    if (it.completed) {
+      selectedItemIds.value = selectedItemIds.value.filter(id => id !== it.id)
+    }
     return true
   } catch {
     it.completed = previousCompleted
@@ -465,7 +618,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="shopping-view-container">
+  <div class="shopping-view-container" :class="{ 'shopping-mode-active': shoppingMode }">
     <header class="shopping-header glass-panel">
       <div class="header-title-box">
         <div class="icon-circle">
@@ -478,7 +631,17 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
+        <button type="button" class="btn-shopping-action" data-testid="shopping-mode-toggle" :aria-pressed="shoppingMode" @click="toggleShoppingMode">
+          {{ shoppingMode ? t('shopping.view.exitShoppingMode') : t('shopping.view.shoppingMode') }}
+        </button>
+        <button type="button" class="btn-shopping-action" data-testid="shopping-print" @click="printList">
+          {{ t('shopping.view.printList') }}
+        </button>
+        <button v-if="items.length > 0" type="button" class="btn-shopping-action" data-testid="shopping-selection-toggle" :aria-pressed="selectionMode" @click="toggleSelectionMode">
+          {{ selectionMode ? t('shopping.view.doneSelecting') : t('shopping.view.selectItems') }}
+        </button>
         <button
+          v-if="!shoppingMode"
           class="btn-transfer-pantry"
           data-testid="shopping-json-import-open"
           @click="showHouseholdImportModal = true"
@@ -488,6 +651,7 @@ onMounted(async () => {
           <span>{{ t('pantry.view.householdImport.openShoppingButton') }}</span>
         </button>
         <button
+          v-if="!shoppingMode"
           class="btn-scan-receipt"
           @click="openReceiptModal"
           :title="t('shopping.view.scanReceipt')"
@@ -497,7 +661,7 @@ onMounted(async () => {
         </button>
 
         <button
-          v-if="items.length > 0"
+          v-if="!shoppingMode && items.length > 0"
           class="btn-transfer-pantry"
           @click="openTransferModal"
           :title="t('shopping.view.moveBoughtToPantry', { count: completedCount })"
@@ -507,7 +671,7 @@ onMounted(async () => {
         </button>
 
         <button
-          v-if="completedCount > 0"
+          v-if="!shoppingMode && completedCount > 0"
           class="btn-clear-completed"
           @click="clearCompleted"
         >
@@ -517,10 +681,25 @@ onMounted(async () => {
       </div>
     </header>
 
-    <ReceiptHistoryPanel />
+    <section v-if="shoppingMode" class="shopping-mode-progress glass-panel" data-testid="shopping-mode-progress">
+      <div class="shopping-progress-copy">
+        <strong>{{ t('shopping.view.shoppingProgress', { count: pendingCount }) }}</strong>
+        <span>{{ completedCount }} / {{ items.length }} {{ t('shopping.completed') }}</span>
+      </div>
+      <div class="shopping-progress-track" role="progressbar" :aria-valuenow="completedCount" :aria-valuemin="0" :aria-valuemax="items.length">
+        <span :style="{ width: (items.length ? completedCount / items.length * 100 : 0) + '%' }"></span>
+      </div>
+    </section>
+
+    <section class="print-only-heading">
+      <h1>{{ t('shopping.view.printHeading') }}</h1>
+      <p>{{ t('shopping.view.printGenerated', { date: new Date().toLocaleDateString() }) }}</p>
+    </section>
+
+    <ReceiptHistoryPanel v-if="!shoppingMode" />
 
     <!-- Quick Add Bar -->
-    <div class="add-bar-panel glass-panel">
+    <div v-if="!shoppingMode" class="add-bar-panel glass-panel">
       <form class="add-form" @submit.prevent="addItem">
         <div class="inputs-row">
           <input
@@ -591,7 +770,7 @@ onMounted(async () => {
     </div>
 
     <!-- Filters & Counter Bar -->
-    <div class="filters-bar">
+    <div v-if="!shoppingMode" class="filters-bar">
       <!-- Status Filters -->
       <div class="filter-pills">
         <button
@@ -641,7 +820,7 @@ onMounted(async () => {
     </div>
 
     <!-- Prompt Banner for Completed Items -->
-    <div v-if="completedCount > 0" class="completed-prompt-banner glass-panel">
+    <div v-if="completedCount > 0 && !shoppingMode" class="completed-prompt-banner glass-panel">
       <div class="prompt-left">
         <div class="prompt-icon-wrap">
           <PackageCheck :size="22" class="text-success" />
@@ -657,15 +836,42 @@ onMounted(async () => {
       </button>
     </div>
 
+    <div v-if="selectionMode" class="bulk-actions-panel glass-panel" data-testid="shopping-bulk-actions">
+      <div class="bulk-selection-heading">
+        <strong>{{ t('shopping.view.selectedCount', { count: selectedCount }) }}</strong>
+        <button type="button" class="bulk-select-all" @click="toggleSelectAllVisible">
+          {{ filteredItems.length > 0 && filteredItems.every(item => selectedItemIds.includes(item.id)) ? t('shopping.view.deselectAll') : t('shopping.view.selectAll') }}
+        </button>
+      </div>
+      <div class="bulk-order-actions">
+        <button type="button" data-testid="shopping-move-selected-top" :disabled="selectedCount === 0" @click="moveSelectedItems('top')">{{ t('shopping.view.moveToTop') }}</button>
+        <button type="button" data-testid="shopping-move-selected-up" :disabled="selectedCount === 0" @click="moveSelectedItems('up')">{{ t('shopping.view.moveUp') }}</button>
+        <button type="button" data-testid="shopping-move-selected-down" :disabled="selectedCount === 0" @click="moveSelectedItems('down')">{{ t('shopping.view.moveDown') }}</button>
+        <button type="button" data-testid="shopping-move-selected-bottom" :disabled="selectedCount === 0" @click="moveSelectedItems('bottom')">{{ t('shopping.view.moveToBottom') }}</button>
+      </div>
+      <div class="bulk-store-actions">
+        <input v-model="bulkSupermarket" type="text" list="shopping-bulk-supermarkets" :placeholder="t('shopping.view.storeForSelected')" :aria-label="t('shopping.view.storeForSelected')" data-testid="shopping-bulk-supermarket" :disabled="selectedCount === 0" />
+        <datalist id="shopping-bulk-supermarkets">
+          <option v-for="store in [...popularSupermarkets, ...availableSupermarkets]" :key="store" :value="store" />
+        </datalist>
+        <button type="button" :disabled="selectedCount === 0 || !bulkSupermarket.trim()" data-testid="shopping-apply-supermarket" @click="applySelectedSupermarket">{{ t('shopping.view.applyStore') }}</button>
+        <button type="button" :disabled="selectedCount === 0" @click="clearSelectedSupermarket">{{ t('shopping.view.clearStore') }}</button>
+      </div>
+      <button type="button" class="bulk-delete-button" :disabled="selectedCount === 0" data-testid="shopping-delete-selected" @click="deleteSelectedItems">
+        <Trash2 :size="16" /> {{ t('shopping.view.deleteSelected') }}
+      </button>
+    </div>
+
     <!-- Shopping Items List -->
-    <div class="items-list">
+    <div class="items-list" :class="{ 'shopping-mode-list': shoppingMode }">
       <div
         v-for="it in filteredItems"
         :key="it.id"
-        :class="['item-card', 'glass-panel', { completed: it.completed }]"
+        :class="['item-card', 'glass-panel', { completed: it.completed, selected: selectedItemIds.includes(it.id) }]"
       >
+        <input v-if="selectionMode" class="item-selection-checkbox" type="checkbox" :checked="selectedItemIds.includes(it.id)" :aria-label="t('shopping.view.selectItem', { name: it.name })" @change="toggleSelectedItem(it.id, $event)" />
         <div class="item-left" @click="toggleItem(it)">
-          <button class="checkbox-btn" ::aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
+          <button type="button" class="checkbox-btn" :aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
             <CheckCircle v-if="it.completed" :size="22" class="text-success check-icon" />
             <Circle v-else :size="22" class="text-muted uncheck-icon" />
           </button>
@@ -679,8 +885,8 @@ onMounted(async () => {
               <span
                 v-if="it.supermarket"
                 class="supermarket-tag"
-                @click.stop="filterSupermarket = it.supermarket"
-                ::title="t('shopping.view.filterSupermarket', { name: it.supermarket })"
+                @click.stop="!shoppingMode && (filterSupermarket = it.supermarket)"
+                :title="t('shopping.view.filterSupermarket', { name: it.supermarket })"
               >
                 <Building2 :size="12" />
                 <span>{{ it.supermarket }}</span>
@@ -702,6 +908,7 @@ onMounted(async () => {
 
         <div class="item-card-actions">
           <button
+            v-if="!shoppingMode"
             class="btn-transfer-single"
             @click.stop="openTransferSingle(it)"
             :title="t('shopping.view.moveItemToPantry')"
@@ -711,7 +918,7 @@ onMounted(async () => {
             <span class="btn-transfer-label">{{ t('shopping.view.inPantry') }}</span>
           </button>
 
-          <button class="btn-delete" @click="deleteItem(it.id)" :title="t('common.delete')" :aria-label="t('shopping.view.removeProduct')">
+          <button v-if="!selectionMode" class="btn-delete" @click="deleteItem(it.id)" :title="t('common.delete')" :aria-label="t('shopping.view.removeProduct')">
             <Trash2 :size="16" />
           </button>
         </div>
@@ -1976,4 +2183,218 @@ onMounted(async () => {
   .empty-state { padding: 28px 16px; }
 }
 
+
+/* In-store checklist and bulk editing controls. */
+.btn-shopping-action {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.16));
+  border-radius: 9px;
+  background: var(--surface-card, rgba(15,23,42,.7));
+  color: var(--text-main, #f8fafc);
+  font-size: .84rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.btn-shopping-action[aria-pressed="true"] {
+  border-color: var(--primary, #10b981);
+  background: rgba(16,185,129,.14);
+}
+.shopping-mode-progress {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.12));
+  border-radius: 13px;
+}
+.shopping-progress-copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-main, #f8fafc);
+  font-size: .9rem;
+}
+.shopping-progress-copy span {
+  color: var(--text-muted, #94a3b8);
+  font-size: .8rem;
+}
+.shopping-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-hover, rgba(148,163,184,.18));
+}
+.shopping-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-success, #10b981);
+  transition: width .2s ease;
+}
+.print-only-heading { display: none; }
+.bulk-actions-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.12));
+  border-radius: 13px;
+}
+.bulk-selection-heading,
+.bulk-order-actions,
+.bulk-store-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bulk-selection-heading {
+  justify-content: space-between;
+  color: var(--text-main, #f8fafc);
+}
+.bulk-selection-heading button,
+.bulk-order-actions button,
+.bulk-store-actions button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.16));
+  border-radius: 8px;
+  background: var(--surface-card, rgba(15,23,42,.7));
+  color: var(--text-main, #f8fafc);
+  cursor: pointer;
+}
+.bulk-store-actions input {
+  flex: 1 1 190px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.16));
+  border-radius: 8px;
+  background: var(--surface-card, rgba(15,23,42,.7));
+  color: var(--text-main, #f8fafc);
+}
+.bulk-actions-panel button:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+.bulk-actions-panel .bulk-delete-button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid rgba(239,68,68,.4);
+  border-radius: 8px;
+  background: rgba(239,68,68,.1);
+  color: var(--color-danger, #ef4444);
+  cursor: pointer;
+}
+.item-selection-checkbox {
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  margin: 0 10px 0 2px;
+  accent-color: var(--primary, #10b981);
+  cursor: pointer;
+}
+.item-card.selected { border-color: var(--primary, #10b981); }
+.shopping-mode-list .item-card { padding: 18px 20px; }
+.shopping-mode-list .item-name { font-size: 1.08rem; font-weight: 750; }
+.shopping-mode-list .item-qty { font-size: .98rem; }
+.shopping-mode-list .checkbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+.shopping-mode-list .checkbox-btn svg { width: 28px; height: 28px; }
+.shopping-mode-list .item-meta .added-tag { display: none; }
+
+@media (max-width: 560px) {
+  .shopping-mode-active .shopping-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .shopping-mode-active .header-actions { width: 100%; }
+  .shopping-mode-active .header-actions button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .bulk-order-actions button { flex: 1 1 calc(50% - 8px); }
+  .bulk-store-actions { align-items: stretch; }
+  .bulk-store-actions input { flex-basis: 100%; }
+  .bulk-store-actions button { flex: 1 1 auto; }
+}
+
+@media print {
+  @page { margin: 14mm; }
+  :global(body) {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  :global(body *) {
+    visibility: hidden !important;
+  }
+  .shopping-view-container,
+  .shopping-view-container * {
+    visibility: visible !important;
+  }
+  .shopping-view-container {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    color: #111 !important;
+  }
+  .shopping-view-container > :not(.print-only-heading):not(.items-list) {
+    display: none !important;
+  }
+  .print-only-heading {
+    display: block !important;
+    margin-bottom: 16px;
+  }
+  .print-only-heading h1 {
+    margin: 0 0 4px;
+    font-size: 20pt;
+    color: #111 !important;
+  }
+  .print-only-heading p {
+    margin: 0;
+    color: #555 !important;
+    font-size: 9pt;
+  }
+  .items-list {
+    display: block !important;
+    gap: 0 !important;
+  }
+  .items-list .item-card {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+    margin: 0 !important;
+    padding: 9px 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid #ddd !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #111 !important;
+    break-inside: avoid;
+  }
+  .items-list .item-card.completed { opacity: .65; }
+  .items-list .item-left { flex: 1 1 auto !important; cursor: default !important; }
+  .items-list .item-name,
+  .items-list .item-qty,
+  .items-list .item-meta,
+  .items-list .supermarket-tag { color: #111 !important; }
+  .items-list .item-card-actions,
+  .items-list .item-selection-checkbox { display: none !important; }
+  .items-list .checkbox-btn { color: #111 !important; }
+}
 </style>
