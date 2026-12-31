@@ -594,7 +594,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="shopping-view-container">
+  <div class="shopping-view-container" :class="{ 'shopping-mode-active': shoppingMode }">
     <header class="shopping-header glass-panel">
       <div class="header-title-box">
         <div class="icon-circle">
@@ -607,7 +607,17 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
+        <button type="button" class="btn-shopping-action" data-testid="shopping-mode-toggle" :aria-pressed="shoppingMode" @click="shoppingMode = !shoppingMode">
+          {{ shoppingMode ? t('shopping.view.exitShoppingMode') : t('shopping.view.shoppingMode') }}
+        </button>
+        <button type="button" class="btn-shopping-action" data-testid="shopping-print" @click="printList">
+          {{ t('shopping.view.printList') }}
+        </button>
+        <button v-if="items.length > 0" type="button" class="btn-shopping-action" data-testid="shopping-selection-toggle" :aria-pressed="selectionMode" @click="toggleSelectionMode">
+          {{ selectionMode ? t('shopping.view.doneSelecting') : t('shopping.view.selectItems') }}
+        </button>
         <button
+          v-if="!shoppingMode"
           class="btn-transfer-pantry"
           data-testid="shopping-json-import-open"
           @click="showHouseholdImportModal = true"
@@ -617,6 +627,7 @@ onMounted(async () => {
           <span>{{ t('pantry.view.householdImport.openShoppingButton') }}</span>
         </button>
         <button
+          v-if="!shoppingMode"
           class="btn-scan-receipt"
           @click="openReceiptModal"
           :title="t('shopping.view.scanReceipt')"
@@ -626,7 +637,7 @@ onMounted(async () => {
         </button>
 
         <button
-          v-if="items.length > 0"
+          v-if="!shoppingMode && items.length > 0"
           class="btn-transfer-pantry"
           @click="openTransferModal"
           :title="t('shopping.view.moveBoughtToPantry', { count: completedCount })"
@@ -636,7 +647,7 @@ onMounted(async () => {
         </button>
 
         <button
-          v-if="completedCount > 0"
+          v-if="!shoppingMode && completedCount > 0"
           class="btn-clear-completed"
           @click="clearCompleted"
         >
@@ -646,10 +657,25 @@ onMounted(async () => {
       </div>
     </header>
 
-    <ReceiptHistoryPanel />
+    <section v-if="shoppingMode" class="shopping-mode-progress glass-panel" data-testid="shopping-mode-progress">
+      <div class="shopping-progress-copy">
+        <strong>{{ t('shopping.view.shoppingProgress', { count: pendingCount }) }}</strong>
+        <span>{{ completedCount }} / {{ items.length }} {{ t('shopping.completed') }}</span>
+      </div>
+      <div class="shopping-progress-track" role="progressbar" :aria-valuenow="completedCount" :aria-valuemin="0" :aria-valuemax="items.length">
+        <span :style="{ width: (items.length ? completedCount / items.length * 100 : 0) + '%' }"></span>
+      </div>
+    </section>
+
+    <section class="print-only-heading">
+      <h1>{{ t('shopping.view.printHeading') }}</h1>
+      <p>{{ t('shopping.view.printGenerated', { date: new Date().toLocaleDateString() }) }}</p>
+    </section>
+
+    <ReceiptHistoryPanel v-if="!shoppingMode" />
 
     <!-- Quick Add Bar -->
-    <div class="add-bar-panel glass-panel">
+    <div v-if="!shoppingMode" class="add-bar-panel glass-panel">
       <form class="add-form" @submit.prevent="addItem">
         <div class="inputs-row">
           <input
@@ -720,7 +746,7 @@ onMounted(async () => {
     </div>
 
     <!-- Filters & Counter Bar -->
-    <div class="filters-bar">
+    <div v-if="!shoppingMode" class="filters-bar">
       <!-- Status Filters -->
       <div class="filter-pills">
         <button
@@ -770,7 +796,7 @@ onMounted(async () => {
     </div>
 
     <!-- Prompt Banner for Completed Items -->
-    <div v-if="completedCount > 0" class="completed-prompt-banner glass-panel">
+    <div v-if="completedCount > 0 && !shoppingMode" class="completed-prompt-banner glass-panel">
       <div class="prompt-left">
         <div class="prompt-icon-wrap">
           <PackageCheck :size="22" class="text-success" />
@@ -786,15 +812,42 @@ onMounted(async () => {
       </button>
     </div>
 
+    <div v-if="selectionMode" class="bulk-actions-panel glass-panel" data-testid="shopping-bulk-actions">
+      <div class="bulk-selection-heading">
+        <strong>{{ t('shopping.view.selectedCount', { count: selectedCount }) }}</strong>
+        <button type="button" class="bulk-select-all" @click="toggleSelectAllVisible">
+          {{ filteredItems.length > 0 && filteredItems.every(item => selectedItemIds.includes(item.id)) ? t('shopping.view.deselectAll') : t('shopping.view.selectAll') }}
+        </button>
+      </div>
+      <div class="bulk-order-actions">
+        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('top')">{{ t('shopping.view.moveToTop') }}</button>
+        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('up')">{{ t('shopping.view.moveUp') }}</button>
+        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('down')">{{ t('shopping.view.moveDown') }}</button>
+        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('bottom')">{{ t('shopping.view.moveToBottom') }}</button>
+      </div>
+      <div class="bulk-store-actions">
+        <input v-model="bulkSupermarket" type="text" list="shopping-bulk-supermarkets" :placeholder="t('shopping.view.storeForSelected')" :aria-label="t('shopping.view.storeForSelected')" data-testid="shopping-bulk-supermarket" :disabled="selectedCount === 0" />
+        <datalist id="shopping-bulk-supermarkets">
+          <option v-for="store in [...popularSupermarkets, ...availableSupermarkets]" :key="store" :value="store" />
+        </datalist>
+        <button type="button" :disabled="selectedCount === 0 || !bulkSupermarket.trim()" data-testid="shopping-apply-supermarket" @click="applySelectedSupermarket">{{ t('shopping.view.applyStore') }}</button>
+        <button type="button" :disabled="selectedCount === 0" @click="clearSelectedSupermarket">{{ t('shopping.view.clearStore') }}</button>
+      </div>
+      <button type="button" class="bulk-delete-button" :disabled="selectedCount === 0" data-testid="shopping-delete-selected" @click="deleteSelectedItems">
+        <Trash2 :size="16" /> {{ t('shopping.view.deleteSelected') }}
+      </button>
+    </div>
+
     <!-- Shopping Items List -->
-    <div class="items-list">
+    <div class="items-list" :class="{ 'shopping-mode-list': shoppingMode }">
       <div
         v-for="it in filteredItems"
         :key="it.id"
-        :class="['item-card', 'glass-panel', { completed: it.completed }]"
+        :class="['item-card', 'glass-panel', { completed: it.completed, selected: selectedItemIds.includes(it.id) }]"
       >
+        <input v-if="selectionMode" class="item-selection-checkbox" type="checkbox" :checked="selectedItemIds.includes(it.id)" :aria-label="t('shopping.view.selectItem', { name: it.name })" @click.stop @change="toggleSelectedItem(it.id, $event)" />
         <div class="item-left" @click="toggleItem(it)">
-          <button class="checkbox-btn" ::aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
+          <button type="button" class="checkbox-btn" :aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
             <CheckCircle v-if="it.completed" :size="22" class="text-success check-icon" />
             <Circle v-else :size="22" class="text-muted uncheck-icon" />
           </button>
@@ -809,7 +862,7 @@ onMounted(async () => {
                 v-if="it.supermarket"
                 class="supermarket-tag"
                 @click.stop="filterSupermarket = it.supermarket"
-                ::title="t('shopping.view.filterSupermarket', { name: it.supermarket })"
+                :title="t('shopping.view.filterSupermarket', { name: it.supermarket })"
               >
                 <Building2 :size="12" />
                 <span>{{ it.supermarket }}</span>
@@ -840,7 +893,7 @@ onMounted(async () => {
             <span class="btn-transfer-label">{{ t('shopping.view.inPantry') }}</span>
           </button>
 
-          <button class="btn-delete" @click="deleteItem(it.id)" :title="t('common.delete')" :aria-label="t('shopping.view.removeProduct')">
+          <button v-if="!selectionMode" class="btn-delete" @click="deleteItem(it.id)" :title="t('common.delete')" :aria-label="t('shopping.view.removeProduct')">
             <Trash2 :size="16" />
           </button>
         </div>
