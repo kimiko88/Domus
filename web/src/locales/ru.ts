@@ -1605,5 +1605,30 @@ Object.assign(ru.pantry.view.householdImport.meals, {
 Object.assign(ru.pantry.view.householdImport.shopping, {
   allowedValues: 'Допустимые category: alimentari, frutta_verdura, bevande, igiene, casa, altro.'
 });
+Object.assign(ru.shopping.view, {
+  shoppingMode: 'Режим покупок',
+  exitShoppingMode: 'Выйти из режима покупок',
+  printList: 'Распечатать список',
+  selectItems: 'Выбрать товары',
+  doneSelecting: 'Завершить выбор',
+  selectedCount: 'Выбрано: {count}',
+  selectAll: 'Выбрать все',
+  deselectAll: 'Снять выделение',
+  deleteSelected: 'Удалить выбранное',
+  moveToTop: 'Переместить в начало',
+  moveUp: 'Переместить вверх',
+  moveDown: 'Переместить вниз',
+  moveToBottom: 'Переместить в конец',
+  storeForSelected: 'Магазин для выбранных товаров',
+  applyStore: 'Применить магазин',
+  clearStore: 'Очистить магазин',
+  selectItem: 'Выбрать {name}',
+  shoppingProgress: 'Осталось купить: {count}',
+  operationFailed: 'Не удалось выполнить действие. Список обновлён с сервера.',
+  printHeading: 'Список покупок',
+  printGenerated: 'Распечатано: {date}',
+  deletedSelected: 'Удалено выбранных товаров: {count}',
+  storeUpdated: 'Магазин обновлён для товаров: {count}'
+});
 
 export default ru
