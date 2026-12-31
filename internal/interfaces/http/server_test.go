@@ -438,6 +438,10 @@ func TestServer_ServesFrontendAndSPAFallback(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(webDir, "index.html"), []byte("<html>Domus UI</html>"), 0600))
 	require.NoError(t, os.Mkdir(filepath.Join(webDir, "assets"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(webDir, "assets", "app.js"), []byte("console.log('domus')"), 0600))
+	templateDir := filepath.Join(webDir, "templates")
+	require.NoError(t, os.Mkdir(templateDir, 0700))
+	templateJSON := []byte(`{"format":"domus.meal-plan-import","version":1}`)
+	require.NoError(t, os.WriteFile(filepath.Join(templateDir, "household-meals-import.template.json"), templateJSON, 0600))
 
 	cfg := config.ServerConfig{Host: "127.0.0.1", Port: 8080, WebDir: webDir}
 	srv := serverpkg.NewServer(cfg, "1.0.0", time.Now(), &dummyPinger{})
@@ -459,6 +463,15 @@ func TestServer_ServesFrontendAndSPAFallback(t *testing.T) {
 	asset := doReq("/assets/app.js")
 	assert.Equal(t, http.StatusOK, asset.Code)
 	assert.Contains(t, asset.Body.String(), "console.log")
+
+	jsonTemplate := doReq("/templates/household-meals-import.template.json")
+	assert.Equal(t, http.StatusOK, jsonTemplate.Code)
+	assert.Contains(t, jsonTemplate.Header().Get("Content-Type"), "application/json")
+	assert.JSONEq(t, string(templateJSON), jsonTemplate.Body.String())
+
+	missingTemplate := doReq("/templates/missing.template.json")
+	assert.Equal(t, http.StatusNotFound, missingTemplate.Code)
+	assert.NotContains(t, missingTemplate.Body.String(), "Domus UI")
 
 	missingAsset := doReq("/assets/missing.js")
 	assert.Equal(t, http.StatusNotFound, missingAsset.Code)

@@ -10,7 +10,10 @@ export default defineConfig({
       registerType: 'prompt',
       workbox: {
         // PDF.js ships its worker as an .mjs asset; precache it with the app bundle.
-        globPatterns: ['**/*.{js,css,html,mjs}'],
+        globPatterns: ['**/*.{js,css,html,mjs}', 'templates/*.json'],
+        // JSON templates are downloadable files, not SPA navigation routes.
+        // Precache them for offline use and keep index.html out of their response.
+        navigateFallbackDenylist: [/^\/templates\/[^/]+\.json$/],
         importScripts: ['/push-worker.js'],
         // The current application bundle is slightly larger than Workbox's
         // 2 MiB default. Keep it precached for reliable offline/PWA updates.

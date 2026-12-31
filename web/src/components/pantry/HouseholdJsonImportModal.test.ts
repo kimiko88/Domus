@@ -3,6 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import HouseholdJsonImportModal from './HouseholdJsonImportModal.vue'
 import { ApiError, apiClient } from '../../api/client'
 import { i18n } from '../../locales'
+import { downloadJsonTemplate } from '../../utils/jsonTemplateDownload'
+
+vi.mock('../../utils/jsonTemplateDownload', () => ({
+  downloadJsonTemplate: vi.fn().mockResolvedValue(undefined)
+}))
 
 vi.mock('../../api/client', () => ({
   ApiError: class ApiError extends Error {
@@ -13,7 +18,10 @@ vi.mock('../../api/client', () => ({
 }))
 
 describe('HouseholdJsonImportModal.vue', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(downloadJsonTemplate).mockResolvedValue(undefined)
+  })
   it('previews valid pantry rows and emits only after confirmation', async () => {
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'pantry' },
@@ -242,6 +250,21 @@ describe('HouseholdJsonImportModal.vue', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('$.items[0].category')
     expect((wrapper.get(confirmSelector).element as HTMLButtonElement).disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  
+  it.each(['pantry', 'meals', 'shopping'] as const)('downloads the %s template with a JSON filename', async (mode) => {
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+
+    await wrapper.get('[data-testid="household-template-download"]').trigger('click')
+    await flushPromises()
+
+    const filename = `household-${mode}-import.template.json`
+    expect(downloadJsonTemplate).toHaveBeenCalledWith(`/templates/${filename}`, filename)
     wrapper.unmount()
   })
 
