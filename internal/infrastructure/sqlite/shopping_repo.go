@@ -135,7 +135,7 @@ func (r *ShoppingRepository) GetItem(ctx context.Context, id string) (*domainSho
 // ListItems returns all shopping list items.
 func (r *ShoppingRepository) ListItems(ctx context.Context) ([]*domainShop.Item, error) {
 	query := `
-		SELECT id, name, quantity, category, COALESCE(supermarket, ''), completed, added_by, completed_by, created_at, completed_at
+		SELECT id, name, quantity, category, COALESCE(supermarket, ''), position, completed, added_by, completed_by, created_at, completed_at
 		FROM shopping_items
 		ORDER BY completed ASC, position ASC, created_at DESC
 	`
