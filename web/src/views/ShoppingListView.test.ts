@@ -215,7 +215,7 @@ describe('ShoppingListView.vue', () => {
     await flushPromises()
 
     await wrapper.get('[data-testid="shopping-mode-toggle"]').trigger('click')
-    expect(wrapper.get('[data-testid="shopping-mode-progress"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="shopping-mode-progress"]').element).toBeTruthy()
     expect(wrapper.text()).toContain('Latte')
     expect(wrapper.text()).toContain('Farina')
     expect(wrapper.text()).not.toContain('Pane')
@@ -290,8 +290,8 @@ describe('ShoppingListView.vue', () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
     const wrapper = mount(ShoppingListView)
     await flushPromises()
-    expect(wrapper.get('[data-testid="shopping-print"]').exists()).toBe(true)
-    expect(wrapper.find('.print-only-heading').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="shopping-print"]').element).toBeTruthy()
+    expect(wrapper.find('.print-only-heading').element).toBeTruthy()
     wrapper.unmount()
   })
 
