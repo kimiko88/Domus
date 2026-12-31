@@ -53,3 +53,31 @@ func TestShoppingService_CrudAndToggle(t *testing.T) {
 	assert.Len(t, remaining, 1)
 	assert.Equal(t, item2.ID, remaining[0].ID)
 }
+
+
+func TestShoppingService_UpdatesSupermarketAndPersistsCompleteOrdering(t *testing.T) {
+	repo := shopping.NewMemoryRepository()
+	svc := shopping.NewService(repo, nil)
+	ctx := context.Background()
+
+	first, err := svc.AddItemWithStore(ctx, "Latte", "1 l", domainShop.CategoryBeverage, "Coop", "Marco")
+	require.NoError(t, err)
+	second, err := svc.AddItemWithStore(ctx, "Pane", "1", domainShop.CategoryGrocery, "Conad", "Chiara")
+	require.NoError(t, err)
+
+	newStore := "  Esselunga  "
+	updated, err := svc.UpdateItem(ctx, first.ID, &newStore, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Esselunga", updated.Supermarket)
+
+	ordered, err := svc.ReorderItems(ctx, []string{second.ID, first.ID})
+	require.NoError(t, err)
+	require.Len(t, ordered, 2)
+	assert.Equal(t, second.ID, ordered[0].ID)
+	assert.Equal(t, 0, ordered[0].Position)
+	assert.Equal(t, first.ID, ordered[1].ID)
+	assert.Equal(t, 1, ordered[1].Position)
+
+	_, err = svc.ReorderItems(ctx, []string{first.ID, first.ID})
+	assert.Error(t, err, "duplicate IDs must not be accepted")
+}
