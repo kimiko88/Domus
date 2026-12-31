@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ShoppingListView from './ShoppingListView.vue'
 import { apiClient } from '../api/client'
@@ -202,4 +202,90 @@ describe('ShoppingListView.vue', () => {
       raw_text: 'ESSELUNGA PASTA PENNE 1.30'
     }))
   })
+
+  it('shows only products still to buy in shopping mode and lets users check them off', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([
+      { id: 'item-pending', name: 'Latte', quantity: '1 l', category: 'bevande', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-bought', name: 'Pane', quantity: '1', category: 'alimentari', completed: true, added_by: 'Io', completed_by: 'Io', created_at: 'Ieri' }
+    ])
+    vi.mocked(apiClient.post).mockResolvedValue({})
+
+    const wrapper = mount(ShoppingListView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="shopping-mode-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="shopping-mode-progress"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Latte')
+    expect(wrapper.text()).not.toContain('Pane')
+
+    await wrapper.get('.checkbox-btn').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/shopping/item-pending/toggle', { completed_by: 'Io' })
+    expect(wrapper.text()).not.toContain('Latte')
+    wrapper.unmount()
+  })
+
+  it('bulk-updates supermarkets and deletes the selected shopping items', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([
+      { id: 'item-1', name: 'Pasta', category: 'alimentari', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-2', name: 'Pomodori', category: 'frutta_verdura', completed: false, added_by: 'Io', created_at: 'Oggi' }
+    ])
+    vi.mocked(apiClient.put).mockResolvedValue({})
+    vi.mocked(apiClient.delete).mockResolvedValue({})
+
+    const wrapper = mount(ShoppingListView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="shopping-selection-toggle"]').trigger('click')
+    await wrapper.get('.bulk-select-all').trigger('click')
+    await wrapper.get('[data-testid="shopping-bulk-supermarket"]').setValue('Coop')
+    await wrapper.get('[data-testid="shopping-apply-supermarket"]').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.put).toHaveBeenCalledWith('/api/v1/shopping/item-1', { supermarket: 'Coop' })
+    expect(apiClient.put).toHaveBeenCalledWith('/api/v1/shopping/item-2', { supermarket: 'Coop' })
+
+    await wrapper.get('.bulk-select-all').trigger('click')
+    await wrapper.get('[data-testid="shopping-delete-selected"]').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.delete).toHaveBeenCalledWith('/api/v1/shopping/item-1')
+    expect(apiClient.delete).toHaveBeenCalledWith('/api/v1/shopping/item-2')
+    expect(wrapper.text()).not.toContain('Pasta')
+    expect(wrapper.text()).not.toContain('Pomodori')
+    wrapper.unmount()
+  })
+
+  it('persists the selected items order using the reorder endpoint', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([
+      { id: 'item-1', name: 'Pasta', category: 'alimentari', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-2', name: 'Pomodori', category: 'frutta_verdura', completed: false, added_by: 'Io', created_at: 'Oggi' }
+    ])
+    vi.mocked(apiClient.post).mockResolvedValue({})
+
+    const wrapper = mount(ShoppingListView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="shopping-selection-toggle"]').trigger('click')
+    await wrapper.findAll('.item-selection-checkbox')[1].setValue(true)
+    await wrapper.get('[data-testid="shopping-move-selected-top"]').trigger('click')
+    await flushPromises()
+
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/shopping/reorder', {
+      ids: ['item-2', 'item-1']
+    })
+    expect(wrapper.findAll('.item-card .item-name').map(node => node.text())).toEqual(['Pomodori', 'Pasta'])
+    wrapper.unmount()
+  })
+
+  it('exposes a printable export action for the shopping list', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([])
+    const wrapper = mount(ShoppingListView)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="shopping-print"]').exists()).toBe(true)
+    expect(wrapper.find('.print-only-heading').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
 })
