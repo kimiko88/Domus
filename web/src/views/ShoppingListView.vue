@@ -128,11 +128,14 @@ async function printList() {
 
 function toggleShoppingMode() {
   shoppingMode.value = !shoppingMode.value
+  selectionMode.value = false
+  selectedItemIds.value = []
   if (shoppingMode.value) {
     filterStatus.value = 'active'
     filterSupermarket.value = 'all'
-    selectionMode.value = false
-    selectedItemIds.value = []
+  } else {
+    filterStatus.value = 'all'
+    filterSupermarket.value = 'all'
   }
 }
 
