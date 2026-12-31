@@ -1972,7 +1972,28 @@
         "importing": "Importazione in corso…",
         "confirmImport": "Conferma e importa",
         "cameraFallbackButton": "Usa la fotocamera del dispositivo"
-      }
+      },
+      "shoppingMode": "Modalità spesa",
+      "exitShoppingMode": "Esci dalla modalità spesa",
+      "printList": "Stampa lista",
+      "selectItems": "Seleziona prodotti",
+      "doneSelecting": "Fine selezione",
+      "selectedCount": "{count} selezionati",
+      "selectAll": "Seleziona tutti",
+      "deselectAll": "Deseleziona",
+      "deleteSelected": "Elimina selezionati",
+      "moveToTop": "Sposta in cima",
+      "moveUp": "Sposta su",
+      "moveDown": "Sposta giù",
+      "moveToBottom": "Sposta in fondo",
+      "storeForSelected": "Supermercato per i selezionati",
+      "applyStore": "Applica supermercato",
+      "clearStore": "Rimuovi supermercato",
+      "selectItem": "Seleziona {name}",
+      "shoppingProgress": "{count} prodotti ancora da acquistare",
+      "operationFailed": "Operazione non riuscita. La lista è stata aggiornata dal server.",
+      "printHeading": "Lista della spesa",
+      "printGenerated": "Stampata il {date}"
     }
   },
   "chores": {
