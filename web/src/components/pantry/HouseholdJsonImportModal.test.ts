@@ -235,8 +235,11 @@ describe('HouseholdJsonImportModal.vue', () => {
 
     const errors = wrapper.get('[data-testid="household-import-errors"]')
     const tools = wrapper.get('.household-import-tools')
-    expect(errors.element.closest('[data-modal-scrollable]')).toBe(body.element)
-    expect(bodyElement.scrollTop).toBe(0)
+    // Vue may replace the scroll container when the validation panel is rendered.
+    // Always assert against the live element rather than the pre-validation wrapper.
+    const currentBody = wrapper.get('[data-testid="household-import-body"]').element as HTMLDivElement
+    expect(errors.element.closest('[data-modal-scrollable]')).toBe(currentBody)
+    expect(currentBody.scrollTop).toBe(0)
     expect(errors.element.compareDocumentPosition(tools.element) & 4).toBe(4)
     expect(errors.text()).toContain('$.meal_plans[0].plan_date')
     expect(errors.text()).toContain('$.meal_plans[0].meal_type')
