@@ -121,7 +121,12 @@ function handleImport() {
                 @change="handleFileChange"
               />
             </label>
-            <a class="recipe-import-template" href="/templates/recipe-import.template.json" download>
+            <a
+              class="recipe-import-template"
+              data-testid="recipe-template-download"
+              href="/templates/recipe-import.template.json"
+              download="recipe-import.template.json"
+            >
               {{ t('pantry.view.recipeImport.downloadTemplate') }}
             </a>
           </div>

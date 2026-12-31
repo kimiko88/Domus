@@ -253,7 +253,12 @@ function handleImport() {
               <span>{{ t('pantry.view.householdImport.chooseFile') }}</span>
               <input ref="fileInput" type="file" accept=".json,application/json" @change="handleFileChange" />
             </label>
-            <a class="household-import-template" :href="templateHref" download>{{ t('pantry.view.householdImport.downloadTemplate') }}</a>
+            <a
+              class="household-import-template"
+              data-testid="household-template-download"
+              :href="templateHref"
+              :download="'household-' + mode + '-import.template.json'"
+            >{{ t('pantry.view.householdImport.downloadTemplate') }}</a>
           </div>
 
           <label class="household-import-label" for="household-import-json">{{ t('pantry.view.householdImport.pasteLabel') }}</label>

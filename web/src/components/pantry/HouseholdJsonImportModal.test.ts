@@ -245,4 +245,18 @@ describe('HouseholdJsonImportModal.vue', () => {
     wrapper.unmount()
   })
 
+  
+  it.each(['pantry', 'meals', 'shopping'] as const)('provides a direct JSON download link for the %s template', (mode) => {
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    const filename = `household-${mode}-import.template.json`
+    const link = wrapper.get('[data-testid="household-template-download"]')
+    expect(link.element.tagName).toBe('A')
+    expect(link.attributes('href')).toBe(`/templates/${filename}`)
+    expect(link.attributes('download')).toBe(filename)
+    wrapper.unmount()
+  })
+
 })

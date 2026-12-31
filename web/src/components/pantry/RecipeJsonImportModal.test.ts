@@ -18,6 +18,18 @@ const validDocument = {
 }
 
 describe('RecipeJsonImportModal.vue', () => {
+  it('provides a direct JSON download link for the recipe template', () => {
+    const wrapper = mount(RecipeJsonImportModal, {
+      props: { isOpen: true, existingTitles: [] },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    const link = wrapper.get('[data-testid="recipe-template-download"]')
+    expect(link.element.tagName).toBe('A')
+    expect(link.attributes('href')).toBe('/templates/recipe-import.template.json')
+    expect(link.attributes('download')).toBe('recipe-import.template.json')
+    wrapper.unmount()
+  })
+
   it('previews valid data and emits recipes only after confirmation', async () => {
     const wrapper = mount(RecipeJsonImportModal, {
       props: { isOpen: true, existingTitles: [] },
