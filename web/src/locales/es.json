@@ -1993,7 +1993,9 @@
       "shoppingProgress": "Quedan {count} productos por comprar",
       "operationFailed": "La operación ha fallado. La lista se ha actualizado desde el servidor.",
       "printHeading": "Lista de la compra",
-      "printGenerated": "Impreso el {date}"
+      "printGenerated": "Impreso el {date}",
+      "deletedSelected": "Se eliminaron {count} productos seleccionados",
+      "storeUpdated": "Supermercado actualizado para {count} productos"
     }
   },
   "chores": {
