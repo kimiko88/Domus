@@ -467,6 +467,7 @@ func TestServer_ServesFrontendAndSPAFallback(t *testing.T) {
 	jsonTemplate := doReq("/templates/household-meals-import.template.json")
 	assert.Equal(t, http.StatusOK, jsonTemplate.Code)
 	assert.Contains(t, jsonTemplate.Header().Get("Content-Type"), "application/json")
+	assert.Equal(t, "nosniff", jsonTemplate.Header().Get("X-Content-Type-Options"))
 	assert.JSONEq(t, string(templateJSON), jsonTemplate.Body.String())
 
 	missingTemplate := doReq("/templates/missing.template.json")

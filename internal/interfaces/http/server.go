@@ -1829,6 +1829,12 @@ func NewServer(cfg config.ServerConfig, version string, startedAt time.Time, pin
 				)
 				target := filepath.Join(webDir, relativePath)
 				if targetInfo, statErr := os.Stat(target); statErr == nil && !targetInfo.IsDir() {
+					// Static JSON assets must retain their JSON MIME type. This is
+					// especially important for downloadable templates on iOS Safari.
+					if strings.EqualFold(filepath.Ext(target), ".json") {
+						w.Header().Set("Content-Type", "application/json; charset=utf-8")
+						w.Header().Set("X-Content-Type-Options", "nosniff")
+					}
 					fileServer.ServeHTTP(w, req)
 					return
 				}
