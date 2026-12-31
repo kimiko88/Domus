@@ -304,6 +304,9 @@ async function toggleItem(it: ShoppingItem): Promise<boolean> {
 
   try {
     await apiClient.post(`/api/v1/shopping/${it.id}/toggle`, { completed_by: 'Io' })
+    if (it.completed) {
+      selectedItemIds.value = selectedItemIds.value.filter(id => id !== it.id)
+    }
     return true
   } catch {
     it.completed = previousCompleted
