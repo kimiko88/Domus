@@ -2302,7 +2302,15 @@ onMounted(async () => {
 .shopping-mode-list .item-card { padding: 18px 20px; }
 .shopping-mode-list .item-name { font-size: 1.08rem; font-weight: 750; }
 .shopping-mode-list .item-qty { font-size: .98rem; }
-.shopping-mode-list .checkbox-btn svg { width: 30px; height: 30px; }
+.shopping-mode-list .checkbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+.shopping-mode-list .checkbox-btn svg { width: 28px; height: 28px; }
 .shopping-mode-list .item-meta .added-tag { display: none; }
 
 @media (max-width: 560px) {
