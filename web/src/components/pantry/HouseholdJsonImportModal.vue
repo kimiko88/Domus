@@ -104,7 +104,7 @@ watch(() => props.mode, invalidateValidation, { flush: 'sync' })
 
 async function revealValidationErrors() {
   await nextTick()
-  scrollBody.value?.scrollTo({ top: 0, behavior: 'auto' })
+  if (scrollBody.value) scrollBody.value.scrollTop = 0
   errorsPanel.value?.focus({ preventScroll: true })
 }
 
