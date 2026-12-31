@@ -3,6 +3,8 @@ package shopping
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,6 +56,15 @@ func (m *MemoryRepository) ListItems(ctx context.Context) ([]*domainShop.Item, e
 	for _, it := range m.items {
 		list = append(list, it)
 	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].Completed != list[j].Completed {
+			return !list[i].Completed
+		}
+		if list[i].Position != list[j].Position {
+			return list[i].Position < list[j].Position
+		}
+		return list[i].CreatedAt.After(list[j].CreatedAt)
+	})
 	return list, nil
 }
 
@@ -144,6 +155,64 @@ func (s *Service) ToggleItem(ctx context.Context, id, completedBy string) (*doma
 
 	s.publish(ctx, "shopping.item_toggled", it)
 	return it, nil
+}
+
+// UpdateItem changes the supermarket and/or persistent display position of an item.
+func (s *Service) UpdateItem(ctx context.Context, id string, supermarket *string, position *int) (*domainShop.Item, error) {
+	it, err := s.repo.GetItem(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if supermarket != nil {
+		it.Supermarket = strings.TrimSpace(*supermarket)
+	}
+	if position != nil {
+		if *position < 0 {
+			return nil, fmt.Errorf("shopping position cannot be negative")
+		}
+		it.Position = *position
+	}
+	if err := s.repo.SaveItem(ctx, it); err != nil {
+		return nil, err
+	}
+	s.publish(ctx, "shopping.item_updated", it)
+	return it, nil
+}
+
+// ReorderItems persists a complete, duplicate-free ordering of the current list.
+func (s *Service) ReorderItems(ctx context.Context, ids []string) ([]*domainShop.Item, error) {
+	current, err := s.repo.ListItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) != len(current) {
+		return nil, fmt.Errorf("reorder must include every shopping item exactly once")
+	}
+	byID := make(map[string]*domainShop.Item, len(current))
+	for _, item := range current {
+		byID[item.ID] = item
+	}
+	seen := make(map[string]struct{}, len(ids))
+	ordered := make([]*domainShop.Item, 0, len(ids))
+	for position, id := range ids {
+		item, ok := byID[id]
+		if !ok {
+			return nil, fmt.Errorf("unknown shopping item in reorder: %s", id)
+		}
+		if _, duplicate := seen[id]; duplicate {
+			return nil, fmt.Errorf("duplicate shopping item in reorder: %s", id)
+		}
+		seen[id] = struct{}{}
+		item.Position = position
+		ordered = append(ordered, item)
+	}
+	for _, item := range ordered {
+		if err := s.repo.SaveItem(ctx, item); err != nil {
+			return nil, err
+		}
+	}
+	s.publish(ctx, "shopping.items_reordered", map[string][]string{"ids": ids})
+	return s.repo.ListItems(ctx)
 }
 
 func (s *Service) DeleteItem(ctx context.Context, id string) error {
