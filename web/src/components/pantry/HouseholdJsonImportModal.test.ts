@@ -226,12 +226,13 @@ describe('HouseholdJsonImportModal.vue', () => {
       ]
     }))
 
-    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
-    await flushPromises()
-
     const body = wrapper.get('[data-testid="household-import-body"]')
     const bodyElement = body.element as HTMLDivElement
     bodyElement.scrollTop = 240
+
+    await wrapper.get('[data-testid="household-import-validate"]').trigger('click')
+    await flushPromises()
+
     const errors = wrapper.get('[data-testid="household-import-errors"]')
     const tools = wrapper.get('.household-import-tools')
     expect(errors.element.closest('[data-modal-scrollable]')).toBe(body.element)
