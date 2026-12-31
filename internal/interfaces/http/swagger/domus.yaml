@@ -368,6 +368,10 @@ components:
         category: { type: string, example: "produce" }
         quantity: { type: string, example: "1 kg" }
         completed: { type: boolean }
+        supermarket: { type: string, example: "Coop" }
+        position: { type: integer, minimum: 0 }
+        added_by: { type: string }
+        completed_by: { type: string, nullable: true }
         created_at: { type: string, format: date-time }
 
     DiscoveredDevice:
@@ -1037,6 +1041,34 @@ paths:
                 $ref: "#/components/schemas/ShoppingItem"
 
   /shopping/{id}:
+    put:
+      summary: Update a shopping item's supermarket or display position
+      tags: [Shopping]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                supermarket: { type: string }
+                position: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingItem"
+        "400":
+          description: Invalid update
+        "404":
+          description: Shopping item not found
     delete:
       summary: Remove an item from the shopping list
       tags: [Shopping]
@@ -1046,8 +1078,37 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        "204":
+        "200":
           description: Item removed
+
+  /shopping/reorder:
+    post:
+      summary: Persist the complete shopping item order
+      tags: [Shopping]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 0
+                  uniqueItems: true
+                  items: { type: string }
+      responses:
+        "200":
+          description: Shopping items in their new order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShoppingItem"
+        "400":
+          description: IDs do not exactly match the current shopping list
 
   /shopping/clear-completed:
     post:
