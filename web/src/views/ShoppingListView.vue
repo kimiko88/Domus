@@ -869,7 +869,7 @@ onMounted(async () => {
         :key="it.id"
         :class="['item-card', 'glass-panel', { completed: it.completed, selected: selectedItemIds.includes(it.id) }]"
       >
-        <input v-if="selectionMode" class="item-selection-checkbox" type="checkbox" :checked="selectedItemIds.includes(it.id)" :aria-label="t('shopping.view.selectItem', { name: it.name })" @click.stop @change="toggleSelectedItem(it.id, $event)" />
+        <input v-if="selectionMode" class="item-selection-checkbox" type="checkbox" :checked="selectedItemIds.includes(it.id)" :aria-label="t('shopping.view.selectItem', { name: it.name })" @change="toggleSelectedItem(it.id, $event)" />
         <div class="item-left" @click="toggleItem(it)">
           <button type="button" class="checkbox-btn" :aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
             <CheckCircle v-if="it.completed" :size="22" class="text-success check-icon" />
