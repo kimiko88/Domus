@@ -440,7 +440,7 @@ func TestServer_ServesFrontendAndSPAFallback(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(webDir, "assets", "app.js"), []byte("console.log('domus')"), 0600))
 	templateDir := filepath.Join(webDir, "templates")
 	require.NoError(t, os.Mkdir(templateDir, 0700))
-\ttemplateJSON := []byte(`{"format":"domus.meal-plan-import","version":1}`)
+	templateJSON := []byte(`{"format":"domus.meal-plan-import","version":1}`)
 	require.NoError(t, os.WriteFile(filepath.Join(templateDir, "household-meals-import.template.json"), templateJSON, 0600))
 
 	cfg := config.ServerConfig{Host: "127.0.0.1", Port: 8080, WebDir: webDir}
