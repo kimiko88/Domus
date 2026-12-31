@@ -205,8 +205,9 @@ describe('ShoppingListView.vue', () => {
 
   it('shows only products still to buy in shopping mode and lets users check them off', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([
-      { id: 'item-pending', name: 'Latte', quantity: '1 l', category: 'bevande', completed: false, added_by: 'Io', created_at: 'Oggi' },
-      { id: 'item-bought', name: 'Pane', quantity: '1', category: 'alimentari', completed: true, added_by: 'Io', completed_by: 'Io', created_at: 'Ieri' }
+      { id: 'item-pending', name: 'Latte', quantity: '1 l', category: 'bevande', supermarket: 'Coop', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-pending-2', name: 'Farina', quantity: '1 kg', category: 'alimentari', supermarket: 'Conad', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-bought', name: 'Pane', quantity: '1', category: 'alimentari', supermarket: 'Coop', completed: true, added_by: 'Io', completed_by: 'Io', created_at: 'Ieri' }
     ])
     vi.mocked(apiClient.post).mockResolvedValue({})
 
@@ -216,7 +217,13 @@ describe('ShoppingListView.vue', () => {
     await wrapper.get('[data-testid="shopping-mode-toggle"]').trigger('click')
     expect(wrapper.get('[data-testid="shopping-mode-progress"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Latte')
+    expect(wrapper.text()).toContain('Farina')
     expect(wrapper.text()).not.toContain('Pane')
+
+    // Store tags remain informational in shopping mode; they must not filter
+    // out products assigned to other supermarkets.
+    await wrapper.get('.supermarket-tag').trigger('click')
+    expect(wrapper.text()).toContain('Farina')
 
     await wrapper.get('.checkbox-btn').trigger('click')
     await flushPromises()
