@@ -2322,8 +2322,18 @@ onMounted(async () => {
     background: #fff !important;
     color: #111 !important;
   }
+  :global(body *) {
+    visibility: hidden !important;
+  }
+  .shopping-view-container,
+  .shopping-view-container * {
+    visibility: visible !important;
+  }
   .shopping-view-container {
+    position: absolute !important;
+    inset: 0 !important;
     display: block !important;
+    width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     color: #111 !important;
