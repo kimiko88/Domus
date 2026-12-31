@@ -1993,7 +1993,9 @@
       "shoppingProgress": "Noch {count} Artikel zu kaufen",
       "operationFailed": "Aktion fehlgeschlagen. Die Liste wurde vom Server aktualisiert.",
       "printHeading": "Einkaufsliste",
-      "printGenerated": "Gedruckt am {date}"
+      "printGenerated": "Gedruckt am {date}",
+      "deletedSelected": "{count} ausgewählte Artikel gelöscht",
+      "storeUpdated": "Supermarkt für {count} Artikel aktualisiert"
     }
   },
   "chores": {
