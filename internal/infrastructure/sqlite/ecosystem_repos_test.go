@@ -25,9 +25,11 @@ func TestShoppingRepository_SQLite(t *testing.T) {
 	item := &shopping.Item{
 		ID:        "shop_item_1",
 		Name:      "Latte Intero",
-		Category:  shopping.CategoryGrocery,
-		Quantity:  "2L",
-		Completed: false,
+		Category:    shopping.CategoryGrocery,
+		Quantity:    "2L",
+		Supermarket: "Coop",
+		Position:    4,
+		Completed:   false,
 		AddedBy:   "user_1",
 		CreatedAt: time.Now().UTC().Truncate(time.Second),
 	}
@@ -39,6 +41,8 @@ func TestShoppingRepository_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Latte Intero", got.Name)
 	assert.Equal(t, "2L", got.Quantity)
+	assert.Equal(t, "Coop", got.Supermarket)
+	assert.Equal(t, 4, got.Position)
 	assert.False(t, got.Completed)
 
 	// 3. ListItems
@@ -73,15 +77,36 @@ func TestShoppingRepository_SQLite(t *testing.T) {
 	item2 := &shopping.Item{
 		ID:        "shop_item_2",
 		Name:      "Mele",
-		Category:  shopping.CategoryProduce,
-		Quantity:  "1kg",
-		Completed: false,
-		AddedBy:   "user_1",
-		CreatedAt: time.Now().UTC().Truncate(time.Second),
+		Category:    shopping.CategoryProduce,
+		Quantity:    "1kg",
+		Supermarket: "Conad",
+		Position:    1,
+		Completed:   false,
+		AddedBy:     "user_1",
+		CreatedAt:   time.Now().UTC().Truncate(time.Second),
 	}
 	err = repos.Shopping.SaveItem(ctx, item2)
 	require.NoError(t, err)
 
+	item3 := &shopping.Item{
+		ID: "shop_item_3", Name: "Pomodori", Category: shopping.CategoryProduce,
+		Quantity: "500g", Supermarket: "Coop", Position: 0,
+		AddedBy: "user_1", CreatedAt: time.Now().UTC().Truncate(time.Second),
+	}
+	err = repos.Shopping.SaveItem(ctx, item3)
+	require.NoError(t, err)
+
+	ordered, err := repos.Shopping.ListItems(ctx)
+	require.NoError(t, err)
+	require.Len(t, ordered, 2)
+	assert.Equal(t, "shop_item_3", ordered[0].ID)
+	assert.Equal(t, 0, ordered[0].Position)
+	assert.Equal(t, "shop_item_2", ordered[1].ID)
+	assert.Equal(t, "Conad", ordered[1].Supermarket)
+	assert.Equal(t, 1, ordered[1].Position)
+
+	err = repos.Shopping.DeleteItem(ctx, "shop_item_3")
+	require.NoError(t, err)
 	err = repos.Shopping.DeleteItem(ctx, "shop_item_2")
 	require.NoError(t, err)
 
