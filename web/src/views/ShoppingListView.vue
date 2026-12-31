@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -114,8 +114,26 @@ const pendingCount = computed(() => items.value.filter(i => !i.completed).length
 const completedCount = computed(() => items.value.filter(i => i.completed).length)
 const selectedCount = computed(() => selectedItemIds.value.length)
 
-function printList() {
+async function printList() {
+  // A printed export should always contain the complete list, regardless of
+  // the current screen filters or whether the user is in shopping mode.
+  filterStatus.value = 'all'
+  filterSupermarket.value = 'all'
+  shoppingMode.value = false
+  selectionMode.value = false
+  selectedItemIds.value = []
+  await nextTick()
   if (typeof window !== 'undefined' && typeof window.print === 'function') window.print()
+}
+
+function toggleShoppingMode() {
+  shoppingMode.value = !shoppingMode.value
+  if (shoppingMode.value) {
+    filterStatus.value = 'active'
+    filterSupermarket.value = 'all'
+    selectionMode.value = false
+    selectedItemIds.value = []
+  }
 }
 
 function toggleSelectionMode() {
@@ -607,7 +625,7 @@ onMounted(async () => {
       </div>
 
       <div class="header-actions">
-        <button type="button" class="btn-shopping-action" data-testid="shopping-mode-toggle" :aria-pressed="shoppingMode" @click="shoppingMode = !shoppingMode">
+        <button type="button" class="btn-shopping-action" data-testid="shopping-mode-toggle" :aria-pressed="shoppingMode" @click="toggleShoppingMode">
           {{ shoppingMode ? t('shopping.view.exitShoppingMode') : t('shopping.view.shoppingMode') }}
         </button>
         <button type="button" class="btn-shopping-action" data-testid="shopping-print" @click="printList">
@@ -820,10 +838,10 @@ onMounted(async () => {
         </button>
       </div>
       <div class="bulk-order-actions">
-        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('top')">{{ t('shopping.view.moveToTop') }}</button>
-        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('up')">{{ t('shopping.view.moveUp') }}</button>
-        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('down')">{{ t('shopping.view.moveDown') }}</button>
-        <button type="button" :disabled="selectedCount === 0" @click="moveSelectedItems('bottom')">{{ t('shopping.view.moveToBottom') }}</button>
+        <button type="button" data-testid="shopping-move-selected-top" :disabled="selectedCount === 0" @click="moveSelectedItems('top')">{{ t('shopping.view.moveToTop') }}</button>
+        <button type="button" data-testid="shopping-move-selected-up" :disabled="selectedCount === 0" @click="moveSelectedItems('up')">{{ t('shopping.view.moveUp') }}</button>
+        <button type="button" data-testid="shopping-move-selected-down" :disabled="selectedCount === 0" @click="moveSelectedItems('down')">{{ t('shopping.view.moveDown') }}</button>
+        <button type="button" data-testid="shopping-move-selected-bottom" :disabled="selectedCount === 0" @click="moveSelectedItems('bottom')">{{ t('shopping.view.moveToBottom') }}</button>
       </div>
       <div class="bulk-store-actions">
         <input v-model="bulkSupermarket" type="text" list="shopping-bulk-supermarkets" :placeholder="t('shopping.view.storeForSelected')" :aria-label="t('shopping.view.storeForSelected')" data-testid="shopping-bulk-supermarket" :disabled="selectedCount === 0" />
@@ -884,6 +902,7 @@ onMounted(async () => {
 
         <div class="item-card-actions">
           <button
+            v-if="!shoppingMode"
             class="btn-transfer-single"
             @click.stop="openTransferSingle(it)"
             :title="t('shopping.view.moveItemToPantry')"
