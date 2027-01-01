@@ -2225,7 +2225,12 @@
       "updateFailed": "Impossibile aggiornare la faccenda.",
       "editHouseholdChore": "Modifica faccenda domestica",
       "saveChanges": "Salva modifiche",
-      "editTaskTitle": "Modifica {title}"
+      "editTaskTitle": "Modifica {title}",
+      "quickFilters": {
+        "today": "Oggi",
+        "overdue": "Scadute",
+        "upcoming": "In arrivo (7 giorni)"
+      }
     },
     "newChore": "Nuova Faccenda",
     "priorities": {
