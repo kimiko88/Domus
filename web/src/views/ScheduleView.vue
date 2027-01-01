@@ -1229,7 +1229,7 @@ onMounted(async () => {
         </div>
 
         <!-- Mobile day selector; desktop keeps the full seven-day matrix visible. -->
-        <div class="schedule-day-picker" role="group" aria-label="Weekly schedule days" data-testid="schedule-day-picker">
+        <div class="schedule-day-picker" role="group" :aria-label="t('schedules.view.weeklyTab')" data-testid="schedule-day-picker">
           <button
             v-for="day in daysOfWeek"
             :key="day.key"

@@ -1012,6 +1012,7 @@ function selectDayView(dateStr: string) {
             </button>
           </div>
         </div>
+        </div>
       </div>
 
       <!-- DAY VIEW -->
