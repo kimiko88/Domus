@@ -28,7 +28,8 @@ import {
   ShoppingCart,
   Pill,
   Thermometer,
-  Wallet
+  Wallet,
+  CalendarDays
 } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -55,7 +56,8 @@ const expandedSections = ref<Record<string, boolean>>({
   sec15: false,
   sec16: false,
   sec17: false,
-  sec18: false
+  sec18: false,
+  sec19: false
 })
 
 interface GuideTopic {
@@ -300,6 +302,16 @@ const topics: GuideTopic[] = [
     routePath: '/finance',
     routeLabelKey: 'nav.finance',
     highlightsKeys: ['guide.sec18H1', 'guide.sec18H2', 'guide.sec18H3']
+  },
+  {
+    id: 'sec19',
+    category: 'energy',
+    icon: CalendarDays,
+    titleKey: 'guide.sec19Title',
+    descKey: 'guide.sec19Desc',
+    routePath: '/schedules',
+    routeLabelKey: 'schedules.view.weeklyProgrammer',
+    highlightsKeys: ['guide.sec19H1', 'guide.sec19H2', 'guide.sec19H3']
   }
 ]
 
