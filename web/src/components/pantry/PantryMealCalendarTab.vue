@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Users,
   Trash2,
+  BookOpen,
   Clock,
   Sparkles
 } from '@lucide/vue'
@@ -28,6 +29,7 @@ const emit = defineEmits<{
   (e: 'add-meal-plan', date?: string, mealType?: MealType): void
   (e: 'consume-meal', id: string): void
   (e: 'delete-meal', id: string): void
+  (e: 'view-meal', plan: MealPlan): void
 }>()
 
 // Current week offset: 0 = current week, -1 = last week, +1 = next week
@@ -197,31 +199,24 @@ function getMonthName(dateStr: string): string {
               :class="['meal-card', { 'is-consumed': plan.status === 'consumed' }]"
             >
               <div class="meal-card-top">
-                <span class="meal-title">
-                  {{ plan.recipe?.title || plan.custom_title || 'Pasto Pianificato' }}
-                </span>
-
-                <button
-                  type="button"
-                  class="del-btn"
+                <button type="button" class="meal-card-open" data-testid="meal-card-open"
+                  :aria-label="t('pantry.view.mealCalendar.viewRecipe', { meal: plan.recipe?.title || plan.custom_title || slot.label })"
+                  @click="emit('view-meal', plan)">
+                  <span class="meal-title">{{ plan.recipe?.title || plan.custom_title || 'Pasto Pianificato' }}</span>
+                  <span class="meal-card-meta">
+                    <span class="commensali-tag" :title="t('pantry.view.mealCalendar.scaledIngredients', { count: plan.persons_count })">
+                      <Users :size="12" /> {{ plan.persons_count }} pers.
+                    </span>
+                    <span v-if="plan.notes" class="meal-note-snippet" :title="plan.notes">{{ plan.notes }}</span>
+                  </span>
+                  <span class="meal-open-hint"><BookOpen :size="13" /> {{ t('pantry.view.mealCalendar.viewRecipe') }}</span>
+                </button>
+                <button type="button" class="del-btn" data-testid="meal-delete"
                   :title="t('pantry.view.mealCalendar.deleteMeal')"
                   :aria-label="t('pantry.view.mealCalendar.deleteMeal')"
-                  @click="emit('delete-meal', plan.id)"
-                >
+                  @click="emit('delete-meal', plan.id)">
                   <Trash2 :size="13" />
                 </button>
-              </div>
-
-              <!-- Persons count & Notes -->
-              <div class="meal-card-meta">
-                <span class="commensali-tag" :title="t('pantry.view.mealCalendar.scaledIngredients', { count: plan.persons_count })">
-                  <Users :size="12" />
-                  {{ plan.persons_count }} pers.
-                </span>
-
-                <span v-if="plan.notes" class="meal-note-snippet" :title="plan.notes">
-                  {{ plan.notes }}
-                </span>
               </div>
 
               <!-- Action: Consume button or Consumed badge -->
@@ -432,28 +427,14 @@ function getMonthName(dateStr: string): string {
   background: rgba(16, 185, 129, 0.05);
 }
 
-.meal-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-}
+.meal-card-top { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; }
+.meal-card-open { display:flex; flex:1 1 auto; min-width:0; flex-direction:column; align-items:flex-start; gap:7px; padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; }
+.meal-card-open:focus-visible { outline:2px solid var(--primary,#60a5fa); outline-offset:3px; border-radius:6px; }
+.meal-open-hint { display:inline-flex; align-items:center; gap:5px; color:var(--primary,#60a5fa); font-size:.72rem; font-weight:650; }
 
-.meal-title {
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--text-main, #f8fafc);
-  line-height: 1.3;
-}
+.meal-title { display:block; width:100%; font-size:.86rem; font-weight:600; color:var(--text-main,#f8fafc); line-height:1.35; overflow-wrap:anywhere; }
 
-.del-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted, #94a3b8);
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 4px;
-}
+.del-btn { flex:0 0 28px; width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:0; color:var(--text-muted,#94a3b8); cursor:pointer; padding:2px; border-radius:6px; }
 .del-btn:hover {
   color: var(--danger, #ef4444);
 }

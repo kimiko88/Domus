@@ -3787,7 +3787,15 @@
           "snack": "Zwischenmahlzeit",
           "dinner": "Abendessen",
           "dessert": "Nachspeise"
-        }
+        },
+        "detailsTitle": "Mahlzeitdetails",
+        "viewRecipe": "Rezept ansehen",
+        "people": "Personen",
+        "noRecipeForMeal": "Diese benutzerdefinierte Mahlzeit ist keinem Rezept zugeordnet.",
+        "recipeLoadFailed": "Das Rezept konnte nicht geladen werden. Bitte erneut versuchen.",
+        "loadingRecipe": "Rezept wird geladen…",
+        "startCooking": "Kochmodus öffnen",
+        "recipeReady": "Rezept verfügbar"
       },
       "recipeEditor": {
         "categories": {

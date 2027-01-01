@@ -3787,7 +3787,15 @@
           "snack": "Tentempié",
           "dinner": "Cena",
           "dessert": "Postre"
-        }
+        },
+        "detailsTitle": "Detalles de la comida",
+        "viewRecipe": "Ver receta",
+        "people": "personas",
+        "noRecipeForMeal": "Esta comida personalizada no está vinculada a ninguna receta.",
+        "recipeLoadFailed": "No se pudo cargar la receta. Inténtalo de nuevo.",
+        "loadingRecipe": "Cargando receta…",
+        "startCooking": "Abrir modo de cocina",
+        "recipeReady": "Receta disponible"
       },
       "recipeEditor": {
         "categories": {

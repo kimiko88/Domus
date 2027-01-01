@@ -1517,6 +1517,14 @@ Object.assign(ru.pantry.view.recipeImport, {
 });
 
 Object.assign(ru.pantry.view.mealCalendar, {
+   detailsTitle: 'Подробности приёма пищи',
+   viewRecipe: 'Посмотреть рецепт',
+   people: 'чел.',
+   noRecipeForMeal: 'Для этого приёма пищи не привязан рецепт.',
+   recipeLoadFailed: 'Не удалось загрузить рецепт. Повторите попытку.',
+   loadingRecipe: 'Загрузка рецепта…',
+   startCooking: 'Открыть режим приготовления',
+   recipeReady: 'Рецепт доступен',
   previousWeek: 'Предыдущая неделя',
   nextWeek: 'Следующая неделя',
   today: 'Сегодня',

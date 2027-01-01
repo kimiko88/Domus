@@ -3787,7 +3787,15 @@
           "snack": "Snack",
           "dinner": "Dinner",
           "dessert": "Dessert"
-        }
+        },
+        "detailsTitle": "Meal details",
+        "viewRecipe": "View recipe",
+        "people": "people",
+        "noRecipeForMeal": "This custom meal is not linked to a recipe.",
+        "recipeLoadFailed": "The recipe could not be loaded. Please try again.",
+        "loadingRecipe": "Loading recipe…",
+        "startCooking": "Open cooking mode",
+        "recipeReady": "Recipe available"
       },
       "recipeEditor": {
         "categories": {

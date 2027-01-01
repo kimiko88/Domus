@@ -3787,7 +3787,15 @@
           "snack": "Collation",
           "dinner": "Dîner",
           "dessert": "Dessert"
-        }
+        },
+        "detailsTitle": "Détails du repas",
+        "viewRecipe": "Voir la recette",
+        "people": "personnes",
+        "noRecipeForMeal": "Ce repas personnalisé n’est associé à aucune recette.",
+        "recipeLoadFailed": "Impossible de charger la recette. Veuillez réessayer.",
+        "loadingRecipe": "Chargement de la recette…",
+        "startCooking": "Ouvrir le mode cuisine",
+        "recipeReady": "Recette disponible"
       },
       "recipeEditor": {
         "categories": {

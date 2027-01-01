@@ -3787,7 +3787,15 @@
           "snack": "Spuntino",
           "dinner": "Cena",
           "dessert": "Dolce"
-        }
+        },
+        "detailsTitle": "Dettagli del pasto",
+        "viewRecipe": "Apri ricetta",
+        "people": "persone",
+        "noRecipeForMeal": "Questo pasto personalizzato non è collegato a una ricetta.",
+        "recipeLoadFailed": "Non è stato possibile caricare la ricetta. Riprova.",
+        "loadingRecipe": "Caricamento della ricetta…",
+        "startCooking": "Apri modalità cucina",
+        "recipeReady": "Ricetta disponibile"
       },
       "recipeEditor": {
         "categories": {
