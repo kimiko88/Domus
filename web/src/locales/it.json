@@ -1262,8 +1262,23 @@
         "nameRequired": "Il nome dell'automazione è obbligatorio.",
         "invalidJson": "Sintassi JSON non valida.",
         "triggerRequired": "È richiesto almeno un trigger nella regola.",
-        "actionRequired": "È richiesta almeno un'azione nella regola."
-      }
+        "actionRequired": "È richiesta almeno un'azione nella regola.",
+        "cooldownRange": "Il cooldown deve essere un numero intero compreso tra 0 e 86400 secondi.",
+        "serviceActionIncomplete": "Ogni azione semplice deve avere un comando e un’entità di destinazione."
+      },
+      "actionsTitle": "Azioni rapide",
+      "actionsHint": "Gestisci qui le azioni semplici. Le azioni avanzate o nidificate restano disponibili nell’editor JSON.",
+      "actionIndex": "Azione {index}",
+      "serviceLabel": "Comando",
+      "targetLabel": "Entità di destinazione",
+      "targetPlaceholder": "es. light.soggiorno",
+      "serviceTurnOn": "Accendi",
+      "serviceTurnOff": "Spegni",
+      "serviceToggle": "Inverti stato",
+      "addAction": "Aggiungi azione",
+      "removeAction": "Rimuovi azione {index}",
+      "emptyActions": "Nessuna azione: aggiungi un comando per completare la regola.",
+      "advancedActionsHint": "Questa regola contiene azioni avanzate o nidificate. Modifica la struttura direttamente nell’editor JSON sottostante."
     },
     "validation": {
       "objectExpected": "{path} deve essere un oggetto JSON.",
