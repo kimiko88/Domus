@@ -20,6 +20,7 @@ describe('MealPlanViewModal', () => {
   it('shows the linked recipe, ingredients and cooking instructions', () => {
     const wrapper = mount(MealPlanViewModal, { props: { isOpen: true, mealPlan: plan, recipe }, global: { stubs: { teleport: true } } })
     expect(wrapper.get('[data-testid="meal-detail-title"]').text()).toBe(recipe.title)
+    expect(wrapper.get('[data-testid="meal-detail-scrollable"]').attributes()).toHaveProperty('data-modal-scrollable')
     expect(wrapper.get('[data-testid="meal-recipe-ingredients"]').text()).toContain('Pasta')
     expect(wrapper.get('[data-testid="meal-recipe-ingredients"]').text()).toContain('160 g')
     expect(wrapper.get('[data-testid="meal-recipe-steps"]').text()).toContain('Bollire l’acqua')
