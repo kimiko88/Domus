@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -67,7 +68,7 @@ func (t *Therapy) Validate() error {
 	t.Instructions = strings.TrimSpace(t.Instructions)
 	t.StartDate = strings.TrimSpace(t.StartDate)
 	t.EndDate = strings.TrimSpace(t.EndDate)
-	if t.MedicineID == "" || t.AssignedUserID == "" || t.Dose == "" || len(t.Dose) > 120 || len(t.Instructions) > 500 || t.DoseQuantity < 0 {
+	if t.MedicineID == "" || t.AssignedUserID == "" || t.Dose == "" || len(t.Dose) > 120 || len(t.Instructions) > 500 || t.DoseQuantity < 0 || math.IsNaN(t.DoseQuantity) || math.IsInf(t.DoseQuantity, 0) {
 		return ErrInvalidTherapy
 	}
 	if t.DoseQuantity > 0 {
