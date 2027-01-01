@@ -3158,7 +3158,7 @@
     "step7Desc": "Connect supported cameras, verify WebRTC/RTSP streaming and configure motion zones. AI recognition of people, faces or license plates is not available in production until a runtime with real models is installed and validated.",
     "step8Title": "Household management 🏡",
     "step8Tagline": "Shopping, chores, medicines and pantry",
-    "step8Desc": "Share the shopping list, assign recurring chores and track due dates. In Medicines, keep package expiry, opening date and PAO separate; use Pantry to track food quantities and dates.",
+    "step8Desc": "Share the shopping list, assign recurring chores and track due dates. When shopping, use Shopping mode to check off items and track progress; you can print the complete list and manage several entries at once. On phones, the Chores weekly view shows one day at a time. In Medicines, keep package expiry, opening date and PAO separate; use Pantry to track food quantities and dates.",
     "step9Title": "Climate history 🌡️",
     "step9Tagline": "Review measurements collected by your hub",
     "step9Desc": "Enable collection and select compatible sensors and thermostats. Compare temperature, humidity and setpoint over 24 hours, 7 days, 30 days or a custom range; analysis depends on available data and enabled options.",
