@@ -1807,3 +1807,6 @@ Object.assign(ru.common.notificationsView, {
   openResource: 'Открыть раздел',
   processing: 'Выполняется…'
 });
+Object.assign(ru.medicines, {
+  intakeDoseUnitMismatch: 'Единица дозы не совпадает с единицей упаковки. Измените план перед подтверждением приёма.'
+});
