@@ -231,11 +231,12 @@ function handleImport() {
   const payload = checkedInput.value.validation.payload
   if (payload.mode === 'meals') {
     const entries = payload.entries.map(entry => {
-      const { recipe_title, ...meal } = entry
+      const { recipe_title, custom_title, ...meal } = entry
       if (recipe_title) return { ...meal, recipe_id: resolvedRecipeIds.value['title:' + normalizeRecipeTitle(recipe_title)]! }
-      if (entry.custom_title) {
-        const matchedId = resolvedRecipeIds.value['custom:' + normalizeRecipeTitle(entry.custom_title)]
-        if (matchedId) return { ...meal, recipe_id: matchedId, custom_title: undefined }
+      if (custom_title) {
+        const matchedId = resolvedRecipeIds.value['custom:' + normalizeRecipeTitle(custom_title)]
+        if (matchedId) return { ...meal, recipe_id: matchedId }
+        return { ...meal, custom_title }
       }
       return meal
     })
