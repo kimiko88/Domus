@@ -291,9 +291,14 @@ function validateGuidedTriggers(parsed: Record<string, any>): boolean {
         return false
       }
     }
-    if (trigger.platform === 'time' && !validClockValue(trigger.at)) {
-      validationError.value = t('automations.editor.errors.triggerIncomplete')
-      return false
+    if (trigger.platform === 'time') {
+      const days = trigger.days ?? []
+      if (!validClockValue(trigger.at) || !Array.isArray(days) ||
+        days.some((day: any) => !Number.isInteger(day) || day < 1 || day > 7) ||
+        new Set(days).size !== days.length) {
+        validationError.value = t('automations.editor.errors.triggerIncomplete')
+        return false
+      }
     }
     if (trigger.platform === 'event' && !String(trigger.event_type || '').trim()) {
       validationError.value = t('automations.editor.errors.triggerIncomplete')
@@ -336,10 +341,15 @@ function validateGuidedConditions(parsed: Record<string, any>): boolean {
         return false
       }
     }
-    if (condition.condition === 'time' &&
-      !validClockValue(condition.after) && !validClockValue(condition.before)) {
-      validationError.value = t('automations.editor.errors.conditionIncomplete')
-      return false
+    if (condition.condition === 'time') {
+      const hasAfter = typeof condition.after === 'string' && condition.after.trim() !== ''
+      const hasBefore = typeof condition.before === 'string' && condition.before.trim() !== ''
+      if ((!hasAfter && !hasBefore) ||
+        (hasAfter && !validClockValue(condition.after)) ||
+        (hasBefore && !validClockValue(condition.before))) {
+        validationError.value = t('automations.editor.errors.conditionIncomplete')
+        return false
+      }
     }
   }
   return true
