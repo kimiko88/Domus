@@ -86,9 +86,10 @@ function parseEditableConditions(): Record<string, any> | null {
 const simpleTriggers = computed<any[] | null>(() =>
   parseEditableTriggers()?.triggers ?? null
 )
-const simpleConditions = computed<any[] | null>(() =>
-  parseEditableConditions()?.conditions ?? null
-)
+const simpleConditions = computed<any[] | null>(() => {
+  const parsed = parseEditableConditions()
+  return parsed ? parsed.conditions ?? [] : null
+})
 
 const triggerPlatforms = computed<{ value: SimpleTriggerPlatform; label: string }[]>(() => [
   { value: 'state', label: t('automations.editor.triggerPlatforms.state') },
