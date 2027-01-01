@@ -3158,7 +3158,7 @@
     "step7Desc": "Verbinden Sie unterstützte Kameras, prüfen Sie WebRTC/RTSP-Streaming und konfigurieren Sie Bewegungszonen. Die KI-Erkennung von Personen, Gesichtern oder Kennzeichen ist erst verfügbar, wenn eine Laufzeitumgebung mit echten Modellen installiert und validiert wurde.",
     "step8Title": "Haushaltsverwaltung 🏡",
     "step8Tagline": "Einkäufe, Aufgaben, Medikamente und Vorrat",
-    "step8Desc": "Teilen Sie die Einkaufsliste, weisen Sie wiederkehrende Aufgaben zu und behalten Sie Fälligkeiten im Blick. Trennen Sie bei Medikamenten Packungsablauf, Öffnungsdatum und PAO; im Vorrat erfassen Sie Mengen und Lebensmitteltermine.",
+    "step8Desc": "Teilen Sie die Einkaufsliste, weisen Sie wiederkehrende Aufgaben zu und behalten Sie Fälligkeiten im Blick. Nutzen Sie im Geschäft den Einkaufsmodus, um Artikel abzuhaken und den Fortschritt zu verfolgen; Sie können die vollständige Liste drucken und mehrere Einträge gemeinsam verwalten. Auf Smartphones zeigt die Wochenansicht der Aufgaben jeweils einen Tag. Trennen Sie bei Medikamenten Packungsablauf, Öffnungsdatum und PAO; im Vorrat erfassen Sie Mengen und Lebensmitteltermine.",
     "step9Title": "Klimaverlauf 🌡️",
     "step9Tagline": "Messwerte Ihres Hubs prüfen",
     "step9Desc": "Aktivieren Sie die Erfassung und wählen Sie kompatible Sensoren und Thermostate aus. Vergleichen Sie Temperatur, Feuchte und Sollwert über 24 Stunden, 7 Tage, 30 Tage oder einen eigenen Zeitraum; Analysen hängen von Daten und aktivierten Optionen ab.",
