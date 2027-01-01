@@ -125,10 +125,12 @@ describe('AppTopbar.vue', () => {
     await wrapper.get('.global-search-toggle').trigger('click')
     expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(true)
 
-    await wrapper.trigger('keydown', { key: 'Escape' })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wrapper.vm.$nextTick()
     expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(false)
 
-    await wrapper.trigger('keydown', { key: 'k', ctrlKey: true })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+    await wrapper.vm.$nextTick()
     expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(true)
     wrapper.unmount()
   })
