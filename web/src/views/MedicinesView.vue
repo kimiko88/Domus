@@ -75,6 +75,8 @@ const therapyMedicineId = ref('')
 const eligibleTherapyMembers = computed(() => familyStore.members.filter(item => item.enabled && !item.is_guest))
 const therapyAssigneeId = ref('')
 const therapyDose = ref('1 dose')
+const therapyDoseQuantity = ref('1')
+const editingTherapyId = ref<string | null>(null)
 const therapyInstructions = ref('')
 const therapyTimes = ref<string[]>(['08:00'])
 const therapyStartDate = ref(localDateString())
@@ -104,6 +106,7 @@ function selectTherapyMedicine(medicineId: string) {
   therapyDose.value = therapyMedicine.value?.dosage
     ? `1 dose (${therapyMedicine.value.dosage})`
     : '1 dose'
+  therapyDoseQuantity.value = '1'
 }
 
 watch(therapyMedicineId, (medicineId) => {
@@ -113,8 +116,10 @@ watch(therapyMedicineId, (medicineId) => {
 })
 
 async function openTherapyModal(medicine?: Medicine) {
+  editingTherapyId.value = null
   therapyMedicine.value = medicine || null
   therapyMedicineId.value = medicine?.id || ''
+  therapyDoseQuantity.value = '1'
   therapyAssigneeId.value = ''
   therapyDose.value = medicine?.dosage ? `1 dose (${medicine.dosage})` : '1 dose'
   therapyInstructions.value = ''
@@ -186,8 +191,9 @@ async function saveTherapy() {
     return
   }
   const times = therapyTimes.value.map(value => value.trim()).filter(Boolean)
-  if (!therapyAssigneeId.value || !therapyDose.value.trim() || times.length === 0 ||
-      !therapyStartDate.value || !therapyEndDate.value || therapyEndDate.value < therapyStartDate.value) {
+  const doseQuantity = Number(therapyDoseQuantity.value)
+  if (!therapyAssigneeId.value || !therapyDose.value.trim() || !Number.isFinite(doseQuantity) || doseQuantity <= 0 ||
+      times.length === 0 || !therapyStartDate.value || !therapyEndDate.value || therapyEndDate.value < therapyStartDate.value) {
     therapyError.value = t('medicines.therapyValidation')
     return
   }
@@ -197,23 +203,53 @@ async function saveTherapy() {
   }
   therapySaving.value = true
   try {
-    await medicineStore.createTherapy({
+    const payload = {
       medicine_id: therapyMedicine.value.id,
       assigned_user_id: therapyAssigneeId.value,
       dose: therapyDose.value.trim(),
+      dose_quantity: doseQuantity,
+      dose_unit: therapyMedicine.value.unit,
       instructions: therapyInstructions.value.trim(),
       times,
       start_date: therapyStartDate.value,
       end_date: therapyEndDate.value,
       notify_family: therapyNotifyFamily.value,
       active: true
-    })
+    }
+    if (editingTherapyId.value) {
+      const current = medicineStore.therapies.find(item => item.id === editingTherapyId.value)
+      await medicineStore.updateTherapy(editingTherapyId.value, {
+        id: editingTherapyId.value,
+        ...payload,
+        active: current?.active ?? true
+      })
+    } else {
+      await medicineStore.createTherapy(payload)
+    }
     showTherapyModal.value = false
   } catch {
     therapyError.value = t('medicines.therapySaveFailed')
   } finally {
     therapySaving.value = false
   }
+}
+
+async function openEditTherapy(therapy: MedicineTherapy) {
+  const medicine = medicineStore.medicines.find(item => item.id === therapy.medicine_id)
+  if (!medicine) {
+    therapyError.value = t('medicines.therapyMedicineUnavailable')
+    return
+  }
+  await openTherapyModal(medicine)
+  editingTherapyId.value = therapy.id
+  therapyAssigneeId.value = therapy.assigned_user_id
+  therapyDose.value = therapy.dose
+  therapyDoseQuantity.value = therapy.dose_quantity && therapy.dose_quantity > 0 ? String(therapy.dose_quantity) : ''
+  therapyInstructions.value = therapy.instructions || ''
+  therapyTimes.value = [...therapy.times]
+  therapyStartDate.value = therapy.start_date
+  therapyEndDate.value = therapy.end_date
+  therapyNotifyFamily.value = therapy.notify_family
 }
 
 async function stopTherapy(therapy: MedicineTherapy) {
@@ -224,6 +260,8 @@ async function stopTherapy(therapy: MedicineTherapy) {
       medicine_id: therapy.medicine_id,
       assigned_user_id: therapy.assigned_user_id,
       dose: therapy.dose,
+      dose_quantity: therapy.dose_quantity,
+      dose_unit: therapy.dose_unit,
       instructions: therapy.instructions || '',
       times: therapy.times,
       start_date: therapy.start_date,
