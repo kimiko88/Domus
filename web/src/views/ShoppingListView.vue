@@ -2330,6 +2330,110 @@ onMounted(async () => {
   .bulk-store-actions button { flex: 1 1 auto; }
 }
 
+
+/* Compact in-store rows on phones: keep more products visible and reserve
+   the top-right corner of each card for the delete control. */
+@media (max-width: 560px) {
+  .shopping-mode-list {
+    gap: 6px;
+  }
+
+  .shopping-mode-list .item-card {
+    position: relative;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 7px;
+    min-height: 52px;
+    padding: 6px 46px 6px 8px;
+    border-radius: 10px;
+  }
+
+  .shopping-mode-list .item-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .shopping-mode-list .checkbox-btn {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+  }
+
+  .shopping-mode-list .checkbox-btn svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .shopping-mode-list .item-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 0;
+  }
+
+  .shopping-mode-list .name-qty-row {
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .shopping-mode-list .item-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: .92rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shopping-mode-list .item-qty {
+    flex: 0 0 auto;
+    padding: 2px 6px;
+    font-size: .76rem;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .shopping-mode-list .supermarket-tag {
+    flex: 0 1 auto;
+    max-width: 92px;
+    min-width: 0;
+    overflow: hidden;
+    padding: 2px 5px;
+    font-size: .68rem;
+    white-space: nowrap;
+  }
+
+  .shopping-mode-list .supermarket-tag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shopping-mode-list .item-meta {
+    display: none;
+  }
+
+  .shopping-mode-list .item-card-actions {
+    position: absolute;
+    top: 5px;
+    right: 4px;
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
+  .shopping-mode-list .btn-delete {
+    display: inline-grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+}
+
+
 @media print {
   @page { margin: 14mm; }
   :global(body) {
