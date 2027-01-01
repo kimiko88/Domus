@@ -12,7 +12,9 @@ Domus rassemble automatisations, appareils, énergie et tâches du foyer. Le cœ
 - Appareils et intégrations via MQTT, Zigbee2MQTT, ESPHome, découverte LAN et adaptateurs compatibles.
 - Énergie et climat : historique, tarifs, charges flexibles et analyses par pièce ; les estimations sont distinctes des données vérifiées.
 - Gestion du foyer avec rôles, invitations, tâches, maintenance, notifications et journal d’audit.
-- Garde-manger et recettes avec import JSON, planification des repas, ingrédients manquants et liste de courses.
+- Garde-manger et recettes avec import JSON, planification des repas et aperçu des quantités adaptées aux convives avant consommation.
+- Liste de courses partagée avec mode magasin, progression, impression complète, sélection multiple et réorganisation persistante.
+- Calendriers hebdomadaires des tâches et du climat adaptés au mobile, avec sélection d’un jour à la fois.
 - Armoire à médicaments et thérapies avec suivi des dates et journal organisationnel des prises.
 - Pagination côté serveur pour recettes, garde-manger, médicaments, dépenses, tâches et audit : 10, 25 ou 100 lignes par page.
 - Interface responsive en italien, anglais, français, espagnol, allemand et russe.
