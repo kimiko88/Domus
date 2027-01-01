@@ -1628,7 +1628,9 @@ Object.assign(ru.shopping.view, {
   printHeading: 'Список покупок',
   printGenerated: 'Распечатано: {date}',
   deletedSelected: 'Удалено выбранных товаров: {count}',
-  storeUpdated: 'Магазин обновлён для товаров: {count}'
+  storeUpdated: 'Магазин обновлён для товаров: {count}',
+  boughtProducts: 'Уже куплено',
+  restoreToBuy: 'Вернуть в список покупок'
 });
 
 export default ru

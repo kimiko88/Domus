@@ -1995,7 +1995,9 @@
       "printHeading": "Lista de la compra",
       "printGenerated": "Impreso el {date}",
       "deletedSelected": "Se eliminaron {count} productos seleccionados",
-      "storeUpdated": "Supermercado actualizado para {count} productos"
+      "storeUpdated": "Supermercado actualizado para {count} productos",
+      "boughtProducts": "Ya comprados",
+      "restoreToBuy": "Volver a la lista de compra"
     }
   },
   "chores": {
