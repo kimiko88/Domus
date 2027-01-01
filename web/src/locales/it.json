@@ -4699,5 +4699,21 @@
     "saveFailed": "Non è stato possibile salvare. Controlla i dati e i permessi, quindi riprova.",
     "saving": "Salvataggio…",
     "create": "Crea"
+  },
+  "globalSearch": {
+    "open": "Cerca",
+    "title": "Ricerca globale",
+    "placeholder": "Cerca dispositivi, ricette, farmaci, faccende o manuali…",
+    "minimumChars": "Digita almeno 2 caratteri per cercare.",
+    "searching": "Ricerca in corso…",
+    "noResults": "Nessun risultato. Prova un altro termine.",
+    "unavailable": "Ricerca temporaneamente non disponibile. Riprova tra poco.",
+    "groups": {
+      "device": "Dispositivi",
+      "recipe": "Ricette",
+      "medicine": "Farmaci",
+      "chore": "Faccende",
+      "manual": "Manuali"
+    }
   }
 }
