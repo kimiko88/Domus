@@ -172,7 +172,8 @@ function replaceConditionTypeFromEvent(index: number, event: Event) {
 }
 
 function toggleTriggerDayFromEvent(index: number, day: number, event: Event) {
-  toggleTriggerDay(index, day, (event.target as HTMLInputElement).checked)
+  const input = event.target as HTMLInputElement
+  if (!toggleTriggerDay(index, day, input.checked)) input.checked = true
 }
 
 function updateSimpleTrigger(index: number, field: string, event: Event) {
@@ -235,20 +236,21 @@ function removeSimpleTrigger(index: number) {
   writeEditedRule(parsed)
 }
 
-function toggleTriggerDay(index: number, day: number, checked: boolean) {
+function toggleTriggerDay(index: number, day: number, checked: boolean): boolean {
   const parsed = parseEditableTriggers()
   const trigger = parsed?.triggers[index]
-  if (!parsed || !trigger || trigger.platform !== 'time') return
+  if (!parsed || !trigger || trigger.platform !== 'time') return false
   const days = new Set<number>(Array.isArray(trigger.days) && trigger.days.length
     ? trigger.days
     : [1, 2, 3, 4, 5, 6, 7])
   if (checked) days.add(day)
   else {
-    if (days.size <= 1) return
+    if (days.size <= 1) return false
     days.delete(day)
   }
   trigger.days = days.size === 7 ? [] : [...days].sort((a, b) => a - b)
   writeEditedRule(parsed)
+  return true
 }
 
 function addSimpleCondition() {
