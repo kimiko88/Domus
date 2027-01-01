@@ -243,7 +243,10 @@ function toggleTriggerDay(index: number, day: number, checked: boolean) {
     ? trigger.days
     : [1, 2, 3, 4, 5, 6, 7])
   if (checked) days.add(day)
-  else days.delete(day)
+  else {
+    if (days.size <= 1) return
+    days.delete(day)
+  }
   trigger.days = days.size === 7 ? [] : [...days].sort((a, b) => a - b)
   writeEditedRule(parsed)
 }
@@ -1170,8 +1173,8 @@ function handleSubmit() {
                       <input type="time" :data-testid="`trigger-time-${index}`" :value="String(trigger.at || '').slice(0, 5)" @change="updateSimpleTrigger(index, 'at', $event)" />
                     </label>
                     <div class="field-wide rule-weekdays">
-                      <span>{{ t('automations.editor.activeDays') }}</span>
-                      <div class="climate-weekdays" role="group" :aria-label="t('automations.editor.activeDays')">
+                      <span>{{ t('automations.editor.triggerDays') }}</span>
+                      <div class="climate-weekdays" role="group" :aria-label="t('automations.editor.triggerDays')">
                         <label v-for="day in climateWeekdays" :key="day.value" class="climate-weekday">
                           <input type="checkbox" :checked="!trigger.days?.length || trigger.days.includes(day.value)" @change="toggleTriggerDayFromEvent(index, day.value, $event)" />
                           <span>{{ day.label }}</span>
