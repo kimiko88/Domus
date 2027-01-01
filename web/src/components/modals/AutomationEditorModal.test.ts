@@ -503,3 +503,96 @@ it('rejects cooldown values outside the supported 0–86400 second range', async
   expect(wrapper.emitted('save')).toBeUndefined()
 })
 
+
+it('adds and edits simple triggers and conditions without changing existing actions', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+
+  await wrapper.find('[data-testid="trigger-entity-0"]').setValue('binary_sensor.front_door')
+  await wrapper.find('[data-testid="trigger-platform-0"]').setValue('numeric_state')
+  await wrapper.find('[data-testid="trigger-entity-0"]').setValue('sensor.hall_temperature')
+  await wrapper.find('[data-testid="add-trigger"]').trigger('click')
+  await wrapper.find('[data-testid="trigger-platform-1"]').setValue('time')
+  await wrapper.find('[data-testid="trigger-time-1"]').setValue('06:30')
+
+  const dayCheckboxes = wrapper.findAll('.rule-weekdays input')
+  expect(dayCheckboxes).toHaveLength(7)
+  await dayCheckboxes[0].setValue(false)
+
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+  await wrapper.find('[data-testid="condition-entity-0"]').setValue('binary_sensor.window')
+  await wrapper.find('[data-testid="condition-type-0"]').setValue('numeric_state')
+  await wrapper.find('[data-testid="condition-entity-0"]').setValue('sensor.humidity')
+  await wrapper.find('[data-testid="condition-row-0"] input[type="number"]').setValue('40')
+
+  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.triggers[0]).toMatchObject({
+    platform: 'numeric_state', entity_key: 'sensor.hall_temperature', above: 20
+  })
+  expect(dsl.triggers[1]).toMatchObject({
+    id: 'trigger_2', platform: 'time', at: '06:30'
+  })
+  expect(dsl.triggers[1].days).toEqual([2, 3, 4, 5, 6, 7])
+  expect(dsl.conditions[0]).toMatchObject({
+    condition: 'numeric_state', entity_key: 'sensor.humidity', above: 40
+  })
+  expect(dsl.actions).toEqual([
+    { type: 'service', service: 'turn_on', target_entity_key: 'light.living_room' }
+  ])
+})
+
+it('preserves advanced logical conditions instead of flattening them into simple rows', async () => {
+  const automation = {
+    id: 'logical-rule', name: 'Logical rule', enabled: true,
+    execution_mode: 'single' as const, cooldown_seconds: 0,
+    triggers: [{ platform: 'state', entity_key: 'binary_sensor.motion', to: 'on' }],
+    conditions: [{
+      condition: 'and',
+      conditions: [
+        { condition: 'state', entity_key: 'light.hall', state: 'off' },
+        { condition: 'not', conditions: [{ condition: 'state', entity_key: 'binary_sensor.window', state: 'on' }] }
+      ]
+    }],
+    actions: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.hall' }],
+    created_at: '', updated_at: ''
+  }
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true, automation } })
+
+  expect(wrapper.find('[data-testid="advanced-conditions-hint"]').exists()).toBe(true)
+  expect(wrapper.find('[data-testid="add-condition"]').exists()).toBe(false)
+  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.conditions[0].condition).toBe('and')
+  expect(dsl.conditions[0].conditions[1].condition).toBe('not')
+})
+
+it('prevents removing a trigger referenced by a choose action', async () => {
+  const automation = {
+    id: 'referenced-trigger', name: 'Referenced trigger', enabled: true,
+    execution_mode: 'single' as const, cooldown_seconds: 0,
+    triggers: [{ id: 'door_opened', platform: 'state', entity_key: 'binary_sensor.door', to: 'on' }],
+    conditions: [],
+    actions: [{
+      type: 'choose',
+      choose: [{
+        conditions: [{ condition: 'trigger', trigger_id: 'door_opened' }],
+        sequence: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.entry' }]
+      }]
+    }],
+    created_at: '', updated_at: ''
+  }
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true, automation } })
+
+  const remove = wrapper.find('[data-testid="remove-trigger-0"]')
+  expect(remove.element.hasAttribute('disabled')).toBe(true)
+  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.triggerReferenced'))
+  expect(JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value).triggers[0].id).toBe('door_opened')
+})
+
+it('blocks saving a simple trigger with no entity target', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('[data-testid="trigger-entity-0"]').setValue('')
+  await wrapper.find('form').trigger('submit.prevent')
+
+  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.errors.triggerIncomplete'))
+  expect(wrapper.emitted('save')).toBeUndefined()
+})
+
