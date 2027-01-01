@@ -64,7 +64,8 @@ describe('HouseholdJsonImportModal.vue', () => {
     wrapper.unmount()
   })
 
-  it('allows free dishes without a recipe lookup', async () => {
+  it('keeps free dishes when no exact cookbook recipe exists', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ items: [], total: 0 })
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'meals' },
       global: { plugins: [i18n], stubs: { teleport: true } }
@@ -78,7 +79,6 @@ describe('HouseholdJsonImportModal.vue', () => {
       }]
     }))
     await flushPromises()
-    expect(apiClient.get).not.toHaveBeenCalled()
     expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
     await flushPromises()
