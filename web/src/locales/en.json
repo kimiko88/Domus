@@ -1995,7 +1995,9 @@
       "printHeading": "Shopping list",
       "printGenerated": "Printed on {date}",
       "deletedSelected": "Deleted {count} selected items",
-      "storeUpdated": "Supermarket updated for {count} items"
+      "storeUpdated": "Supermarket updated for {count} items",
+      "boughtProducts": "Already purchased",
+      "restoreToBuy": "Move back to to-buy list"
     }
   },
   "chores": {
