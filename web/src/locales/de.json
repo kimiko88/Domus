@@ -4279,7 +4279,8 @@
     "shoppingListFailed": "Die Einkaufsliste konnte nicht gelesen oder aktualisiert werden.",
     "selectAllSuggestedMeals": "Alle auswählen",
     "clearMealSelection": "Auswahl aufheben",
-    "weeklyPlanSelection": "Auswahl der Wochenmahlzeiten"
+    "weeklyPlanSelection": "Auswahl der Wochenmahlzeiten",
+    "mealSuggestionsDays": "Vorschauzeitraum (Tage)"
   },
   "predictiveClimate": {
     "view": {
