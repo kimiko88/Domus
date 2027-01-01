@@ -4024,7 +4024,8 @@
         "stockAvailable": "Im Vorrat vorhanden",
         "stockMissing": "Nicht ausreichend vorhanden",
         "useOriginalIngredient": "Ursprüngliche Zutat verwenden",
-        "substitutionAllergensUnknown": "Für diese Alternative wurden keine Allergene angegeben. Prüfe das Produktetikett und mögliche Kreuzkontaminationen."
+        "substitutionAllergensUnknown": "Für diese Alternative wurden keine Allergene angegeben. Prüfe das Produktetikett und mögliche Kreuzkontaminationen.",
+        "noIngredients": "Für dieses Rezept sind keine Zutaten angegeben."
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",

@@ -1407,6 +1407,7 @@ Object.assign(ru.pantry.view.recipeEditor, {
 });
 
 Object.assign(ru.pantry.view.recipeCooking, {
+  noIngredients: 'Для этого рецепта ингредиенты не указаны.',
   mode: 'Режим приготовления',
   open: 'Открыть рецепт и начать готовить',
   close: 'Закрыть рецепт',

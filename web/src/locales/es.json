@@ -4024,7 +4024,8 @@
         "stockAvailable": "Disponible en la despensa",
         "stockMissing": "Cantidad insuficiente",
         "useOriginalIngredient": "Usar el ingrediente original",
-        "substitutionAllergensUnknown": "No se han declarado los alérgenos de esta alternativa. Comprueba la etiqueta y posibles contaminaciones cruzadas."
+        "substitutionAllergensUnknown": "No se han declarado los alérgenos de esta alternativa. Comprueba la etiqueta y posibles contaminaciones cruzadas.",
+        "noIngredients": "No se indican ingredientes para esta receta."
       },
       "allergenFiltersLabel": "Excluir recetas por alérgeno",
       "clearAllergenFilters": "Borrar filtros de alérgenos",

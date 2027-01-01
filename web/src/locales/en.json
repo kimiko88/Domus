@@ -4024,7 +4024,8 @@
         "stockAvailable": "Available in pantry",
         "stockMissing": "Missing from pantry",
         "useOriginalIngredient": "Use original ingredient",
-        "substitutionAllergensUnknown": "The substitute's allergens have not been declared. Check the product label and possible cross-contamination."
+        "substitutionAllergensUnknown": "The substitute's allergens have not been declared. Check the product label and possible cross-contamination.",
+        "noIngredients": "No ingredients are listed for this recipe."
       },
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
