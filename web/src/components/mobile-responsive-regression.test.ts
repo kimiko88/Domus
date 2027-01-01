@@ -201,3 +201,37 @@ describe('mobile chores and climate schedule guardrails', () => {
     expect(schedules).toContain('.btn-del-slot { width: 44px; height: 44px;')
   })
 })
+
+
+describe('mobile automations and devices usability guardrails', () => {
+  const automationCard = readFileSync(resolve(process.cwd(), 'src/components/cards/AutomationCard.vue'), 'utf8')
+  const automationEditor = readFileSync(resolve(process.cwd(), 'src/components/modals/AutomationEditorModal.vue'), 'utf8')
+  const devices = readFileSync(resolve(process.cwd(), 'src/views/DevicesView.vue'), 'utf8')
+  const automations = readFileSync(resolve(process.cwd(), 'src/views/AutomationsView.vue'), 'utf8')
+
+  it('keeps automation card toggles and actions accessible on touch screens', () => {
+    expect(automationCard).toContain(':aria-pressed="automation.enabled"')
+    expect(automationCard).toContain('width: 52px;')
+    expect(automationCard).toContain('min-height: 44px;')
+    expect(automationCard).toContain('width: 44px;')
+  })
+
+  it('provides guided editing for simple actions while retaining advanced JSON rules', () => {
+    expect(automationEditor).toContain('data-testid="add-service-action"')
+    expect(automationEditor).toContain('data-testid="advanced-actions-hint"')
+    expect(automationEditor).toContain('max-height: calc(100dvh - max(8px, env(safe-area-inset-top)))')
+    expect(automationEditor).toContain('min-height: 44px;')
+  })
+
+  it('keeps device modal forms scrollable with the header and footer reachable', () => {
+    expect(devices).toContain('overflow-y: auto;')
+    expect(devices).toContain('overscroll-behavior: contain;')
+    expect(devices).toContain('max-height: calc(100dvh - max(8px, env(safe-area-inset-top)))')
+    expect(devices).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
+  })
+
+  it('gives inbound webhook copy and delete controls a touch-sized target', () => {
+    expect(automations).toContain('min-width: 44px;')
+    expect(automations).toContain('min-height: 44px;')
+  })
+})
