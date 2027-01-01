@@ -1250,20 +1250,22 @@
       "weeklyDescription": "{sensor} auslesen und {thermostat} nach Wochenplan regeln: {summary}.",
       "scheduleSummary": "{days} um {time}: unter {threshold} °C → {cold} °C, sonst {warm} °C",
       "errors": {
-        "entitiesLoad": "Geräte konnten nicht geladen werden.",
-        "thermostatRequired": "Wähle ein Thermostat aus, bevor du Profile erstellst.",
-        "durationRange": "Die temporäre Dauer muss zwischen 0 und 1440 Minuten liegen.",
-        "sensorAndThermostatRequired": "Wähle einen Temperatursensor und ein Thermostat aus.",
-        "slotRequired": "Füge mindestens ein Zeitfenster hinzu.",
-        "invalidTime": "Gib gültige Uhrzeiten im Format HH:MM ein.",
-        "dayRequired": "Wähle für jedes Zeitfenster mindestens einen gültigen Tag aus.",
-        "duplicateTime": "Die Uhrzeit {time} ist an mindestens einem ausgewählten Tag doppelt vorhanden.",
-        "thresholdRange": "Schwellen und Sollwerte müssen zwischen 5 und 35 °C liegen.",
-        "nameRequired": "Der Name der Automatisierung ist erforderlich.",
-        "invalidJson": "Ungültige JSON-Syntax.",
-        "triggerRequired": "Die Regel benötigt mindestens einen Auslöser.",
-        "actionRequired": "Die Regel benötigt mindestens eine Aktion."
-      }
+        "cooldownRange": "Das Cooldown-Intervall muss eine ganze Zahl zwischen 0 und 86400 Sekunden sein.",
+        "serviceActionIncomplete": "Jede einfache Aktion benötigt einen Befehl und eine Ziel-Entität."
+      },
+      "actionsTitle": "Schnellaktionen",
+      "actionsHint": "Einfache Aktionen lassen sich hier bearbeiten. Erweiterte oder verschachtelte Aktionen bleiben im JSON-Editor verfügbar.",
+      "actionIndex": "Aktion {index}",
+      "serviceLabel": "Befehl",
+      "targetLabel": "Ziel-Entität",
+      "targetPlaceholder": "z. B. light.wohnzimmer",
+      "serviceTurnOn": "Einschalten",
+      "serviceTurnOff": "Ausschalten",
+      "serviceToggle": "Umschalten",
+      "addAction": "Aktion hinzufügen",
+      "removeAction": "Aktion {index} entfernen",
+      "emptyActions": "Keine Aktionen vorhanden. Füge einen Befehl hinzu, um die Regel zu vervollständigen.",
+      "advancedActionsHint": "Diese Regel enthält erweiterte oder verschachtelte Aktionen. Bearbeite die Struktur im JSON-Editor unten."
     },
     "validation": {
       "objectExpected": "{path} muss ein JSON-Objekt sein.",
