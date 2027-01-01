@@ -167,7 +167,7 @@ describe('PantryView.vue', () => {
     expect(wrapper.find('#household-import-json').exists()).toBe(true)
     expect(wrapper.text()).toContain(i18n.global.t('pantry.view.householdImport.pantry.title'))
 
-    await wrapper.get('.household-import-close').trigger('click')
+    await wrapper.get('[data-testid="bulk-json-import-close"]').trigger('click')
     await wrapper.findAll('button.tab-nav-btn')[2].trigger('click')
     const mealsImport = wrapper.get('[data-testid="meals-json-import-open"]')
     expect(mealsImport.isVisible()).toBe(true)

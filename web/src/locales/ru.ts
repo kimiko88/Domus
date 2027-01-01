@@ -918,7 +918,13 @@ Object.assign(ru.automations.editor.errors, {
   nameRequired: 'Укажите название автоматизации.',
   invalidJson: 'Некорректный синтаксис JSON.',
   triggerRequired: 'Правило должно содержать хотя бы один триггер.',
-  actionRequired: 'Правило должно содержать хотя бы одно действие.'
+  actionRequired: 'Правило должно содержать хотя бы одно действие.',
+  triggerIncomplete: 'Заполните обязательные поля триггера и проверьте пороги или время.',
+  conditionIncomplete: 'Заполните обязательные поля условия и проверьте пороги или время.',
+  duplicateTriggerId: 'Каждый триггер должен иметь уникальный ID.',
+  conditionGroupIncomplete: 'Добавьте хотя бы одно условие; NOT должно содержать ровно одно условие.',
+  cooldownRange: 'Интервал между запусками должен быть целым числом от 0 до 86400 секунд.',
+  serviceActionIncomplete: 'Для каждого действия укажите службу и целевую сущность.'
 });
 Object.assign(ru.automations.validation, {
   objectExpected: '{path} должен быть объектом JSON.',
@@ -1700,6 +1706,28 @@ Object.assign(ru.shopping.view, {
   storeUpdated: 'Магазин обновлён для товаров: {count}',
   boughtProducts: 'Уже куплено',
   restoreToBuy: 'Вернуть в список покупок'
+});
+
+Object.assign(ru.automations.editor.errors, {
+  entitiesLoad: 'Не удалось загрузить устройства.',
+  thermostatRequired: 'Выберите термостат перед созданием профилей.',
+  durationRange: 'Временная длительность должна быть от 0 до 1440 минут.',
+  sensorAndThermostatRequired: 'Выберите датчик температуры и термостат.',
+  slotRequired: 'Добавьте хотя бы один временной интервал.',
+  invalidTime: 'Введите время в формате ЧЧ:ММ.',
+  dayRequired: 'Выберите хотя бы один допустимый день для каждого интервала.',
+  duplicateTime: 'Время {time} повторяется хотя бы для одного выбранного дня.',
+  thresholdRange: 'Пороги и заданные температуры должны быть от 5 до 35 °C.',
+  nameRequired: 'Укажите название автоматизации.',
+  invalidJson: 'Некорректный синтаксис JSON.',
+  triggerRequired: 'Правило должно содержать хотя бы один триггер.',
+  actionRequired: 'Правило должно содержать хотя бы одно действие.',
+  triggerIncomplete: 'Заполните обязательные поля триггера и проверьте пороги или время.',
+  conditionIncomplete: 'Заполните обязательные поля условия и проверьте пороги или время.',
+  duplicateTriggerId: 'Каждый триггер должен иметь уникальный ID.',
+  conditionGroupIncomplete: 'Добавьте хотя бы одно условие; NOT должно содержать ровно одно условие.',
+  cooldownRange: 'Интервал между запусками должен быть целым числом от 0 до 86400 секунд.',
+  serviceActionIncomplete: 'Для каждого действия укажите службу и целевую сущность.'
 });
 
 export default ru

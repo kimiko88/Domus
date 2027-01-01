@@ -112,7 +112,7 @@ function handleKeydown(event: KeyboardEvent) {
             <p>{{ description }}</p>
             <slot name="header-extra" />
           </div>
-          <button type="button" class="bulk-json-import-close" :aria-label="closeLabel" @click="emit('close')">×</button>
+          <button type="button" class="bulk-json-import-close" data-testid="bulk-json-import-close" :aria-label="closeLabel" @click="emit('close')">×</button>
         </header>
 
         <div ref="scrollBody" class="bulk-json-import-body" data-testid="bulk-json-import-body" data-modal-scrollable>

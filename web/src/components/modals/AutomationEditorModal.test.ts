@@ -439,6 +439,7 @@ it('keeps nested advanced actions in the JSON editor instead of flattening them'
 
 it('rejects cooldown values outside the supported 0–86400 second range', async () => {
   const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('input[name="auto-name"]').setValue('Cooldown validation')
   await wrapper.find('#cooldown').setValue('-1')
   await wrapper.find('form').trigger('submit.prevent')
 
@@ -575,7 +576,8 @@ it('keeps at least one weekday selected for a weekly time trigger', async () => 
   expect((lastDay.element as HTMLInputElement).checked).toBe(true)
   const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
   expect(dsl.triggers[0].days).toEqual([7])
-
+  wrapper.unmount()
+})
 
 it('edits simple root conditions as AND, OR or NOT without losing their fields', async () => {
   const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })

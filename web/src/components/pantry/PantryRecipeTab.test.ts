@@ -25,7 +25,7 @@ describe('PantryRecipeTab recipe management', () => {
     const wrapper = mountRecipeTab()
     await wrapper.get('[data-testid="recipe-import-empty-open"]').trigger('click')
     expect(wrapper.get('[role="dialog"]').text()).toContain('Importa ricette da JSON')
-    expect(wrapper.get('[data-testid="recipe-import-confirm"]').element).toHaveProperty('disabled', true)
+    expect(wrapper.get('[data-testid="bulk-json-import-confirm"]').element).toHaveProperty('disabled', true)
     wrapper.unmount()
   })
 
