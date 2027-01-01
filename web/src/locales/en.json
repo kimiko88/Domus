@@ -3786,7 +3786,7 @@
     "familyReceivesInfo": "An informational notification is sent to subscribed family members.",
     "onlyAssignedReceives": "Only the assigned family member receives a notification.",
     "therapyActionOnlyAssignee": "Only the assigned member can use the Taken / Not taken buttons.",
-    "therapyValidation": "Complete the assignee, dose, times and treatment period. The end date cannot be before the start date.",
+    "therapyValidation": "Complete the assignee, description, numeric quantity, times and date range. Quantity must be positive and the end date cannot precede the start date.",
     "therapyDuplicateTime": "The same time cannot be added twice.",
     "therapySaveFailed": "Unable to save the therapy.",
     "therapyStopConfirm": "Do you want to end this therapy?",
@@ -3802,7 +3802,14 @@
     "actionNotTaken": "Mark as not taken",
     "showAdvancedFields": "Show advanced details",
     "hideAdvancedFields": "Hide advanced details",
-    "quickModeHint": "Enter only the name, expiry date and quantity. AIC, lot, PAO and storage details are available under advanced details."
+    "quickModeHint": "Enter only the name, expiry date and quantity. AIC, lot, PAO and storage details are available under advanced details.",
+    "editTherapy": "Edit plan",
+    "editTherapyTitle": "Edit medication plan",
+    "therapyDoseQuantity": "Dose quantity",
+    "therapyDoseStockHint": "The unit is taken from the selected package. When marked as taken, this quantity is deducted from stock in the same database transaction.",
+    "therapyLegacyDoseWarning": "This plan has no numeric dose linked to inventory. An administrator or operator must edit it before a dose can be marked as taken.",
+    "therapyMedicineUnavailable": "The package linked to this plan is not available on the current page. Reload the list and try again.",
+    "intakeInsufficientStock": "Insufficient stock: the dose was not recorded and inventory was not changed."
   },
   "pantry": {
     "title": "Smart Pantry & Recipe Book",
