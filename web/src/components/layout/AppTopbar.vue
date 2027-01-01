@@ -7,7 +7,8 @@ import { useWsStore } from '../../stores/ws'
 import { useTheme } from '../../composables/useTheme'
 import { useNotificationsStore } from '../../stores/notifications'
 import { getCurrentLanguage, setLanguage, supportedLanguages, type SupportedLanguage } from '../../locales'
-import { Menu, LogOut, User as UserIcon, Sun, Moon, Sparkles, BookOpen, ChevronDown, Check, Bell, Video, MoreHorizontal } from '@lucide/vue'
+import { Menu, LogOut, User as UserIcon, Sun, Moon, Sparkles, BookOpen, ChevronDown, Check, Bell, Video, MoreHorizontal, Plus } from '@lucide/vue'
+import GlobalQuickAddModal from '../modals/GlobalQuickAddModal.vue'
 import VoiceAssistantModal from '../modals/VoiceAssistantModal.vue'
 import ActionableNotificationsModal from '../modals/ActionableNotificationsModal.vue'
 import IntercomCallModal from '../modals/IntercomCallModal.vue'
@@ -35,6 +36,7 @@ const isNotifDrawerOpen = ref(false)
 const isIntercomOpen = ref(false)
 const isLangMenuOpen = ref(false)
 const isQuickActionsOpen = ref(false)
+const isQuickAddOpen = ref(false)
 const quickActionsRef = ref<HTMLElement | null>(null)
 const langDropdownRef = ref<HTMLElement | null>(null)
 
@@ -99,6 +101,17 @@ async function handleLogout() {
     </div>
 
     <div class="topbar-right">
+      <button
+        type="button"
+        class="global-quick-add-toggle"
+        :title="t('quickAdd.open')"
+        :aria-label="t('quickAdd.open')"
+        @click="isQuickAddOpen = true"
+      >
+        <Plus :size="16" />
+        <span>{{ t('quickAdd.open') }}</span>
+      </button>
+
       <!-- Domus Interactive Guide & Manual Button -->
       <button
         class="guide-toggle-btn"
@@ -167,6 +180,10 @@ async function handleLogout() {
             role="menu"
             :aria-label="t('common.appTopbar.moreActions', 'Altre azioni')"
           >
+            <button type="button" class="quick-actions-item" role="menuitem" @click="isQuickAddOpen = true; isQuickActionsOpen = false">
+              <Plus :size="17" />
+              <span>{{ t('quickAdd.open') }}</span>
+            </button>
             <button type="button" class="quick-actions-item" role="menuitem" @click="goToGuide(); isQuickActionsOpen = false">
               <BookOpen :size="17" />
               <span>{{ t('nav.guide') }}</span>
@@ -279,6 +296,7 @@ async function handleLogout() {
   </header>
 
   <!-- Voice Assistant Modal -->
+  <GlobalQuickAddModal :is-open="isQuickAddOpen" @close="isQuickAddOpen = false" />
   <VoiceAssistantModal :is-open="isAssistantOpen" @close="isAssistantOpen = false" />
 
   <!-- Actionable Notifications Drawer Modal -->
@@ -368,6 +386,9 @@ async function handleLogout() {
   min-width: 44px;
 }
 
+.global-quick-add-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 12px;border:1px solid var(--primary);border-radius:var(--radius-full);background:var(--primary);color:#fff;-webkit-text-fill-color:#fff;font-size:.82rem;font-weight:700;cursor:pointer}
+.global-quick-add-toggle *{color:#fff;-webkit-text-fill-color:#fff}
+@media(max-width:1024px){.global-quick-add-toggle{display:none}}
 .quick-actions-container {
   position: relative;
   display: none;
