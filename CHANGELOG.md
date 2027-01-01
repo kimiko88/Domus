@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command producers emit only the canonical payload keys (`command` alias removed); consumers still accept legacy aliases.
 
 ### Added
+- Shared household and recipe JSON import dialogs with a consistent validate → preview → confirm workflow, stable mobile layout, and clear recovery from validation errors.
+- Meal-plan details and consumption confirmation scale ingredient quantities to the planned number of people and preview inventory deductions before confirmation.
+- Mobile weekly day selectors for the chores calendar and climate schedule editor; desktop retains the complete seven-day view.
+- In-app Guide & Manual expanded with a dedicated weekly climate scheduling topic and refreshed shopping, chores and climate help in all six UI languages.
 - Server-side paginated list views for pantry items, recipes, medicines, expenses, chores and audit records, with page sizes of 10, 25 and 100 and total-count metadata.
 - Recipe search in the meal-planning modal using a 250 ms debounce, a two-character minimum and at most ten server results; preselected recipes can be loaded by ID without preloading the cookbook.
 - Controls to collapse, expand or close the suggested-meals panel.
@@ -32,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Localized project README files and quick-start guides for all six supported UI languages, plus a pagination API contract.
 
 ### Changed
+- Shopping-list printing uses a dedicated print-only list containing every item, independent of active filters and shopping mode; returning from print preserves the user's screen state.
+- The Italian user manual, six localized quick starts, documentation index and UX roadmap now describe current shopping, meal-consumption and weekly-calendar workflows.
 - Documentation now reflects the six supported web languages, paginated collection behavior, current recipe-import constraints and mobile meal-planning workflow.
 
 ### Notes
