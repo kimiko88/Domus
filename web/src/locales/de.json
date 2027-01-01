@@ -134,7 +134,9 @@
       "smart": "Intelligente Benachrichtigung",
       "archive": "Archivieren",
       "archiveNotification": "Benachrichtigung archivieren: {title}",
-      "eventPreview": "Ereignisvorschau"
+      "eventPreview": "Ereignisvorschau",
+      "openResource": "Bereich öffnen",
+      "processing": "Wird ausgeführt…"
     },
     "notifications": {
       "actionExecutedTitle": "Aktion abgeschlossen",
