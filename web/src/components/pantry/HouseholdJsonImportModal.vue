@@ -157,12 +157,16 @@ async function handleValidate() {
           else foundIds[key] = matches[0].id
         }
       } catch (error) {
-        code = error instanceof ApiError && error.status === 404 ? 'recipeNotFound' : 'recipeCheckFailed'
+        // Matching a custom title is best-effort: a temporary catalogue
+        // lookup failure must not block importing a legitimate free-form meal.
+        code = key.startsWith('custom:')
+          ? null
+          : error instanceof ApiError && error.status === 404 ? 'recipeNotFound' : 'recipeCheckFailed'
       }
       if (code) {
         for (const row of lookup.rows) {
           foundIssues.push({
-            path: '$.meal_plans[' + row + '].' + (lookup.kind === 'id' ? 'recipe_id' : 'recipe_title'),
+            path: '$.meal_plans[' + row + '].' + (lookup.kind === 'id' ? 'recipe_id' : key.startsWith('custom:') ? 'custom_title' : 'recipe_title'),
             code
           })
         }
