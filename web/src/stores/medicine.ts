@@ -8,6 +8,7 @@ import type {
   MedicineAlert,
   MedicineTherapy,
   MedicineTherapyIntake,
+  MedicineTherapyIntakeResolution,
   AIFARecord,
   DatamatrixParseResult,
   PaginatedResponse
@@ -136,13 +137,17 @@ export const useMedicineStore = defineStore('medicine', () => {
   }
 
   async function resolveTherapyIntake(therapyId: string, intakeId: string, action: 'taken' | 'not_taken'): Promise<MedicineTherapyIntake> {
-    const updated = await apiClient.post<MedicineTherapyIntake>(
+    const result = await apiClient.post<MedicineTherapyIntakeResolution>(
       `/api/v1/medicines/therapies/${encodeURIComponent(therapyId)}/intakes/${encodeURIComponent(intakeId)}/action`,
       { action }
     )
+    const updated = result.intake
     therapyIntakes.value[therapyId] = (therapyIntakes.value[therapyId] || []).map(item =>
       item.id === updated.id ? updated : item
     )
+    const index = medicines.value.findIndex(item => item.id === result.medicine.id)
+    if (index >= 0) medicines.value[index] = { ...medicines.value[index], ...result.medicine }
+    await fetchSummary()
     return updated
   }
 
