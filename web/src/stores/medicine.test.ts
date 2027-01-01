@@ -233,14 +233,20 @@ describe('Medicine Store', () => {
       scheduled_time: '08:00', status: 'taken', handled_by_user_id: 'user-1',
       created_at: '2026-12-11T07:00:00Z'
     }
-    vi.mocked(apiClient.post).mockResolvedValueOnce(intake)
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      intake,
+      medicine: { id: mockMed.id, quantity: 15, unit: 'compresse' }
+    })
     const store = useMedicineStore()
+    store.medicines = [{ ...mockMed }]
     const result = await store.resolveTherapyIntake('therapy-1', 'intake-1', 'taken')
     expect(apiClient.post).toHaveBeenCalledWith(
       '/api/v1/medicines/therapies/therapy-1/intakes/intake-1/action',
       { action: 'taken' }
     )
     expect(result).toEqual(intake)
+    expect(store.medicines[0].quantity).toBe(15)
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/medicines/summary')
   })
 
 })
