@@ -932,7 +932,7 @@ onMounted(() => {
 
 .members-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 1rem;
 }
 
@@ -1070,6 +1070,9 @@ onMounted(() => {
 }
 
 .remove-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   background: none;
   border: none;
   color: #ef4444;
@@ -1140,6 +1143,10 @@ onMounted(() => {
 }
 
 .action-icon-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--text-muted);
@@ -1252,8 +1259,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
   color: var(--text-muted);
@@ -1424,5 +1432,48 @@ onMounted(() => {
   color: inherit;
   cursor: pointer;
   padding: 0.2rem;
+}
+
+@media (max-width: 600px) {
+  .family-view { gap: 1rem; }
+  .header-row { align-items: stretch; }
+  .invite-btn { width: 100%; min-height: 46px; justify-content: center; }
+  .section-card { padding: 1rem; }
+  .members-grid { grid-template-columns: minmax(0, 1fr); }
+  .member-card { min-width: 0; padding: .9rem; }
+  .member-top { align-items: flex-start; flex-wrap: wrap; }
+  .member-meta { min-width: 0; flex: 1 1 calc(100% - 58px); }
+  .member-footer { align-items: stretch; flex-direction: column; gap: .7rem; }
+  .joined-date { flex-wrap: wrap; }
+  .member-actions { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: .5rem; }
+  .role-select { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; }
+  .permissions-btn, .remove-btn { width: 44px; min-width: 44px; height: 44px; }
+  .invite-row { align-items: stretch; flex-direction: column; gap: .75rem; }
+  .invite-info { min-width: 0; flex-wrap: wrap; gap: .65rem; }
+  .invite-token { overflow-wrap: anywhere; }
+  .invite-actions { justify-content: flex-end; }
+  .action-icon-btn { width: 44px; height: 44px; }
+  .modal-backdrop, .modal-overlay {
+    position: fixed; inset: 0; z-index: 1200; align-items: flex-end; overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 8px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .modal-card {
+    display: flex; flex-direction: column; min-height: 0; width: 100%; max-width: none;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px)));
+    border-radius: 18px 18px 12px 12px;
+  }
+  .modal-header { flex: 0 0 auto; padding: 1rem; }
+  .modal-title { min-width: 0; overflow-wrap: anywhere; }
+  .modal-close { width: 44px; height: 44px; min-width: 44px; }
+  .modal-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 1rem; -webkit-overflow-scrolling: touch; }
+  .permission-modal-card { height: min(92dvh, 900px); max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px))); }
+  .permission-modal-body { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
+  .permission-check { min-height: 44px; padding-block: .25rem; }
+  .permission-options-scroll { max-height: 32dvh; }
+  .modal-footer { position: sticky; bottom: 0; flex: 0 0 auto; padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom, 0px)); background: var(--bg-surface, #111827); }
+  .modal-footer > button { min-height: 44px; }
+  .copy-input-row { flex-direction: column; }
+  .link-input { width: 100%; min-height: 44px; font-size: 16px; }
+  .copy-action-btn { min-height: 44px; justify-content: center; }
 }
 </style>

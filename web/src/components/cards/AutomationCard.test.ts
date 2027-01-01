@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import AutomationCard from './AutomationCard.vue'
 import { useAutomationsStore } from '../../stores/automations'
@@ -120,4 +120,37 @@ describe('AutomationCard.vue', () => {
     await wrapper.find('.btn-delete').trigger('click')
     expect(wrapper.emitted('delete')?.[0]).toEqual([automation])
   })
+  it('uses an accessible touch-sized toggle and prevents duplicate toggle requests', async () => {
+    const automation: Automation = {
+      id: 'auto_accessible_toggle',
+      name: 'Accessible Toggle',
+      enabled: true,
+      execution_mode: 'single',
+      cooldown_seconds: 0,
+      triggers: [{ platform: 'time', at: '07:00:00' }],
+      conditions: [],
+      actions: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.hall' }],
+      created_at: '',
+      updated_at: ''
+    }
+
+    let resolveToggle!: (value: boolean) => void
+    const pending = new Promise<boolean>(resolve => { resolveToggle = resolve })
+    const toggleSpy = vi.spyOn(automationsStore, 'toggleAutomation').mockReturnValue(pending)
+    const wrapper = mount(AutomationCard, { props: { automation } })
+    const toggle = wrapper.find('.toggle-btn')
+
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.attributes('aria-label')).toBeTruthy()
+    await toggle.trigger('click')
+    expect(toggle.element.hasAttribute('disabled')).toBe(true)
+    expect(toggle.attributes('aria-busy')).toBe('true')
+    expect(toggleSpy).toHaveBeenCalledTimes(1)
+
+    resolveToggle(false)
+    await flushPromises()
+    expect(toggle.element.hasAttribute('disabled')).toBe(false)
+    expect(toggle.attributes('aria-busy')).toBe('false')
+  })
+
 })

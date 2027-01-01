@@ -6,7 +6,7 @@ import type { PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
-interface Props { isOpen: boolean; recipe?: Recipe | null }
+interface Props { isOpen: boolean; recipe?: Recipe | null; initialPortions?: number }
 interface CookingStep { step: number; text: string; time_minutes: number; image_url?: string; prep_ahead?: boolean }
 const props = defineProps<Props>()
 const emit = defineEmits<{ (event: 'close'): void }>()
@@ -187,7 +187,8 @@ function clearTimers() {
 }
 function initializeCooking() {
   clearTimers()
-  portions.value = Math.max(1, props.recipe?.portions_base || 2)
+  const requestedPortions = Number(props.initialPortions ?? props.recipe?.portions_base ?? 2)
+  portions.value = Math.min(100, Math.max(1, Number.isFinite(requestedPortions) ? requestedPortions : 2))
   completedSteps.value = []
   finishedTimers.value = []
   substitutionSelections.value = {}
@@ -197,7 +198,11 @@ function initializeCooking() {
   leftoverError.value = ''
   remainingSeconds.value = Object.fromEntries(steps.value.filter(step => step.time_minutes > 0).map(step => [step.step, step.time_minutes * 60]))
 }
-watch(() => [props.isOpen, props.recipe?.id] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
+watch(
+  () => [props.isOpen, props.recipe?.id, props.initialPortions] as const,
+  ([open]) => { if (open) initializeCooking(); else clearTimers() },
+  { immediate: true }
+)
 
 function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
   substitutionSelections.value = {

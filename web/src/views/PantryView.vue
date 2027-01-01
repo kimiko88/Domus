@@ -15,9 +15,12 @@ import PantryKpiCards from '../components/pantry/PantryKpiCards.vue'
 import PantryInventoryTab from '../components/pantry/PantryInventoryTab.vue'
 import PantryRecipeTab from '../components/pantry/PantryRecipeTab.vue'
 import PantryMealCalendarTab from '../components/pantry/PantryMealCalendarTab.vue'
+import MealPlanViewModal from '../components/pantry/MealPlanViewModal.vue'
+import RecipeCookModal from '../components/pantry/RecipeCookModal.vue'
 import PantryItemModal from '../components/pantry/PantryItemModal.vue'
 import RecipeModal from '../components/pantry/RecipeModal.vue'
 import MealPlanModal from '../components/pantry/MealPlanModal.vue'
+import MealConsumeConfirmModal from '../components/pantry/MealConsumeConfirmModal.vue'
 import HouseholdJsonImportModal from '../components/pantry/HouseholdJsonImportModal.vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe, RecipeCategory, MealPlan, MealType } from '../api/types'
 import type { RecipeImportPayload } from '../utils/recipeImport'
@@ -112,6 +115,19 @@ const isRecipeModalOpen = ref(false)
 const recipeToEdit = ref<Recipe | null>(null)
 
 const isMealModalOpen = ref(false)
+const mealPlanToEdit = ref<MealPlan | null>(null)
+const mealToConsume = ref<MealPlan | null>(null)
+const mealConsumeRecipe = ref<Recipe | null>(null)
+const isMealConsumeOpen = ref(false)
+const mealConsumeLoading = ref(false)
+const mealConsumeProcessing = ref(false)
+const mealConsumeError = ref<string | null>(null)
+const selectedMealPlan = ref<MealPlan | null>(null)
+const selectedMealRecipe = ref<Recipe | null>(null)
+const isMealDetailsOpen = ref(false)
+const isMealCookingOpen = ref(false)
+const mealRecipeLoading = ref(false)
+const mealRecipeError = ref<string | null>(null)
 const initialMealDate = ref<string | undefined>()
 const initialMealType = ref<MealType | undefined>()
 const initialRecipeId = ref<string | undefined>()
@@ -466,6 +482,7 @@ async function handleDeleteRecipes(ids: string[]) {
 }
 
 function handleScheduleRecipe(recipe: Recipe) {
+  mealPlanToEdit.value = null
   initialRecipeId.value = recipe.id
   initialMealDate.value = new Date().toISOString().slice(0, 10)
   initialMealType.value = 'dinner'
@@ -474,15 +491,40 @@ function handleScheduleRecipe(recipe: Recipe) {
 
 // Meal Planning
 function openAddMealPlan(date?: string, mealType?: MealType) {
+  mealPlanToEdit.value = null
   initialMealDate.value = date
   initialMealType.value = mealType
   initialRecipeId.value = undefined
   isMealModalOpen.value = true
 }
 
+function openEditMealPlan(plan: MealPlan) {
+  mealPlanToEdit.value = plan
+  initialMealDate.value = plan.plan_date
+  initialMealType.value = plan.meal_type
+  initialRecipeId.value = undefined
+  isMealModalOpen.value = true
+}
+
+function closeMealPlanModal() {
+  isMealModalOpen.value = false
+  mealPlanToEdit.value = null
+}
+
 async function handleSaveMealPlan(payload: Partial<MealPlan>) {
-  await pantryStore.createMealPlan(payload)
-  showToast(t('pantry.view.mealCreated'))
+  const editing = mealPlanToEdit.value
+  try {
+    if (editing) {
+      await pantryStore.updateMealPlan(editing.id, payload)
+      showToast(t('pantry.view.mealUpdated'))
+    } else {
+      await pantryStore.createMealPlan(payload)
+      showToast(t('pantry.view.mealCreated'))
+    }
+    mealPlanToEdit.value = null
+  } catch {
+    showToast(t(editing ? 'common.errors.updateFailed' : 'common.errors.createFailed'))
+  }
 }
 
 function openHouseholdJsonImport(mode: 'pantry' | 'meals') {
@@ -528,12 +570,61 @@ async function handleHouseholdJsonImport(payload: HouseholdImportPayload) {
     : t('pantry.view.householdImport.success', { count: created }))
 }
 
-async function handleConsumeMeal(id: string) {
+function closeMealConsumeConfirmation() {
+  isMealConsumeOpen.value = false
+  mealToConsume.value = null
+  mealConsumeRecipe.value = null
+  mealConsumeLoading.value = false
+  mealConsumeError.value = null
+}
+
+async function loadMealRecipeForConsumption() {
+  const plan = mealToConsume.value
+  if (!plan?.recipe_id || mealConsumeLoading.value) return
+  mealConsumeLoading.value = true
+  mealConsumeError.value = null
   try {
-    await pantryStore.consumeMealPlan(id)
+    const recipe = await apiClient.get<Recipe>('/api/v1/recipes/' + encodeURIComponent(plan.recipe_id))
+    if (mealToConsume.value?.id === plan.id) mealConsumeRecipe.value = recipe
+  } catch {
+    if (mealToConsume.value?.id === plan.id) {
+      mealConsumeError.value = t('pantry.view.mealConsume.recipeLoadFailed')
+    }
+  } finally {
+    if (mealToConsume.value?.id === plan.id) mealConsumeLoading.value = false
+  }
+}
+
+function openMealConsumeConfirmation(id: string) {
+  const plan = pantryStore.mealPlans.find(item => item.id === id)
+  if (!plan) return
+  mealToConsume.value = plan
+  mealConsumeRecipe.value = plan.recipe ?? null
+  mealConsumeLoading.value = false
+  mealConsumeError.value = null
+  isMealConsumeOpen.value = true
+  if (!plan.recipe && plan.recipe_id) void loadMealRecipeForConsumption()
+}
+
+function retryMealConsumeRecipe() {
+  if (mealToConsume.value?.recipe_id && !mealConsumeRecipe.value) {
+    void loadMealRecipeForConsumption()
+  }
+}
+
+async function confirmMealConsumption() {
+  const plan = mealToConsume.value
+  if (!plan || mealConsumeProcessing.value || mealConsumeLoading.value) return
+  if (plan.recipe_id && !mealConsumeRecipe.value) return
+  mealConsumeProcessing.value = true
+  try {
+    await pantryStore.consumeMealPlan(plan.id)
+    closeMealConsumeConfirmation()
     showToast(t('pantry.view.mealConsumed'))
-  } catch (err: any) {
+  } catch {
     showToast(t('pantry.view.mealConsumeFailed'))
+  } finally {
+    mealConsumeProcessing.value = false
   }
 }
 
@@ -542,6 +633,62 @@ async function handleDeleteMeal(id: string) {
     await pantryStore.deleteMealPlan(id)
     showToast(t('pantry.view.mealDeleted'))
   }
+}
+
+async function openMealPlanDetails(plan: MealPlan) {
+  selectedMealPlan.value = plan
+  selectedMealRecipe.value = plan.recipe ?? null
+  mealRecipeError.value = null
+  mealRecipeLoading.value = false
+  isMealCookingOpen.value = false
+  isMealDetailsOpen.value = true
+
+  if (!plan.recipe && plan.recipe_id) {
+    mealRecipeLoading.value = true
+    try {
+      const recipe = await apiClient.get<Recipe>('/api/v1/recipes/' + encodeURIComponent(plan.recipe_id))
+      if (selectedMealPlan.value?.id === plan.id) selectedMealRecipe.value = recipe
+    } catch {
+      if (selectedMealPlan.value?.id === plan.id) {
+        mealRecipeError.value = t('pantry.view.mealCalendar.recipeLoadFailed')
+      }
+    } finally {
+      if (selectedMealPlan.value?.id === plan.id) mealRecipeLoading.value = false
+    }
+  }
+}
+
+function closeMealPlanDetails() {
+  isMealDetailsOpen.value = false
+  if (!isMealCookingOpen.value) {
+    selectedMealPlan.value = null
+    selectedMealRecipe.value = null
+    mealRecipeError.value = null
+  }
+}
+
+function startMealRecipeCooking() {
+  if (!selectedMealRecipe.value) return
+  isMealDetailsOpen.value = false
+  isMealCookingOpen.value = true
+}
+
+function closeMealRecipeCooking() {
+  isMealCookingOpen.value = false
+  if (selectedMealPlan.value) {
+    isMealDetailsOpen.value = true
+  } else {
+    selectedMealRecipe.value = null
+    mealRecipeError.value = null
+  }
+}
+
+function editSelectedMealPlan() {
+  const plan = selectedMealPlan.value
+  if (!plan) return
+  const editingPlan = { ...plan, recipe: selectedMealRecipe.value ?? plan.recipe }
+  closeMealPlanDetails()
+  openEditMealPlan(editingPlan)
 }
 
 
@@ -794,8 +941,9 @@ async function handleDeleteMeal(id: string) {
         :meal-plans="pantryStore.mealPlans"
         :loading="pantryStore.loading"
         @add-meal-plan="openAddMealPlan"
-        @consume-meal="handleConsumeMeal"
+        @consume-meal="openMealConsumeConfirmation"
         @delete-meal="handleDeleteMeal"
+        @view-meal="openMealPlanDetails"
       />
 
     </section>
@@ -821,8 +969,39 @@ async function handleDeleteMeal(id: string) {
       :initial-date="initialMealDate"
       :initial-meal-type="initialMealType"
       :initial-recipe-id="initialRecipeId"
-      @close="isMealModalOpen = false"
+      :meal-plan-to-edit="mealPlanToEdit"
+      @close="closeMealPlanModal"
       @save="handleSaveMealPlan"
+    />
+
+    <MealPlanViewModal
+      :is-open="isMealDetailsOpen"
+      :meal-plan="selectedMealPlan"
+      :recipe="selectedMealRecipe"
+      :loading="mealRecipeLoading"
+      :error="mealRecipeError"
+      @close="closeMealPlanDetails"
+      @cook="startMealRecipeCooking"
+      @edit="editSelectedMealPlan"
+    />
+
+    <RecipeCookModal
+      :is-open="isMealCookingOpen"
+      :recipe="selectedMealRecipe"
+      :initial-portions="selectedMealPlan?.persons_count"
+      @close="closeMealRecipeCooking"
+    />
+
+    <MealConsumeConfirmModal
+      :is-open="isMealConsumeOpen"
+      :meal-plan="mealToConsume"
+      :recipe="mealConsumeRecipe"
+      :loading="mealConsumeLoading"
+      :error="mealConsumeError"
+      :processing="mealConsumeProcessing"
+      @cancel="closeMealConsumeConfirmation"
+      @confirm="confirmMealConsumption"
+      @retry="retryMealConsumeRecipe"
     />
 
     <HouseholdJsonImportModal

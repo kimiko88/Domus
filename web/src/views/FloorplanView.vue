@@ -1187,7 +1187,7 @@ const unplacedEntities = computed(() => {
 }
 
 .floorplan-workspace.with-sidebar {
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
 }
 
 /* Floorplan Canvas */
@@ -1634,5 +1634,47 @@ const unplacedEntities = computed(() => {
 
 .metric-switch-btn:hover {
   background: rgba(56, 189, 248, 0.2);
+}
+
+@media (max-width: 768px) {
+  .floorplan-view { min-width: 0; gap: 1rem; padding: 0; }
+  .floorplan-header { align-items: stretch; flex-direction: column; gap: 12px; }
+  .header-left { min-width: 0; }
+  .title-with-badge { flex-wrap: wrap; gap: .45rem .6rem; }
+  .header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  .mode-pill-group {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+  .mode-btn, .btn-heatmap-mode, .header-actions > .btn-primary { min-width: 0; min-height: 44px; justify-content: center; }
+  .floor-tabs-bar { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .floor-tab-btn { flex: 0 0 auto; min-height: 44px; padding-inline: .85rem; white-space: nowrap; }
+  .floorplan-workspace, .floorplan-workspace.with-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    gap: 12px;
+  }
+  .floorplan-canvas { min-width: 0; min-height: min(62dvh, 560px); }
+  .edit-sidebar { min-width: 0; max-height: 360px; overflow: hidden; }
+  .unplaced-list {
+    min-width: 0;
+    max-height: 250px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .unplaced-item { min-height: 60px; padding: .75rem; }
+  .heatmap-legend { min-width: 0; width: min(240px, calc(100% - 16px)); max-width: calc(100% - 16px); }
+  .metric-switch-btn { min-height: 44px; }
+}
+@media (max-width: 420px) {
+  .floorplan-header { gap: 10px; }
+  .header-actions { gap: 6px; }
+  .mode-pill-group { gap: 5px; }
+  .floorplan-canvas { min-height: 380px; }
+  .floor-count-badge, .room-count-badge { font-size: .72rem; }
 }
 </style>

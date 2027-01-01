@@ -866,8 +866,9 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   border-color: rgba(16, 185, 129, .35);
 }
 
-.filter-pill {
+ .filter-pill {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   padding: 8px 16px;
@@ -1274,8 +1275,9 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   margin-top: 2px;
 }
 
-.btn-setup-now {
+ .btn-setup-now {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
@@ -1308,9 +1310,11 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   padding: 16px;
 }
 
-.modal-dialog {
+ .modal-dialog {
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
   border-radius: var(--radius-xl);
   background: var(--bg-surface);
   border: 1px solid var(--border-card);
@@ -1320,8 +1324,9 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   overflow: hidden;
 }
 
-.modal-header {
+ .modal-header {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   padding: 18px 24px;
@@ -1340,7 +1345,10 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   color: var(--text-main);
 }
 
-.btn-close-modal {
+ .btn-close-modal {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -1358,7 +1366,11 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   background: var(--bg-surface-hover);
 }
 
-.modal-body {
+ .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -1443,7 +1455,9 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   font-size: 11px;
 }
 
-.modal-footer {
+ .modal-footer {
+  flex-shrink: 0;
+  background: var(--bg-surface);
   padding: 16px 24px;
   border-top: 1px solid var(--border-subtle);
   display: flex;
@@ -1451,7 +1465,8 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   gap: 12px;
 }
 
-.btn-secondary {
+ .btn-secondary {
+  min-height: 44px;
   padding: 9px 18px;
   border-radius: var(--radius-md);
   background: var(--bg-surface-hover);
@@ -1468,7 +1483,8 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
   border-color: var(--text-muted);
 }
 
-.btn-primary {
+ .btn-primary {
+  min-height: 44px;
   padding: 9px 18px;
   border-radius: var(--radius-md);
   background: var(--primary);
@@ -1643,6 +1659,45 @@ const offlineDevicesCount = computed(() => allDevices.value.filter(device => dev
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+}
+
+/* Short mobile viewports: keep modal controls fixed and the form independently scrollable. */
+@media (max-width: 480px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-dialog {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top)));
+    border-radius: 20px 20px 0 0;
+  }
+  .modal-header {
+    padding: 14px 16px;
+  }
+  .modal-body {
+    padding: 18px 16px;
+  }
+  .modal-footer {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    background: var(--bg-surface);
+  }
+  .modal-footer > * {
+    min-width: 0;
+    justify-content: center;
+  }
+  .discovered-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .btn-setup-now {
+    justify-content: center;
   }
 }
 </style>

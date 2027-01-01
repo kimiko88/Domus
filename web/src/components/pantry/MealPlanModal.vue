@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { X, Calendar, AlertCircle } from '@lucide/vue'
 import { apiClient } from '../../api/client'
 import type { MealPlan, MealType, Recipe, PaginatedResponse } from '../../api/types'
@@ -11,9 +12,11 @@ interface Props {
   initialDate?: string
   initialMealType?: MealType
   initialRecipeId?: string
+  mealPlanToEdit?: MealPlan | null
 }
 
 const props = defineProps<Props>()
+const { t } = useI18n()
 useModalScrollLock(() => props.isOpen)
 
 const emit = defineEmits<{
@@ -38,13 +41,13 @@ const errorMessage = ref<string | null>(null)
 let recipeSearchTimer: ReturnType<typeof setTimeout> | null = null
 let recipeSearchRequestId = 0
 
-const mealTypes: { key: MealType; label: string }[] = [
-  { key: 'breakfast', label: '☕ Colazione' },
-  { key: 'lunch', label: '☀️ Pranzo' },
-  { key: 'dinner', label: '🌙 Cena' },
-  { key: 'snack', label: '🥪 Spuntino / Merenda' },
-  { key: 'dessert', label: '🍰 Dessert' }
-]
+const mealTypes = computed<{ key: MealType; label: string }[]>(() => [
+  { key: 'breakfast', label: '☕ ' + t('pantry.view.mealPlanForm.mealTypes.breakfast') },
+  { key: 'lunch', label: '☀️ ' + t('pantry.view.mealPlanForm.mealTypes.lunch') },
+  { key: 'dinner', label: '🌙 ' + t('pantry.view.mealPlanForm.mealTypes.dinner') },
+  { key: 'snack', label: '🥪 ' + t('pantry.view.mealPlanForm.mealTypes.snack') },
+  { key: 'dessert', label: '🍰 ' + t('pantry.view.mealPlanForm.mealTypes.dessert') }
+])
 
 function getTodayString(): string {
   const d = new Date()
@@ -81,16 +84,18 @@ async function loadInitialRecipe(id: string) {
   const cached = props.recipes.find(recipe => recipe.id === id)
   if (cached) {
     applySelectedRecipe(cached)
+    if (props.mealPlanToEdit?.recipe_id === id) personsCount.value = props.mealPlanToEdit.persons_count
     return
   }
   try {
     const recipe = await apiClient.get<Recipe>(`/api/v1/recipes/${encodeURIComponent(id)}`)
     if (!props.isOpen || selectedRecipeId.value !== id || recipeSearchQuery.value.trim()) return
     applySelectedRecipe(recipe)
+    if (props.mealPlanToEdit?.recipe_id === id) personsCount.value = props.mealPlanToEdit.persons_count
   } catch {
     if (!props.isOpen || selectedRecipeId.value !== id) return
     selectedRecipeId.value = ''
-    errorMessage.value = 'Non è stato possibile recuperare la ricetta selezionata. Cercala nuovamente.'
+    errorMessage.value = t('pantry.view.mealPlanForm.selectedRecipeLoadFailed')
   }
 }
 
@@ -134,7 +139,7 @@ watch(recipeSearchQuery, (value, _previous, onCleanup) => {
       recipeSearchCompleted.value = true
       recipeResultsVisible.value = true
     } catch {
-      if (requestId === recipeSearchRequestId) recipeSearchError.value = 'Ricerca non disponibile. Riprova tra poco.'
+      if (requestId === recipeSearchRequestId) recipeSearchError.value = t('pantry.view.mealPlanForm.recipeSearchFailed')
     } finally {
       if (requestId === recipeSearchRequestId) recipeSearchLoading.value = false
     }
@@ -168,21 +173,29 @@ function hideRecipeResults() {
   recipeResultsVisible.value = false
 }
 
-watch(() => props.isOpen, (val) => {
+watch(() => [props.isOpen, props.mealPlanToEdit?.id] as const, ([val]) => {
   if (val) {
     errorMessage.value = null
     clearRecipeSearchState()
-    planDate.value = props.initialDate || getTodayString()
-    mealType.value = props.initialMealType || 'dinner'
-    selectedRecipeId.value = ''
+    const editing = props.mealPlanToEdit
+    planDate.value = editing?.plan_date || props.initialDate || getTodayString()
+    mealType.value = editing?.meal_type || props.initialMealType || 'dinner'
+    selectedRecipeId.value = editing?.recipe_id || ''
     selectedRecipe.value = null
     recipeSearchQuery.value = ''
-    customTitle.value = ''
-    personsCount.value = 2
-    notes.value = ''
-    if (props.initialRecipeId) {
-      selectedRecipeId.value = props.initialRecipeId
-      void loadInitialRecipe(props.initialRecipeId)
+    customTitle.value = editing?.custom_title || ''
+    personsCount.value = editing?.persons_count || 2
+    notes.value = editing?.notes || ''
+
+    if (editing?.recipe) {
+      applySelectedRecipe(editing.recipe)
+      personsCount.value = editing.persons_count
+    } else if (editing?.recipe_id || props.initialRecipeId) {
+      const recipeId = editing?.recipe_id || props.initialRecipeId
+      if (recipeId) {
+        selectedRecipeId.value = recipeId
+        void loadInitialRecipe(recipeId)
+      }
     }
   } else {
     clearRecipeSearchState()
@@ -203,15 +216,15 @@ onUnmounted(() => {
 
 function handleSubmit() {
   if (!planDate.value) {
-    errorMessage.value = 'Seleziona la data del pasto'
+    errorMessage.value = t('pantry.view.mealPlanForm.dateRequired')
     return
   }
   if (!selectedRecipeId.value && !customTitle.value.trim()) {
-    errorMessage.value = 'Seleziona una ricetta dal ricettario oppure inserisci un titolo'
+    errorMessage.value = t('pantry.view.mealPlanForm.recipeOrTitleRequired')
     return
   }
-  if (personsCount.value < 1) {
-    errorMessage.value = 'Il numero di commensali deve essere almeno 1'
+  if (!Number.isFinite(Number(personsCount.value)) || personsCount.value < 1 || personsCount.value > 100) {
+    errorMessage.value = t('pantry.view.mealPlanForm.personsRange')
     return
   }
   emit('save', {
@@ -242,12 +255,12 @@ function handleSubmit() {
       >
         <div class="modal-header">
           <h2 id="meal-plan-title" class="modal-title">
-            Pianifica Pasto nel Calendario
+            {{ props.mealPlanToEdit ? t('pantry.view.mealPlanForm.editTitle') : t('pantry.view.mealPlanForm.title') }}
           </h2>
           <button
             type="button"
             class="icon-btn"
-            aria-label="Chiudi"
+            :aria-label="t('pantry.view.mealPlanForm.close')"
             @click="emit('close')"
           >
             <X :size="20" />
@@ -263,7 +276,7 @@ function handleSubmit() {
           <!-- Date & Meal Type -->
           <div class="form-row">
             <div class="form-group">
-              <label for="meal-date" class="form-label">Data Pasto *</label>
+              <label for="meal-date" class="form-label">{{ t('pantry.view.mealPlanForm.date') }} *</label>
               <input
                 id="meal-date"
                 v-model="planDate"
@@ -274,7 +287,7 @@ function handleSubmit() {
             </div>
 
             <div class="form-group">
-              <label for="meal-type" class="form-label">Slot Orario</label>
+              <label for="meal-type" class="form-label">{{ t('pantry.view.mealPlanForm.mealType') }}</label>
               <select id="meal-type" v-model="mealType" class="form-control">
                 <option v-for="m in mealTypes" :key="m.key" :value="m.key">
                   {{ m.label }}
@@ -285,12 +298,12 @@ function handleSubmit() {
 
           <!-- Search recipes lazily instead of binding a full catalogue. -->
           <div class="form-group">
-            <label for="meal-recipe-search" class="form-label">Seleziona Ricetta dal Ricettario</label>
+            <label for="meal-recipe-search" class="form-label">{{ t('pantry.view.mealPlanForm.selectRecipe') }}</label>
             <div class="recipe-autocomplete">
               <input id="meal-recipe-search" v-model="recipeSearchQuery" data-testid="recipe-search-input"
                 type="search" class="form-control" role="combobox" aria-autocomplete="list"
                 aria-controls="meal-recipe-results" :aria-expanded="recipeResultsVisible"
-                autocomplete="off" placeholder="Scrivi il nome della ricetta…"
+                :placeholder="t('pantry.view.mealPlanForm.recipeSearchPlaceholder')"
                 @focus="recipeResultsVisible = recipeSearchResults.length > 0"
                 @keydown.esc.stop.prevent="hideRecipeResults" />
               <div v-if="recipeResultsVisible && recipeSearchResults.length > 0" id="meal-recipe-results"
@@ -299,41 +312,42 @@ function handleSubmit() {
                   role="option" :aria-selected="selectedRecipeId === r.id" data-testid="recipe-search-option"
                   @mousedown.prevent @click="selectRecipe(r)">
                   <span>{{ r.title }}</span>
-                  <small>Base: {{ r.portions_base }} persone</small>
+                  <small>{{ t('pantry.view.mealPlanForm.recipeBasePeople', { count: r.portions_base }) }}</small>
                 </button>
               </div>
-              <p v-if="recipeSearchLoading" class="recipe-search-message" role="status">Ricerca ricette…</p>
+              <p v-if="recipeSearchLoading" class="recipe-search-message" role="status">{{ t('pantry.view.mealPlanForm.searchingRecipes') }}</p>
               <p v-else-if="recipeSearchError" class="recipe-search-message recipe-search-error" role="alert">{{ recipeSearchError }}</p>
-              <p v-else-if="recipeSearchCompleted && recipeSearchResults.length === 0" class="recipe-search-message">Nessuna ricetta trovata.</p>
+              <p v-else-if="recipeSearchCompleted && recipeSearchResults.length === 0" class="recipe-search-message">{{ t('pantry.view.mealPlanForm.noRecipeResults') }}</p>
               <div v-if="selectedRecipe" class="recipe-selection" data-testid="selected-recipe">
-                <span>{{ selectedRecipe.title }} · base {{ selectedRecipe.portions_base }} persone</span>
-                <button type="button" class="recipe-selection-clear" @click="clearSelectedRecipe">Rimuovi</button>
+                <span>{{ selectedRecipe.title }} · {{ t('pantry.view.mealPlanForm.recipeBasePeople', { count: selectedRecipe.portions_base }) }}</span>
+                <button type="button" class="recipe-selection-clear" @click="clearSelectedRecipe">{{ t('pantry.view.mealPlanForm.removeRecipe') }}</button>
               </div>
-              <span class="help-text">Scrivi almeno 2 caratteri: Domus cerca sul server e mostra al massimo 10 risultati. Selezionando una ricetta, le dosi verranno ridimensionate in base ai commensali quando consumerai il pasto.</span>
+              <span class="help-text">{{ t('pantry.view.mealPlanForm.searchHint') }}</span>
             </div>
           </div>
 
           <!-- Custom Title (if not using recipe or override) -->
           <div v-if="!selectedRecipeId" class="form-group">
-            <label for="custom-title" class="form-label">Oppure Titolo Piatto Libero *</label>
+            <label for="custom-title" class="form-label">{{ t('pantry.view.mealPlanForm.customTitle') }} *</label>
             <input
               id="custom-title"
               v-model="customTitle"
               type="text"
               class="form-control"
-              placeholder="es. Pizza fatta in casa, Insalata veloce..."
+              :placeholder="t('pantry.view.mealPlanForm.customTitlePlaceholder')"
             />
           </div>
 
           <!-- Persons Count -->
           <div class="form-group">
-            <label for="persons-count" class="form-label">Numero Commensali (Persone) *</label>
+            <label for="persons-count" class="form-label">{{ t('pantry.view.mealPlanForm.persons') }} *</label>
             <div class="persons-selector">
               <input
                 id="persons-count"
                 v-model.number="personsCount"
                 type="number"
                 min="1"
+                max="100"
                 class="form-control count-input"
                 required
               />
@@ -345,7 +359,7 @@ function handleSubmit() {
                   :class="['pill-btn', { active: personsCount === p }]"
                   @click="personsCount = p"
                 >
-                  {{ p }} pers.
+                  {{ p }} {{ t('pantry.view.mealPlanForm.personShort') }}
                 </button>
               </div>
             </div>
@@ -353,13 +367,13 @@ function handleSubmit() {
 
           <!-- Notes -->
           <div class="form-group">
-            <label for="meal-notes" class="form-label">Note o Preferenze</label>
+            <label for="meal-notes" class="form-label">{{ t('pantry.view.mealPlanForm.notes') }}</label>
             <input
               id="meal-notes"
               v-model="notes"
               type="text"
               class="form-control"
-              placeholder="es. Marco cena fuori, preparare porzione in meno..."
+              :placeholder="t('pantry.view.mealPlanForm.notesPlaceholder')"
             />
           </div>
 
@@ -369,14 +383,14 @@ function handleSubmit() {
               class="btn btn-secondary"
               @click="emit('close')"
             >
-              Annulla
+              {{ t('pantry.view.mealPlanForm.cancel') }}
             </button>
             <button
               type="submit"
               class="btn btn-primary"
             >
               <Calendar :size="18" />
-              <span>Pianifica Pasto</span>
+              <span>{{ props.mealPlanToEdit ? t('pantry.view.mealPlanForm.saveChanges') : t('pantry.view.mealPlanForm.planMeal') }}</span>
             </button>
           </div>
         </form>

@@ -918,7 +918,13 @@ Object.assign(ru.automations.editor.errors, {
   nameRequired: 'Укажите название автоматизации.',
   invalidJson: 'Некорректный синтаксис JSON.',
   triggerRequired: 'Правило должно содержать хотя бы один триггер.',
-  actionRequired: 'Правило должно содержать хотя бы одно действие.'
+  actionRequired: 'Правило должно содержать хотя бы одно действие.',
+  triggerIncomplete: 'Заполните обязательные поля триггера и проверьте пороги или время.',
+  conditionIncomplete: 'Заполните обязательные поля условия и проверьте пороги или время.',
+  duplicateTriggerId: 'Каждый триггер должен иметь уникальный ID.',
+  conditionGroupIncomplete: 'Добавьте хотя бы одно условие; NOT должно содержать ровно одно условие.',
+  cooldownRange: 'Интервал между запусками должен быть целым числом от 0 до 86400 секунд.',
+  serviceActionIncomplete: 'Для каждого действия укажите службу и целевую сущность.'
 });
 Object.assign(ru.automations.validation, {
   objectExpected: '{path} должен быть объектом JSON.',
@@ -1407,6 +1413,7 @@ Object.assign(ru.pantry.view.recipeEditor, {
 });
 
 Object.assign(ru.pantry.view.recipeCooking, {
+  noIngredients: 'Для этого рецепта ингредиенты не указаны.',
   mode: 'Режим приготовления',
   open: 'Открыть рецепт и начать готовить',
   close: 'Закрыть рецепт',
@@ -1517,6 +1524,20 @@ Object.assign(ru.pantry.view.recipeImport, {
 });
 
 Object.assign(ru.pantry.view.mealCalendar, {
+  dayPickerLabel: 'Дни недели',
+  personShort: 'чел.',
+  defaultMeal: 'Запланированный приём пищи',
+  scaledForPeople: 'Количество рассчитано на {count} чел.',
+  editMeal: 'Изменить приём пищи',
+  consumeMealAria: 'Подтвердить потребление: {meal}',
+   detailsTitle: 'Подробности приёма пищи',
+   viewRecipe: 'Посмотреть рецепт',
+   people: 'чел.',
+   noRecipeForMeal: 'Для этого приёма пищи не привязан рецепт.',
+   recipeLoadFailed: 'Не удалось загрузить рецепт. Повторите попытку.',
+   loadingRecipe: 'Загрузка рецепта…',
+   startCooking: 'Открыть режим приготовления',
+   recipeReady: 'Рецепт доступен',
   previousWeek: 'Предыдущая неделя',
   nextWeek: 'Следующая неделя',
   today: 'Сегодня',
@@ -1534,6 +1555,60 @@ Object.assign(ru.pantry.view.mealCalendar, {
     snack: 'Перекус',
     dinner: 'Ужин',
     dessert: 'Десерт'
+  }
+});
+
+Object.assign(ru.pantry.view, {
+  mealUpdated: 'Приём пищи обновлён.',
+  mealPlanForm: {
+    ...en.pantry.view.mealPlanForm,
+    title: 'Запланировать приём пищи',
+    editTitle: 'Изменить приём пищи',
+    close: 'Закрыть окно',
+    date: 'Дата приёма пищи',
+    mealType: 'Тип приёма пищи',
+    selectRecipe: 'Выбрать рецепт из книги рецептов',
+    recipeSearchPlaceholder: 'Поиск рецептов…',
+    recipeBasePeople: 'Рецепт на {count} чел.',
+    searchingRecipes: 'Поиск рецептов…',
+    recipeSearchFailed: 'Поиск недоступен. Повторите попытку.',
+    noRecipeResults: 'Рецепты не найдены.',
+    removeRecipe: 'Убрать',
+    searchHint: 'Введите не менее 2 символов. Количество ингредиентов будет пересчитано на выбранное число человек.',
+    customTitle: 'Название блюда',
+    customTitlePlaceholder: 'Например, домашняя пицца, салат…',
+    persons: 'Количество человек',
+    personShort: 'чел.',
+    notes: 'Заметки и пожелания',
+    notesPlaceholder: 'Например, без перца, на одну порцию меньше…',
+    cancel: 'Отмена',
+    saveChanges: 'Сохранить изменения',
+    planMeal: 'Запланировать',
+    dateRequired: 'Выберите дату приёма пищи.',
+    recipeOrTitleRequired: 'Выберите рецепт или укажите название блюда.',
+    personsRequired: 'Укажите хотя бы одного человека.',
+    personsRange: 'Укажите от 1 до 100 человек.',
+    selectedRecipeLoadFailed: 'Не удалось загрузить выбранный рецепт. Найдите его повторно.',
+    mealTypes: {
+      breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус', dessert: 'Десерт'
+    }
+  },
+  mealConsume: {
+    ...en.pantry.view.mealConsume,
+    confirmationEyebrow: 'Подтверждение действия',
+    title: 'Отметить этот приём пищи как съеденный?',
+    people: '{count} чел.',
+    explanation: 'Domus спишет из кладовой количество ингредиентов, рассчитанное для этого приёма пищи.',
+    loadingRecipe: 'Загрузка рецепта и количества ингредиентов…',
+    recipeLoadFailed: 'Не удалось загрузить рецепт для проверки количества ингредиентов.',
+    retry: 'Повторить',
+    ingredientsToDeduct: 'Ингредиенты для списания',
+    recipeHasNoIngredients: 'В этом рецепте нет ингредиентов для списания.',
+    noRecipeIngredients: 'Этот приём пищи не связан с рецептом. Он будет отмечен как съеденный без списания ингредиентов.',
+    warning: 'Операция обновит количество продуктов в кладовой и не может быть автоматически отменена.',
+    confirm: 'Подтвердить и списать',
+    processing: 'Обновление кладовой…',
+    consumeFailed: 'Не удалось сохранить потребление. Повторите попытку.'
   }
 });
 
@@ -1631,6 +1706,28 @@ Object.assign(ru.shopping.view, {
   storeUpdated: 'Магазин обновлён для товаров: {count}',
   boughtProducts: 'Уже куплено',
   restoreToBuy: 'Вернуть в список покупок'
+});
+
+Object.assign(ru.automations.editor.errors, {
+  entitiesLoad: 'Не удалось загрузить устройства.',
+  thermostatRequired: 'Выберите термостат перед созданием профилей.',
+  durationRange: 'Временная длительность должна быть от 0 до 1440 минут.',
+  sensorAndThermostatRequired: 'Выберите датчик температуры и термостат.',
+  slotRequired: 'Добавьте хотя бы один временной интервал.',
+  invalidTime: 'Введите время в формате ЧЧ:ММ.',
+  dayRequired: 'Выберите хотя бы один допустимый день для каждого интервала.',
+  duplicateTime: 'Время {time} повторяется хотя бы для одного выбранного дня.',
+  thresholdRange: 'Пороги и заданные температуры должны быть от 5 до 35 °C.',
+  nameRequired: 'Укажите название автоматизации.',
+  invalidJson: 'Некорректный синтаксис JSON.',
+  triggerRequired: 'Правило должно содержать хотя бы один триггер.',
+  actionRequired: 'Правило должно содержать хотя бы одно действие.',
+  triggerIncomplete: 'Заполните обязательные поля триггера и проверьте пороги или время.',
+  conditionIncomplete: 'Заполните обязательные поля условия и проверьте пороги или время.',
+  duplicateTriggerId: 'Каждый триггер должен иметь уникальный ID.',
+  conditionGroupIncomplete: 'Добавьте хотя бы одно условие; NOT должно содержать ровно одно условие.',
+  cooldownRange: 'Интервал между запусками должен быть целым числом от 0 до 86400 секунд.',
+  serviceActionIncomplete: 'Для каждого действия укажите службу и целевую сущность.'
 });
 
 export default ru

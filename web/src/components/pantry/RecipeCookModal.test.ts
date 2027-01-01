@@ -23,9 +23,9 @@ const recipe: Recipe = {
   created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
 }
 
-function mountCookingModal(recipeToMount: Recipe = recipe) {
+function mountCookingModal(recipeToMount: Recipe = recipe, initialPortions?: number) {
   return mount(RecipeCookModal, {
-    props: { isOpen: true, recipe: recipeToMount },
+    props: { isOpen: true, recipe: recipeToMount, initialPortions },
     global: { plugins: [i18n], stubs: { teleport: true } }
   })
 }
@@ -43,6 +43,13 @@ describe('RecipeCookModal', () => {
   it('scales ingredient amounts for selected portions', async () => {
     const wrapper = mountCookingModal()
     await wrapper.get('#recipe-cook-portions').setValue('4')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
+    wrapper.unmount()
+  })
+
+  it('starts with the participant count selected in the meal calendar', () => {
+    const wrapper = mountCookingModal(recipe, 4)
+    expect((wrapper.get('#recipe-cook-portions').element as HTMLInputElement).value).toBe('4')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
     wrapper.unmount()
   })

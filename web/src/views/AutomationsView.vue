@@ -699,8 +699,11 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   color: var(--text-muted);
 }
 
-.wh-copy-btn,
+ .wh-copy-btn,
 .wh-delete-btn {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -743,9 +746,12 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   padding: 20px;
 }
 
-.modal-card {
+ .modal-card {
   width: 100%;
   max-width: 520px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface, #1e293b);
   border: 1px solid var(--border-card, rgba(255, 255, 255, 0.12));
   border-radius: var(--radius-xl, 16px);
@@ -776,7 +782,10 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   margin: 0;
 }
 
-.modal-close {
+ .modal-close {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   background: transparent;
   border: none;
   color: var(--text-muted, #94a3b8);
@@ -812,8 +821,9 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   color: var(--text-muted, #94a3b8);
 }
 
-.text-input,
+ .text-input,
 .select-input {
+  min-height: 44px;
   width: 100%;
   box-sizing: border-box;
   padding: 10px 14px;
@@ -837,8 +847,11 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   color: #f8fafc;
 }
 
-.modal-footer {
+ .modal-footer {
+  position: sticky;
+  bottom: 0;
   display: flex;
+  background: var(--bg-surface, #1e293b);
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
@@ -875,6 +888,10 @@ async function handleSaveAutomation(data: Partial<Automation>) {
   .webhooks-header { flex-direction: column; }
   .webhooks-header > * { width: 100%; }
   .webhooks-header :deep(button) { justify-content: center; }
+  .modal-backdrop { align-items: flex-end; padding: 0; }
+  .modal-card { max-width: none; max-height: calc(100dvh - max(8px, env(safe-area-inset-top))); border-radius: 20px 20px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-footer { flex-wrap: wrap; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .modal-footer > * { flex: 1 1 120px; min-height: 44px; }
   .wh-card { padding: 14px; }
   .wh-card-top { align-items: flex-start; }
   .wh-name { flex-basis: 100%; }

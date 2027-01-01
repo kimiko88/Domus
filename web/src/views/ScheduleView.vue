@@ -107,6 +107,14 @@ const daysOfWeek = computed(() => [
   { key: 'sunday', label: t('schedules.view.days.sunday') }
 ])
 
+const scheduleDayOrder = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const selectedScheduleDay = ref(scheduleDayOrder[new Date().getDay()] ?? 'monday')
+
+function selectScheduleDay(dayKey: string) {
+  if (!daysOfWeek.value.some((day) => day.key === dayKey)) return
+  selectedScheduleDay.value = dayKey
+}
+
 const schedules = ref<Schedule[]>([])
 const selectedScheduleId = ref<string>('')
 const calendarEvents = ref<CalendarEvent[]>([])
@@ -1220,9 +1228,32 @@ onMounted(async () => {
           </div>
         </div>
 
+        <!-- Mobile day selector; desktop keeps the full seven-day matrix visible. -->
+        <div class="schedule-day-picker" role="group" :aria-label="t('schedules.view.weeklyTab')" data-testid="schedule-day-picker">
+          <button
+            v-for="day in daysOfWeek"
+            :key="day.key"
+            type="button"
+            class="schedule-day-picker-btn"
+            :class="{ active: selectedScheduleDay === day.key }"
+            :aria-pressed="selectedScheduleDay === day.key"
+            :data-testid="'schedule-day-' + day.key"
+            @click="selectScheduleDay(day.key)"
+          >
+            <span>{{ day.label }}</span>
+            <strong>{{ (selectedSchedule.grid[day.key] || []).length }}</strong>
+          </button>
+        </div>
+
         <!-- 7-Day Matrix Grid -->
         <div class="weekly-matrix">
-          <div v-for="day in daysOfWeek" :key="day.key" class="day-row">
+          <div
+            v-for="day in daysOfWeek"
+            :key="day.key"
+            class="day-row"
+            :class="{ 'is-mobile-selected': selectedScheduleDay === day.key }"
+            :data-testid="'schedule-row-' + day.key"
+          >
             <div class="day-col-left">
               <span class="day-label">{{ day.label }}</span>
               <button class="btn-add-slot" @click="openAddSlot(day.key)" :title="t('schedules.view.addTimeSlot')">
@@ -2148,4 +2179,121 @@ onMounted(async () => {
   }
 }
 
+
+/* Mobile-first weekly climate editor: one selected weekday at a time. */
+.schedule-day-picker { display: none; }
+@media (max-width: 640px) {
+  .schedule-view-container { padding: 0 .65rem; gap: 14px; }
+  .schedule-header { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
+  .header-title-box { gap: 10px; }
+  .page-title { font-size: 1.2rem; line-height: 1.25; }
+  .page-subtitle { line-height: 1.4; }
+  .tab-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .tab-selector .tab-btn { min-width: 0; min-height: 46px; justify-content: center; padding: .55rem .35rem; }
+  .planner-card { min-width: 0; padding: 14px; }
+  .planner-top { align-items: stretch; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+  .schedule-title-block { min-width: 0; }
+  .schedule-title { overflow-wrap: anywhere; }
+  .schedule-target { overflow-wrap: anywhere; }
+  .schedule-selector-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 100%; }
+  .form-group.inline { align-items: stretch; flex-direction: column; gap: 5px; width: 100%; }
+  .sched-select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .btn-tool-secondary { justify-content: center; min-height: 44px; }
+  .planner-top-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .planner-top-actions .btn-profile-preset,
+  .planner-top-actions .btn-primary { min-width: 0; min-height: 46px; justify-content: center; padding: .55rem .45rem; text-align: center; overflow-wrap: anywhere; }
+  .planner-top-actions .btn-primary { grid-column: 1 / -1; }
+  .schedule-day-picker {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+    margin: 0 0 12px;
+  }
+  .schedule-day-picker-btn {
+    display: flex;
+    min-width: 0;
+    min-height: 52px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 3px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    background: var(--bg-surface-hover);
+    color: var(--text-muted);
+    font-size: .72rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .schedule-day-picker-btn span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+  .schedule-day-picker-btn strong { font-size: .72rem; color: inherit; }
+  .schedule-day-picker-btn.active { border-color: var(--primary); background: rgba(59,130,246,.16); color: var(--primary); }
+  .weekly-matrix { gap: 10px; }
+  .weekly-matrix .day-row { display: none; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
+  .weekly-matrix .day-row.is-mobile-selected { display: grid; }
+  .day-col-left { align-items: center; gap: 10px; }
+  .day-label { font-size: .95rem; }
+  .btn-add-slot { min-height: 44px; padding: .55rem .7rem; font-size: .78rem; }
+  .slots-track { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+  .slot-block { width: 100%; min-width: 0; justify-content: space-between; min-height: 56px; padding: 7px 9px; }
+  .slot-info { min-width: 0; flex-wrap: wrap; gap: 7px; }
+  .slot-time { font-size: .83rem; }
+  .slot-temp { font-size: .9rem; }
+  .btn-del-slot { width: 44px; height: 44px; flex: 0 0 44px; }
+  .live-thermostat-card { min-width: 0; padding: 14px; }
+  .thermostat-top-row { align-items: stretch; flex-direction: column; gap: 10px; }
+  .thermostat-title-box { min-width: 0; }
+  .thermostat-selector-wrap { align-items: stretch; flex-direction: column; gap: 5px; }
+  .thermostat-select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .temp-display-block { min-width: 0; padding: 16px 12px; }
+  .setpoint-adjust-row { gap: 12px; }
+  .btn-temp-circle { width: 48px; height: 48px; flex: 0 0 48px; }
+  .temp-value-huge .number { font-size: clamp(2.2rem, 12vw, 3rem); }
+  .quick-temp-pills { gap: 7px; width: 100%; }
+  .temp-pill { min-height: 44px; flex: 1 1 calc(50% - 7px); justify-content: center; padding: .55rem .45rem; }
+  .hvac-mode-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hvac-mode-buttons .mode-btn { min-width: 0; min-height: 46px; justify-content: center; }
+  .manual-override-duration select { width: 100%; min-height: 44px; font-size: 16px; }
+  .btn-apply-thermostat { width: 100%; min-height: 48px; justify-content: center; }
+  .cal-top-bar { align-items: stretch; flex-direction: column; gap: 10px; }
+  .import-btn { justify-content: center; min-height: 44px; }
+  .cal-event-card { align-items: flex-start; flex-direction: column; gap: 9px; padding: 13px; }
+  .cal-time-col { align-items: flex-start; min-width: 0; }
+  .cal-info-col { width: 100%; min-width: 0; }
+  .evt-summary, .evt-desc, .evt-loc { overflow-wrap: anywhere; }
+  .source-tag { align-self: flex-start; }
+  .modal-backdrop {
+    z-index: 1200;
+    align-items: flex-end;
+    overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 8px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .modal-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px)));
+    overflow: hidden;
+    padding: 14px;
+    border-radius: 18px 18px 12px 12px;
+  }
+  .modal-header { flex: 0 0 auto; gap: 8px; }
+  .modal-header h2 { min-width: 0; overflow-wrap: anywhere; }
+  .modal-close-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  .modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .form-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .form-group input { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 16px; }
+  .modal-footer { position: sticky; bottom: 0; flex-direction: column-reverse; gap: 8px; padding: 12px 0 max(4px, env(safe-area-inset-bottom)); background: #0f172a; }
+  .modal-footer button { width: 100%; min-height: 44px; justify-content: center; }
+}
+@media (max-width: 380px) {
+  .schedule-day-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .schedule-day-picker-btn { min-height: 48px; font-size: .66rem; }
+  .planner-top-actions { grid-template-columns: minmax(0, 1fr); }
+  .planner-top-actions .btn-primary { grid-column: auto; }
+  .setpoint-adjust-row { gap: 8px; }
+  .btn-temp-circle { width: 44px; height: 44px; flex-basis: 44px; }
+}
 </style>

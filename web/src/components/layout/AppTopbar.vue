@@ -179,6 +179,15 @@ async function handleLogout() {
               <Video :size="17" />
               <span>{{ t('common.appTopbar.intercom') }}</span>
             </button>
+            <button type="button" class="quick-actions-item" role="menuitem" @click="toggleTheme(); isQuickActionsOpen = false">
+              <Sun v-if="isDark" :size="17" />
+              <Moon v-else :size="17" />
+              <span>{{ t('settings.appearance') }}</span>
+            </button>
+            <button type="button" class="quick-actions-item" role="menuitem" @click="handleLogout(); isQuickActionsOpen = false">
+              <LogOut :size="17" />
+              <span>{{ t('nav.logout') }}</span>
+            </button>
           </div>
         </Transition>
       </div>
@@ -801,7 +810,14 @@ async function handleLogout() {
 @media (max-width: 480px) {
   .app-topbar { padding: env(safe-area-inset-top, 0px) 8px 0; gap: 4px; }
   .topbar-left { gap: 4px; }
-  .page-title { max-width: 16vw; font-size: 14px; }
+  .page-title {
+    min-width: 0;
+    max-width: min(36vw, 156px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+  }
   .topbar-right { gap: 3px; }
   .guide-toggle-btn,
   .assistant-toggle-btn,
@@ -830,8 +846,19 @@ async function handleLogout() {
 }
 
 @media (max-width: 360px) {
-  .page-title { display: none; }
-  .app-topbar { padding: env(safe-area-inset-top, 0px) 6px 0; }
-  .topbar-right { gap: 3px; }
+  .app-topbar { padding: env(safe-area-inset-top, 0px) 6px 0; gap: 2px; }
+  .topbar-left { gap: 2px; }
+  .page-title {
+    display: block;
+    min-width: 0;
+    max-width: min(24vw, 84px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .topbar-right { gap: 2px; }
+  .theme-toggle,
+  .btn-logout { display: none; }
 }
 </style>

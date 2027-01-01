@@ -34,8 +34,11 @@ const automationsStore = useAutomationsStore()
 const notificationsStore = useNotificationsStore()
 
 const isTriggering = ref(false)
+const isToggling = ref(false)
 
 async function handleToggle() {
+  if (isToggling.value) return
+  isToggling.value = true
   try {
     const newState = await automationsStore.toggleAutomation(props.automation.id)
     notificationsStore.info(
@@ -44,6 +47,8 @@ async function handleToggle() {
     )
   } catch (err: any) {
     notificationsStore.error('Errore', err?.message || 'Impossibile aggiornare l\'automazione')
+  } finally {
+    isToggling.value = false
   }
 }
 
@@ -75,9 +80,13 @@ async function handleTrigger() {
 
       <!-- Toggle Button -->
       <button
+        type="button"
         class="toggle-btn"
         :class="{ active: automation.enabled }"
         :aria-label="t('common.automationCard.toggleEnabled')"
+        :aria-pressed="automation.enabled"
+        :aria-busy="isToggling"
+        :disabled="isToggling"
         @click="handleToggle"
       >
         <span class="toggle-indicator" />
@@ -111,6 +120,7 @@ async function handleTrigger() {
     <div class="card-footer">
       <div class="primary-buttons">
         <button
+          type="button"
           class="btn-action btn-trigger"
           :disabled="isTriggering"
           :title="t('common.automationCard.runManually')"
@@ -121,6 +131,7 @@ async function handleTrigger() {
         </button>
 
         <button
+          type="button"
           class="btn-action btn-runs"
           :title="t('common.automationCard.executionHistory')"
           @click="emit('view-runs', automation)"
@@ -132,6 +143,7 @@ async function handleTrigger() {
 
       <div class="secondary-buttons">
         <button
+          type="button"
           class="btn-icon btn-edit"
           :title="t('common.automationCard.edit')"
           :aria-label="t('common.automationCard.edit')"
@@ -140,6 +152,7 @@ async function handleTrigger() {
           <Pencil :size="14" />
         </button>
         <button
+          type="button"
           class="btn-icon btn-delete"
           :title="t('common.automationCard.delete')"
           :aria-label="t('common.automationCard.delete')"
@@ -235,8 +248,10 @@ async function handleTrigger() {
 
 /* Toggle Switch Button */
 .toggle-btn {
-  width: 44px;
-  height: 24px;
+  box-sizing: border-box;
+  width: 52px;
+  min-width: 52px;
+  height: 44px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   position: relative;
@@ -244,13 +259,14 @@ async function handleTrigger() {
   border: 1px solid var(--border-card);
   transition: all var(--transition-fast);
   flex-shrink: 0;
-  padding: 2px;
+  padding: 4px;
 }
 
 .toggle-indicator {
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: 50%;
+  left: 4px;
+  transform: translateY(-50%);
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -265,7 +281,7 @@ async function handleTrigger() {
 }
 
 .toggle-btn.active .toggle-indicator {
-  transform: translateX(20px);
+  transform: translate(20px, -50%);
 }
 
 /* Metadata Badges */
@@ -330,7 +346,8 @@ async function handleTrigger() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  min-height: 44px;
+  padding: 7px 10px;
   border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 500;
@@ -353,8 +370,9 @@ async function handleTrigger() {
 }
 
 .btn-icon {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-dim);
@@ -382,9 +400,9 @@ async function handleTrigger() {
   .automation-name { white-space: normal; overflow-wrap: anywhere; }
   .card-footer { align-items: stretch; flex-wrap: wrap; gap: 10px; }
   .primary-buttons { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .btn-action { justify-content: center; min-height: 38px; padding-inline: 6px; }
+  .btn-action { justify-content: center; min-height: 44px; padding-inline: 6px; }
   .secondary-buttons { justify-content: flex-end; width: 100%; }
-  .btn-icon { width: 38px; height: 38px; }
+  .btn-icon { width: 44px; height: 44px; }
 }
 
 </style>

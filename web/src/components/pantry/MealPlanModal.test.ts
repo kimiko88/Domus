@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import MealPlanModal from './MealPlanModal.vue'
 import { apiClient } from '../../api/client'
-import type { Recipe } from '../../api/types'
+import type { MealPlan, Recipe } from '../../api/types'
 
 vi.mock('../../api/client', () => ({
   apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
+}))
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({ t: (key: string) => key })
 }))
 
 const recipe: Recipe = {
@@ -44,6 +47,29 @@ describe('MealPlanModal recipe autocomplete', () => {
     expect((wrapper.get('#persons-count').element as HTMLInputElement).value).toBe('3')
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ recipe_id: recipe.id, persons_count: 3 })
+    wrapper.unmount()
+  })
+
+  it('preloads an existing meal for editing and keeps its planned servings', async () => {
+    const existing: MealPlan = {
+      id: 'meal-existing', plan_date: '2027-01-03', meal_type: 'lunch',
+      recipe_id: recipe.id, recipe, persons_count: 2, notes: 'Senza aglio',
+      status: 'planned', created_at: '2027-01-01T08:00:00Z', updated_at: '2027-01-01T08:00:00Z'
+    }
+    const wrapper = mount(MealPlanModal, {
+      props: { isOpen: true, recipes: [recipe], mealPlanToEdit: existing },
+      global: { stubs: { teleport: true } }
+    })
+    await flushPromises()
+    expect((wrapper.get('#meal-date').element as HTMLInputElement).value).toBe(existing.plan_date)
+    expect((wrapper.get('#meal-type').element as HTMLSelectElement).value).toBe('lunch')
+    expect((wrapper.get('#persons-count').element as HTMLInputElement).value).toBe('2')
+    expect((wrapper.get('#meal-notes').element as HTMLInputElement).value).toBe('Senza aglio')
+    expect(wrapper.get('[data-testid="selected-recipe"]').text()).toContain(recipe.title)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      plan_date: existing.plan_date, meal_type: 'lunch', recipe_id: recipe.id, persons_count: 2, notes: 'Senza aglio'
+    })
     wrapper.unmount()
   })
 
