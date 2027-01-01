@@ -3816,7 +3816,8 @@
     "therapyDoseStockHint": "L’unité provient de la boîte sélectionnée. Lorsque la prise est confirmée, cette quantité est déduite du stock dans la même transaction.",
     "therapyLegacyDoseWarning": "Ce plan ne comporte pas de dose numérique liée au stock. Un administrateur ou un opérateur doit le modifier avant de pouvoir confirmer une prise.",
     "therapyMedicineUnavailable": "La boîte liée à ce traitement n’est pas disponible dans la page actuelle. Rechargez la liste puis réessayez.",
-    "intakeInsufficientStock": "Stock insuffisant : la prise n’a pas été enregistrée et le stock n’a pas été modifié."
+    "intakeInsufficientStock": "Stock insuffisant : la prise n’a pas été enregistrée et le stock n’a pas été modifié.",
+    "intakeDoseUnitMismatch": "L’unité de la dose ne correspond pas à celle de la boîte. Modifiez le plan avant de confirmer la prise."
   },
   "pantry": {
     "title": "Garde-manger et livre de recettes intelligent",
