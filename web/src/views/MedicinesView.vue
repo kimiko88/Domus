@@ -258,10 +258,14 @@ async function saveTherapy() {
 }
 
 async function openEditTherapy(therapy: MedicineTherapy) {
-  const medicine = medicineStore.medicines.find(item => item.id === therapy.medicine_id)
+  let medicine = medicineStore.medicines.find(item => item.id === therapy.medicine_id)
   if (!medicine) {
-    therapyError.value = t('medicines.therapyMedicineUnavailable')
-    return
+    try {
+      medicine = await medicineStore.fetchMedicine(therapy.medicine_id)
+    } catch {
+      therapyError.value = t('medicines.therapyMedicineUnavailable')
+      return
+    }
   }
   await openTherapyModal(medicine)
   editingTherapyId.value = therapy.id
