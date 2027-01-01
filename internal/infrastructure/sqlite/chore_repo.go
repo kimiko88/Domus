@@ -140,6 +140,11 @@ func (r *choreRepo) ListPage(ctx context.Context, f chore.Filter, limit, offset 
 		conditions = append(conditions, "area_id = ?")
 		args = append(args, f.AreaID)
 	}
+	if search := strings.ToLower(strings.TrimSpace(f.Search)); search != "" {
+		conditions = append(conditions, "(LOWER(title) LIKE ? OR LOWER(COALESCE(description, '')) LIKE ?)")
+		pattern := "%" + search + "%"
+		args = append(args, pattern, pattern)
+	}
 	if f.DueFrom != nil {
 		conditions = append(conditions, "due_date >= ?")
 		args = append(args, f.DueFrom.UTC().Format(time.RFC3339))
