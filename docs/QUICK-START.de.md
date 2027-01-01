@@ -51,3 +51,13 @@ Aktivieren Sie in der **Einkaufsliste** im Geschäft den **Einkaufsmodus**. Er h
 **Liste drucken** enthält immer alle Artikel, auch bereits gekaufte, unabhängig von den aktiven Filtern. Nach dem Drucken bleiben die Filter und der aktuelle Modus erhalten. Mit **Artikel auswählen** können Sie mehreren Artikeln einen Supermarkt zuweisen oder entfernen, sie neu sortieren oder gesammelt löschen.
 
 Im Kalender **Aufgaben** können Smartphone-Nutzer einen Wochentag auswählen und nur dessen Aufgaben anzeigen; auf dem Desktop bleibt die ganze Woche sichtbar. Unter **Zeitpläne** wählen Sie Profil und Thermostat, bearbeiten die Zeitfenster der einzelnen Tage und speichern. Auf dem Smartphone wird jeweils ein Tag angezeigt, auf dem Desktop die gesamte Wochenmatrix.
+
+## 9. Globale Suche, Schnell hinzufügen und Medikamentenbestand
+
+Mit **Hinzufügen** in der oberen Leiste können Sie einen Einkauf, eine Aufgabe, ein Medikament oder eine Wartung anlegen, ohne die Seite zu wechseln. Die aktuell geöffnete Ansicht aktualisiert ihre Liste nach dem Speichern. Für die Schnelleingabe eines Medikaments sind Name, Packungsablauf, Menge und Einheit erforderlich; weitere Angaben können Sie im Medikamenteneintrag ergänzen.
+
+Verwenden Sie **Suchen** oder **Strg+K** (⌘K auf dem Mac), um Geräte, Rezepte, Medikamente, Aufgaben und Handbücher zu finden. Geben Sie mindestens zwei Zeichen ein; die Ergebnisse sind nach Typ gruppiert und öffnen den passenden Bereich. Das Benachrichtigungszentrum zeigt **Bereich öffnen**, wenn eine Meldung mit einer internen Ressource verknüpft ist.
+
+Für Essensvorschläge können Sie **3, 7 oder 14 Tage** und 1 bis 20 Personen wählen. Prüfen Sie vor der Erfassung des Verzehrs die skalierten Zutatenmengen.
+
+Therapien benötigen eine numerische Dosis und eine Einheit, die der ausgewählten Packung entspricht. **Eingenommen** speichert die Einnahme und zieht den Bestand in einer einzigen Datenbanktransaktion ab; **Nicht eingenommen** verändert den Bestand nicht. Bei unzureichendem Bestand bleibt die Einnahme offen. Ältere Pläne müssen von einem Administrator oder Operator bearbeitet werden, um eine strukturierte Dosis hinzuzufügen, bevor **Eingenommen** bestätigt werden kann. Dies sind organisatorische Erinnerungen und keine Dosierungsanweisungen.
