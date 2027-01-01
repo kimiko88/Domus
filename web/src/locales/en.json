@@ -3305,7 +3305,12 @@
     "sec19Desc": "Create weekly thermostat profiles with time slots and target temperatures.",
     "sec19H1": "Choose a profile and thermostat; the entity must support a programmable setpoint.",
     "sec19H2": "Add time slots with start/end times and target temperature; copy Monday to working days or Saturday to Sunday.",
-    "sec19H3": "On phones, select one day at a time; desktop shows the full week. Save the profile after editing."
+    "sec19H3": "On phones, select one day at a time; desktop shows the full week. Save the profile after editing.",
+    "sec20Title": "Global search and quick add",
+    "sec20Desc": "Find a resource or create a new item without losing the context of the current screen.",
+    "sec20H1": "Press Search or Ctrl+K (⌘K on Mac) to find devices, recipes, medicines, chores and manuals; enter at least two characters.",
+    "sec20H2": "Use Add in the top bar or mobile menu to create a shopping item, chore, medicine or maintenance record.",
+    "sec20H3": "Notifications linked to a resource show Open section; actions show when they are running and ignore duplicate presses."
   },
   "intelligence": {
     "title": "Domus Intelligence",
