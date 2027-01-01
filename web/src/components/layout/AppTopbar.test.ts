@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import AppTopbar from './AppTopbar.vue'
+import GlobalSearchModal from '../modals/GlobalSearchModal.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useWsStore } from '../../stores/ws'
 import { i18n, setLanguage } from '@/locales'
@@ -112,6 +113,24 @@ describe('AppTopbar.vue', () => {
     expect(menu.text()).toContain(i18n.global.t('common.appTopbar.assistant'))
     expect(menu.text()).toContain(i18n.global.t('common.appTopbar.intercom'))
     expect(toggle.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('exposes global search and opens it with the keyboard shortcut', async () => {
+    const wrapper = mount(AppTopbar, {
+      global: { plugins: [i18n] }
+    })
+    expect(wrapper.find('.global-search-toggle').exists()).toBe(true)
+    expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(false)
+
+    await wrapper.get('.global-search-toggle').trigger('click')
+    expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(true)
+
+    await wrapper.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(false)
+
+    await wrapper.trigger('keydown', { key: 'k', ctrlKey: true })
+    expect(wrapper.getComponent(GlobalSearchModal).props('isOpen')).toBe(true)
+    wrapper.unmount()
   })
 
 })
