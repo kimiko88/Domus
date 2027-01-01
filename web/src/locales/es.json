@@ -4667,5 +4667,37 @@
     "tooLargeTitle": "Archivo demasiado grande",
     "tooLargeMessage": "El tamaño máximo es 12 MiB.",
     "categoryLabel": "Categoría"
+  },
+  "quickAdd": {
+    "open": "Añadir",
+    "title": "Añadido rápido",
+    "subtitle": "Crea un elemento sin salir de la pantalla actual.",
+    "chooseType": "Qué quieres añadir",
+    "types": {
+      "shopping": "Compra",
+      "chore": "Tarea",
+      "medicine": "Medicamento",
+      "maintenance": "Mantenimiento"
+    },
+    "shoppingName": "Producto",
+    "shoppingPlaceholder": "Ej. Leche",
+    "quantity": "Cantidad",
+    "quantityPlaceholder": "Ej. 1 paquete",
+    "choreTitle": "Título de la tarea",
+    "description": "Descripción",
+    "dueDate": "Fecha límite (opcional)",
+    "medicineHint": "Entrada rápida: comprueba siempre el envase y la caducidad. Los demás detalles se pueden editar en Medicamentos.",
+    "medicineName": "Nombre del medicamento",
+    "expiration": "Caducidad del envase",
+    "unit": "Unidad",
+    "maintenanceTitle": "Intervención",
+    "maintenanceHint": "El registro se crea como mantenimiento planificado. Más tarde podrás vincular el equipo, la tarea o la cita desde Mantenimiento del hogar.",
+    "validationRequired": "Introduce el nombre o título requerido.",
+    "medicineValidation": "Se necesita una fecha de caducidad y una cantidad positiva.",
+    "createdTitle": "Elemento creado",
+    "createdMessage": "Añadido: {type}.",
+    "saveFailed": "No se pudo guardar. Comprueba los datos y tus permisos e inténtalo de nuevo.",
+    "saving": "Guardando…",
+    "create": "Crear"
   }
 }
