@@ -110,7 +110,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           </button>
         </header>
 
-        <div class="meal-detail-body">
+        <div class="meal-detail-body" data-modal-scrollable data-testid="meal-detail-scrollable">
           <p v-if="mealPlan.notes" class="meal-detail-notes">{{ mealPlan.notes }}</p>
           <p v-if="loading" class="meal-detail-state" role="status">{{ t('pantry.view.mealCalendar.loadingRecipe') }}</p>
           <p v-if="error" class="meal-detail-error" role="alert">{{ error }}</p>
