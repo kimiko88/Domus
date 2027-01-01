@@ -134,7 +134,9 @@
       "smart": "Smart notification",
       "archive": "Archive",
       "archiveNotification": "Archive notification: {title}",
-      "eventPreview": "Event preview"
+      "eventPreview": "Event preview",
+      "openResource": "Open section",
+      "processing": "Working…"
     },
     "notifications": {
       "actionExecutedTitle": "Action completed",
