@@ -103,7 +103,7 @@ describe('GuideView.vue', () => {
     expect(cards).toHaveLength(1)
     await cards[0].find('.topic-header').trigger('click')
     expect(cards[0].text()).toContain('fasce')
-    expect(cards[0].text()).toContain('Programmazioni')
+    expect(cards[0].text()).toContain('Programmazione settimanale')
     wrapper.unmount()
   })
 })
