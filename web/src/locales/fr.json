@@ -3305,7 +3305,12 @@
     "sec19Desc": "Créez des profils hebdomadaires pour un thermostat, avec plages horaires et températures de consigne.",
     "sec19H1": "Choisissez un profil et un thermostat ; l'entité doit prendre en charge une consigne programmable.",
     "sec19H2": "Ajoutez des plages avec heures de début/fin et température cible ; copiez le lundi aux jours ouvrés ou le samedi au dimanche.",
-    "sec19H3": "Sur téléphone, sélectionnez un jour à la fois ; sur ordinateur, toute la semaine reste visible. Enregistrez après modification."
+    "sec19H3": "Sur téléphone, sélectionnez un jour à la fois ; sur ordinateur, toute la semaine reste visible. Enregistrez après modification.",
+    "sec20Title": "Recherche globale et ajout rapide",
+    "sec20Desc": "Trouvez une ressource ou créez un élément sans perdre le contexte de l’écran actuel.",
+    "sec20H1": "Appuyez sur Rechercher ou Ctrl+K (⌘K sur Mac) pour trouver appareils, recettes, médicaments, tâches et manuels ; saisissez au moins deux caractères.",
+    "sec20H2": "Utilisez Ajouter dans la barre supérieure ou le menu mobile pour créer un achat, une tâche, un médicament ou une maintenance.",
+    "sec20H3": "Les notifications liées à une ressource proposent Ouvrir la section ; les actions indiquent leur exécution et ignorent les appuis répétés."
   },
   "intelligence": {
     "title": "Domus Intelligence",
