@@ -234,7 +234,7 @@ describe('HouseholdJsonImportModal.vue', () => {
     await flushPromises()
 
     const errors = wrapper.get('[data-testid="bulk-json-import-errors"]')
-    const tools = wrapper.get('.household-import-tools')
+    const tools = wrapper.get('.bulk-json-import-tools')
     // Vue may replace the scroll container when the validation panel is rendered.
     // Always assert against the live element rather than the pre-validation wrapper.
     const currentBody = wrapper.get('[data-testid="bulk-json-import-body"]').element as HTMLDivElement
