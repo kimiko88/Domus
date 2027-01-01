@@ -30,7 +30,7 @@ Dispensa, pianificazione dei pasti e lista della spesa condivisa supportano l'im
 
 
 
-Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie possono essere assegnate a un familiare: la persona destinataria registra **Assunto** o **Non assunto**. La registrazione memorizza esito, ora e utente, ma **non riduce automaticamente** le quantità dell'inventario. Il consumo della confezione è un'azione separata. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
+Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie richiedono una quantità numerica e un'unità uguale a quella della confezione. Quando il familiare assegnato conferma **Assunto**, Domus registra l'esito e scala la giacenza in un'unica transazione; **Non assunto** non scala il magazzino. Se la scorta è insufficiente, l'assunzione resta pendente. I vecchi piani vanno completati da un amministratore o operatore prima di poter confermare **Assunto**. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
 
 ## 5. Faccende, finanze e audit
 
