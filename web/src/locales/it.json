@@ -3158,7 +3158,7 @@
     "step7Desc": "Collega telecamere supportate, verifica lo streaming WebRTC/RTSP e configura le zone di movimento. Il riconoscimento AI di persone, volti o targhe non è disponibile in produzione finché non viene installato e validato un runtime con modelli reali.",
     "step8Title": "Gestione domestica 🏡",
     "step8Tagline": "Spesa, faccende, farmaci e dispensa",
-    "step8Desc": "Condividi la lista della spesa, assegna attività ricorrenti e controlla le scadenze. Nell'armadietto Farmaci registra separatamente scadenza della confezione, data di apertura e PAO; nella Dispensa tieni sotto controllo quantità e date dei prodotti.",
+    "step8Desc": "Condividi la lista della spesa, assegna attività ricorrenti e controlla le scadenze. Quando fai acquisti, usa la Modalità spesa per spuntare gli articoli e seguire il progresso; puoi stampare l'elenco completo e gestire più voci insieme. Su smartphone la vista settimanale delle Faccende mostra un giorno alla volta. Nell'armadietto Farmaci registra separatamente scadenza della confezione, data di apertura e PAO; nella Dispensa tieni sotto controllo quantità e date dei prodotti.",
     "step9Title": "Clima & storico 🌡️",
     "step9Tagline": "Consulta le misurazioni raccolte dal tuo hub",
     "step9Desc": "Abilita la raccolta e seleziona sensori e termostati compatibili. Confronta temperatura, umidità e setpoint su 24 ore, 7 giorni, 30 giorni o intervallo personalizzato; le analisi dipendono dai dati disponibili e dalle opzioni abilitate.",
