@@ -527,6 +527,71 @@ a:hover {
   background-color: #ffffff !important;
 }
 
+/* Dark/OLED primary action text contrast.
+   Component-scoped WebKit text-fill fallbacks may otherwise override the
+   inherited button color (for example #64748b on a blue primary surface). */
+:root:not([data-theme="light"]) #app button:is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-save,
+  .btn-confirm,
+  .btn-submit,
+  .btn-apply,
+  .btn-create,
+  .btn-action-primary,
+  [class*="primary"],
+  [class*="submit"],
+  [class*="save"],
+  [class*="confirm"],
+  [class*="apply"],
+  [class*="create"],
+  [class*="send"],
+  [class*="install"]
+):not([class*="danger"]):not([class*="delete"]):not([class*="remove"]),
+:root:not([data-theme="light"]) #app button:is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-save,
+  .btn-confirm,
+  .btn-submit,
+  .btn-apply,
+  .btn-create,
+  .btn-action-primary,
+  [class*="primary"],
+  [class*="submit"],
+  [class*="save"],
+  [class*="confirm"],
+  [class*="apply"],
+  [class*="create"],
+  [class*="send"],
+  [class*="install"]
+):not([class*="danger"]):not([class*="delete"]):not([class*="remove"]) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* Explicit foreground for the common theme-driven blue primary button. */
+:root:not([data-theme="light"]) #app :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-save
+) {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+:root:not([data-theme="light"]) #app :is(
+  .btn-primary,
+  .btn-primary-add,
+  .btn-primary-action,
+  .btn-save
+) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
 /* Accessibility: Reduced Motion (Vestibular Disorder Support) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
