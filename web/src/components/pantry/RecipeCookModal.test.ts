@@ -54,15 +54,29 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
-  it('tracks completed preparation steps and updates progress', async () => {
+  it('starts with equipment and ingredients, then guides one step at a time with back and forward navigation', async () => {
     const wrapper = mountCookingModal()
-    const steps = wrapper.findAll('.recipe-cook-step input[type="checkbox"]')
-    expect(steps).toHaveLength(2)
-    await steps[0].setValue(true)
+    expect(wrapper.get('.recipe-cook-prep').text()).toContain('forno')
+    expect(wrapper.get('.recipe-cook-prep').text()).toContain('teglia')
+    expect(wrapper.get('.recipe-cook-prep').text()).toContain('Pasta')
+    expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(false)
+
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+    expect(wrapper.findAll('.recipe-cook-step input[type="checkbox"]')).toHaveLength(1)
+
+    await wrapper.get('.recipe-cook-step input[type="checkbox"]').setValue(true)
     expect(wrapper.get('.recipe-cook-progress').text()).toContain('1/2 · 50%')
-    await wrapper.findAll('.recipe-cook-step input[type="checkbox"]')[1].setValue(true)
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Inforna la teglia')
+    await wrapper.get('.recipe-cook-step input[type="checkbox"]').setValue(true)
     expect(wrapper.get('.recipe-cook-progress').text()).toContain('2/2 · 100%')
     expect(wrapper.text()).toContain('Hai completato tutti i passaggi.')
+
+    await wrapper.get('.recipe-cook-navigation button:first-child').trigger('click')
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+    await wrapper.get('.recipe-cook-navigation button:first-child').trigger('click')
+    expect(wrapper.find('.recipe-cook-prep').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -148,13 +162,14 @@ describe('RecipeCookModal', () => {
   it('runs independent timers for separate preparation steps', async () => {
     vi.useFakeTimers()
     const wrapper = mountCookingModal()
-    const timerButtons = wrapper.findAll('.recipe-step-timer button:not(.timer-reset)')
-    expect(timerButtons).toHaveLength(2)
-    await timerButtons[0].trigger('click')
-    await timerButtons[1].trigger('click')
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    await wrapper.get('.recipe-step-timer button:not(.timer-reset)').trigger('click')
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    await wrapper.get('.recipe-step-timer button:not(.timer-reset)').trigger('click')
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(wrapper.findAll('.recipe-step-timer')[0].text()).toContain('Tempo terminato')
-    expect(wrapper.findAll('.recipe-step-timer')[1].text()).toContain('01:00')
+    expect(wrapper.find('.recipe-step-timer').text()).toContain('Tempo terminato')
+    await wrapper.get('.recipe-cook-navigation button:first-child').trigger('click')
+    expect(wrapper.find('.recipe-step-timer').text()).toContain('01:00')
     wrapper.unmount()
   })
 
