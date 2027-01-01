@@ -3786,7 +3786,7 @@
     "familyReceivesInfo": "Se envía una notificación informativa a los familiares suscritos.",
     "onlyAssignedReceives": "Solo recibe la notificación el familiar asignado.",
     "therapyActionOnlyAssignee": "Solo la persona asignada puede usar los botones Tomado / No tomado.",
-    "therapyValidation": "Completa destinatario, dosis, horarios y periodo. La fecha final no puede ser anterior a la inicial.",
+    "therapyValidation": "Completa el destinatario, la descripción, la cantidad numérica, los horarios y el periodo. La cantidad debe ser positiva y la fecha final no puede ser anterior a la inicial.",
     "therapyDuplicateTime": "No se puede añadir dos veces la misma hora.",
     "therapySaveFailed": "No se pudo guardar el tratamiento.",
     "therapyStopConfirm": "¿Quieres finalizar este tratamiento?",
@@ -3802,7 +3802,14 @@
     "actionNotTaken": "Marcar como no tomado",
     "showAdvancedFields": "Mostrar datos avanzados",
     "hideAdvancedFields": "Ocultar datos avanzados",
-    "quickModeHint": "Introduce solo el nombre, la caducidad y la cantidad. El código AIC, lote, PAO y conservación están en los datos avanzados."
+    "quickModeHint": "Introduce solo el nombre, la caducidad y la cantidad. El código AIC, lote, PAO y conservación están en los datos avanzados.",
+    "editTherapy": "Editar plan",
+    "editTherapyTitle": "Editar terapia",
+    "therapyDoseQuantity": "Cantidad de la dosis",
+    "therapyDoseStockHint": "La unidad procede del envase seleccionado. Al marcar la toma como realizada, esta cantidad se descuenta del inventario en la misma transacción.",
+    "therapyLegacyDoseWarning": "Este plan no tiene una dosis numérica vinculada al inventario. Un administrador u operador debe editarlo antes de poder marcar una toma como realizada.",
+    "therapyMedicineUnavailable": "El envase vinculado a esta terapia no está disponible en la página actual. Recarga la lista e inténtalo de nuevo.",
+    "intakeInsufficientStock": "Existencias insuficientes: la toma no se ha registrado y el inventario no se ha modificado."
   },
   "pantry": {
     "title": "Despensa y recetario inteligente",
