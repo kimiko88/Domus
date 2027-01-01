@@ -459,30 +459,6 @@ onBeforeUnmount(clearTimers)
             </article>
             <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
           </section>
-          <section v-if="false" class="recipe-cook-section">
-            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
-            <p v-if="steps.length === 0" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
-            <article v-for="step in steps" :key="step.step" :class="['recipe-cook-step', { completed: completedSteps.includes(step.step) }]">
-              <label class="recipe-cook-step-main">
-                <input type="checkbox" :checked="completedSteps.includes(step.step)" @change="handleStepChange(step.step, $event)" />
-                <span class="recipe-cook-step-number">{{ step.step }}</span>
-                <span class="recipe-cook-step-content"><span class="recipe-cook-step-text">{{ step.text }}</span><small v-if="step.prep_ahead" class="prep-ahead-badge">{{ t('pantry.view.recipeCooking.prepAheadStep') }}</small></span>
-                <CheckCircle2 v-if="completedSteps.includes(step.step)" :size="19" class="recipe-cook-step-done" />
-              </label>
-              <img v-if="step.image_url" :src="step.image_url" :alt="t('pantry.view.recipeCooking.stepPhoto', { number: step.step })" class="recipe-cook-step-image" loading="lazy" />
-              <div v-if="step.time_minutes > 0" class="recipe-step-timer">
-                <span><Clock :size="13" /> {{ t('pantry.view.recipeCooking.stepTime', { minutes: step.time_minutes }) }}</span>
-                <strong :class="{ 'timer-finished': finishedTimers.includes(step.step) }">{{ finishedTimers.includes(step.step) ? t('pantry.view.recipeCooking.timerDone') : formatTimer(step) }}</strong>
-                <button type="button" @click="toggleTimer(step)">
-                  <Pause v-if="activeTimers.includes(step.step)" :size="14" /><Play v-else :size="14" />
-                  {{ activeTimers.includes(step.step) ? t('pantry.view.recipeCooking.pauseTimer') : t('pantry.view.recipeCooking.startTimer') }}
-                </button>
-                <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(step)"><RotateCcw :size="14" /></button>
-              </div>
-            </article>
-            <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
-          </section>
-
           <section v-if="recipe.personal_notes" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
           <section v-if="recipe.family_rating" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.familyRating') }}</h3><p class="recipe-cook-rating">★ {{ recipe.family_rating.toFixed(1) }}/5</p></section>
         </div>
