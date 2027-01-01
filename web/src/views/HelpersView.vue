@@ -389,7 +389,7 @@ onMounted(() => {
 /* Helpers Grid */
 .helpers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 1.5rem;
 }
 
@@ -430,8 +430,12 @@ onMounted(() => {
 }
 
 .delete-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   background: transparent;
   border: none;
+  border-radius: 8px;
   color: var(--text-muted);
   cursor: pointer;
   transition: color 0.15s;
@@ -462,8 +466,10 @@ onMounted(() => {
 }
 
 .toggle-pill {
-  width: 50px;
-  height: 26px;
+  width: 56px;
+  min-width: 56px;
+  height: 44px;
+  min-height: 44px;
   background: #374151;
   border-radius: 9999px;
   position: relative;
@@ -478,7 +484,7 @@ onMounted(() => {
 
 .pill-thumb {
   position: absolute;
-  top: 3px;
+  top: 50%;
   left: 3px;
   width: 20px;
   height: 20px;
@@ -487,8 +493,12 @@ onMounted(() => {
   transition: transform 0.2s ease;
 }
 
+ .pill-thumb {
+  transform: translateY(-50%);
+}
+
 .toggle-pill.active .pill-thumb {
-  transform: translateX(24px);
+  transform: translate(24px, -50%);
 }
 
 /* Number Action */
@@ -508,6 +518,7 @@ onMounted(() => {
 
 .slider-input {
   width: 100%;
+  height: 44px;
   accent-color: #f59e0b;
 }
 
@@ -554,6 +565,7 @@ onMounted(() => {
 
 .t-btn {
   flex: 1;
+  min-height: 44px;
   padding: 0.4rem;
   border-radius: 0.5rem;
   border: 1px solid var(--border-color);
@@ -652,5 +664,32 @@ onMounted(() => {
   color: white;
   font-weight: 600;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .helpers-view-container { width: 100%; padding: 0; }
+  .helpers-header { flex-direction: column; align-items: stretch; gap: 1rem; padding: 1rem; margin-bottom: 1rem; }
+  .header-title-box { min-width: 0; align-items: flex-start; }
+  .create-btn { width: 100%; min-height: 46px; justify-content: center; }
+  .helpers-grid { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  .helper-card { min-width: 0; padding: 1rem; }
+  .helper-info { min-width: 0; }
+  .helper-key { display: block; overflow-wrap: anywhere; }
+  .delete-btn { min-width: 44px; min-height: 44px; }
+  .timer-controls { gap: .65rem; }
+  .timer-controls .t-btn { min-height: 46px; }
+  .modal-backdrop { z-index: 1200; align-items: flex-end; padding: max(8px, env(safe-area-inset-top, 0px)) 8px max(8px, env(safe-area-inset-bottom, 0px)); }
+  .modal-dialog {
+    width: 100%; max-width: none;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px)));
+    overflow-y: auto; padding: 1.25rem; border-radius: 18px 18px 12px 12px;
+  }
+  .form-input { min-height: 44px; font-size: 16px; }
+  .number-opts-grid { grid-template-columns: minmax(0, 1fr); }
+  .modal-actions {
+    position: sticky; bottom: -1.25rem; z-index: 1; flex-direction: column-reverse;
+    padding: 12px 0 max(4px, env(safe-area-inset-bottom, 0px)); background: var(--bg-surface, #111827);
+  }
+  .modal-actions button { width: 100%; min-height: 44px; }
 }
 </style>
