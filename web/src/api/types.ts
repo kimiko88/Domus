@@ -41,6 +41,7 @@ export interface ActionableNotification {
   title: string
   message: string
   image_url?: string
+  resource_route?: string
   critical?: boolean
   volume?: number
   actions: NotificationAction[]
