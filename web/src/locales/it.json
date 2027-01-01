@@ -3816,7 +3816,8 @@
     "therapyDoseStockHint": "L’unità è quella della confezione selezionata. Quando l’assunzione viene registrata come effettuata, questa quantità sarà sottratta dalla scorta in modo atomico.",
     "therapyLegacyDoseWarning": "Questo piano non ha una dose numerica collegata alle scorte. Un amministratore o operatore deve modificarlo prima di poter registrare un’assunzione come effettuata.",
     "therapyMedicineUnavailable": "La confezione associata a questa terapia non è presente nella pagina corrente. Ricarica l’elenco e riprova.",
-    "intakeInsufficientStock": "Scorta insufficiente: l'assunzione non è stata registrata e la quantità non è stata modificata."
+    "intakeInsufficientStock": "Scorta insufficiente: l'assunzione non è stata registrata e la quantità non è stata modificata.",
+    "intakeDoseUnitMismatch": "L’unità della dose non corrisponde all’unità della confezione. Modifica il piano prima di confermare l’assunzione."
   },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",
