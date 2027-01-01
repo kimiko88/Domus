@@ -3816,7 +3816,8 @@
     "therapyDoseStockHint": "Die Einheit wird aus der ausgewählten Packung übernommen. Bei Bestätigung als eingenommen wird diese Menge in derselben Datenbanktransaktion vom Bestand abgezogen.",
     "therapyLegacyDoseWarning": "Dieser Plan enthält keine numerische, mit dem Bestand verknüpfte Dosis. Ein Administrator oder Operator muss ihn bearbeiten, bevor eine Einnahme als erfolgt markiert werden kann.",
     "therapyMedicineUnavailable": "Die mit diesem Plan verknüpfte Packung ist auf der aktuellen Seite nicht verfügbar. Laden Sie die Liste neu und versuchen Sie es erneut.",
-    "intakeInsufficientStock": "Bestand reicht nicht aus: Die Einnahme wurde nicht gespeichert und der Bestand nicht verändert."
+    "intakeInsufficientStock": "Bestand reicht nicht aus: Die Einnahme wurde nicht gespeichert und der Bestand nicht verändert.",
+    "intakeDoseUnitMismatch": "Die Dosiseinheit stimmt nicht mit der Packungseinheit überein. Bearbeiten Sie den Plan, bevor Sie die Einnahme bestätigen."
   },
   "pantry": {
     "title": "Intelligenter Vorratsschrank und Rezeptbuch",
