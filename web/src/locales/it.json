@@ -3305,7 +3305,12 @@
     "sec19Desc": "Crea profili settimanali per un termostato, con fasce orarie e temperature obiettivo.",
     "sec19H1": "Scegli un profilo e un termostato; l'entità deve supportare un setpoint programmabile.",
     "sec19H2": "Aggiungi fasce con ora iniziale, finale e temperatura obiettivo; puoi copiare lunedì ai giorni lavorativi e sabato a domenica.",
-    "sec19H3": "Su smartphone seleziona un giorno alla volta; su desktop resta visibile l'intera settimana. Salva il profilo dopo le modifiche."
+    "sec19H3": "Su smartphone seleziona un giorno alla volta; su desktop resta visibile l'intera settimana. Salva il profilo dopo le modifiche.",
+    "sec20Title": "Ricerca globale e aggiunta rapida",
+    "sec20Desc": "Trova una risorsa o crea un nuovo elemento senza perdere il contesto della schermata corrente.",
+    "sec20H1": "Premi Cerca o Ctrl+K (⌘K su Mac) per trovare dispositivi, ricette, farmaci, faccende e manuali; digita almeno due caratteri.",
+    "sec20H2": "Usa Aggiungi nella barra superiore o nel menu mobile per creare un acquisto, una faccenda, un farmaco o una manutenzione.",
+    "sec20H3": "Le notifiche collegate a una risorsa mostrano Apri sezione; le azioni indicano quando sono in esecuzione e non accettano pressioni duplicate."
   },
   "intelligence": {
     "title": "Domus Intelligence",
