@@ -1306,7 +1306,7 @@
       "attribute": "Attribut (facultatif)",
       "above": "Supérieur à",
       "below": "Inférieur à",
-      "allDaysWhenUnselected": "Tous les jours sont actifs lorsqu’aucun jour précis n’est sélectionné.",
+      "allDaysWhenUnselected": "Lorsque tous les jours sont sélectionnés, le déclencheur s’exécute chaque jour.",
       "eventType": "Type d’événement",
       "eventTypePlaceholder": "ex. domus.presence_detected",
       "sunEvent": "Événement solaire",
@@ -1317,7 +1317,8 @@
       "leaveHome": "Départ du domicile",
       "stateEquals": "État requis",
       "after": "Après",
-      "before": "Avant"
+      "before": "Avant",
+      "triggerDays": "Jours actifs"
     },
     "validation": {
       "objectExpected": "{path} doit être un objet JSON.",
