@@ -1,6 +1,6 @@
 # Domus 🏠 — Manuale Utente
 
-> **Revisione manuale**: 1.2 · **Aggiornato**: 13 dicembre 2026  
+> **Revisione manuale**: 1.3 · **Aggiornato**: 1 gennaio 2027  
 > **Piattaforme**: Raspberry Pi 4 ARM64 (Domus OS), Linux/Docker, macOS/Windows (sviluppo)
 
 ---
@@ -53,7 +53,9 @@
 40. [Importazione tariffe energetiche e previsioni solari](#40-importazione-tariffe-energetiche-e-previsioni-solari)
 41. [Simulazione degli scenari di automazione](#41-simulazione-degli-scenari-di-automazione)
 42. [Domus Intelligence](#42-domus-intelligence)
-43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)\n44. [Paginazione e raccolte numerose](#44-paginazione-e-raccolte-numerose)
+43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)
+44. [Paginazione e raccolte numerose](#44-paginazione-e-raccolte-numerose)
+45. [Programmazione settimanale del clima](#45-programmazione-settimanale-del-clima)
 
 ---
 
@@ -614,7 +616,9 @@ La sezione **Faccende** (`/chores`) organizza i compiti domestici e le scadenze:
 - **Ricorrenze**: compiti una tantum o ricorrenti (giornalieri, settimanali, mensili).
 - **Assegnazione & Priorità**: assegna i compiti ai membri della famiglia con priorità *Bassa*, *Media*, *Alta*, o *Urgente*.
 - **Promemoria Notifiche Automatiche**: il background scheduler controlla periodicamente i compiti in scadenza e invia notifiche in-app e push.
-- **Completamento con Auto-Riprogrammazione**: contrassegnando un compito ricorrente come completato, Domus genera automaticamente la scadenza successiva.\n- **Paginazione elenco**: scegli 10, 25 o 100 faccende per pagina; i filtri restano applicati quando cambi pagina. La vista calendario ha una navigazione temporale separata.
+- **Completamento con auto-riprogrammazione**: contrassegnando un compito ricorrente come completato, Domus genera automaticamente la scadenza successiva.
+- **Paginazione elenco**: scegli 10, 25 o 100 faccende per pagina; i filtri restano applicati quando cambi pagina. La vista calendario ha una navigazione temporale separata.
+- **Calendario settimanale su smartphone**: nella vista settimana compare un selettore dei sette giorni; scegli un giorno per mostrare solo le relative faccende. Su desktop resta visibile la settimana completa.
 
 ---
 
@@ -767,7 +771,10 @@ Una lista della spesa intelligente pensata per tutta la famiglia:
 - **Sincronizzazione Real-Time**: Qualsiasi aggiunta o spunta viene sincronizzata istantaneamente su tutti gli smartphone e tablet dei componenti della famiglia tramite WebSocket.
 - **Raggruppamento Intelligente per Reparto**: Gli articoli vengono categorizzati automaticamente (es. Ortofrutta, Latticini, Forno, Bevande, Cura della casa) per facilitare gli acquisti al supermercato.
 - **Integrazione con Assistente Vocale**: l'aggiunta tramite voce è disponibile solo se hai configurato un client/satellite vocale funzionante e autorizzato.
-- **Archiviazione Rapida**: Con un clic su *"Pulisci completati"* rimuovi tutti i prodotti acquistati mantenendo la lista ordinata.
+- **Archiviazione rapida**: con *Pulisci completati* rimuovi gli articoli acquistati mantenendo ordinata la lista.
+- **Modalità in negozio**: attiva *Modalità spesa* per concentrarti sugli articoli ancora da acquistare. Spunta ogni prodotto quando lo trovi; il progresso mostra quanti articoli restano. Gli articoli già acquistati sono raccolti in un'area separata e possono essere ripristinati. In questa modalità i nomi dei supermercati restano informativi e non filtrano la lista.
+- **Selezione multipla**: seleziona più articoli per eliminarli, assegnare un supermercato o rimuovere l'assegnazione; puoi anche spostarli in alto, in basso o di una posizione. L'ordine e le assegnazioni vengono salvati.
+- **Stampa completa**: *Stampa lista* include tutti gli articoli, acquistati e da acquistare, anche quando la schermata usa filtri o la modalità in negozio. Dopo la stampa, filtri e modalità della schermata restano invariati.
 
 ---
 
@@ -1023,6 +1030,8 @@ In **Faccende** puoi alternare vista elenco e calendario, navigare tra giorno, s
 
 La rotazione dell'assegnazione è un'azione manuale disponibile sulla faccenda. Domus sceglie tra i membri familiari attivi e idonei considerando il carico delle faccende aperte, il peso della priorità e lo stato di ritardo; in caso di parità usa i criteri di assegnazione più datata e un identificativo stabile. Gli account disabilitati, gli ospiti e gli ospiti scaduti sono esclusi. La funzione non gira automaticamente ogni volta che una faccenda viene creata: l'utente decide quando ruotare l'assegnatario.
 
+Nella vista calendario, la modalità settimana usa un selettore giornaliero su schermi piccoli per evitare sette colonne troppo strette: tocca il giorno desiderato per visualizzarne le faccende. Su desktop la matrice settimanale resta interamente visibile.
+
 Il collegamento a Google Calendar richiede l'autorizzazione e la configurazione del provider. Non confondere una faccenda con un evento già confermato da un servizio di calendario esterno.
 
 ## 39. Suggerimenti per la pianificazione dei pasti
@@ -1037,7 +1046,7 @@ Ogni proposta mostra:
 
 La lista della spesa suggerita consolida le quantità mancanti. Serve come promemoria: verifica gli articoli e le quantità prima di aggiungerli alla spesa.
 
-Il calcolo dei suggerimenti è **non distruttivo**: non crea piani e non modifica la dispensa. Premi **Aggiungi al calendario** per confermare uno slot. La quantità delle scorte viene aggiornata solo quando registri il consumo del pasto. Se la dispensa non è aggiornata, anche la disponibilità proposta può essere imprecisa.
+Il calcolo dei suggerimenti è **non distruttivo**: non crea piani e non modifica la dispensa. Premi **Aggiungi al calendario** per confermare uno slot. La quantità delle scorte viene aggiornata solo quando registri il consumo del pasto. Aprendo il dettaglio di un pasto, le quantità degli ingredienti sono adattate al numero di persone pianificato rispetto alle porzioni base della ricetta. Quando scegli di registrare il consumo, una finestra di conferma riepiloga pasto, data, commensali e quantità di ciascun ingrediente che verranno scalate: controlla il riepilogo e conferma esplicitamente. Se il caricamento della ricetta collegata fallisce, puoi riprovare; la conferma resta disabilitata finché il dettaglio non è disponibile. Un pasto personalizzato senza ricetta collegata può essere registrato senza scalare ingredienti. Se la dispensa non è aggiornata, anche la disponibilità proposta può essere imprecisa.
 
 ## 40. Importazione tariffe energetiche e previsioni solari
 
@@ -1215,3 +1224,12 @@ Gli endpoint di Dispensa, Ricettario, Farmaci, Spese, Faccende e Audit supportan
 ---
 
 *Domus v1.2.0 — Dicembre 2026 · Licenza MIT*
+## 45. Programmazione settimanale del clima
+
+Apri **Programmazioni** per gestire i profili settimanali dei termostati. Nella scheda del programmatore seleziona il profilo e il termostato da controllare. Domus mostra un avviso quando l'entità selezionata non espone un setpoint programmabile.
+
+Per ogni giorno puoi aggiungere più fasce indicando ora iniziale, ora finale e temperatura obiettivo. Dopo aver modificato il profilo premi **Salva programmazione**. Le azioni rapide **Copia lunedì ai giorni lavorativi** e **Copia sabato a domenica** aiutano a riutilizzare fasce ricorrenti; controlla sempre i giorni di destinazione prima di salvare.
+
+Su desktop la matrice mostra tutti e sette i giorni. Su smartphone compare un selettore con i giorni e il numero di fasce presenti: scegli un giorno per modificare soltanto la relativa riga. I dati degli altri giorni restano nel profilo e non vengono cancellati quando cambi selezione.
+
+La vista Programmazioni contiene anche la sezione del calendario/eventi sincronizzati. La modifica di una fascia non conferma che il termostato abbia eseguito il comando: verifica la compatibilità del dispositivo, il salvataggio del profilo e lo stato reale dell'entità.
