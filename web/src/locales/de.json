@@ -3305,7 +3305,12 @@
     "sec19Desc": "Erstellen Sie Wochenprofile für ein Thermostat mit Zeitfenstern und Zieltemperaturen.",
     "sec19H1": "Wählen Sie ein Profil und ein Thermostat; die Entität muss einen programmierbaren Sollwert unterstützen.",
     "sec19H2": "Fügen Sie Zeitfenster mit Start, Ende und Zieltemperatur hinzu; kopieren Sie Montag auf Werktage oder Samstag auf Sonntag.",
-    "sec19H3": "Auf Smartphones wählen Sie jeweils einen Tag; am Desktop bleibt die ganze Woche sichtbar. Speichern Sie das Profil nach Änderungen."
+    "sec19H3": "Auf Smartphones wählen Sie jeweils einen Tag; am Desktop bleibt die ganze Woche sichtbar. Speichern Sie das Profil nach Änderungen.",
+    "sec20Title": "Globale Suche und Schnell hinzufügen",
+    "sec20Desc": "Finden Sie eine Ressource oder erstellen Sie einen Eintrag, ohne den Kontext der aktuellen Ansicht zu verlieren.",
+    "sec20H1": "Drücken Sie Suchen oder Strg+K (⌘K auf dem Mac), um Geräte, Rezepte, Medikamente, Aufgaben und Handbücher zu finden; geben Sie mindestens zwei Zeichen ein.",
+    "sec20H2": "Verwenden Sie Hinzufügen in der oberen Leiste oder im mobilen Menü, um Einkauf, Aufgabe, Medikament oder Wartung anzulegen.",
+    "sec20H3": "Benachrichtigungen mit Ressourcenlink bieten Bereich öffnen; Aktionen zeigen den Ausführungsstatus und verhindern doppelte Eingaben."
   },
   "intelligence": {
     "title": "Domus Intelligence",
