@@ -25,7 +25,7 @@ La búsqueda espera aproximadamente 250 ms después de dejar de escribir. Las su
 
 ## 4. Medicamentos y terapias
 
-Registre nombre, caducidad, lote y conservación; compruebe los datos del envase. Una terapia puede asignarse a un familiar, que registra **Tomado** o **No tomado**. La acción guarda el resultado, la hora y el usuario, pero **no reduce automáticamente el inventario**. El consumo del envase es una acción independiente. Domus es un recordatorio organizativo, no sustituye una receta ni las indicaciones sanitarias.
+Registre nombre, caducidad, lote y conservación; compruebe los datos del envase. Las terapias requieren una dosis numérica y una unidad igual a la del envase. Cuando el familiar asignado confirma **Tomado**, Domus registra la toma y descuenta existencias en una sola transacción; **No tomado** no cambia el inventario. Si no hay existencias suficientes, la toma queda pendiente. Un administrador u operador debe completar los planes antiguos antes de poder confirmar **Tomado**. Domus es un recordatorio organizativo, no sustituye una receta ni las indicaciones sanitarias.
 
 ## 5. Tareas, finanzas y auditoría
 
