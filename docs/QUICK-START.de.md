@@ -25,7 +25,7 @@ Die Suche wartet etwa 250 ms nach der letzten Eingabe. Vorschläge legen keine P
 
 ## 4. Medikamente und Therapien
 
-Erfassen Sie Name, Ablaufdatum, Charge und Lagerung und gleichen Sie die Angaben mit der Packung ab. Eine Therapie kann einem Familienmitglied zugewiesen werden; dieses dokumentiert **Eingenommen** oder **Nicht eingenommen**. Das Ergebnis, der Zeitpunkt und der antwortende Benutzer werden gespeichert, aber **der Lagerbestand wird nicht automatisch reduziert**. Der Verbrauch einer Packung ist eine separate Aktion. Domus dient der organisatorischen Erinnerung und ersetzt keine Verordnung oder medizinische Anweisung.
+Erfassen Sie Name, Ablaufdatum, Charge und Lagerung und gleichen Sie die Angaben mit der Packung ab. Therapien benötigen eine numerische Dosis und eine Einheit, die der ausgewählten Packung entspricht. Bestätigt das zugewiesene Familienmitglied **Eingenommen**, speichert Domus die Einnahme und zieht den Bestand in einer einzigen Datenbanktransaktion ab; **Nicht eingenommen** verändert den Bestand nicht. Bei unzureichendem Bestand bleibt die Einnahme offen. Ältere Pläne müssen von einem Administrator oder Operator ergänzt werden, bevor **Eingenommen** bestätigt werden kann. Domus dient der organisatorischen Erinnerung und ersetzt keine Verordnung oder medizinische Anweisung.
 
 ## 5. Aufgaben, Finanzen und Audit
 
