@@ -2605,4 +2605,156 @@ onMounted(async () => {
     max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Mobile spacing: separate primary cabinet actions and medicine-card actions
+   into full-width, touch-friendly controls instead of letting them sit together. */
+.header-actions {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.header-actions > button {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.footer-quick-actions {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.footer-quick-actions > button {
+  min-height: 42px;
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .medicines-view {
+    gap: 16px;
+    padding-inline: 2px;
+  }
+
+  .medicines-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .header-left {
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .header-left > div:last-child {
+    min-width: 0;
+  }
+
+  .header-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    width: 100%;
+  }
+
+  .header-actions > button {
+    display: flex;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .kpi-grid {
+    gap: 12px;
+  }
+
+  .medicines-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .med-card {
+    min-width: 0;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .med-card-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .footer-quick-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+  }
+
+  .footer-quick-actions > button {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 14px;
+    gap: 8px;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .footer-manage-actions {
+    justify-content: flex-end;
+    gap: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle, rgba(255,255,255,.08));
+  }
+
+  .footer-manage-actions .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+  }
+
+  .medicine-therapy-list {
+    margin-top: 4px;
+    padding: 12px;
+  }
+
+  .therapy-intake-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    align-items: stretch;
+  }
+
+  .therapy-intake-row strong {
+    margin: 0;
+  }
+
+  .btn-intake-taken,
+  .btn-intake-not-taken {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 12px;
+    white-space: normal;
+  }
+}
+
 </style>
