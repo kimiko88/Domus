@@ -14,7 +14,9 @@ Domus reúne automatizaciones, dispositivos, energía y tareas del hogar. El nú
 - Gestión familiar con roles, invitaciones, tareas domésticas, mantenimiento, notificaciones y registro de auditoría.
 - Despensa y recetas con importación JSON y planificación de comidas; el consumo muestra las cantidades adaptadas a los comensales antes de descontar existencias.
 - Lista de la compra compartida con modo tienda, progreso, impresión completa, selección múltiple y orden persistente.
-- Calendarios semanales de tareas y clima adaptados al móvil, con selección de un día cada vez.
+- Calendarios semanales de tareas y clima adaptados al móvil, con selección de un día cada vez; sugerencias de comidas configurables para 3, 7 o 14 días.
+- Acción global **Añadir** para compras, tareas, medicamentos y mantenimiento; búsqueda global de dispositivos, recetas, medicamentos, tareas y manuales.
+- Terapias vinculadas al inventario: la confirmación de una toma y el descuento del envase se realizan en una única transacción, con control de unidad y existencias.
 - Botiquín y terapias con seguimiento de caducidades y registro organizativo de tomas.
 - Paginación en el servidor para recetas, despensa, medicamentos, gastos, tareas y auditoría: 10, 25 o 100 filas por página.
 - Interfaz adaptable en italiano, inglés, francés, español, alemán y ruso.
