@@ -64,7 +64,8 @@ describe('HouseholdJsonImportModal.vue', () => {
     wrapper.unmount()
   })
 
-  it('allows free dishes without a recipe lookup', async () => {
+  it('keeps free dishes when no exact cookbook recipe exists', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ items: [], total: 0 })
     const wrapper = mount(HouseholdJsonImportModal, {
       props: { isOpen: true, mode: 'meals' },
       global: { plugins: [i18n], stubs: { teleport: true } }
@@ -78,7 +79,6 @@ describe('HouseholdJsonImportModal.vue', () => {
       }]
     }))
     await flushPromises()
-    expect(apiClient.get).not.toHaveBeenCalled()
     expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
     await flushPromises()
@@ -89,6 +89,38 @@ describe('HouseholdJsonImportModal.vue', () => {
       mode: 'meals',
       entries: [{ custom_title: 'Pizza fatta in casa', meal_type: 'dinner' }]
     })
+    wrapper.unmount()
+  })
+
+  it('automatically links a custom meal title when it exactly matches a cookbook recipe', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      items: [{ id: 'recipe-pizza', title: 'Pizza fatta in casa' }],
+      total: 1
+    })
+    const wrapper = mount(HouseholdJsonImportModal, {
+      props: { isOpen: true, mode: 'meals' },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      format: 'domus.meal-plan-import',
+      version: 1,
+      meal_plans: [{
+        plan_date: '2026-12-23', meal_type: 'dinner',
+        custom_title: 'Pizza fatta in casa', persons_count: 2
+      }]
+    }))
+    await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
+    await flushPromises()
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
+      page: 1, page_size: 50, q: 'Pizza fatta in casa'
+    })
+    expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
+    await wrapper.get('[data-testid="bulk-json-import-confirm"]').trigger('click')
+    expect(wrapper.emitted('import')?.[0]?.[0]).toMatchObject({
+      mode: 'meals',
+      entries: [{ recipe_id: 'recipe-pizza' }]
+    })
+    expect(JSON.stringify(wrapper.emitted('import')?.[0]?.[0])).not.toContain('custom_title')
     wrapper.unmount()
   })
 

@@ -396,7 +396,7 @@ describe('MedicinesView.vue', () => {
       '/api/v1/medicines/therapies',
       expect.anything()
     )
-    expect(wrapper.text()).toContain('Completa destinatario, dose, orari e periodo.')
+    expect(wrapper.text()).toContain('Completa destinatario, descrizione, quantità numerica, orari e periodo.')
   })
 
   it('handles a medication action returned by a push notification and clears its URL payload', async () => {

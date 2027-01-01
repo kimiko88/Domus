@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -116,13 +116,8 @@ const completedCount = computed(() => items.value.filter(i => i.completed).lengt
 const selectedCount = computed(() => selectedItemIds.value.length)
 
 async function printList() {
-  // A printed export should always contain the complete list, regardless of
-  // the current screen filters or whether the user is in shopping mode.
-  filterStatus.value = 'all'
-  filterSupermarket.value = 'all'
-  shoppingMode.value = false
-  selectionMode.value = false
-  selectedItemIds.value = []
+  // The print-only list is independent from the interactive, filtered view.
+  // Keep the user's filters, shopping mode and current selections untouched.
   await nextTick()
   if (typeof window !== 'undefined' && typeof window.print === 'function') window.print()
 }
@@ -606,7 +601,13 @@ async function handleImportShoppingReceipt(data: {
   }, 6000)
 }
 
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type === 'shopping') void refreshShoppingItems()
+}
+
 onMounted(async () => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
   try {
     const list = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
     items.value = list || []
@@ -615,6 +616,10 @@ onMounted(async () => {
   }
   // Preload pantry items for instant matching
   pantryStore.fetchPantryItems().catch(() => {})
+})
+
+onUnmounted(() => {
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
 })
 </script>
 
@@ -696,6 +701,15 @@ onMounted(async () => {
       <h1>{{ t('shopping.view.printHeading') }}</h1>
       <p>{{ t('shopping.view.printGenerated', { date: new Date().toLocaleDateString() }) }}</p>
     </section>
+    <ul class="print-only-items" data-testid="shopping-print-items">
+      <li v-for="it in items" :key="it.id" class="print-item">
+        <span class="print-item-check" aria-hidden="true">{{ it.completed ? '✓' : '○' }}</span>
+        <strong class="print-item-name">{{ it.name }}</strong>
+        <span v-if="it.quantity" class="print-item-quantity">{{ it.quantity }}</span>
+        <span v-if="it.supermarket" class="print-item-store">{{ it.supermarket }}</span>
+        <span class="print-item-status">{{ it.completed ? t('shopping.completed') : t('shopping.view.toBuy') }}</span>
+      </li>
+    </ul>
 
     <ReceiptHistoryPanel v-if="!shoppingMode" />
 
@@ -2288,7 +2302,8 @@ onMounted(async () => {
   background: var(--color-success, #10b981);
   transition: width .2s ease;
 }
-.print-only-heading { display: none; }
+.print-only-heading, .print-only-items { display: none; }
+.print-only-items { list-style: none; margin: 0; padding: 0; }
 .bulk-actions-panel {
   display: grid;
   gap: 12px;
@@ -2555,7 +2570,7 @@ onMounted(async () => {
     margin: 0 !important;
     color: #111 !important;
   }
-  .shopping-view-container > :not(.print-only-heading):not(.items-list) {
+  .shopping-view-container > :not(.print-only-heading):not(.print-only-items) {
     display: none !important;
   }
   .print-only-heading {
@@ -2570,6 +2585,29 @@ onMounted(async () => {
   .print-only-heading p {
     margin: 0;
     color: #555 !important;
+    font-size: 9pt;
+  }
+  .print-only-items {
+    display: block !important;
+    width: 100% !important;
+    font-size: 10pt;
+  }
+  .print-only-items .print-item {
+    display: grid !important;
+    grid-template-columns: 14px minmax(0, 1fr) auto auto auto;
+    align-items: baseline;
+    gap: 7px;
+    min-height: 0;
+    margin: 0;
+    padding: 4px 0;
+    border-bottom: 1px solid #e5e5e5;
+    color: #111 !important;
+    break-inside: avoid;
+  }
+  .print-item-check { font-size: 11pt; }
+  .print-item-name { overflow-wrap: anywhere; }
+  .print-item-quantity, .print-item-store, .print-item-status {
+    color: #444 !important;
     font-size: 9pt;
   }
   .items-list {

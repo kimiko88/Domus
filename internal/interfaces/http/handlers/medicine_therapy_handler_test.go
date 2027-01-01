@@ -21,6 +21,7 @@ type medicineTherapyRepoStub struct {
 	resolvedStatus string
 	resolvedBy string
 	resolveCalls int
+	inventoryQuantity float64
 }
 
 func (s *medicineTherapyRepoStub) ListTherapies(context.Context, string) ([]*domain.Therapy, error) { return []*domain.Therapy{s.therapy}, nil }
@@ -49,6 +50,34 @@ func (s *medicineTherapyRepoStub) ResolveIntake(_ context.Context, id, status, u
 	return s.intake, nil
 }
 
+func (s *medicineTherapyRepoStub) ResolveIntakeWithInventory(_ context.Context, therapyID, intakeID, status, userID string, amount float64, unit domain.Unit) (*domain.IntakeInventoryResult, error) {
+	s.resolveCalls++
+	if s.intake == nil || intakeID != s.intake.ID || s.intake.TherapyID != therapyID {
+		return nil, domain.ErrIntakeNotFound
+	}
+	if s.intake.Status != domain.IntakePending {
+		return nil, domain.ErrIntakeAlreadyResolved
+	}
+	if status == domain.IntakeTaken {
+		if amount <= 0 || unit != domain.UnitTablets {
+			return nil, domain.ErrDoseUnitMismatch
+		}
+		if s.inventoryQuantity < amount {
+			return nil, domain.ErrInsufficientInventory
+		}
+		s.inventoryQuantity -= amount
+	}
+	s.resolvedStatus, s.resolvedBy = status, userID
+	s.intake.Status = status
+	s.intake.HandledByUserID = userID
+	now := time.Now().UTC()
+	s.intake.HandledAt = &now
+	return &domain.IntakeInventoryResult{
+		Intake: s.intake,
+		Medicine: &domain.Medicine{ID: "med-1", Quantity: s.inventoryQuantity, Unit: domain.UnitTablets},
+	}, nil
+}
+
 func medicineActionRequest(userID, action string, repo domain.TherapyRepository) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/medicines/therapies/therapy-1/intakes/intake-1/action",
 		strings.NewReader(`{"action":"`+action+`"}`))
@@ -64,7 +93,8 @@ func medicineActionRequest(userID, action string, repo domain.TherapyRepository)
 
 func newMedicineTherapyRepoStub() *medicineTherapyRepoStub {
 	return &medicineTherapyRepoStub{
-		therapy: &domain.Therapy{ID:"therapy-1", MedicineID:"med-1", AssignedUserID:"user-assigned", Active:true},
+		therapy: &domain.Therapy{ID:"therapy-1", MedicineID:"med-1", AssignedUserID:"user-assigned", Dose:"1 compressa", DoseQuantity:1, DoseUnit:domain.UnitTablets, Active:true},
+		inventoryQuantity: 10,
 		intake: &domain.TherapyIntake{ID:"intake-1", TherapyID:"therapy-1", ScheduledDate:"2026-12-11", ScheduledTime:"08:00", Status:domain.IntakePending},
 	}
 }
@@ -88,8 +118,13 @@ func TestMedicineTherapyAction_AssignedMemberCanConfirmExactlyOnce(t *testing.T)
 	}
 	var saved domain.TherapyIntake
 	if err := json.Unmarshal(response.Body.Bytes(), &saved); err != nil { t.Fatalf("decode response: %v", err) }
-	if saved.Status != domain.IntakeTaken || saved.HandledByUserID != "user-assigned" {
-		t.Fatalf("unexpected intake response: %+v", saved)
+	var savedResult domain.IntakeInventoryResult
+	if err := json.Unmarshal(response.Body.Bytes(), &savedResult); err != nil { t.Fatalf("decode response: %v", err) }
+	if savedResult.Intake.Status != domain.IntakeTaken || savedResult.Intake.HandledByUserID != "user-assigned" {
+		t.Fatalf("unexpected intake response: %+v", savedResult.Intake)
+	}
+	if savedResult.Medicine == nil || savedResult.Medicine.Quantity != 9 || repo.inventoryQuantity != 9 {
+		t.Fatalf("taken dose must decrement stock exactly once, response=%+v stock=%v", savedResult.Medicine, repo.inventoryQuantity)
 	}
 
 	response = medicineActionRequest("user-assigned", domain.IntakeNotTaken, repo)
@@ -98,6 +133,30 @@ func TestMedicineTherapyAction_AssignedMemberCanConfirmExactlyOnce(t *testing.T)
 	}
 	if repo.resolveCalls != 2 {
 		t.Fatalf("expected one initial update and one guarded retry, got %d", repo.resolveCalls)
+	}
+}
+
+func TestMedicineTherapyAction_NotTakenDoesNotDeductStock(t *testing.T) {
+	repo := newMedicineTherapyRepoStub()
+	response := medicineActionRequest("user-assigned", domain.IntakeNotTaken, repo)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200 for skipped dose, got %d: %s", response.Code, response.Body.String())
+	}
+	if repo.inventoryQuantity != 10 {
+		t.Fatalf("not_taken must not decrement stock, got %v", repo.inventoryQuantity)
+	}
+}
+
+func TestMedicineTherapyAction_RejectsUnstructuredLegacyDose(t *testing.T) {
+	repo := newMedicineTherapyRepoStub()
+	repo.therapy.DoseQuantity = 0
+	repo.therapy.DoseUnit = ""
+	response := medicineActionRequest("user-assigned", domain.IntakeTaken, repo)
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 for unstructured legacy dose, got %d: %s", response.Code, response.Body.String())
+	}
+	if repo.resolveCalls != 0 || repo.inventoryQuantity != 10 {
+		t.Fatalf("legacy dose must not mutate intake or inventory: calls=%d stock=%v", repo.resolveCalls, repo.inventoryQuantity)
 	}
 }
 
@@ -112,6 +171,7 @@ func TestMedicineTherapyAction_RejectsIntakeFromDifferentTherapy(t *testing.T) {
 }
 
 var _ domain.TherapyRepository = (*medicineTherapyRepoStub)(nil)
+var _ domain.AtomicTherapyInventoryRepository = (*medicineTherapyRepoStub)(nil)
 func TestMedicineTherapyReadAccess_IsScopedToAssignee(t *testing.T) {
 	repo := newMedicineTherapyRepoStub()
 	handler := NewMedicineHandler(nil).WithTherapies(repo, nil)

@@ -76,6 +76,25 @@ func TestChoreHandler_PaginationSummaryAndCalendarRange(t *testing.T) {
 		require.Equal(t, from, item.DueDate.UTC().Format("2006-01-02"))
 	}
 
+	req = httptest.NewRequest(http.MethodGet, "/chores?q=Attivita%2002&page=1&page_size=10", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Equal(t, 1, page.Total)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "Attivita 02", page.Items[0].Title)
+
+	// The date filters accept RFC3339 values as well as YYYY-MM-DD values.
+	fromRFC3339 := today.Format(time.RFC3339)
+	beforeRFC3339 := today.Add(24 * time.Hour).Format(time.RFC3339)
+	req = httptest.NewRequest(http.MethodGet, "/chores?page=1&page_size=25&from="+fromRFC3339+"&before="+beforeRFC3339, nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Equal(t, 5, page.Total)
+
 	req = httptest.NewRequest(http.MethodGet, "/chores/summary", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

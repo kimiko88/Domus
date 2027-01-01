@@ -295,12 +295,31 @@ describe('ShoppingListView.vue', () => {
     wrapper.unmount()
   })
 
-  it('exposes a printable export action for the shopping list', async () => {
-    vi.mocked(apiClient.get).mockResolvedValue([])
+  it('prints every shopping item without resetting the active screen mode or filters', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue([
+      { id: 'pending', name: 'Latte', quantity: '2 litri', category: 'alimentari', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'purchased', name: 'Pane', category: 'alimentari', completed: true, added_by: 'Io', created_at: 'Ieri' }
+    ])
     const wrapper = mount(ShoppingListView)
     await flushPromises()
+
     expect(wrapper.find('[data-testid="shopping-print"]').element).toBeTruthy()
     expect(wrapper.find('.print-only-heading').element).toBeTruthy()
+    expect(wrapper.get('[data-testid="shopping-print-items"]').text()).toContain('Latte')
+    expect(wrapper.get('[data-testid="shopping-print-items"]').text()).toContain('Pane')
+
+    await wrapper.get('[data-testid="shopping-mode-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="shopping-mode-toggle"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).toContain('Latte')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).not.toContain('Pane')
+
+    await wrapper.get('[data-testid="shopping-print"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="shopping-mode-toggle"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).toContain('Latte')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).not.toContain('Pane')
+    expect(wrapper.get('[data-testid="shopping-print-items"]').text()).toContain('Pane')
     wrapper.unmount()
   })
 

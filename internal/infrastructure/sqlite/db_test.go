@@ -380,9 +380,24 @@ func TestMigrate_UpgradesSchemaVersion27ToLatest(t *testing.T) {
 	require.NoError(t, shoppingRows.Close())
 	assert.True(t, shoppingColumns["position"], "migration 47 must add shopping_items.position")
 
+	therapyColumns := map[string]bool{}
+	therapyRows, err := db.QueryContext(ctx, "PRAGMA table_info(medicine_therapies)")
+	require.NoError(t, err)
+	for therapyRows.Next() {
+		var cid, notNull, primaryKey int
+		var name, dataType string
+		var defaultValue sql.NullString
+		require.NoError(t, therapyRows.Scan(&cid, &name, &dataType, &notNull, &defaultValue, &primaryKey))
+		therapyColumns[name] = true
+	}
+	require.NoError(t, therapyRows.Err())
+	require.NoError(t, therapyRows.Close())
+	assert.True(t, therapyColumns["dose_quantity"], "migration 48 must add medicine_therapies.dose_quantity")
+	assert.True(t, therapyColumns["dose_unit"], "migration 48 must add medicine_therapies.dose_unit")
+
 	var maxVersion int
 	require.NoError(t, db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_version").Scan(&maxVersion))
-	assert.Equal(t, 47, maxVersion)
+	assert.Equal(t, 48, maxVersion)
 
 	preferenceColumns := map[string]bool{}
 	preferenceRows, err := db.QueryContext(ctx, "PRAGMA table_info(web_push_preferences)")

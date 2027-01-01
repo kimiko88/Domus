@@ -763,7 +763,17 @@ function setTab(tab: Tab) {
     documentAssetFilter.value = ''
   }
 }
-onMounted(loadData)
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type === 'maintenance') void loadData()
+}
+onMounted(() => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
+  void loadData()
+})
+onUnmounted(() => {
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
+})
 </script>
 
 <template>

@@ -134,7 +134,9 @@
       "smart": "Notifica intelligente",
       "archive": "Archivia",
       "archiveNotification": "Archivia notifica: {title}",
-      "eventPreview": "Anteprima evento"
+      "eventPreview": "Anteprima evento",
+      "openResource": "Apri sezione",
+      "processing": "In corso…"
     },
     "notifications": {
       "actionExecutedTitle": "Azione eseguita",
@@ -2225,7 +2227,12 @@
       "updateFailed": "Impossibile aggiornare la faccenda.",
       "editHouseholdChore": "Modifica faccenda domestica",
       "saveChanges": "Salva modifiche",
-      "editTaskTitle": "Modifica {title}"
+      "editTaskTitle": "Modifica {title}",
+      "quickFilters": {
+        "today": "Oggi",
+        "overdue": "Scadute",
+        "upcoming": "In arrivo (7 giorni)"
+      }
     },
     "newChore": "Nuova Faccenda",
     "priorities": {
@@ -3158,7 +3165,7 @@
     "step7Desc": "Collega telecamere supportate, verifica lo streaming WebRTC/RTSP e configura le zone di movimento. Il riconoscimento AI di persone, volti o targhe non è disponibile in produzione finché non viene installato e validato un runtime con modelli reali.",
     "step8Title": "Gestione domestica 🏡",
     "step8Tagline": "Spesa, faccende, farmaci e dispensa",
-    "step8Desc": "Condividi la lista della spesa, assegna attività ricorrenti e controlla le scadenze. Nell'armadietto Farmaci registra separatamente scadenza della confezione, data di apertura e PAO; nella Dispensa tieni sotto controllo quantità e date dei prodotti.",
+    "step8Desc": "Condividi la lista della spesa, assegna attività ricorrenti e controlla le scadenze. Quando fai acquisti, usa la Modalità spesa per spuntare gli articoli e seguire il progresso; puoi stampare l'elenco completo e gestire più voci insieme. Su smartphone la vista settimanale delle Faccende mostra un giorno alla volta. Nell'armadietto Farmaci registra separatamente scadenza della confezione, data di apertura e PAO; nella Dispensa tieni sotto controllo quantità e date dei prodotti.",
     "step9Title": "Clima & storico 🌡️",
     "step9Tagline": "Consulta le misurazioni raccolte dal tuo hub",
     "step9Desc": "Abilita la raccolta e seleziona sensori e termostati compatibili. Confronta temperatura, umidità e setpoint su 24 ore, 7 giorni, 30 giorni o intervallo personalizzato; le analisi dipendono dai dati disponibili e dalle opzioni abilitate.",
@@ -3237,11 +3244,11 @@
     "sec9H1": "Ascolto passivo mDNS, SSDP e broadcast di rete per rilevare nuovi dispositivi Wi-Fi.",
     "sec9H2": "Associazione immediata con un clic senza richiedere account cloud dei produttori.",
     "sec9H3": "Supporto completo per chiavette Zigbee coordinatori e bridge Philips Hue.",
-    "sec10Title": "Lista Spesa Condivisa & Faccende",
-    "sec10Desc": "Checklist condivisa in tempo reale tra tutti i membri della famiglia con suddivisione per reparti e gestione delle faccende periodiche.",
-    "sec10H1": "Aggiornamento in tempo reale su tutti i dispositivi con sincronizzazione WebSocket.",
-    "sec10H2": "Raggruppamento automatico per categorie di spesa (Ortofrutta, Freschi, Cura casa).",
-    "sec10H3": "Aggiunta rapida vocale: 'Aggiungi il caffè alla lista della spesa'.",
+    "sec10Title": "Lista della spesa condivisa",
+    "sec10Desc": "Condividi gli acquisti con la famiglia e usa la modalità in negozio per concentrarti sugli articoli ancora da acquistare e seguire il progresso.",
+    "sec10H1": "Spunta ogni prodotto acquistato: gli articoli completati restano separati e possono essere ripristinati.",
+    "sec10H2": "Seleziona più prodotti per eliminarli, assegnare o rimuovere il supermercato e riordinare la lista.",
+    "sec10H3": "La stampa include sempre tutti gli articoli, indipendentemente dai filtri attivi nella schermata.",
     "sec11Title": "Ridondanza Hardware Failover Dual-Hub",
     "sec11Desc": "La configurazione dual-hub può supportare la continuità del servizio, ma richiede due nodi, replica e rete configurati e verificati.",
     "sec11H1": "Configura indirizzi, ruoli e rete dei due nodi: la sola presenza di due Raspberry Pi non attiva il failover.",
@@ -3269,11 +3276,11 @@
     "clearSearch": "Pulisci ricerca",
     "categoryFilters": "Filtra gli argomenti",
     "noResultsHint": "Nessun risultato per «{query}». Prova un altro termine o rimuovi i filtri.",
-    "sec14Title": "Lista della spesa e faccende domestiche",
-    "sec14Desc": "Organizza attività, promemoria e acquisti condivisi tra i membri autorizzati della famiglia.",
-    "sec14H1": "La lista della spesa consente di aggiungere, categorizzare e completare gli articoli.",
-    "sec14H2": "Le faccende supportano scadenze, ricorrenze e assegnazioni quando configurate.",
-    "sec14H3": "Le notifiche push dipendono dalle autorizzazioni del browser/dispositivo e dalla configurazione VAPID del server.",
+    "sec14Title": "Faccende domestiche",
+    "sec14Desc": "Organizza attività, scadenze, ricorrenze e assegnatari; elenco e calendario sono viste distinte.",
+    "sec14H1": "Nel calendario puoi passare dalla vista mese alla settimana e al giorno.",
+    "sec14H2": "Su smartphone scegli un giorno nella vista settimanale per concentrarti sulle relative faccende; su desktop resta visibile l'intera settimana.",
+    "sec14H3": "Il completamento di una faccenda ricorrente crea la scadenza successiva; la rotazione dell'assegnatario è manuale.",
     "sec15Title": "Armadietto Farmaci e Dispensa",
     "sec15Desc": "Tieni sotto controllo farmaci, scadenze, aperture, PAO, quantità e prodotti alimentari.",
     "sec15H1": "La ricerca AIFA e l'inserimento tramite AIC o GS1 DataMatrix possono precompilare i dati quando il codice è riconosciuto.",
@@ -3293,7 +3300,17 @@
     "sec18Desc": "Registra le spese domestiche, organizza le categorie e consulta i riepiloghi e i budget disponibili.",
     "sec18H1": "Inserisci le transazioni con importo, data e categoria per mantenere coerente lo storico.",
     "sec18H2": "Usa i riepiloghi per confrontare le spese nel periodo selezionato.",
-    "sec18H3": "Le analisi dipendono dai dati inseriti: non sono consulenza finanziaria né previsioni garantite."
+    "sec18H3": "Le analisi dipendono dai dati inseriti: non sono consulenza finanziaria né previsioni garantite.",
+    "sec19Title": "Programmazione settimanale del clima",
+    "sec19Desc": "Crea profili settimanali per un termostato, con fasce orarie e temperature obiettivo.",
+    "sec19H1": "Scegli un profilo e un termostato; l'entità deve supportare un setpoint programmabile.",
+    "sec19H2": "Aggiungi fasce con ora iniziale, finale e temperatura obiettivo; puoi copiare lunedì ai giorni lavorativi e sabato a domenica.",
+    "sec19H3": "Su smartphone seleziona un giorno alla volta; su desktop resta visibile l'intera settimana. Salva il profilo dopo le modifiche.",
+    "sec20Title": "Ricerca globale e aggiunta rapida",
+    "sec20Desc": "Trova una risorsa o crea un nuovo elemento senza perdere il contesto della schermata corrente.",
+    "sec20H1": "Premi Cerca o Ctrl+K (⌘K su Mac) per trovare dispositivi, ricette, farmaci, faccende e manuali; digita almeno due caratteri.",
+    "sec20H2": "Usa Aggiungi nella barra superiore o nel menu mobile per creare un acquisto, una faccenda, un farmaco o una manutenzione.",
+    "sec20H3": "Le notifiche collegate a una risorsa mostrano Apri sezione; le azioni indicano quando sono in esecuzione e non accettano pressioni duplicate."
   },
   "intelligence": {
     "title": "Domus Intelligence",
@@ -3781,7 +3798,7 @@
     "familyReceivesInfo": "Notifica informativa inviata ai familiari abilitati.",
     "onlyAssignedReceives": "La notifica viene inviata solo al familiare assegnato.",
     "therapyActionOnlyAssignee": "Solo il destinatario può usare i pulsanti Assunto / Non assunto.",
-    "therapyValidation": "Completa destinatario, dose, orari e periodo. La data finale non può precedere quella iniziale.",
+    "therapyValidation": "Completa destinatario, descrizione, quantità numerica, orari e periodo. La quantità deve essere positiva e la data finale non può precedere quella iniziale.",
     "therapyDuplicateTime": "Non puoi inserire due volte lo stesso orario.",
     "therapySaveFailed": "Impossibile salvare la terapia.",
     "therapyStopConfirm": "Vuoi terminare questa terapia?",
@@ -3797,7 +3814,15 @@
     "actionNotTaken": "Segna non assunto",
     "showAdvancedFields": "Mostra dati avanzati",
     "hideAdvancedFields": "Nascondi dati avanzati",
-    "quickModeHint": "Inserisci solo nome, scadenza e quantità. AIC, lotto, PAO e conservazione sono disponibili nei dati avanzati."
+    "quickModeHint": "Inserisci solo nome, scadenza e quantità. AIC, lotto, PAO e conservazione sono disponibili nei dati avanzati.",
+    "editTherapy": "Modifica piano",
+    "editTherapyTitle": "Modifica terapia",
+    "therapyDoseQuantity": "Quantità da assumere",
+    "therapyDoseStockHint": "L’unità è quella della confezione selezionata. Quando l’assunzione viene registrata come effettuata, questa quantità sarà sottratta dalla scorta in modo atomico.",
+    "therapyLegacyDoseWarning": "Questo piano non ha una dose numerica collegata alle scorte. Un amministratore o operatore deve modificarlo prima di poter registrare un’assunzione come effettuata.",
+    "therapyMedicineUnavailable": "La confezione associata a questa terapia non è presente nella pagina corrente. Ricarica l’elenco e riprova.",
+    "intakeInsufficientStock": "Scorta insufficiente: l'assunzione non è stata registrata e la quantità non è stata modificata.",
+    "intakeDoseUnitMismatch": "L’unità della dose non corrisponde all’unità della confezione. Modifica il piano prima di confermare l’assunzione."
   },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",
@@ -4048,6 +4073,9 @@
       "recipeCooking": {
         "mode": "Modalità preparazione",
         "open": "Apri e cucina",
+        "startSteps": "Inizia i passaggi",
+        "previousStep": "Indietro",
+        "nextStep": "Passo successivo",
         "close": "Chiudi ricetta",
         "prepTime": "Preparazione {minutes} min",
         "cookTime": "Cottura {minutes} min",
@@ -4262,7 +4290,8 @@
     "shoppingListFailed": "Impossibile leggere o aggiornare la lista della spesa.",
     "selectAllSuggestedMeals": "Seleziona tutti",
     "clearMealSelection": "Deseleziona tutti",
-    "weeklyPlanSelection": "Selezione dei pasti settimanali"
+    "weeklyPlanSelection": "Selezione dei pasti settimanali",
+    "mealSuggestionsDays": "Durata suggerimenti (giorni)"
   },
   "predictiveClimate": {
     "view": {
@@ -4649,5 +4678,53 @@
     "tooLargeTitle": "File troppo grande",
     "tooLargeMessage": "La dimensione massima è 12 MiB.",
     "categoryLabel": "Categoria"
+  },
+  "quickAdd": {
+    "open": "Aggiungi",
+    "title": "Aggiunta rapida",
+    "subtitle": "Crea una voce senza lasciare la schermata corrente.",
+    "chooseType": "Scegli cosa aggiungere",
+    "types": {
+      "shopping": "Spesa",
+      "chore": "Faccenda",
+      "medicine": "Farmaco",
+      "maintenance": "Manutenzione"
+    },
+    "shoppingName": "Prodotto",
+    "shoppingPlaceholder": "Es. Latte",
+    "quantity": "Quantità",
+    "quantityPlaceholder": "Es. 1 confezione",
+    "choreTitle": "Titolo faccenda",
+    "description": "Descrizione",
+    "dueDate": "Scadenza (facoltativa)",
+    "medicineHint": "Inserimento rapido: verifica sempre confezione e scadenza. Gli altri dettagli sono modificabili in Armadietto Farmaci.",
+    "medicineName": "Nome farmaco",
+    "expiration": "Scadenza confezione",
+    "unit": "Unità",
+    "maintenanceTitle": "Intervento",
+    "maintenanceHint": "La voce viene creata come manutenzione pianificata. Potrai collegare l'impianto, la faccenda o l'appuntamento dalla sezione Impianti e manutenzioni.",
+    "validationRequired": "Inserisci il nome o il titolo richiesto.",
+    "medicineValidation": "Per registrare il farmaco servono una scadenza e una quantità positiva.",
+    "createdTitle": "Elemento creato",
+    "createdMessage": "È stato aggiunto: {type}.",
+    "saveFailed": "Non è stato possibile salvare. Controlla i dati e i permessi, quindi riprova.",
+    "saving": "Salvataggio…",
+    "create": "Crea"
+  },
+  "globalSearch": {
+    "open": "Cerca",
+    "title": "Ricerca globale",
+    "placeholder": "Cerca dispositivi, ricette, farmaci, faccende o manuali…",
+    "minimumChars": "Digita almeno 2 caratteri per cercare.",
+    "searching": "Ricerca in corso…",
+    "noResults": "Nessun risultato. Prova un altro termine.",
+    "unavailable": "Ricerca temporaneamente non disponibile. Riprova tra poco.",
+    "groups": {
+      "device": "Dispositivi",
+      "recipe": "Ricette",
+      "medicine": "Farmaci",
+      "chore": "Faccende",
+      "manual": "Manuali"
+    }
   }
 }

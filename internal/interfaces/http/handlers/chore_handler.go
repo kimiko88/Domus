@@ -35,19 +35,28 @@ func NewChoreHandler(repo domainchore.Repository, service *appchore.Service) *Ch
 // List returns chores matching optional filters.
 func (h *ChoreHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	search := strings.TrimSpace(q.Get("q"))
+	if len(search) > 120 {
+		writeError(w, http.StatusBadRequest, "INVALID_FILTER", "q must be at most 120 characters")
+		return
+	}
 	filter := domainchore.Filter{
 		Status: domainchore.Status(q.Get("status")),
 		AssignedUserID: q.Get("user_id"),
 		AreaID: q.Get("area_id"),
+		Search: search,
 	}
 	for key, target := range map[string]**time.Time{"from": &filter.DueFrom, "before": &filter.DueBefore} {
 		raw := strings.TrimSpace(q.Get(key))
 		if raw == "" {
 			continue
 		}
-		parsed, err := time.Parse("2006-01-02", raw)
+		parsed, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "INVALID_FILTER", key+" must use YYYY-MM-DD format")
+			parsed, err = time.Parse("2006-01-02", raw)
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", key+" must use YYYY-MM-DD or RFC3339 format")
 			return
 		}
 		parsed = parsed.UTC()

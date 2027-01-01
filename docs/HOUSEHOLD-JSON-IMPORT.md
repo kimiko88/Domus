@@ -54,7 +54,7 @@ Scarica il [template JSON dei pasti](../web/public/templates/household-meals-imp
 
 - `recipe_id`: ID di una ricetta già presente nel ricettario. È la scelta più precisa.
 - `recipe_title`: titolo esatto di una ricetta presente nel ricettario. Domus verifica che la corrispondenza sia univoca; se non riesce a identificarla con certezza, chiede di usare `recipe_id`.
-- `custom_title`: nome di un piatto libero che non deve essere associato a una ricetta del ricettario.
+- `custom_title`: nome del piatto. Durante la verifica Domus cerca automaticamente una ricetta con titolo corrispondente (ignorando maiuscole/minuscole e spazi ripetuti): se trova una sola corrispondenza collega il pasto alla ricetta; se non trova corrispondenze mantiene il piatto come voce libera. Se il titolo è ambiguo, l'importazione viene bloccata e va specificato `recipe_id`.
 
 ```json
 {

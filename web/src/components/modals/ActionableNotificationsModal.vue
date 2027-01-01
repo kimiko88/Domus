@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, toRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Bell, CheckCircle, AlertTriangle, X, ShieldAlert, Sparkles, Clock } from '@lucide/vue'
+import { Bell, CheckCircle, AlertTriangle, X, ShieldAlert, Sparkles, Clock, ExternalLink, LoaderCircle } from '@lucide/vue'
 import { useNotificationsStore } from '../../stores/notifications'
 import { useAuthStore } from '../../stores/auth'
+import type { ActionableNotification } from '../../api/types'
 import { useModalA11y } from '../../composables/useModalA11y'
 const { t } = useI18n()
 
@@ -17,6 +19,8 @@ const emit = defineEmits<{
 
 const notifStore = useNotificationsStore()
 const authStore = useAuthStore()
+const router = useRouter()
+const pendingActions = ref<string[]>([])
 
 const drawerRef = ref<HTMLElement | null>(null)
 useModalA11y({
@@ -27,9 +31,35 @@ useModalA11y({
 
 const activeItems = computed(() => notifStore.activeActionable)
 
+function actionKey(notifId: string, actionId: string): string {
+  return `${notifId}:${actionId}`
+}
+
+function isActionPending(notifId: string, actionId: string): boolean {
+  return pendingActions.value.includes(actionKey(notifId, actionId))
+}
+
 async function handleActionClick(notifId: string, actionId: string) {
+  const key = actionKey(notifId, actionId)
+  if (pendingActions.value.includes(key)) return
+  pendingActions.value.push(key)
   const username = authStore.user?.username || 'user'
-  await notifStore.executeAction(notifId, actionId, username)
+  try {
+    await notifStore.executeAction(notifId, actionId, username)
+  } finally {
+    pendingActions.value = pendingActions.value.filter(item => item !== key)
+  }
+}
+
+function canOpenResource(item: ActionableNotification): boolean {
+  const route = item.resource_route?.trim() || ''
+  return route.startsWith('/') && !route.startsWith('//')
+}
+
+function openResource(item: ActionableNotification) {
+  if (!canOpenResource(item) || !item.resource_route) return
+  emit('close')
+  void router.push(item.resource_route)
 }
 
 function handleDismiss(notifId: string) {
@@ -119,6 +149,13 @@ function formatTime(isoStr: string) {
                 <img v-if="item.image_url" :src="item.image_url" :alt="t('common.notificationsView.eventPreview')" class="notif-preview-img" />
               </div>
 
+              <div v-if="canOpenResource(item)" class="resource-link-row">
+                <button type="button" class="btn-open-resource" @click="openResource(item)">
+                  <ExternalLink :size="14" />
+                  {{ t('common.notificationsView.openResource') }}
+                </button>
+              </div>
+
               <!-- Actionable Buttons -->
               <div v-if="item.actions && item.actions.length > 0" class="actions-row">
                 <button
@@ -126,9 +163,11 @@ function formatTime(isoStr: string) {
                   :key="act.id"
                   class="btn-action"
                   :class="{ 'is-destructive': act.destructive }"
+                  :disabled="isActionPending(item.id, act.id)"
                   @click="handleActionClick(item.id, act.id)"
                 >
-                  {{ act.title }}
+                  <LoaderCircle v-if="isActionPending(item.id, act.id)" :size="14" class="animate-spin" />
+                  {{ isActionPending(item.id, act.id) ? t('common.notificationsView.processing') : act.title }}
                 </button>
               </div>
             </div>
@@ -364,6 +403,9 @@ function formatTime(isoStr: string) {
   border: 1px solid var(--border-color);
 }
 
+.resource-link-row{display:flex;justify-content:flex-start;padding-top:2px}
+.btn-open-resource{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:7px 11px;border:1px solid var(--border-card);border-radius:8px;background:var(--bg-surface-hover);color:var(--text-main);font:inherit;font-size:.78rem;font-weight:650;cursor:pointer}
+.btn-open-resource:hover,.btn-open-resource:focus-visible{border-color:var(--primary);color:var(--primary)}
 .actions-row {
   display: flex;
   gap: 0.6rem;
@@ -389,6 +431,7 @@ function formatTime(isoStr: string) {
   transition: all 0.2s ease;
 }
 
+.btn-action:disabled{opacity:.6;cursor:wait;transform:none}
 .btn-action:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(14, 165, 233, 0.3);

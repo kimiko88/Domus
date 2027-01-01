@@ -213,6 +213,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		{version: 45, file: "migrations/000045_audit_hash_chain.up.sql"},
 		{version: 46, file: "migrations/000046_totp_replay_share_revocation.up.sql"},
 		{version: 47, file: "migrations/000047_shopping_item_order.up.sql"},
+		{version: 48, file: "migrations/000048_medicine_therapy_structured_dose.up.sql"},
 	}
 
 	for _, m := range migrations {

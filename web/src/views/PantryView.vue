@@ -154,6 +154,7 @@ interface MealPlanningSuggestions {
 const mealSuggestions = ref<MealPlanningSuggestions | null>(null)
 const suggestionsCollapsed = ref(false)
 const suggestionPersonsCount = ref(2)
+const suggestionDays = ref<3 | 7 | 14>(7)
 const suggestionsLoading = ref(false)
 const planningSelectedMeals = ref(false)
 const addingShoppingList = ref(false)
@@ -219,11 +220,13 @@ async function loadMealSuggestions() {
     ? Math.min(20, Math.max(1, Math.trunc(requestedPersons)))
     : 2
   suggestionPersonsCount.value = persons
+  const requestedDays = Number(suggestionDays.value)
+  suggestionDays.value = ([3, 7, 14].includes(requestedDays) ? requestedDays : 7) as 3 | 7 | 14
   suggestionsLoading.value = true
   try {
     mealSuggestions.value = await apiClient.get<MealPlanningSuggestions>(
       '/api/v1/meals/suggestions',
-      { start_date: suggestionStartDate.value, days: '7', persons: String(persons) }
+      { start_date: suggestionStartDate.value, days: String(suggestionDays.value), persons: String(persons) }
     )
     selectedSuggestionKeys.value = mealSuggestions.value.suggestions.map(suggestionKey)
     scheduledSuggestionKeys.value = []
@@ -709,6 +712,14 @@ function editSelectedMealPlan() {
           <span>{{ t('pantry.weeklyPlanStartDate') }}</span>
           <input id="meal-suggestion-start-date" v-model="suggestionStartDate" type="date" @change="loadMealSuggestions" />
         </label>
+        <label class="meal-suggestions-days" for="meal-suggestion-days">
+          <span>{{ t('pantry.mealSuggestionsDays') }}</span>
+          <select id="meal-suggestion-days" v-model.number="suggestionDays">
+            <option :value="3">3</option>
+            <option :value="7">7</option>
+            <option :value="14">14</option>
+          </select>
+        </label>
         <label class="meal-suggestions-persons" for="meal-suggestion-persons">
           <span>{{ t('pantry.mealSuggestionsPersons') }}</span>
           <input
@@ -1019,9 +1030,9 @@ function editSelectedMealPlan() {
 .household-import-open-button:hover { border-color: var(--primary); background: var(--bg-surface); }
 .household-import-open-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-actions { display: flex; align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.meal-suggestions-date, .meal-suggestions-persons { display: grid; gap: 4px; min-width: 130px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
-.meal-suggestions-date input, .meal-suggestions-persons input { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
-.meal-suggestions-date input:focus-visible, .meal-suggestions-persons input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.meal-suggestions-date, .meal-suggestions-persons, .meal-suggestions-days { display: grid; gap: 4px; min-width: 130px; color: var(--text-muted); font-size: 11px; font-weight: 650; }
+.meal-suggestions-date input, .meal-suggestions-persons input, .meal-suggestions-days select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-card); border-radius: var(--radius-md); background: var(--bg-surface-hover); color: var(--text-main); font: inherit; font-size: 14px; }
+.meal-suggestions-date input:focus-visible, .meal-suggestions-persons input:focus-visible, .meal-suggestions-days select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .meal-suggestions-trigger, .meal-suggestion-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: 38px; padding: 8px 12px; border: 1px solid var(--border-card);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckSquare,
@@ -37,7 +37,7 @@ const familyStore = useFamilyStore()
 const notifStore = useNotificationsStore()
 const rotatingChoreId = ref<string | null>(null)
 
-const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed'>('all')
+const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed' | 'today' | 'upcoming'>('all')
 const viewMode = ref<'list' | 'calendar'>('list')
 const showCreateModal = ref(false)
 const editingChoreId = ref<string | null>(null)
@@ -63,13 +63,37 @@ const form = ref({
   recurrence_interval: 1
 })
 
-function activeChoreFilter() {
-  return currentTab.value === 'all' ? {} : { status: currentTab.value }
+function localDayBoundary(date: Date): string {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).toISOString()
 }
 
-watch(currentTab, (tab) => {
+function activeChoreFilter() {
+  if (currentTab.value === 'today') {
+    const today = new Date()
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    return {
+      status: 'pending',
+      from: localDayBoundary(today),
+      before: tomorrow.toISOString()
+    }
+  }
+  if (currentTab.value === 'upcoming') {
+    const today = new Date()
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    const nextWeek = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 8)
+    return {
+      status: 'pending',
+      from: tomorrow.toISOString(),
+      before: nextWeek.toISOString()
+    }
+  }
+  if (currentTab.value === 'all') return {}
+  return { status: currentTab.value }
+}
+
+watch(currentTab, () => {
   if (viewMode.value === 'list') {
-    void choresStore.fetchChores(tab === 'all' ? {} : { status: tab }, { page: 1 })
+    void choresStore.fetchChores(activeChoreFilter(), { page: 1 })
   }
 })
 
@@ -89,13 +113,27 @@ function changeChorePageSize(pageSize: number) {
   void choresStore.fetchChores(undefined, { page: 1, pageSize })
 }
 
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type !== 'chore') return
+  void Promise.allSettled([
+    choresStore.fetchChores(activeChoreFilter(), { page: 1 }),
+    choresStore.fetchSummary()
+  ])
+}
+
 onMounted(async () => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
   await Promise.allSettled([
     choresStore.fetchChores({}, { page: 1 }),
     choresStore.fetchSummary(),
     areasStore.fetchAreas(),
     familyStore.fetchMembers()
   ])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
 })
 
 const filteredChores = computed(() => choresStore.chores)
@@ -658,7 +696,26 @@ function selectDayView(dateStr: string) {
           </button>
           <button
             class="tab-btn"
+            :class="{ active: currentTab === 'today' }"
+            :aria-pressed="currentTab === 'today'"
+            data-testid="chores-filter-today"
+            @click="currentTab = 'today'"
+          >
+            {{ t('chores.view.quickFilters.today') }}
+          </button>
+          <button
+            class="tab-btn"
+            :class="{ active: currentTab === 'upcoming' }"
+            :aria-pressed="currentTab === 'upcoming'"
+            data-testid="chores-filter-upcoming"
+            @click="currentTab = 'upcoming'"
+          >
+            {{ t('chores.view.quickFilters.upcoming') }}
+          </button>
+          <button
+            class="tab-btn"
             :class="{ active: currentTab === 'completed' }"
+            :aria-pressed="currentTab === 'completed'"
             @click="currentTab = 'completed'"
           >
             {{ t('chores.completed') }} ({{ choresStore.choreStats.completed }})

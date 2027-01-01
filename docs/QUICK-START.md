@@ -21,7 +21,7 @@ La paginazione riduce il numero di record trasferiti e mostrati alla volta. Non 
 5. Il pianificatore non carica tutto il ricettario all'apertura: digita almeno due caratteri, attendi la ricerca e seleziona uno dei massimo dieci risultati.
 6. Controlla ingredienti mancanti e lista della spesa suggerita; conferma solo i pasti desiderati con **Aggiungi al calendario**.
 
-La ricerca ricette usa un debounce di circa 250 ms. Le proposte non creano automaticamente piani e non consumano la dispensa. Le scorte vengono ridotte solo quando registri il consumo del pasto. Su schermi stretti le schede ricetta sono disposte su una colonna e i relativi pulsanti sono impilati.
+La ricerca ricette usa un debounce di circa 250 ms. Le proposte non creano automaticamente piani e non consumano la dispensa. Le scorte vengono ridotte solo quando registri il consumo del pasto. Il dettaglio del pasto adatta le quantità al numero di commensali; prima di scalare la dispensa, una conferma mostra gli ingredienti e le quantità che saranno consumati. Su schermi stretti le schede ricetta sono disposte su una colonna e i relativi pulsanti sono impilati.
 
 ## 4. Farmaci e terapie
 ### Importazione JSON in blocco
@@ -30,7 +30,7 @@ Dispensa, pianificazione dei pasti e lista della spesa condivisa supportano l'im
 
 
 
-Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie possono essere assegnate a un familiare: la persona destinataria registra **Assunto** o **Non assunto**. La registrazione memorizza esito, ora e utente, ma **non riduce automaticamente** le quantità dell'inventario. Il consumo della confezione è un'azione separata. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
+Registra nome, scadenza, lotto e informazioni di conservazione; controlla i dati sulla confezione. Le terapie richiedono una quantità numerica e un'unità uguale a quella della confezione. Quando il familiare assegnato conferma **Assunto**, Domus registra l'esito e scala la giacenza in un'unica transazione; **Non assunto** non scala il magazzino. Se la scorta è insufficiente, l'assunzione resta pendente. I vecchi piani vanno completati da un amministratore o operatore prima di poter confermare **Assunto**. Domus è un promemoria organizzativo, non sostituisce prescrizione o indicazioni sanitarie.
 
 ## 5. Faccende, finanze e audit
 
@@ -48,3 +48,21 @@ Abilita le notifiche nel browser e le preferenze pertinenti. La consegna richied
 L'interfaccia è disponibile in italiano, inglese, francese, spagnolo, tedesco e russo. La scelta si trova nella barra superiore o nelle Impostazioni ed è salvata nel browser.
 
 Per backup, ripristino, diagnostica e configurazione consulta il [manuale completo](USER-MANUAL.md). API interattive: /docs. Per lo schema di paginazione consulta [PAGINATION.md](PAGINATION.md).
+
+## 8. Spesa in negozio e calendari settimanali
+
+Nella **Lista della Spesa**, attiva **Modalità spesa** quando sei al supermercato: vedrai gli articoli ancora da acquistare, potrai spuntarli e seguire il progresso. Gli articoli già acquistati restano separati e possono essere ripristinati. I supermercati associati agli articoli sono informativi e non filtrano la lista in questa modalità.
+
+**Stampa lista** prepara l'elenco completo, inclusi gli articoli acquistati, indipendentemente dai filtri attivi. Dopo la stampa la schermata mantiene filtri e modalità precedenti. Con **Seleziona prodotti** puoi selezionare più voci, assegnare o rimuovere un supermercato, riordinare gli articoli o eliminarli in blocco.
+
+Nel calendario delle **Faccende**, su smartphone scegli un giorno nella vista settimanale per visualizzare solo le attività di quel giorno; su desktop resta visibile l'intera settimana. In **Programmazioni**, seleziona profilo e termostato, modifica le fasce orarie dei singoli giorni e salva: su telefono scegli un giorno alla volta, mentre su desktop puoi vedere tutta la settimana.
+
+## 9. Ricerca, aggiunta rapida e farmaci
+
+Dalla barra superiore usa **Aggiungi** per inserire rapidamente un acquisto, una faccenda, un farmaco o una manutenzione senza cambiare pagina. La sezione già aperta aggiorna l'elenco dopo il salvataggio. Per i farmaci l'inserimento rapido richiede nome, scadenza, quantità e unità: completa gli altri dettagli dalla scheda del prodotto.
+
+Usa **Cerca** oppure **Ctrl+K** (su Mac **⌘K**) per cercare dispositivi, ricette, farmaci, faccende e manuali. Digita almeno due caratteri; i risultati sono raggruppati per categoria e aprono la sezione corrispondente. Nel centro notifiche compare **Apri sezione** quando la notifica è collegata a una risorsa interna.
+
+I suggerimenti dei pasti consentono di scegliere **3, 7 o 14 giorni** e da 1 a 20 commensali. Prima di consumare un pasto controlla il riepilogo delle quantità scalate.
+
+Le terapie richiedono una quantità numerica e un'unità uguale a quella della confezione. Confermando **Assunto**, Domus registra l'esito e scala la giacenza in un'unica transazione; **Non assunto** non scala il magazzino. Se la scorta è insufficiente, l'assunzione resta pendente. I piani creati in precedenza devono essere modificati da un amministratore o operatore per inserire la dose strutturata prima di poter confermare **Assunto**. Queste funzioni sono promemoria organizzativi e non indicazioni sul dosaggio.

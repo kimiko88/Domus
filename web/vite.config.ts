@@ -15,13 +15,13 @@ export default defineConfig({
         // Precache them for offline use and keep index.html out of their response.
         navigateFallbackDenylist: [/^\/templates\/[^/]+\.json$/],
         importScripts: ['/push-worker.js'],
-        // The current application bundle is slightly larger than Workbox's
-        // 2 MiB default. Keep it precached for reliable offline/PWA updates.
+        // The main application entry is currently about 3.2 MB. Keep it precached
+        // for reliable offline/PWA updates rather than silently omitting it.
         // The optional HEIC decoder is a ~3.2 MiB lazy-loaded WASM chunk. It is
         // fetched only when a user selects HEIC, so do not force every PWA
         // install/update to download and precache it.
         globIgnores: ['**/assets/heic-to-*.js'],
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
       },
       includeAssets: [
         'favicon.ico',

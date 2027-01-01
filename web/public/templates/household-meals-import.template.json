@@ -7,7 +7,7 @@
       "meal_type": "dinner",
       "custom_title": "Pasta al forno",
       "persons_count": 2,
-      "notes": "Piatto libero"
+      "notes": "Se esiste una ricetta con questo titolo, Domus la collegherà automaticamente."
     }
   ]
 }

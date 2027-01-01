@@ -134,7 +134,9 @@
       "smart": "Notificación inteligente",
       "archive": "Archivar",
       "archiveNotification": "Archivar notificación: {title}",
-      "eventPreview": "Vista previa del evento"
+      "eventPreview": "Vista previa del evento",
+      "openResource": "Abrir sección",
+      "processing": "En curso…"
     },
     "notifications": {
       "actionExecutedTitle": "Acción completada",
@@ -2226,7 +2228,12 @@
       "updateFailed": "No se pudo actualizar la tarea.",
       "editHouseholdChore": "Editar tarea doméstica",
       "saveChanges": "Guardar cambios",
-      "editTaskTitle": "Editar {title}"
+      "editTaskTitle": "Editar {title}",
+      "quickFilters": {
+        "today": "Hoy",
+        "overdue": "Atrasadas",
+        "upcoming": "Próximas (7 días)"
+      }
     },
     "priorities": {
       "low": "Baja",
@@ -3158,7 +3165,7 @@
     "step7Desc": "Conecta cámaras compatibles, verifica el streaming WebRTC/RTSP y configura zonas de movimiento. El reconocimiento AI de personas, caras o matrículas no está disponible en producción hasta instalar y validar un runtime con modelos reales.",
     "step8Title": "Gestión del hogar 🏡",
     "step8Tagline": "Compra, tareas, medicamentos y despensa",
-    "step8Desc": "Comparte la lista de la compra, asigna tareas recurrentes y controla vencimientos. En Medicamentos separa la caducidad del envase, la fecha de apertura y el PAO; en Despensa registra cantidades y fechas de los alimentos.",
+    "step8Desc": "Comparte la lista de la compra, asigna tareas recurrentes y controla vencimientos. Cuando compres, usa el Modo compra para marcar artículos y seguir el progreso; puedes imprimir la lista completa y gestionar varios elementos a la vez. En móviles, la vista semanal de Tareas muestra un día cada vez. En Medicamentos separa la caducidad del envase, la fecha de apertura y el PAO; en Despensa registra cantidades y fechas de los alimentos.",
     "step9Title": "Historial climático 🌡️",
     "step9Tagline": "Consulta las mediciones recogidas por tu hub",
     "step9Desc": "Activa la recopilación y selecciona sensores y termostatos compatibles. Compara temperatura, humedad y consigna en 24 horas, 7 días, 30 días o un periodo personalizado; los análisis dependen de los datos y opciones activadas.",
@@ -3237,11 +3244,11 @@
     "sec9H1": "Escucha pasiva mDNS y SSDP para detectar nuevos dispositivos Wi-Fi.",
     "sec9H2": "Emparejamiento en 1 clic sin necesidad de cuentas cloud de fabricantes.",
     "sec9H3": "Soporte nativo para coordinadores Zigbee y puentes Philips Hue.",
-    "sec10Title": "Lista de la Compra Compartida y Tareas",
-    "sec10Desc": "Lista colaborativa en tiempo real para la familia con categorías y recordatorios de tareas.",
-    "sec10H1": "Sincronización por WebSocket en todos los dispositivos familiares al instante.",
-    "sec10H2": "Organización por pasillos del supermercado (Frutería, Frescos, Despensa).",
-    "sec10H3": "Añadido rápido por voz: 'Añade café a la lista de la compra'.",
+    "sec10Title": "Lista de la compra compartida",
+    "sec10Desc": "Comparte las compras con la familia y usa el modo tienda para centrarte en los artículos pendientes y seguir el progreso.",
+    "sec10H1": "Marca cada producto como comprado; los artículos completados quedan separados y se pueden restaurar.",
+    "sec10H2": "Selecciona varios artículos para eliminarlos, asignar o quitar un supermercado y cambiar su orden.",
+    "sec10H3": "La impresión siempre incluye todos los artículos, independientemente de los filtros de pantalla.",
     "sec11Title": "Alta Disponibilidad Failover Dual-Hub",
     "sec11Desc": "Una instalación de dos hubs puede ayudar a mantener el servicio, pero requiere dos nodos, replicación y red configurados y verificados.",
     "sec11H1": "Configura direcciones, roles y red de ambos nodos; dos Raspberry Pi no activan por sí solas el failover.",
@@ -3269,11 +3276,11 @@
     "clearSearch": "Borrar búsqueda",
     "categoryFilters": "Filtrar temas",
     "noResultsHint": "No hay resultados para «{query}». Prueba otro término o borra los filtros.",
-    "sec14Title": "Lista de la compra y tareas del hogar",
-    "sec14Desc": "Organiza tareas, recordatorios y compras compartidas entre los miembros autorizados de la familia.",
-    "sec14H1": "La lista permite añadir, categorizar y marcar los artículos como completados.",
-    "sec14H2": "Las tareas admiten fechas límite, recurrencias y asignaciones cuando se configuran.",
-    "sec14H3": "Las notificaciones push dependen de los permisos del navegador/dispositivo y de la configuración VAPID del servidor.",
+    "sec14Title": "Tareas del hogar",
+    "sec14Desc": "Organiza tareas, fechas límite, recurrencias y responsables; la lista y el calendario son vistas distintas.",
+    "sec14H1": "El calendario permite cambiar entre las vistas de mes, semana y día.",
+    "sec14H2": "En móviles, elige un día de la semana para centrarte en sus tareas; en escritorio se muestra toda la semana.",
+    "sec14H3": "Completar una tarea recurrente crea su siguiente fecha; la rotación de responsables es manual.",
     "sec15Title": "Botiquín y despensa",
     "sec15Desc": "Controla medicamentos, caducidad, aperturas, PAO, cantidades y alimentos.",
     "sec15H1": "La búsqueda AIFA y la entrada AIC o GS1 DataMatrix pueden rellenar datos si se reconoce el código.",
@@ -3293,7 +3300,17 @@
     "sec18Desc": "Registra gastos domésticos, organiza categorías y consulta resúmenes y presupuestos disponibles.",
     "sec18H1": "Introduce transacciones con importe, fecha y categoría para mantener un historial coherente.",
     "sec18H2": "Usa los resúmenes para comparar gastos durante el periodo seleccionado.",
-    "sec18H3": "Los análisis dependen de los datos introducidos; no son asesoramiento financiero ni previsiones garantizadas."
+    "sec18H3": "Los análisis dependen de los datos introducidos; no son asesoramiento financiero ni previsiones garantizadas.",
+    "sec19Title": "Programación climática semanal",
+    "sec19Desc": "Crea perfiles semanales para un termostato con franjas horarias y temperaturas objetivo.",
+    "sec19H1": "Elige un perfil y un termostato; la entidad debe admitir una consigna programable.",
+    "sec19H2": "Añade franjas con hora inicial/final y temperatura objetivo; copia el lunes a los días laborables o el sábado al domingo.",
+    "sec19H3": "En móviles se selecciona un día cada vez; en escritorio se ve toda la semana. Guarda el perfil después de editarlo.",
+    "sec20Title": "Búsqueda global y añadido rápido",
+    "sec20Desc": "Encuentra un recurso o crea un elemento sin perder el contexto de la pantalla actual.",
+    "sec20H1": "Pulsa Buscar o Ctrl+K (⌘K en Mac) para encontrar dispositivos, recetas, medicamentos, tareas y manuales; escribe al menos dos caracteres.",
+    "sec20H2": "Usa Añadir en la barra superior o el menú móvil para crear una compra, tarea, medicamento o mantenimiento.",
+    "sec20H3": "Las notificaciones vinculadas a un recurso muestran Abrir sección; las acciones indican cuándo se están ejecutando y evitan pulsaciones duplicadas."
   },
   "intelligence": {
     "title": "Domus Intelligence",
@@ -3781,7 +3798,7 @@
     "familyReceivesInfo": "Se envía una notificación informativa a los familiares suscritos.",
     "onlyAssignedReceives": "Solo recibe la notificación el familiar asignado.",
     "therapyActionOnlyAssignee": "Solo la persona asignada puede usar los botones Tomado / No tomado.",
-    "therapyValidation": "Completa destinatario, dosis, horarios y periodo. La fecha final no puede ser anterior a la inicial.",
+    "therapyValidation": "Completa el destinatario, la descripción, la cantidad numérica, los horarios y el periodo. La cantidad debe ser positiva y la fecha final no puede ser anterior a la inicial.",
     "therapyDuplicateTime": "No se puede añadir dos veces la misma hora.",
     "therapySaveFailed": "No se pudo guardar el tratamiento.",
     "therapyStopConfirm": "¿Quieres finalizar este tratamiento?",
@@ -3797,7 +3814,15 @@
     "actionNotTaken": "Marcar como no tomado",
     "showAdvancedFields": "Mostrar datos avanzados",
     "hideAdvancedFields": "Ocultar datos avanzados",
-    "quickModeHint": "Introduce solo el nombre, la caducidad y la cantidad. El código AIC, lote, PAO y conservación están en los datos avanzados."
+    "quickModeHint": "Introduce solo el nombre, la caducidad y la cantidad. El código AIC, lote, PAO y conservación están en los datos avanzados.",
+    "editTherapy": "Editar plan",
+    "editTherapyTitle": "Editar terapia",
+    "therapyDoseQuantity": "Cantidad de la dosis",
+    "therapyDoseStockHint": "La unidad procede del envase seleccionado. Al marcar la toma como realizada, esta cantidad se descuenta del inventario en la misma transacción.",
+    "therapyLegacyDoseWarning": "Este plan no tiene una dosis numérica vinculada al inventario. Un administrador u operador debe editarlo antes de poder marcar una toma como realizada.",
+    "therapyMedicineUnavailable": "El envase vinculado a esta terapia no está disponible en la página actual. Recarga la lista e inténtalo de nuevo.",
+    "intakeInsufficientStock": "Existencias insuficientes: la toma no se ha registrado y el inventario no se ha modificado.",
+    "intakeDoseUnitMismatch": "La unidad de la dosis no coincide con la del envase. Edita el plan antes de confirmar la toma."
   },
   "pantry": {
     "title": "Despensa y recetario inteligente",
@@ -4048,6 +4073,9 @@
       "recipeCooking": {
         "mode": "Modo de cocina",
         "open": "Abrir y cocinar",
+        "startSteps": "Empezar los pasos",
+        "previousStep": "Anterior",
+        "nextStep": "Paso siguiente",
         "close": "Cerrar receta",
         "prepTime": "Preparación {minutes} min",
         "cookTime": "Cocción {minutes} min",
@@ -4262,7 +4290,8 @@
     "shoppingListFailed": "No se pudo leer o actualizar la lista de compra.",
     "selectAllSuggestedMeals": "Seleccionar todos",
     "clearMealSelection": "Quitar selección",
-    "weeklyPlanSelection": "Selección de comidas semanales"
+    "weeklyPlanSelection": "Selección de comidas semanales",
+    "mealSuggestionsDays": "Periodo de sugerencias (días)"
   },
   "predictiveClimate": {
     "view": {
@@ -4649,5 +4678,53 @@
     "tooLargeTitle": "Archivo demasiado grande",
     "tooLargeMessage": "El tamaño máximo es 12 MiB.",
     "categoryLabel": "Categoría"
+  },
+  "quickAdd": {
+    "open": "Añadir",
+    "title": "Añadido rápido",
+    "subtitle": "Crea un elemento sin salir de la pantalla actual.",
+    "chooseType": "Qué quieres añadir",
+    "types": {
+      "shopping": "Compra",
+      "chore": "Tarea",
+      "medicine": "Medicamento",
+      "maintenance": "Mantenimiento"
+    },
+    "shoppingName": "Producto",
+    "shoppingPlaceholder": "Ej. Leche",
+    "quantity": "Cantidad",
+    "quantityPlaceholder": "Ej. 1 paquete",
+    "choreTitle": "Título de la tarea",
+    "description": "Descripción",
+    "dueDate": "Fecha límite (opcional)",
+    "medicineHint": "Entrada rápida: comprueba siempre el envase y la caducidad. Los demás detalles se pueden editar en Medicamentos.",
+    "medicineName": "Nombre del medicamento",
+    "expiration": "Caducidad del envase",
+    "unit": "Unidad",
+    "maintenanceTitle": "Intervención",
+    "maintenanceHint": "El registro se crea como mantenimiento planificado. Más tarde podrás vincular el equipo, la tarea o la cita desde Mantenimiento del hogar.",
+    "validationRequired": "Introduce el nombre o título requerido.",
+    "medicineValidation": "Se necesita una fecha de caducidad y una cantidad positiva.",
+    "createdTitle": "Elemento creado",
+    "createdMessage": "Añadido: {type}.",
+    "saveFailed": "No se pudo guardar. Comprueba los datos y tus permisos e inténtalo de nuevo.",
+    "saving": "Guardando…",
+    "create": "Crear"
+  },
+  "globalSearch": {
+    "open": "Buscar",
+    "title": "Búsqueda global",
+    "placeholder": "Buscar dispositivos, recetas, medicamentos, tareas o manuales…",
+    "minimumChars": "Escribe al menos 2 caracteres.",
+    "searching": "Buscando…",
+    "noResults": "No hay resultados. Prueba otro término.",
+    "unavailable": "La búsqueda no está disponible temporalmente. Vuelve a intentarlo.",
+    "groups": {
+      "device": "Dispositivos",
+      "recipe": "Recetas",
+      "medicine": "Medicamentos",
+      "chore": "Tareas",
+      "manual": "Manuales"
+    }
   }
 }

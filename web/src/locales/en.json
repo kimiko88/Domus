@@ -134,7 +134,9 @@
       "smart": "Smart notification",
       "archive": "Archive",
       "archiveNotification": "Archive notification: {title}",
-      "eventPreview": "Event preview"
+      "eventPreview": "Event preview",
+      "openResource": "Open section",
+      "processing": "Working…"
     },
     "notifications": {
       "actionExecutedTitle": "Action completed",
@@ -2225,7 +2227,12 @@
       "updateFailed": "Unable to update the chore.",
       "editHouseholdChore": "Edit household chore",
       "saveChanges": "Save changes",
-      "editTaskTitle": "Edit {title}"
+      "editTaskTitle": "Edit {title}",
+      "quickFilters": {
+        "today": "Today",
+        "overdue": "Overdue",
+        "upcoming": "Upcoming (7 days)"
+      }
     },
     "newChore": "New chore",
     "priorities": {
@@ -3158,7 +3165,7 @@
     "step7Desc": "Connect supported cameras, verify WebRTC/RTSP streaming and configure motion zones. AI recognition of people, faces or license plates is not available in production until a runtime with real models is installed and validated.",
     "step8Title": "Household management 🏡",
     "step8Tagline": "Shopping, chores, medicines and pantry",
-    "step8Desc": "Share the shopping list, assign recurring chores and track due dates. In Medicines, keep package expiry, opening date and PAO separate; use Pantry to track food quantities and dates.",
+    "step8Desc": "Share the shopping list, assign recurring chores and track due dates. When shopping, use Shopping mode to check off items and track progress; you can print the complete list and manage several entries at once. On phones, the Chores weekly view shows one day at a time. In Medicines, keep package expiry, opening date and PAO separate; use Pantry to track food quantities and dates.",
     "step9Title": "Climate history 🌡️",
     "step9Tagline": "Review measurements collected by your hub",
     "step9Desc": "Enable collection and select compatible sensors and thermostats. Compare temperature, humidity and setpoint over 24 hours, 7 days, 30 days or a custom range; analysis depends on available data and enabled options.",
@@ -3237,11 +3244,11 @@
     "sec9H1": "Passive mDNS, SSDP, and broadcast listeners discover Wi-Fi devices automatically.",
     "sec9H2": "1-click pairing with zero vendor cloud credentials required.",
     "sec9H3": "Native support for Zigbee coordinator dongles and Philips Hue bridges.",
-    "sec10Title": "Shared Family Shopping List & Chores",
-    "sec10Desc": "Real-time collaborative checklist across family members categorized by grocery aisle with chore reminders.",
-    "sec10H1": "Live WebSocket synchronization across all family phones and tablets.",
-    "sec10H2": "Automatic supermarket aisle categorization (Produce, Dairy, Bakery).",
-    "sec10H3": "Voice quick-add: 'Add coffee to the shopping list'.",
+    "sec10Title": "Shared family shopping list",
+    "sec10Desc": "Share purchases with household members and use in-store mode to focus on items still to buy and track progress.",
+    "sec10H1": "Mark products as purchased; completed items stay separate and can be restored.",
+    "sec10H2": "Select several items to delete them, assign or clear a supermarket, and reorder the list.",
+    "sec10H3": "Print always includes every item, regardless of the filters on screen.",
     "sec11Title": "Dual-Hub High Availability Failover",
     "sec11Desc": "A dual-hub setup can support service continuity, but requires two nodes, replication and networking to be configured and verified.",
     "sec11H1": "Configure the addresses, roles and network on both nodes; two Raspberry Pis alone do not enable failover.",
@@ -3269,11 +3276,11 @@
     "clearSearch": "Clear search",
     "categoryFilters": "Filter topics",
     "noResultsHint": "No results for “{query}”. Try another term or clear the filters.",
-    "sec14Title": "Shared shopping list and household chores",
-    "sec14Desc": "Organize tasks, reminders and shared purchases among authorized family members.",
-    "sec14H1": "The shopping list lets you add, categorize and complete items.",
-    "sec14H2": "Chores support due dates, recurrence and assignment when configured.",
-    "sec14H3": "Push notifications depend on browser/device permissions and the server's VAPID configuration.",
+    "sec14Title": "Household chores",
+    "sec14Desc": "Organize tasks, due dates, recurrence and assignees; list and calendar are separate views.",
+    "sec14H1": "The calendar switches between month, week and day views.",
+    "sec14H2": "On phones, choose one weekday to focus on that day's chores; desktop keeps the full week visible.",
+    "sec14H3": "Completing a recurring chore creates its next due date; assignment rotation is manual.",
     "sec15Title": "Medicine cabinet and pantry",
     "sec15Desc": "Track medicines, expiry dates, package opening, PAO, quantities and food supplies.",
     "sec15H1": "AIFA search and AIC or GS1 DataMatrix entry can prefill details when a code is recognized.",
@@ -3293,7 +3300,17 @@
     "sec18Desc": "Record household expenses, organize categories and review available summaries and budgets.",
     "sec18H1": "Enter transactions with amount, date and category to keep the history consistent.",
     "sec18H2": "Use summaries to compare spending across the selected period.",
-    "sec18H3": "Insights depend on entered data; they are not financial advice or guaranteed forecasts."
+    "sec18H3": "Insights depend on entered data; they are not financial advice or guaranteed forecasts.",
+    "sec19Title": "Weekly climate scheduling",
+    "sec19Desc": "Create weekly thermostat profiles with time slots and target temperatures.",
+    "sec19H1": "Choose a profile and thermostat; the entity must support a programmable setpoint.",
+    "sec19H2": "Add time slots with start/end times and target temperature; copy Monday to working days or Saturday to Sunday.",
+    "sec19H3": "On phones, select one day at a time; desktop shows the full week. Save the profile after editing.",
+    "sec20Title": "Global search and quick add",
+    "sec20Desc": "Find a resource or create a new item without losing the context of the current screen.",
+    "sec20H1": "Press Search or Ctrl+K (⌘K on Mac) to find devices, recipes, medicines, chores and manuals; enter at least two characters.",
+    "sec20H2": "Use Add in the top bar or mobile menu to create a shopping item, chore, medicine or maintenance record.",
+    "sec20H3": "Notifications linked to a resource show Open section; actions show when they are running and ignore duplicate presses."
   },
   "intelligence": {
     "title": "Domus Intelligence",
@@ -3781,7 +3798,7 @@
     "familyReceivesInfo": "An informational notification is sent to subscribed family members.",
     "onlyAssignedReceives": "Only the assigned family member receives a notification.",
     "therapyActionOnlyAssignee": "Only the assigned member can use the Taken / Not taken buttons.",
-    "therapyValidation": "Complete the assignee, dose, times and treatment period. The end date cannot be before the start date.",
+    "therapyValidation": "Complete the assignee, description, numeric quantity, times and date range. Quantity must be positive and the end date cannot precede the start date.",
     "therapyDuplicateTime": "The same time cannot be added twice.",
     "therapySaveFailed": "Unable to save the therapy.",
     "therapyStopConfirm": "Do you want to end this therapy?",
@@ -3797,7 +3814,15 @@
     "actionNotTaken": "Mark as not taken",
     "showAdvancedFields": "Show advanced details",
     "hideAdvancedFields": "Hide advanced details",
-    "quickModeHint": "Enter only the name, expiry date and quantity. AIC, lot, PAO and storage details are available under advanced details."
+    "quickModeHint": "Enter only the name, expiry date and quantity. AIC, lot, PAO and storage details are available under advanced details.",
+    "editTherapy": "Edit plan",
+    "editTherapyTitle": "Edit medication plan",
+    "therapyDoseQuantity": "Dose quantity",
+    "therapyDoseStockHint": "The unit is taken from the selected package. When marked as taken, this quantity is deducted from stock in the same database transaction.",
+    "therapyLegacyDoseWarning": "This plan has no numeric dose linked to inventory. An administrator or operator must edit it before a dose can be marked as taken.",
+    "therapyMedicineUnavailable": "The package linked to this plan is not available on the current page. Reload the list and try again.",
+    "intakeInsufficientStock": "Insufficient stock: the dose was not recorded and inventory was not changed.",
+    "intakeDoseUnitMismatch": "The dose unit does not match the package unit. Edit the plan before confirming this intake."
   },
   "pantry": {
     "title": "Smart Pantry & Recipe Book",
@@ -4048,6 +4073,9 @@
       "recipeCooking": {
         "mode": "Cooking mode",
         "open": "Open and cook",
+        "startSteps": "Start cooking steps",
+        "previousStep": "Back",
+        "nextStep": "Next step",
         "close": "Close recipe",
         "prepTime": "Prep {minutes} min",
         "cookTime": "Cook {minutes} min",
@@ -4262,7 +4290,8 @@
     "shoppingListFailed": "Could not read or update the shopping list.",
     "selectAllSuggestedMeals": "Select all",
     "clearMealSelection": "Clear selection",
-    "weeklyPlanSelection": "Weekly meal selection"
+    "weeklyPlanSelection": "Weekly meal selection",
+    "mealSuggestionsDays": "Suggestion horizon (days)"
   },
   "predictiveClimate": {
     "view": {
@@ -4649,5 +4678,53 @@
     "tooLargeTitle": "File too large",
     "tooLargeMessage": "The maximum file size is 12 MiB.",
     "categoryLabel": "Category"
+  },
+  "quickAdd": {
+    "open": "Add",
+    "title": "Quick add",
+    "subtitle": "Create an item without leaving the current screen.",
+    "chooseType": "Choose what to add",
+    "types": {
+      "shopping": "Shopping",
+      "chore": "Chore",
+      "medicine": "Medicine",
+      "maintenance": "Maintenance"
+    },
+    "shoppingName": "Product",
+    "shoppingPlaceholder": "e.g. Milk",
+    "quantity": "Quantity",
+    "quantityPlaceholder": "e.g. 1 pack",
+    "choreTitle": "Chore title",
+    "description": "Description",
+    "dueDate": "Due date (optional)",
+    "medicineHint": "Quick entry: always check the package and expiry date. Other details can be edited in Medicines.",
+    "medicineName": "Medicine name",
+    "expiration": "Package expiry",
+    "unit": "Unit",
+    "maintenanceTitle": "Maintenance task",
+    "maintenanceHint": "The record is created as planned maintenance. Link the asset, chore or appointment later from Home care.",
+    "validationRequired": "Enter the required name or title.",
+    "medicineValidation": "A package expiry date and a positive quantity are required.",
+    "createdTitle": "Item created",
+    "createdMessage": "Added: {type}.",
+    "saveFailed": "Could not save this item. Check the details and your permissions, then try again.",
+    "saving": "Saving…",
+    "create": "Create"
+  },
+  "globalSearch": {
+    "open": "Search",
+    "title": "Global search",
+    "placeholder": "Search devices, recipes, medicines, chores or manuals…",
+    "minimumChars": "Type at least 2 characters to search.",
+    "searching": "Searching…",
+    "noResults": "No results. Try a different term.",
+    "unavailable": "Search is temporarily unavailable. Please try again.",
+    "groups": {
+      "device": "Devices",
+      "recipe": "Recipes",
+      "medicine": "Medicines",
+      "chore": "Chores",
+      "manual": "Manuals"
+    }
   }
 }

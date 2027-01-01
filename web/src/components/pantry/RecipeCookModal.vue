@@ -16,6 +16,8 @@ useModalScrollLock(() => props.isOpen)
 
 const portions = ref(2)
 const completedSteps = ref<number[]>([])
+const kitchenPhase = ref<'prep' | 'steps'>('prep')
+const activeStepIndex = ref(0)
 const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
 const activeTimers = ref<number[]>([])
@@ -66,6 +68,7 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
 }
 
 const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
+const activeStep = computed(() => steps.value[activeStepIndex.value] ?? null)
 const completedCount = computed(() => completedSteps.value.length)
 const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
 const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
@@ -190,6 +193,8 @@ function initializeCooking() {
   const requestedPortions = Number(props.initialPortions ?? props.recipe?.portions_base ?? 2)
   portions.value = Math.min(100, Math.max(1, Number.isFinite(requestedPortions) ? requestedPortions : 2))
   completedSteps.value = []
+  kitchenPhase.value = 'prep'
+  activeStepIndex.value = 0
   finishedTimers.value = []
   substitutionSelections.value = {}
   leftoverPortions.value = 0
@@ -216,6 +221,21 @@ function toggleStep(step: number, checked: boolean) {
 }
 function handleStepChange(step: number, event: Event) { toggleStep(step, (event.target as HTMLInputElement).checked) }
 function resetSteps() { completedSteps.value = [] }
+function startKitchenSteps() {
+  activeStepIndex.value = 0
+  kitchenPhase.value = 'steps'
+}
+function previousKitchenStep() {
+  if (activeStepIndex.value <= 0) {
+    kitchenPhase.value = 'prep'
+    return
+  }
+  activeStepIndex.value -= 1
+}
+function nextKitchenStep() {
+  if (activeStepIndex.value < steps.value.length - 1) activeStepIndex.value += 1
+}
+
 
 function toggleTimer(step: CookingStep) {
   const existing = runningTimers.get(step.step)
@@ -323,6 +343,7 @@ onBeforeUnmount(clearTimers)
             <div class="recipe-cook-progress-track"><span :style="{ width: progress + '%' }"></span></div>
           </div>
 
+          <div v-if="kitchenPhase === 'prep'" class="recipe-cook-prep">
           <section class="recipe-cook-section recipe-cook-portions">
             <label for="recipe-cook-portions">{{ t('pantry.view.recipeCooking.adjustPortions') }}</label>
             <input id="recipe-cook-portions" v-model.number="portions" type="number" min="1" max="100" inputmode="numeric" />
@@ -414,37 +435,45 @@ onBeforeUnmount(clearTimers)
             <p class="recipe-cook-muted">{{ t('pantry.view.recipeCooking.costDisclaimer') }}</p>
           </section>
 
-          <section class="recipe-cook-section">
-            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
-            <p v-if="steps.length === 0" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
-            <article v-for="step in steps" :key="step.step" :class="['recipe-cook-step', { completed: completedSteps.includes(step.step) }]">
+          </div>
+          <section v-else class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
+            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
+            <p v-if="!activeStep" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
+            <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]">
               <label class="recipe-cook-step-main">
-                <input type="checkbox" :checked="completedSteps.includes(step.step)" @change="handleStepChange(step.step, $event)" />
-                <span class="recipe-cook-step-number">{{ step.step }}</span>
-                <span class="recipe-cook-step-content"><span class="recipe-cook-step-text">{{ step.text }}</span><small v-if="step.prep_ahead" class="prep-ahead-badge">{{ t('pantry.view.recipeCooking.prepAheadStep') }}</small></span>
-                <CheckCircle2 v-if="completedSteps.includes(step.step)" :size="19" class="recipe-cook-step-done" />
+                <input type="checkbox" :checked="completedSteps.includes(activeStep.step)" @change="handleStepChange(activeStep.step, $event)" />
+                <span class="recipe-cook-step-number">{{ activeStep.step }}</span>
+                <span class="recipe-cook-step-content"><span class="recipe-cook-step-text">{{ activeStep.text }}</span><small v-if="activeStep.prep_ahead" class="prep-ahead-badge">{{ t('pantry.view.recipeCooking.prepAheadStep') }}</small></span>
+                <CheckCircle2 v-if="completedSteps.includes(activeStep.step)" :size="19" class="recipe-cook-step-done" />
               </label>
-              <img v-if="step.image_url" :src="step.image_url" :alt="t('pantry.view.recipeCooking.stepPhoto', { number: step.step })" class="recipe-cook-step-image" loading="lazy" />
-              <div v-if="step.time_minutes > 0" class="recipe-step-timer">
-                <span><Clock :size="13" /> {{ t('pantry.view.recipeCooking.stepTime', { minutes: step.time_minutes }) }}</span>
-                <strong :class="{ 'timer-finished': finishedTimers.includes(step.step) }">{{ finishedTimers.includes(step.step) ? t('pantry.view.recipeCooking.timerDone') : formatTimer(step) }}</strong>
-                <button type="button" @click="toggleTimer(step)">
-                  <Pause v-if="activeTimers.includes(step.step)" :size="14" /><Play v-else :size="14" />
-                  {{ activeTimers.includes(step.step) ? t('pantry.view.recipeCooking.pauseTimer') : t('pantry.view.recipeCooking.startTimer') }}
+              <img v-if="activeStep.image_url" :src="activeStep.image_url" :alt="t('pantry.view.recipeCooking.stepPhoto', { number: activeStep.step })" class="recipe-cook-step-image" />
+              <div v-if="activeStep.time_minutes > 0" class="recipe-step-timer">
+                <span><Clock :size="13" /> {{ t('pantry.view.recipeCooking.stepTime', { minutes: activeStep.time_minutes }) }}</span>
+                <strong :class="{ 'timer-finished': finishedTimers.includes(activeStep.step) }">{{ finishedTimers.includes(activeStep.step) ? t('pantry.view.recipeCooking.timerDone') : formatTimer(activeStep) }}</strong>
+                <button type="button" @click="toggleTimer(activeStep)">
+                  <Pause v-if="activeTimers.includes(activeStep.step)" :size="14" /><Play v-else :size="14" />
+                  {{ activeTimers.includes(activeStep.step) ? t('pantry.view.recipeCooking.pauseTimer') : t('pantry.view.recipeCooking.startTimer') }}
                 </button>
-                <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(step)"><RotateCcw :size="14" /></button>
+                <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(activeStep)"><RotateCcw :size="14" /></button>
               </div>
             </article>
             <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
           </section>
-
-          <section v-if="recipe.personal_notes" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
-          <section v-if="recipe.family_rating" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.familyRating') }}</h3><p class="recipe-cook-rating">★ {{ recipe.family_rating.toFixed(1) }}/5</p></section>
+          <section v-if="kitchenPhase === 'prep' && recipe.personal_notes" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
+          <section v-if="kitchenPhase === 'prep' && recipe.family_rating" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.familyRating') }}</h3><p class="recipe-cook-rating">★ {{ recipe.family_rating.toFixed(1) }}/5</p></section>
         </div>
 
         <footer class="recipe-cook-footer">
           <span v-if="totalStepMinutes > 0"><Timer :size="14" /> {{ t('pantry.view.recipeCooking.stepTimeTotal', { minutes: totalStepMinutes }) }}</span>
-          <button type="button" class="recipe-cook-close-action" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
+          <div v-if="kitchenPhase === 'prep'" class="recipe-cook-navigation">
+            <button type="button" class="recipe-cook-close-action recipe-cook-secondary" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
+            <button type="button" class="recipe-cook-close-action" @click="startKitchenSteps">{{ t('pantry.view.recipeCooking.startSteps') }}</button>
+          </div>
+          <div v-else class="recipe-cook-navigation">
+            <button type="button" class="recipe-cook-close-action recipe-cook-secondary" @click="previousKitchenStep">{{ t('pantry.view.recipeCooking.previousStep') }}</button>
+            <button v-if="activeStepIndex < steps.length - 1" type="button" class="recipe-cook-close-action" @click="nextKitchenStep">{{ t('pantry.view.recipeCooking.nextStep') }}</button>
+            <button v-else type="button" class="recipe-cook-close-action" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
+          </div>
         </footer>
       </section>
     </div>
@@ -522,7 +551,7 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-finished{margin:0;color:var(--success,#10b981);font-weight:650;font-size:.9rem}
 .recipe-cook-rating{margin:0;color:var(--warning,#fbbf24);font-weight:750}
 .recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
-.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}
+.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-prep{display:flex;flex-direction:column;gap:16px;min-height:0}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
 .recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
 </style>

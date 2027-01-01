@@ -18,8 +18,9 @@ func TestNotificationManager_ActionableAndCritical(t *testing.T) {
 	notif := &notification.ActionableNotification{
 		Title:    "Rilevato Fumo in Cucina",
 		Message:  "Sensore fumo ha rilevato particolato. Disattivare carichi?",
-		Critical: true,
-		Volume:   1.0,
+		Critical:      true,
+		Volume:        1.0,
+		ResourceRoute: "/cameras",
 		Actions: []notification.NotificationAction{
 			{ID: "disable_loads", Title: "Distacca Carichi"},
 			{ID: "dismiss", Title: "Falso Allarme", Destructive: true},
@@ -38,6 +39,9 @@ func TestNotificationManager_ActionableAndCritical(t *testing.T) {
 
 	// Verify FCM priority
 	assert.Equal(t, "high", payload.FCMPayload["priority"])
+	assert.Equal(t, "/cameras", payload.APNsPayload["resource_route"])
+	fcmData := payload.FCMPayload["data"].(map[string]any)
+	assert.Equal(t, "/cameras", fcmData["resource_route"])
 
 	// Action response
 	result, err := mgr.HandleAction(ctx, notif.ID, "disable_loads", "admin")

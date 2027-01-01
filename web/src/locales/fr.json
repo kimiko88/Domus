@@ -134,7 +134,9 @@
       "smart": "Notification intelligente",
       "archive": "Archiver",
       "archiveNotification": "Archiver la notification : {title}",
-      "eventPreview": "Aperçu de l’événement"
+      "eventPreview": "Aperçu de l’événement",
+      "openResource": "Ouvrir la section",
+      "processing": "En cours…"
     },
     "notifications": {
       "actionExecutedTitle": "Action effectuée",
@@ -2226,7 +2228,12 @@
       "updateFailed": "Impossible de mettre à jour la tâche.",
       "editHouseholdChore": "Modifier la tâche ménagère",
       "saveChanges": "Enregistrer les modifications",
-      "editTaskTitle": "Modifier {title}"
+      "editTaskTitle": "Modifier {title}",
+      "quickFilters": {
+        "today": "Aujourd’hui",
+        "overdue": "En retard",
+        "upcoming": "À venir (7 jours)"
+      }
     },
     "priorities": {
       "low": "Faible",
@@ -3158,7 +3165,7 @@
     "step7Desc": "Connectez les caméras prises en charge, vérifiez le streaming WebRTC/RTSP et configurez les zones de mouvement. La reconnaissance IA des personnes, visages ou plaques n'est pas disponible en production sans runtime et modèles réels installés et validés.",
     "step8Title": "Gestion du foyer 🏡",
     "step8Tagline": "Courses, tâches, médicaments et garde-manger",
-    "step8Desc": "Partagez la liste de courses, attribuez des tâches récurrentes et suivez les échéances. Dans Médicaments, distinguez la date d'expiration, la date d'ouverture et la PAO ; le Garde-manger suit les quantités et dates des produits.",
+    "step8Desc": "Partagez la liste de courses, attribuez des tâches récurrentes et suivez les échéances. En magasin, utilisez le mode courses pour cocher les articles et suivre la progression ; vous pouvez imprimer la liste complète et gérer plusieurs articles à la fois. Sur téléphone, la vue hebdomadaire des tâches affiche un jour à la fois. Dans Médicaments, distinguez la date d'expiration, la date d'ouverture et la PAO ; le Garde-manger suit les quantités et dates des produits.",
     "step9Title": "Historique climatique 🌡️",
     "step9Tagline": "Consultez les mesures collectées par votre hub",
     "step9Desc": "Activez la collecte et sélectionnez les capteurs et thermostats compatibles. Comparez température, humidité et consigne sur 24 h, 7 jours, 30 jours ou une période personnalisée ; les analyses dépendent des données et options activées.",
@@ -3237,11 +3244,11 @@
     "sec9H1": "Écoute mDNS et SSDP pour détecter immédiatement les nouveaux équipements.",
     "sec9H2": "Appairage immédiat en 1 clic sans compte cloud constructeur.",
     "sec9H3": "Compatibilité directe avec les coordinateurs Zigbee et ponts Hue.",
-    "sec10Title": "Liste de Courses Familiale & Tâches",
-    "sec10Desc": "Liste collaborative en temps réel partagée avec tri par rayons et rappels de corvées.",
-    "sec10H1": "Synchronisation instantanée par WebSocket sur tous les smartphones.",
-    "sec10H2": "Classement automatique par rayons (Fruits & Légumes, Frais, Épicerie).",
-    "sec10H3": "Ajout rapide vocal : 'Ajoute du café à la liste de courses'.",
+    "sec10Title": "Liste de courses partagée",
+    "sec10Desc": "Partagez les achats avec le foyer et utilisez le mode magasin pour vous concentrer sur les articles restant à acheter et suivre la progression.",
+    "sec10H1": "Cochez chaque produit acheté ; les articles terminés restent séparés et peuvent être rétablis.",
+    "sec10H2": "Sélectionnez plusieurs articles pour les supprimer, attribuer ou retirer un magasin et réorganiser la liste.",
+    "sec10H3": "L'impression inclut toujours tous les articles, quels que soient les filtres affichés.",
     "sec11Title": "Haute Disponibilité Failover Dual-Hub",
     "sec11Desc": "Une configuration à deux hubs peut assurer la continuité, mais nécessite deux nœuds, la réplication et le réseau configurés et vérifiés.",
     "sec11H1": "Configurez les adresses, rôles et le réseau des deux nœuds ; deux Raspberry Pi ne suffisent pas à activer le failover.",
@@ -3269,11 +3276,11 @@
     "clearSearch": "Effacer la recherche",
     "categoryFilters": "Filtrer les sujets",
     "noResultsHint": "Aucun résultat pour « {query} ». Essayez un autre terme ou effacez les filtres.",
-    "sec14Title": "Liste de courses et tâches ménagères",
-    "sec14Desc": "Organisez les tâches, rappels et achats partagés entre les membres autorisés du foyer.",
-    "sec14H1": "La liste permet d'ajouter, catégoriser et cocher les articles.",
-    "sec14H2": "Les tâches prennent en charge échéances, récurrences et affectations lorsqu'elles sont configurées.",
-    "sec14H3": "Les notifications push dépendent des autorisations du navigateur/appareil et de la configuration VAPID du serveur.",
+    "sec14Title": "Tâches ménagères",
+    "sec14Desc": "Organisez les tâches, échéances, récurrences et responsables ; liste et calendrier sont deux vues distinctes.",
+    "sec14H1": "Le calendrier permet de passer des vues mois et semaine à la vue jour.",
+    "sec14H2": "Sur téléphone, choisissez un jour de la semaine pour afficher ses tâches ; sur ordinateur, toute la semaine reste visible.",
+    "sec14H3": "Terminer une tâche récurrente crée sa prochaine échéance ; la rotation du responsable est manuelle.",
     "sec15Title": "Armoire à médicaments et garde-manger",
     "sec15Desc": "Suivez les médicaments, dates de péremption, ouvertures, PAO, quantités et denrées.",
     "sec15H1": "La recherche AIFA et la saisie AIC ou GS1 DataMatrix peuvent préremplir les champs si le code est reconnu.",
@@ -3293,7 +3300,17 @@
     "sec18Desc": "Enregistrez les dépenses du foyer, organisez les catégories et consultez les synthèses et budgets disponibles.",
     "sec18H1": "Saisissez les transactions avec montant, date et catégorie pour garder un historique cohérent.",
     "sec18H2": "Utilisez les synthèses pour comparer les dépenses sur la période choisie.",
-    "sec18H3": "Les analyses dépendent des données saisies ; elles ne constituent ni conseil financier ni prévision garantie."
+    "sec18H3": "Les analyses dépendent des données saisies ; elles ne constituent ni conseil financier ni prévision garantie.",
+    "sec19Title": "Programmation climatique hebdomadaire",
+    "sec19Desc": "Créez des profils hebdomadaires pour un thermostat, avec plages horaires et températures de consigne.",
+    "sec19H1": "Choisissez un profil et un thermostat ; l'entité doit prendre en charge une consigne programmable.",
+    "sec19H2": "Ajoutez des plages avec heures de début/fin et température cible ; copiez le lundi aux jours ouvrés ou le samedi au dimanche.",
+    "sec19H3": "Sur téléphone, sélectionnez un jour à la fois ; sur ordinateur, toute la semaine reste visible. Enregistrez après modification.",
+    "sec20Title": "Recherche globale et ajout rapide",
+    "sec20Desc": "Trouvez une ressource ou créez un élément sans perdre le contexte de l’écran actuel.",
+    "sec20H1": "Appuyez sur Rechercher ou Ctrl+K (⌘K sur Mac) pour trouver appareils, recettes, médicaments, tâches et manuels ; saisissez au moins deux caractères.",
+    "sec20H2": "Utilisez Ajouter dans la barre supérieure ou le menu mobile pour créer un achat, une tâche, un médicament ou une maintenance.",
+    "sec20H3": "Les notifications liées à une ressource proposent Ouvrir la section ; les actions indiquent leur exécution et ignorent les appuis répétés."
   },
   "intelligence": {
     "title": "Domus Intelligence",
@@ -3781,7 +3798,7 @@
     "familyReceivesInfo": "Une notification informative est envoyée aux membres abonnés de la famille.",
     "onlyAssignedReceives": "Seul le membre désigné reçoit une notification.",
     "therapyActionOnlyAssignee": "Seul le destinataire peut utiliser les boutons Pris / Non pris.",
-    "therapyValidation": "Renseignez le destinataire, la dose, les horaires et la période. La fin ne peut pas précéder le début.",
+    "therapyValidation": "Renseignez le destinataire, la description, la quantité numérique, les horaires et la période. La quantité doit être positive et la date de fin ne peut précéder la date de début.",
     "therapyDuplicateTime": "Un même horaire ne peut pas être ajouté deux fois.",
     "therapySaveFailed": "Impossible d’enregistrer le traitement.",
     "therapyStopConfirm": "Voulez-vous terminer ce traitement ?",
@@ -3797,7 +3814,15 @@
     "actionNotTaken": "Marquer comme non pris",
     "showAdvancedFields": "Afficher les détails avancés",
     "hideAdvancedFields": "Masquer les détails avancés",
-    "quickModeHint": "Saisissez uniquement le nom, la date d’expiration et la quantité. Le code AIC, le lot, la PAO et la conservation sont disponibles dans les détails avancés."
+    "quickModeHint": "Saisissez uniquement le nom, la date d’expiration et la quantité. Le code AIC, le lot, la PAO et la conservation sont disponibles dans les détails avancés.",
+    "editTherapy": "Modifier le plan",
+    "editTherapyTitle": "Modifier le traitement",
+    "therapyDoseQuantity": "Quantité à prendre",
+    "therapyDoseStockHint": "L’unité provient de la boîte sélectionnée. Lorsque la prise est confirmée, cette quantité est déduite du stock dans la même transaction.",
+    "therapyLegacyDoseWarning": "Ce plan ne comporte pas de dose numérique liée au stock. Un administrateur ou un opérateur doit le modifier avant de pouvoir confirmer une prise.",
+    "therapyMedicineUnavailable": "La boîte liée à ce traitement n’est pas disponible dans la page actuelle. Rechargez la liste puis réessayez.",
+    "intakeInsufficientStock": "Stock insuffisant : la prise n’a pas été enregistrée et le stock n’a pas été modifié.",
+    "intakeDoseUnitMismatch": "L’unité de la dose ne correspond pas à celle de la boîte. Modifiez le plan avant de confirmer la prise."
   },
   "pantry": {
     "title": "Garde-manger et livre de recettes intelligent",
@@ -4048,6 +4073,9 @@
       "recipeCooking": {
         "mode": "Mode cuisine",
         "open": "Ouvrir et cuisiner",
+        "startSteps": "Commencer les étapes",
+        "previousStep": "Précédent",
+        "nextStep": "Étape suivante",
         "close": "Fermer la recette",
         "prepTime": "Préparation {minutes} min",
         "cookTime": "Cuisson {minutes} min",
@@ -4262,7 +4290,8 @@
     "shoppingListFailed": "Impossible de lire ou de mettre à jour la liste de courses.",
     "selectAllSuggestedMeals": "Tout sélectionner",
     "clearMealSelection": "Effacer la sélection",
-    "weeklyPlanSelection": "Sélection des repas de la semaine"
+    "weeklyPlanSelection": "Sélection des repas de la semaine",
+    "mealSuggestionsDays": "Période des suggestions (jours)"
   },
   "predictiveClimate": {
     "view": {
@@ -4649,5 +4678,53 @@
     "tooLargeTitle": "Fichier trop volumineux",
     "tooLargeMessage": "La taille maximale est de 12 Mio.",
     "categoryLabel": "Catégorie"
+  },
+  "quickAdd": {
+    "open": "Ajouter",
+    "title": "Ajout rapide",
+    "subtitle": "Créez un élément sans quitter l’écran actuel.",
+    "chooseType": "Que souhaitez-vous ajouter ?",
+    "types": {
+      "shopping": "Courses",
+      "chore": "Tâche",
+      "medicine": "Médicament",
+      "maintenance": "Maintenance"
+    },
+    "shoppingName": "Produit",
+    "shoppingPlaceholder": "Ex. Lait",
+    "quantity": "Quantité",
+    "quantityPlaceholder": "Ex. 1 paquet",
+    "choreTitle": "Titre de la tâche",
+    "description": "Description",
+    "dueDate": "Échéance (facultative)",
+    "medicineHint": "Saisie rapide : vérifiez toujours l’emballage et la date d’expiration. Les autres détails peuvent être modifiés dans Médicaments.",
+    "medicineName": "Nom du médicament",
+    "expiration": "Expiration de l’emballage",
+    "unit": "Unité",
+    "maintenanceTitle": "Intervention",
+    "maintenanceHint": "L’enregistrement est créé comme maintenance planifiée. Vous pourrez ensuite associer l’équipement, la tâche ou le rendez-vous dans Maintenance du foyer.",
+    "validationRequired": "Saisissez le nom ou le titre requis.",
+    "medicineValidation": "Une date d’expiration et une quantité positive sont nécessaires.",
+    "createdTitle": "Élément créé",
+    "createdMessage": "Ajouté : {type}.",
+    "saveFailed": "Impossible d’enregistrer. Vérifiez les informations et vos autorisations, puis réessayez.",
+    "saving": "Enregistrement…",
+    "create": "Créer"
+  },
+  "globalSearch": {
+    "open": "Rechercher",
+    "title": "Recherche globale",
+    "placeholder": "Rechercher des appareils, recettes, médicaments, tâches ou manuels…",
+    "minimumChars": "Saisissez au moins 2 caractères.",
+    "searching": "Recherche…",
+    "noResults": "Aucun résultat. Essayez un autre terme.",
+    "unavailable": "La recherche est temporairement indisponible. Réessayez.",
+    "groups": {
+      "device": "Appareils",
+      "recipe": "Recettes",
+      "medicine": "Médicaments",
+      "chore": "Tâches",
+      "manual": "Manuels"
+    }
   }
 }

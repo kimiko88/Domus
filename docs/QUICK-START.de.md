@@ -21,11 +21,11 @@ Die Paginierung begrenzt die gleichzeitig übertragenen und angezeigten Datensä
 5. Beim Öffnen lädt der Planer nicht das gesamte Rezeptarchiv: Geben Sie mindestens zwei Zeichen ein und wählen Sie aus höchstens zehn Treffern.
 6. Prüfen Sie fehlende Zutaten und den Einkaufsvorschlag. Bestätigen Sie nur gewünschte Mahlzeiten mit **Zum Kalender hinzufügen**.
 
-Die Suche wartet etwa 250 ms nach der letzten Eingabe. Vorschläge legen keine Pläne an und verbrauchen keinen Vorrat automatisch. Bestände werden erst reduziert, wenn Sie den Verzehr einer Mahlzeit erfassen. Auf schmalen Bildschirmen wird das Rezept-Raster einspaltig und die Kartenaktionen werden untereinander angeordnet.
+Die Suche wartet etwa 250 ms nach der letzten Eingabe. Vorschläge legen keine Pläne an und verbrauchen keinen Vorrat automatisch. Bestände werden erst reduziert, wenn Sie den Verzehr einer Mahlzeit erfassen. Die Mahlzeitdetails skalieren Zutatenmengen anhand der geplanten Personenzahl; vor dem Abzug zeigt eine Bestätigung die Zutaten und Mengen an. Auf schmalen Bildschirmen wird das Rezept-Raster einspaltig und die Kartenaktionen werden untereinander angeordnet.
 
 ## 4. Medikamente und Therapien
 
-Erfassen Sie Name, Ablaufdatum, Charge und Lagerung und gleichen Sie die Angaben mit der Packung ab. Eine Therapie kann einem Familienmitglied zugewiesen werden; dieses dokumentiert **Eingenommen** oder **Nicht eingenommen**. Das Ergebnis, der Zeitpunkt und der antwortende Benutzer werden gespeichert, aber **der Lagerbestand wird nicht automatisch reduziert**. Der Verbrauch einer Packung ist eine separate Aktion. Domus dient der organisatorischen Erinnerung und ersetzt keine Verordnung oder medizinische Anweisung.
+Erfassen Sie Name, Ablaufdatum, Charge und Lagerung und gleichen Sie die Angaben mit der Packung ab. Therapien benötigen eine numerische Dosis und eine Einheit, die der ausgewählten Packung entspricht. Bestätigt das zugewiesene Familienmitglied **Eingenommen**, speichert Domus die Einnahme und zieht den Bestand in einer einzigen Datenbanktransaktion ab; **Nicht eingenommen** verändert den Bestand nicht. Bei unzureichendem Bestand bleibt die Einnahme offen. Ältere Pläne müssen von einem Administrator oder Operator ergänzt werden, bevor **Eingenommen** bestätigt werden kann. Domus dient der organisatorischen Erinnerung und ersetzt keine Verordnung oder medizinische Anweisung.
 
 ## 5. Aufgaben, Finanzen und Audit
 
@@ -43,3 +43,21 @@ Aktivieren Sie Browser-Benachrichtigungen und die gewünschten Einstellungen. Di
 Die Oberfläche ist auf Italienisch, Englisch, Französisch, Spanisch, Deutsch und Russisch verfügbar. Ändern Sie die Sprache in der oberen Leiste oder in den Einstellungen; die Auswahl wird im Browser gespeichert.
 
 Informationen zu Backup, Wiederherstellung, Diagnose und Konfiguration finden Sie im [vollständigen Benutzerhandbuch (Italienisch)](USER-MANUAL.md). Interaktive API-Dokumentation: /docs. Der Paginierungsvertrag steht in [PAGINATION.md](PAGINATION.md).
+
+## 8. Einkaufen im Geschäft und Wochenkalender
+
+Aktivieren Sie in der **Einkaufsliste** im Geschäft den **Einkaufsmodus**. Er hebt die noch zu kaufenden Artikel hervor, lässt sie abhaken und zeigt den Fortschritt. Bereits gekaufte Artikel bleiben in einem separaten Bereich und können wiederhergestellt werden. Supermarktkennzeichnungen sind in diesem Modus nur informativ und filtern die Liste nicht.
+
+**Liste drucken** enthält immer alle Artikel, auch bereits gekaufte, unabhängig von den aktiven Filtern. Nach dem Drucken bleiben die Filter und der aktuelle Modus erhalten. Mit **Artikel auswählen** können Sie mehreren Artikeln einen Supermarkt zuweisen oder entfernen, sie neu sortieren oder gesammelt löschen.
+
+Im Kalender **Aufgaben** können Smartphone-Nutzer einen Wochentag auswählen und nur dessen Aufgaben anzeigen; auf dem Desktop bleibt die ganze Woche sichtbar. Unter **Zeitpläne** wählen Sie Profil und Thermostat, bearbeiten die Zeitfenster der einzelnen Tage und speichern. Auf dem Smartphone wird jeweils ein Tag angezeigt, auf dem Desktop die gesamte Wochenmatrix.
+
+## 9. Globale Suche, Schnell hinzufügen und Medikamentenbestand
+
+Mit **Hinzufügen** in der oberen Leiste können Sie einen Einkauf, eine Aufgabe, ein Medikament oder eine Wartung anlegen, ohne die Seite zu wechseln. Die aktuell geöffnete Ansicht aktualisiert ihre Liste nach dem Speichern. Für die Schnelleingabe eines Medikaments sind Name, Packungsablauf, Menge und Einheit erforderlich; weitere Angaben können Sie im Medikamenteneintrag ergänzen.
+
+Verwenden Sie **Suchen** oder **Strg+K** (⌘K auf dem Mac), um Geräte, Rezepte, Medikamente, Aufgaben und Handbücher zu finden. Geben Sie mindestens zwei Zeichen ein; die Ergebnisse sind nach Typ gruppiert und öffnen den passenden Bereich. Das Benachrichtigungszentrum zeigt **Bereich öffnen**, wenn eine Meldung mit einer internen Ressource verknüpft ist.
+
+Für Essensvorschläge können Sie **3, 7 oder 14 Tage** und 1 bis 20 Personen wählen. Prüfen Sie vor der Erfassung des Verzehrs die skalierten Zutatenmengen.
+
+Therapien benötigen eine numerische Dosis und eine Einheit, die der ausgewählten Packung entspricht. **Eingenommen** speichert die Einnahme und zieht den Bestand in einer einzigen Datenbanktransaktion ab; **Nicht eingenommen** verändert den Bestand nicht. Bei unzureichendem Bestand bleibt die Einnahme offen. Ältere Pläne müssen von einem Administrator oder Operator bearbeitet werden, um eine strukturierte Dosis hinzuzufügen, bevor **Eingenommen** bestätigt werden kann. Dies sind organisatorische Erinnerungen und keine Dosierungsanweisungen.

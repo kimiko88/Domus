@@ -134,7 +134,9 @@
       "smart": "Intelligente Benachrichtigung",
       "archive": "Archivieren",
       "archiveNotification": "Benachrichtigung archivieren: {title}",
-      "eventPreview": "Ereignisvorschau"
+      "eventPreview": "Ereignisvorschau",
+      "openResource": "Bereich öffnen",
+      "processing": "Wird ausgeführt…"
     },
     "notifications": {
       "actionExecutedTitle": "Aktion abgeschlossen",
@@ -2226,7 +2228,12 @@
       "updateFailed": "Die Aufgabe konnte nicht aktualisiert werden.",
       "editHouseholdChore": "Haushaltsaufgabe bearbeiten",
       "saveChanges": "Änderungen speichern",
-      "editTaskTitle": "„{title}“ bearbeiten"
+      "editTaskTitle": "„{title}“ bearbeiten",
+      "quickFilters": {
+        "today": "Heute",
+        "overdue": "Überfällig",
+        "upcoming": "Demnächst (7 Tage)"
+      }
     },
     "priorities": {
       "low": "Niedrig",
@@ -3158,7 +3165,7 @@
     "step7Desc": "Verbinden Sie unterstützte Kameras, prüfen Sie WebRTC/RTSP-Streaming und konfigurieren Sie Bewegungszonen. Die KI-Erkennung von Personen, Gesichtern oder Kennzeichen ist erst verfügbar, wenn eine Laufzeitumgebung mit echten Modellen installiert und validiert wurde.",
     "step8Title": "Haushaltsverwaltung 🏡",
     "step8Tagline": "Einkäufe, Aufgaben, Medikamente und Vorrat",
-    "step8Desc": "Teilen Sie die Einkaufsliste, weisen Sie wiederkehrende Aufgaben zu und behalten Sie Fälligkeiten im Blick. Trennen Sie bei Medikamenten Packungsablauf, Öffnungsdatum und PAO; im Vorrat erfassen Sie Mengen und Lebensmitteltermine.",
+    "step8Desc": "Teilen Sie die Einkaufsliste, weisen Sie wiederkehrende Aufgaben zu und behalten Sie Fälligkeiten im Blick. Nutzen Sie im Geschäft den Einkaufsmodus, um Artikel abzuhaken und den Fortschritt zu verfolgen; Sie können die vollständige Liste drucken und mehrere Einträge gemeinsam verwalten. Auf Smartphones zeigt die Wochenansicht der Aufgaben jeweils einen Tag. Trennen Sie bei Medikamenten Packungsablauf, Öffnungsdatum und PAO; im Vorrat erfassen Sie Mengen und Lebensmitteltermine.",
     "step9Title": "Klimaverlauf 🌡️",
     "step9Tagline": "Messwerte Ihres Hubs prüfen",
     "step9Desc": "Aktivieren Sie die Erfassung und wählen Sie kompatible Sensoren und Thermostate aus. Vergleichen Sie Temperatur, Feuchte und Sollwert über 24 Stunden, 7 Tage, 30 Tage oder einen eigenen Zeitraum; Analysen hängen von Daten und aktivierten Optionen ab.",
@@ -3237,11 +3244,11 @@
     "sec9H1": "Passives mDNS- und SSDP-Lauschen zur automatischen Erkennung neuer WLAN-Geräte.",
     "sec9H2": "1-Klick-Kopplung ohne Cloud-Konten der Hersteller.",
     "sec9H3": "Vollständige Unterstützung für Zigbee-Koordinatoren und Philips Hue Bridges.",
-    "sec10Title": "Geteilte Einkaufsliste & Haushaltsaufgaben",
-    "sec10Desc": "Gemeinsame Einkaufsliste in Echtzeit mit Abteilungs-Sortierung und Aufgaben-Erinnerungen.",
-    "sec10H1": "Live-Synchronisation über WebSocket auf allen Familien-Smartphones.",
-    "sec10H2": "Automatische Sortierung nach Supermarkt-Kategorien (Obst & Gemüse, Frische, Drogerie).",
-    "sec10H3": "Schnelles Hinzufügen per Sprache: 'Kaffee zur Einkaufsliste hinzufügen'.",
+    "sec10Title": "Gemeinsame Einkaufsliste",
+    "sec10Desc": "Teilen Sie Einkäufe mit dem Haushalt und nutzen Sie den Einkaufsmodus, um offene Artikel und den Fortschritt im Blick zu behalten.",
+    "sec10H1": "Markieren Sie gekaufte Artikel; erledigte Einträge bleiben separat und können wiederhergestellt werden.",
+    "sec10H2": "Wählen Sie mehrere Artikel aus, um sie zu löschen, einem Supermarkt zuzuweisen oder die Zuordnung zu entfernen und sie neu zu sortieren.",
+    "sec10H3": "Der Ausdruck enthält immer alle Artikel, unabhängig von den aktiven Filtern.",
     "sec11Title": "Dual-Hub Hochverfügbarkeit (Failover)",
     "sec11Desc": "Ein Dual-Hub-Aufbau kann die Dienstkontinuität unterstützen, erfordert aber zwei konfigurierte Knoten, Replikation und Netzwerk.",
     "sec11H1": "Konfigurieren Sie Adressen, Rollen und Netzwerk beider Knoten; zwei Raspberry Pis allein aktivieren kein Failover.",
@@ -3269,11 +3276,11 @@
     "clearSearch": "Suche löschen",
     "categoryFilters": "Themen filtern",
     "noResultsHint": "Keine Ergebnisse für „{query}“. Verwenden Sie einen anderen Begriff oder löschen Sie die Filter.",
-    "sec14Title": "Gemeinsame Einkaufsliste und Haushaltsaufgaben",
-    "sec14Desc": "Organisieren Sie Aufgaben, Erinnerungen und gemeinsame Einkäufe für berechtigte Familienmitglieder.",
-    "sec14H1": "Die Einkaufsliste ermöglicht das Hinzufügen, Kategorisieren und Abhaken von Artikeln.",
-    "sec14H2": "Aufgaben unterstützen bei entsprechender Konfiguration Fälligkeiten, Wiederholungen und Zuweisungen.",
-    "sec14H3": "Push-Benachrichtigungen hängen von Browser-/Geräteberechtigungen und der VAPID-Konfiguration des Servers ab.",
+    "sec14Title": "Haushaltsaufgaben",
+    "sec14Desc": "Organisieren Sie Aufgaben, Fälligkeiten, Wiederholungen und Zuständigkeiten; Liste und Kalender sind getrennte Ansichten.",
+    "sec14H1": "Im Kalender können Sie zwischen Monats-, Wochen- und Tagesansicht wechseln.",
+    "sec14H2": "Auf Smartphones wählen Sie einen Wochentag aus, um dessen Aufgaben zu sehen; am Desktop bleibt die ganze Woche sichtbar.",
+    "sec14H3": "Beim Abschließen einer wiederkehrenden Aufgabe wird der nächste Termin angelegt; die Rotation der Zuständigkeit erfolgt manuell.",
     "sec15Title": "Medikamentenschrank und Vorrat",
     "sec15Desc": "Verfolgen Sie Medikamente, Ablaufdaten, Öffnungen, PAO, Mengen und Lebensmittelvorräte.",
     "sec15H1": "AIFA-Suche sowie AIC- oder GS1-DataMatrix-Eingabe können erkannte Produktdaten vorausfüllen.",
@@ -3293,7 +3300,17 @@
     "sec18Desc": "Erfassen Sie Haushaltsausgaben, ordnen Sie Kategorien zu und prüfen Sie verfügbare Übersichten und Budgets.",
     "sec18H1": "Erfassen Sie Transaktionen mit Betrag, Datum und Kategorie für einen konsistenten Verlauf.",
     "sec18H2": "Nutzen Sie Übersichten, um Ausgaben im ausgewählten Zeitraum zu vergleichen.",
-    "sec18H3": "Analysen hängen von den eingegebenen Daten ab und sind weder Finanzberatung noch garantierte Prognosen."
+    "sec18H3": "Analysen hängen von den eingegebenen Daten ab und sind weder Finanzberatung noch garantierte Prognosen.",
+    "sec19Title": "Wöchentliche Klimaprogrammierung",
+    "sec19Desc": "Erstellen Sie Wochenprofile für ein Thermostat mit Zeitfenstern und Zieltemperaturen.",
+    "sec19H1": "Wählen Sie ein Profil und ein Thermostat; die Entität muss einen programmierbaren Sollwert unterstützen.",
+    "sec19H2": "Fügen Sie Zeitfenster mit Start, Ende und Zieltemperatur hinzu; kopieren Sie Montag auf Werktage oder Samstag auf Sonntag.",
+    "sec19H3": "Auf Smartphones wählen Sie jeweils einen Tag; am Desktop bleibt die ganze Woche sichtbar. Speichern Sie das Profil nach Änderungen.",
+    "sec20Title": "Globale Suche und Schnell hinzufügen",
+    "sec20Desc": "Finden Sie eine Ressource oder erstellen Sie einen Eintrag, ohne den Kontext der aktuellen Ansicht zu verlieren.",
+    "sec20H1": "Drücken Sie Suchen oder Strg+K (⌘K auf dem Mac), um Geräte, Rezepte, Medikamente, Aufgaben und Handbücher zu finden; geben Sie mindestens zwei Zeichen ein.",
+    "sec20H2": "Verwenden Sie Hinzufügen in der oberen Leiste oder im mobilen Menü, um Einkauf, Aufgabe, Medikament oder Wartung anzulegen.",
+    "sec20H3": "Benachrichtigungen mit Ressourcenlink bieten Bereich öffnen; Aktionen zeigen den Ausführungsstatus und verhindern doppelte Eingaben."
   },
   "intelligence": {
     "title": "Domus Intelligence",
@@ -3781,7 +3798,7 @@
     "familyReceivesInfo": "Abonnierte Familienmitglieder erhalten eine informative Benachrichtigung.",
     "onlyAssignedReceives": "Nur das zugewiesene Familienmitglied erhält eine Benachrichtigung.",
     "therapyActionOnlyAssignee": "Nur das zugewiesene Mitglied kann die Schaltflächen Eingenommen / Nicht eingenommen verwenden.",
-    "therapyValidation": "Bitte Empfänger, Dosis, Uhrzeiten und Zeitraum ausfüllen. Das Enddatum darf nicht vor dem Startdatum liegen.",
+    "therapyValidation": "Geben Sie Empfänger, Beschreibung, numerische Menge, Zeiten und Zeitraum an. Die Menge muss positiv sein und das Enddatum darf nicht vor dem Startdatum liegen.",
     "therapyDuplicateTime": "Dieselbe Uhrzeit kann nicht zweimal hinzugefügt werden.",
     "therapySaveFailed": "Die Therapie konnte nicht gespeichert werden.",
     "therapyStopConfirm": "Möchten Sie diese Therapie beenden?",
@@ -3797,7 +3814,15 @@
     "actionNotTaken": "Als nicht eingenommen markieren",
     "showAdvancedFields": "Erweiterte Angaben anzeigen",
     "hideAdvancedFields": "Erweiterte Angaben ausblenden",
-    "quickModeHint": "Geben Sie nur Name, Ablaufdatum und Menge ein. AIC, Charge, PAO und Lagerung finden Sie unter den erweiterten Angaben."
+    "quickModeHint": "Geben Sie nur Name, Ablaufdatum und Menge ein. AIC, Charge, PAO und Lagerung finden Sie unter den erweiterten Angaben.",
+    "editTherapy": "Plan bearbeiten",
+    "editTherapyTitle": "Therapie bearbeiten",
+    "therapyDoseQuantity": "Dosis-Menge",
+    "therapyDoseStockHint": "Die Einheit wird aus der ausgewählten Packung übernommen. Bei Bestätigung als eingenommen wird diese Menge in derselben Datenbanktransaktion vom Bestand abgezogen.",
+    "therapyLegacyDoseWarning": "Dieser Plan enthält keine numerische, mit dem Bestand verknüpfte Dosis. Ein Administrator oder Operator muss ihn bearbeiten, bevor eine Einnahme als erfolgt markiert werden kann.",
+    "therapyMedicineUnavailable": "Die mit diesem Plan verknüpfte Packung ist auf der aktuellen Seite nicht verfügbar. Laden Sie die Liste neu und versuchen Sie es erneut.",
+    "intakeInsufficientStock": "Bestand reicht nicht aus: Die Einnahme wurde nicht gespeichert und der Bestand nicht verändert.",
+    "intakeDoseUnitMismatch": "Die Dosiseinheit stimmt nicht mit der Packungseinheit überein. Bearbeiten Sie den Plan, bevor Sie die Einnahme bestätigen."
   },
   "pantry": {
     "title": "Intelligenter Vorratsschrank und Rezeptbuch",
@@ -4048,6 +4073,9 @@
       "recipeCooking": {
         "mode": "Kochmodus",
         "open": "Öffnen und kochen",
+        "startSteps": "Kochschritte starten",
+        "previousStep": "Zurück",
+        "nextStep": "Nächster Schritt",
         "close": "Rezept schließen",
         "prepTime": "Vorbereitung {minutes} Min.",
         "cookTime": "Garzeit {minutes} Min.",
@@ -4262,7 +4290,8 @@
     "shoppingListFailed": "Die Einkaufsliste konnte nicht gelesen oder aktualisiert werden.",
     "selectAllSuggestedMeals": "Alle auswählen",
     "clearMealSelection": "Auswahl aufheben",
-    "weeklyPlanSelection": "Auswahl der Wochenmahlzeiten"
+    "weeklyPlanSelection": "Auswahl der Wochenmahlzeiten",
+    "mealSuggestionsDays": "Vorschauzeitraum (Tage)"
   },
   "predictiveClimate": {
     "view": {
@@ -4649,5 +4678,53 @@
     "tooLargeTitle": "Datei zu groß",
     "tooLargeMessage": "Die maximale Dateigröße beträgt 12 MiB.",
     "categoryLabel": "Kategorie"
+  },
+  "quickAdd": {
+    "open": "Hinzufügen",
+    "title": "Schnell hinzufügen",
+    "subtitle": "Erstellen Sie einen Eintrag, ohne die aktuelle Ansicht zu verlassen.",
+    "chooseType": "Was möchten Sie hinzufügen?",
+    "types": {
+      "shopping": "Einkauf",
+      "chore": "Aufgabe",
+      "medicine": "Medikament",
+      "maintenance": "Wartung"
+    },
+    "shoppingName": "Produkt",
+    "shoppingPlaceholder": "z. B. Milch",
+    "quantity": "Menge",
+    "quantityPlaceholder": "z. B. 1 Packung",
+    "choreTitle": "Aufgabentitel",
+    "description": "Beschreibung",
+    "dueDate": "Fälligkeitsdatum (optional)",
+    "medicineHint": "Schnelleingabe: Prüfen Sie immer Packung und Verfallsdatum. Weitere Angaben können Sie unter Medikamente bearbeiten.",
+    "medicineName": "Medikamentenname",
+    "expiration": "Packungsablauf",
+    "unit": "Einheit",
+    "maintenanceTitle": "Wartungsarbeit",
+    "maintenanceHint": "Der Eintrag wird als geplante Wartung angelegt. Anlage, Aufgabe oder Termin können später unter Hauswartung verknüpft werden.",
+    "validationRequired": "Geben Sie den erforderlichen Namen oder Titel ein.",
+    "medicineValidation": "Packungsablauf und eine positive Menge sind erforderlich.",
+    "createdTitle": "Eintrag erstellt",
+    "createdMessage": "Hinzugefügt: {type}.",
+    "saveFailed": "Der Eintrag konnte nicht gespeichert werden. Prüfen Sie Angaben und Berechtigungen und versuchen Sie es erneut.",
+    "saving": "Wird gespeichert…",
+    "create": "Erstellen"
+  },
+  "globalSearch": {
+    "open": "Suchen",
+    "title": "Globale Suche",
+    "placeholder": "Geräte, Rezepte, Medikamente, Aufgaben oder Handbücher suchen…",
+    "minimumChars": "Geben Sie mindestens 2 Zeichen ein.",
+    "searching": "Suche läuft…",
+    "noResults": "Keine Ergebnisse. Versuchen Sie einen anderen Begriff.",
+    "unavailable": "Die Suche ist vorübergehend nicht verfügbar. Bitte versuchen Sie es erneut.",
+    "groups": {
+      "device": "Geräte",
+      "recipe": "Rezepte",
+      "medicine": "Medikamente",
+      "chore": "Aufgaben",
+      "manual": "Handbücher"
+    }
   }
 }

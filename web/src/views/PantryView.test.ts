@@ -134,6 +134,27 @@ describe('PantryView.vue', () => {
     })
     expect(wrapper.text()).toContain('4')
 
+    const daysSelect = wrapper.get('#meal-suggestion-days')
+    expect((daysSelect.element as HTMLSelectElement).value).toBe('7')
+    await daysSelect.setValue('14')
+    await wrapper.find('.meal-suggestions-trigger').trigger('click')
+    await flushPromises()
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/meals/suggestions', {
+      start_date: expect.any(String),
+      days: '14',
+      persons: '4'
+    })
+    await daysSelect.setValue('3')
+    await wrapper.find('.meal-suggestions-trigger').trigger('click')
+    await flushPromises()
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/meals/suggestions', {
+      start_date: expect.any(String),
+      days: '3',
+      persons: '4'
+    })
+
+    // Restore the default horizon before checking the participant upper bound.
+    await daysSelect.setValue('7')
     await peopleInput.setValue('25')
     await wrapper.find('.meal-suggestions-trigger').trigger('click')
     await flushPromises()

@@ -20,8 +20,9 @@ type ActionableNotification struct {
 	ID         string               `json:"id"`
 	Title      string               `json:"title"`
 	Message    string               `json:"message"`
-	ImageURL   string               `json:"image_url,omitempty"`
-	Critical   bool                 `json:"critical"` // Overrides Do Not Disturb (APNs critical / Android MAX importance)
+	ImageURL      string               `json:"image_url,omitempty"`
+	ResourceRoute string               `json:"resource_route,omitempty"`
+	Critical      bool                 `json:"critical"` // Overrides Do Not Disturb (APNs critical / Android MAX importance)
 	Volume     float64              `json:"volume"`   // 0.0 to 1.0 sound level
 	Actions    []NotificationAction `json:"actions"`
 	CreatedAt  time.Time            `json:"created_at"`
@@ -92,7 +93,8 @@ func (m *Manager) CreateNotification(ctx context.Context, notif *ActionableNotif
 		"aps":      aps,
 		"image":    notif.ImageURL,
 		"actions":  notif.Actions,
-		"notif_id": notif.ID,
+		"notif_id":      notif.ID,
+		"resource_route": notif.ResourceRoute,
 	}
 
 	// Format Firebase Cloud Messaging (FCM) Android payload
@@ -106,8 +108,9 @@ func (m *Manager) CreateNotification(ctx context.Context, notif *ActionableNotif
 			"id":       notif.ID,
 			"title":    notif.Title,
 			"body":     notif.Message,
-			"image":    notif.ImageURL,
-			"critical": notif.Critical,
+			"image":          notif.ImageURL,
+			"resource_route": notif.ResourceRoute,
+			"critical":       notif.Critical,
 			"channel":  "emergency_alerts",
 			"actions":  notif.Actions,
 		},
