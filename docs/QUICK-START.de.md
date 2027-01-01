@@ -21,7 +21,7 @@ Die Paginierung begrenzt die gleichzeitig übertragenen und angezeigten Datensä
 5. Beim Öffnen lädt der Planer nicht das gesamte Rezeptarchiv: Geben Sie mindestens zwei Zeichen ein und wählen Sie aus höchstens zehn Treffern.
 6. Prüfen Sie fehlende Zutaten und den Einkaufsvorschlag. Bestätigen Sie nur gewünschte Mahlzeiten mit **Zum Kalender hinzufügen**.
 
-Die Suche wartet etwa 250 ms nach der letzten Eingabe. Vorschläge legen keine Pläne an und verbrauchen keinen Vorrat automatisch. Bestände werden erst reduziert, wenn Sie den Verzehr einer Mahlzeit erfassen. Auf schmalen Bildschirmen wird das Rezept-Raster einspaltig und die Kartenaktionen werden untereinander angeordnet.
+Die Suche wartet etwa 250 ms nach der letzten Eingabe. Vorschläge legen keine Pläne an und verbrauchen keinen Vorrat automatisch. Bestände werden erst reduziert, wenn Sie den Verzehr einer Mahlzeit erfassen. Die Mahlzeitdetails skalieren Zutatenmengen anhand der geplanten Personenzahl; vor dem Abzug zeigt eine Bestätigung die Zutaten und Mengen an. Auf schmalen Bildschirmen wird das Rezept-Raster einspaltig und die Kartenaktionen werden untereinander angeordnet.
 
 ## 4. Medikamente und Therapien
 
@@ -43,3 +43,11 @@ Aktivieren Sie Browser-Benachrichtigungen und die gewünschten Einstellungen. Di
 Die Oberfläche ist auf Italienisch, Englisch, Französisch, Spanisch, Deutsch und Russisch verfügbar. Ändern Sie die Sprache in der oberen Leiste oder in den Einstellungen; die Auswahl wird im Browser gespeichert.
 
 Informationen zu Backup, Wiederherstellung, Diagnose und Konfiguration finden Sie im [vollständigen Benutzerhandbuch (Italienisch)](USER-MANUAL.md). Interaktive API-Dokumentation: /docs. Der Paginierungsvertrag steht in [PAGINATION.md](PAGINATION.md).
+
+## 8. Einkaufen im Geschäft und Wochenkalender
+
+Aktivieren Sie in der **Einkaufsliste** im Geschäft den **Einkaufsmodus**. Er hebt die noch zu kaufenden Artikel hervor, lässt sie abhaken und zeigt den Fortschritt. Bereits gekaufte Artikel bleiben in einem separaten Bereich und können wiederhergestellt werden. Supermarktkennzeichnungen sind in diesem Modus nur informativ und filtern die Liste nicht.
+
+**Liste drucken** enthält immer alle Artikel, auch bereits gekaufte, unabhängig von den aktiven Filtern. Nach dem Drucken bleiben die Filter und der aktuelle Modus erhalten. Mit **Artikel auswählen** können Sie mehreren Artikeln einen Supermarkt zuweisen oder entfernen, sie neu sortieren oder gesammelt löschen.
+
+Im Kalender **Aufgaben** können Smartphone-Nutzer einen Wochentag auswählen und nur dessen Aufgaben anzeigen; auf dem Desktop bleibt die ganze Woche sichtbar. Unter **Zeitpläne** wählen Sie Profil und Thermostat, bearbeiten die Zeitfenster der einzelnen Tage und speichern. Auf dem Smartphone wird jeweils ein Tag angezeigt, auf dem Desktop die gesamte Wochenmatrix.
