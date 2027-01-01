@@ -21,7 +21,7 @@ describe('MealPlanViewModal', () => {
     const wrapper = mount(MealPlanViewModal, { props: { isOpen: true, mealPlan: plan, recipe }, global: { stubs: { teleport: true } } })
     expect(wrapper.get('[data-testid="meal-detail-title"]').text()).toBe(recipe.title)
     expect(wrapper.get('[data-testid="meal-recipe-ingredients"]').text()).toContain('Pasta')
-    expect(wrapper.get('[data-testid="meal-recipe-ingredients"]').text()).toContain('240 g')
+    expect(wrapper.get('[data-testid="meal-recipe-ingredients"]').text()).toContain('160 g')
     expect(wrapper.get('[data-testid="meal-recipe-steps"]').text()).toContain('Bollire l’acqua')
     expect(wrapper.text()).toContain('Pranzo in famiglia')
     wrapper.unmount()
@@ -32,6 +32,13 @@ describe('MealPlanViewModal', () => {
     expect(wrapper.get('[data-testid="meal-no-recipe"]').text()).toContain('noRecipeForMeal')
     wrapper.unmount()
   })
+  it('offers editing from the meal details', async () => {
+    const wrapper = mount(MealPlanViewModal, { props: { isOpen: true, mealPlan: plan, recipe }, global: { stubs: { teleport: true } } })
+    await wrapper.get('.meal-detail-edit').trigger('click')
+    expect(wrapper.emitted('edit')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('offers the cooking mode for a linked recipe', async () => {
     const wrapper = mount(MealPlanViewModal, { props: { isOpen: true, mealPlan: plan, recipe }, global: { stubs: { teleport: true } } })
     await wrapper.get('.meal-detail-cook').trigger('click')

@@ -19,6 +19,21 @@ describe('PantryMealCalendarTab meal actions', () => {
     expect(wrapper.emitted('view-meal')?.[0]).toEqual([plan])
     wrapper.unmount()
   })
+  it('offers seven selectable days and uses the selected day for a new plan', async () => {
+    const wrapper = mount(PantryMealCalendarTab, { props: { mealPlans: [] } })
+    const days = wrapper.findAll('[data-testid="mobile-day-picker"] button')
+    expect(days).toHaveLength(7)
+    await days[2].trigger('click')
+    expect(days[2].attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="plan-meal"]').trigger('click')
+    const selectedDate = new Date()
+    const offset = (selectedDate.getDay() + 6) % 7
+    selectedDate.setDate(selectedDate.getDate() - offset + 2)
+    const expected = selectedDate.getFullYear() + '-' + String(selectedDate.getMonth() + 1).padStart(2, '0') + '-' + String(selectedDate.getDate()).padStart(2, '0')
+    expect(wrapper.emitted('add-meal-plan')?.[0]?.[0]).toBe(expected)
+    wrapper.unmount()
+  })
+
   it('keeps delete separate from opening the meal', async () => {
     const wrapper = mount(PantryMealCalendarTab, { props: { mealPlans: [plan] } })
     await wrapper.get('[data-testid="meal-delete"]').trigger('click')

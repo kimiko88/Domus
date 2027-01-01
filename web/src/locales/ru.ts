@@ -1518,6 +1518,12 @@ Object.assign(ru.pantry.view.recipeImport, {
 });
 
 Object.assign(ru.pantry.view.mealCalendar, {
+  dayPickerLabel: 'Дни недели',
+  personShort: 'чел.',
+  defaultMeal: 'Запланированный приём пищи',
+  scaledForPeople: 'Количество рассчитано на {count} чел.',
+  editMeal: 'Изменить приём пищи',
+  consumeMealAria: 'Подтвердить потребление: {meal}',
    detailsTitle: 'Подробности приёма пищи',
    viewRecipe: 'Посмотреть рецепт',
    people: 'чел.',
@@ -1543,6 +1549,60 @@ Object.assign(ru.pantry.view.mealCalendar, {
     snack: 'Перекус',
     dinner: 'Ужин',
     dessert: 'Десерт'
+  }
+});
+
+Object.assign(ru.pantry.view, {
+  mealUpdated: 'Приём пищи обновлён.',
+  mealPlanForm: {
+    ...en.pantry.view.mealPlanForm,
+    title: 'Запланировать приём пищи',
+    editTitle: 'Изменить приём пищи',
+    close: 'Закрыть окно',
+    date: 'Дата приёма пищи',
+    mealType: 'Тип приёма пищи',
+    selectRecipe: 'Выбрать рецепт из книги рецептов',
+    recipeSearchPlaceholder: 'Поиск рецептов…',
+    recipeBasePeople: 'Рецепт на {count} чел.',
+    searchingRecipes: 'Поиск рецептов…',
+    recipeSearchFailed: 'Поиск недоступен. Повторите попытку.',
+    noRecipeResults: 'Рецепты не найдены.',
+    removeRecipe: 'Убрать',
+    searchHint: 'Введите не менее 2 символов. Количество ингредиентов будет пересчитано на выбранное число человек.',
+    customTitle: 'Название блюда',
+    customTitlePlaceholder: 'Например, домашняя пицца, салат…',
+    persons: 'Количество человек',
+    personShort: 'чел.',
+    notes: 'Заметки и пожелания',
+    notesPlaceholder: 'Например, без перца, на одну порцию меньше…',
+    cancel: 'Отмена',
+    saveChanges: 'Сохранить изменения',
+    planMeal: 'Запланировать',
+    dateRequired: 'Выберите дату приёма пищи.',
+    recipeOrTitleRequired: 'Выберите рецепт или укажите название блюда.',
+    personsRequired: 'Укажите хотя бы одного человека.',
+    personsRange: 'Укажите от 1 до 100 человек.',
+    selectedRecipeLoadFailed: 'Не удалось загрузить выбранный рецепт. Найдите его повторно.',
+    mealTypes: {
+      breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус', dessert: 'Десерт'
+    }
+  },
+  mealConsume: {
+    ...en.pantry.view.mealConsume,
+    confirmationEyebrow: 'Подтверждение действия',
+    title: 'Отметить этот приём пищи как съеденный?',
+    people: '{count} чел.',
+    explanation: 'Domus спишет из кладовой количество ингредиентов, рассчитанное для этого приёма пищи.',
+    loadingRecipe: 'Загрузка рецепта и количества ингредиентов…',
+    recipeLoadFailed: 'Не удалось загрузить рецепт для проверки количества ингредиентов.',
+    retry: 'Повторить',
+    ingredientsToDeduct: 'Ингредиенты для списания',
+    recipeHasNoIngredients: 'В этом рецепте нет ингредиентов для списания.',
+    noRecipeIngredients: 'Этот приём пищи не связан с рецептом. Он будет отмечен как съеденный без списания ингредиентов.',
+    warning: 'Операция обновит количество продуктов в кладовой и не может быть автоматически отменена.',
+    confirm: 'Подтвердить и списать',
+    processing: 'Обновление кладовой…',
+    consumeFailed: 'Не удалось сохранить потребление. Повторите попытку.'
   }
 });
 

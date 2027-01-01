@@ -14,7 +14,7 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const emit = defineEmits<{ (event: 'close'): void; (event: 'cook'): void }>()
+const emit = defineEmits<{ (event: 'close'): void; (event: 'cook'): void; (event: 'edit'): void }>()
 const { t, locale } = useI18n()
 useModalScrollLock(() => props.isOpen)
 
@@ -30,6 +30,17 @@ const dateLabel = computed(() => {
 const mealTypeLabel = computed(() => {
   const type = props.mealPlan?.meal_type
   return type ? t('pantry.view.mealCalendar.mealTypes.' + type) : ''
+})
+
+const scaledIngredients = computed(() => {
+  if (!props.recipe) return []
+  const plannedPeople = Math.max(1, props.mealPlan?.persons_count || 1)
+  const basePortions = Math.max(1, props.recipe.portions_base || 1)
+  const multiplier = plannedPeople / basePortions
+  return (props.recipe.ingredients ?? []).map(ingredient => ({
+    ...ingredient,
+    displayQuantity: Math.round(ingredient.quantity * multiplier * 100) / 100
+  }))
 })
 
 const instructionSteps = computed(() => {
@@ -108,18 +119,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             <img v-if="recipeImage" :src="recipeImage" :alt="recipe.title" class="meal-detail-image" />
             <p v-if="recipe.description" class="meal-detail-description">{{ recipe.description }}</p>
             <div class="meal-detail-recipe-meta">
-              <span v-if="recipe.prep_time_minutes > 0"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.prepTime') }}: {{ recipe.prep_time_minutes }} min</span>
-              <span v-if="recipe.cook_time_minutes > 0"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.cookTime') }}: {{ recipe.cook_time_minutes }} min</span>
-              <span><Users :size="14" /> {{ t('pantry.view.recipeCooking.portions') }}: {{ recipe.portions_base }}</span>
+              <span v-if="recipe.prep_time_minutes > 0"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.prepTime', { minutes: recipe.prep_time_minutes }) }}</span>
+              <span v-if="recipe.cook_time_minutes > 0"><Clock :size="14" /> {{ t('pantry.view.recipeCooking.cookTime', { minutes: recipe.cook_time_minutes }) }}</span>
+              <span><Users :size="14" /> {{ t('pantry.view.mealCalendar.scaledForPeople', { count: mealPlan.persons_count }) }}</span>
             </div>
 
             <section class="meal-detail-section">
               <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
               <p v-if="!recipe.ingredients?.length" class="meal-detail-muted">{{ t('pantry.view.recipeCooking.noIngredients') }}</p>
               <ul v-else class="meal-detail-ingredients" data-testid="meal-recipe-ingredients">
-                <li v-for="ingredient in recipe.ingredients" :key="ingredient.id || ingredient.name">
+                <li v-for="ingredient in scaledIngredients" :key="ingredient.id || ingredient.name">
                   <span>{{ ingredient.name }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
-                  <strong>{{ formatQuantity(ingredient.quantity) }} {{ ingredient.unit }}</strong>
+                  <strong>{{ formatQuantity(ingredient.displayQuantity) }} {{ ingredient.unit }}</strong>
                 </li>
               </ul>
             </section>
@@ -145,7 +156,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
         </div>
 
         <footer class="meal-detail-footer">
-          <span v-if="recipe" class="meal-detail-footer-hint">{{ t('pantry.view.mealCalendar.recipeReady') }}</span>
+          <button type="button" class="meal-detail-edit" @click="emit('edit')">
+            {{ t('pantry.view.mealCalendar.editMeal') }}
+          </button>
           <button v-if="recipe" type="button" class="meal-detail-cook" @click="emit('cook')">
             <ChefHat :size="16" /> {{ t('pantry.view.mealCalendar.startCooking') }}
           </button>
@@ -181,7 +194,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 .meal-detail-no-recipe{display:flex;flex-direction:column;align-items:center;gap:9px;padding:28px 18px;border:1px dashed var(--border-card,rgba(255,255,255,.15));border-radius:13px;color:var(--text-muted,#94a3b8);text-align:center}
 .meal-detail-no-recipe p{margin:0;max-width:420px;line-height:1.5}
 .meal-detail-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:12px 21px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12))}
-.meal-detail-cook,.meal-detail-cancel{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 15px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+.meal-detail-cook,.meal-detail-cancel,.meal-detail-edit{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 15px;border:1px solid transparent;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+.meal-detail-edit{border-color:var(--border-card,rgba(255,255,255,.16));background:transparent;color:var(--text-main,#f8fafc)}
 .meal-detail-cancel{margin-left:auto}
-@media(max-width:768px){.meal-detail-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.meal-detail-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.meal-detail-header{padding:13px 15px 11px}.meal-detail-heading h2{font-size:1.08rem}.meal-detail-body{padding:14px 15px;gap:13px}.meal-detail-footer{padding:10px 15px max(10px,env(safe-area-inset-bottom))}.meal-detail-footer-hint{display:none}.meal-detail-cook,.meal-detail-cancel{width:100%}}
+@media(max-width:768px){.meal-detail-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.meal-detail-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.meal-detail-header{padding:13px 15px 11px}.meal-detail-heading h2{font-size:1.08rem}.meal-detail-body{padding:14px 15px;gap:13px}.meal-detail-footer{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:10px 15px max(10px,env(safe-area-inset-bottom))}.meal-detail-footer-hint{display:none}.meal-detail-cook,.meal-detail-cancel,.meal-detail-edit{width:100%;padding:8px 9px;font-size:.8rem}}
 </style>
