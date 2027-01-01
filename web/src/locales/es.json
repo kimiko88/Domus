@@ -2226,7 +2226,12 @@
       "updateFailed": "No se pudo actualizar la tarea.",
       "editHouseholdChore": "Editar tarea doméstica",
       "saveChanges": "Guardar cambios",
-      "editTaskTitle": "Editar {title}"
+      "editTaskTitle": "Editar {title}",
+      "quickFilters": {
+        "today": "Hoy",
+        "overdue": "Atrasadas",
+        "upcoming": "Próximas (7 días)"
+      }
     },
     "priorities": {
       "low": "Baja",
