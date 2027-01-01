@@ -91,9 +91,9 @@ function activeChoreFilter() {
   return { status: currentTab.value }
 }
 
-watch(currentTab, (tab) => {
+watch(currentTab, () => {
   if (viewMode.value === 'list') {
-    void choresStore.fetchChores(tab === 'all' ? {} : { status: tab }, { page: 1 })
+    void choresStore.fetchChores(activeChoreFilter(), { page: 1 })
   }
 })
 
