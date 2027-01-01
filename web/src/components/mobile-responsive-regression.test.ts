@@ -235,3 +235,18 @@ describe('mobile automations and devices usability guardrails', () => {
     expect(automations).toContain('min-height: 44px;')
   })
 })
+
+
+describe('mobile automation rule editor guardrails', () => {
+  const editor = readFileSync(resolve(process.cwd(), 'src/components/modals/AutomationEditorModal.vue'), 'utf8')
+
+  it('keeps trigger and condition editing touch-sized on narrow viewports', () => {
+    expect(editor).toContain('data-testid="add-trigger"')
+    expect(editor).toContain('data-testid="add-condition"')
+    expect(editor).toContain('data-testid="advanced-triggers-hint"')
+    expect(editor).toContain('data-testid="advanced-conditions-hint"')
+    expect(editor).toContain('.rule-item-fields { grid-template-columns: minmax(0, 1fr); }')
+    expect(editor).toContain('.rule-item-remove')
+    expect(editor).toContain('width: 44px;')
+  })
+})
