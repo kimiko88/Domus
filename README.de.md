@@ -14,7 +14,9 @@ Domus vereint Automatisierungen, Geräte, Energie und Aufgaben im Haushalt. Der 
 - Haushaltsverwaltung mit Rollen, Einladungen, Aufgaben, Wartung, Benachrichtigungen und Audit-Protokoll.
 - Vorrat und Rezepte mit JSON-Import und Essensplanung; vor dem Verbrauch zeigt Domus die auf die Personenzahl skalierten Zutatenmengen.
 - Gemeinsame Einkaufsliste mit Einkaufsmodus, Fortschritt, vollständigem Ausdruck, Mehrfachauswahl und dauerhaft gespeicherter Sortierung.
-- Mobile Wochenkalender für Aufgaben und Klima mit Tagesauswahl auf schmalen Bildschirmen.
+- Mobile Wochenkalender für Aufgaben und Klima mit Tagesauswahl auf schmalen Bildschirmen; Essensvorschläge für 3, 7 oder 14 Tage.
+- Globale Aktion **Hinzufügen** für Einkäufe, Aufgaben, Medikamente und Wartung; globale Suche in Geräten, Rezepten, Medikamenten, Aufgaben und Handbüchern.
+- Therapien mit Bestandsabgleich: Einnahmebestätigung und Packungsabzug erfolgen atomar, mit Einheitenprüfung und Schutz vor Teilbuchungen bei unzureichendem Bestand.
 - Medikamentenschrank und Therapien mit Ablaufdaten und organisatorischer Einnahmedokumentation.
 - Serverseitige Paginierung für Rezepte, Vorrat, Medikamente, Ausgaben, Aufgaben und Audit: 10, 25 oder 100 Einträge pro Seite.
 - Responsive Oberfläche auf Italienisch, Englisch, Französisch, Spanisch, Deutsch und Russisch.
