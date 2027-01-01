@@ -1,6 +1,6 @@
 # Domus — Audit UX e piano di miglioramento
 
-> **Revisione:** 12 dicembre 2026  
+> **Revisione:** 1 gennaio 2027  
 > **Focus:** uso prevalentemente da smartphone, riduzione dei passaggi e prevenzione degli errori.  
 > **Ambito:** analisi delle viste e dei flussi presenti nel repository; le idee non ancora implementate sono proposte, non funzionalità già disponibili.
 
@@ -65,3 +65,36 @@ Prima di una modifica più ampia, raccogliere metriche locali e non identificati
 
 Non introdurre analytics cloud per misurare l’uso domestico. Un test manuale su smartphone piccolo, smartphone grande e desktop deve includere almeno: aggiunta acquisto, completamento faccenda, registrazione farmaco, creazione terapia, import manuale PDF e pianificazione manutenzione.
 
+
+
+## Modifiche applicate dopo l'audit iniziale
+
+### P0 — Modalità in negozio e stampa completa della lista
+
+La modalità in negozio mostra gli articoli ancora da acquistare, il progresso e una sezione separata per gli articoli completati, ripristinabili. Le etichette dei supermercati non agiscono da filtro in questa modalità. La stampa usa un elenco completo separato dalla vista interattiva: include tutti gli articoli indipendentemente da filtri e modalità, senza alterare lo stato della schermata dopo la stampa.
+
+**Criteri di verifica:** articoli acquistati e da acquistare entrambi presenti nell'anteprima di stampa; filtri, modalità e selezioni invariati dopo l'azione; articoli completati ripristinabili.
+
+### P1 — Azioni multiple e ordine persistente della spesa
+
+La selezione multipla permette di assegnare o rimuovere il supermercato, eliminare voci e spostare gli elementi selezionati in alto, in basso o di una posizione. L'ordine e le assegnazioni persistono sul backend.
+
+**Criteri di verifica:** seleziona tutto agisce sugli elementi visibili; operazioni fallite producono feedback e refresh; riordino ripristinato dopo ricarica.
+
+### P1 — Calendari settimanali mobile-first
+
+Nella vista settimanale delle Faccende e nel programmatore clima, smartphone e schermi stretti presentano un selettore dei giorni e una sola riga attiva per volta. Desktop mantiene la matrice completa. La scelta del giorno non elimina né riscrive le altre righe.
+
+**Criteri di verifica:** selezione accessibile con `aria-pressed`; una sola riga visibile su mobile; sette righe visibili su desktop; dati e conteggi coerenti.
+
+### P1 — Consumo pasti con riepilogo preventivo
+
+I dettagli del pasto adattano gli ingredienti al numero di commensali pianificato. Prima di scalare la dispensa, la modale mostra data, pasto, persone e quantità da consumare; la conferma resta disabilitata se la ricetta non è disponibile.
+
+**Criteri di verifica:** quantità nel riepilogo coerenti con ricetta e persone; nessuna modifica inventario all'apertura; una sola conferma per operazione; pasto personalizzato senza ricetta non produce decrementi.
+
+### P1 — Importazioni JSON con flusso condiviso
+
+Le modali di importazione ricette e dati domestici condividono la stessa struttura: selezione/incolla, validazione, anteprima, conferma, area errori e footer stabile. Cambiare il JSON invalida la validazione precedente e richiede una nuova verifica.
+
+**Criteri di verifica:** nessun salvataggio prima della conferma; errori visibili anche su mobile; conferma disabilitata finché la versione corrente non è valida.
