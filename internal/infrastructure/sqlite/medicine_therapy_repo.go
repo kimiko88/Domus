@@ -44,7 +44,7 @@ func (r *MedicineTherapyRepository) GetTherapy(ctx context.Context, id string) (
 
 const therapySelect = `
 	SELECT t.id, t.medicine_id, m.name, t.assigned_user_id, u.username, t.dose,
-		t.instructions, t.times_json, t.start_date, t.end_date, t.notify_family,
+		t.dose_quantity, t.dose_unit, t.instructions, t.times_json, t.start_date, t.end_date, t.notify_family,
 		t.active, t.created_by, t.created_at, t.updated_at
 	FROM medicine_therapies t
 	INNER JOIN medicines m ON m.id = t.medicine_id
@@ -56,18 +56,20 @@ type medicineTherapyScanner interface { Scan(...any) error }
 func scanMedicineTherapy(row medicineTherapyScanner) (*domain.Therapy, error) {
 	var item domain.Therapy
 	var timesJSON string
+	var doseUnit string
 	var notifyFamily, active int
 	var createdBy sql.NullString
 	var createdAt, updatedAt string
 	if err := row.Scan(
 		&item.ID, &item.MedicineID, &item.MedicineName, &item.AssignedUserID, &item.AssignedName,
-		&item.Dose, &item.Instructions, &timesJSON, &item.StartDate, &item.EndDate,
+		&item.Dose, &item.DoseQuantity, &doseUnit, &item.Instructions, &timesJSON, &item.StartDate, &item.EndDate,
 		&notifyFamily, &active, &createdBy, &createdAt, &updatedAt,
 	); err != nil { return nil, err }
 	if err := json.Unmarshal([]byte(timesJSON), &item.Times); err != nil {
 		return nil, fmt.Errorf("sqlite: decode medicine therapy times: %w", err)
 	}
 	if item.Times == nil { item.Times = []string{} }
+	item.DoseUnit = domain.Unit(doseUnit)
 	item.NotifyFamily = notifyFamily == 1
 	item.Active = active == 1
 	item.CreatedBy = createdBy.String
@@ -87,13 +89,15 @@ func (r *MedicineTherapyRepository) SaveTherapy(ctx context.Context, item *domai
 	if err != nil { return fmt.Errorf("sqlite: encode medicine therapy times: %w", err) }
 	_, err = r.db.ExecContext(ctx, `
 		INSERT INTO medicine_therapies (
-			id, medicine_id, assigned_user_id, dose, instructions, times_json,
+			id, medicine_id, assigned_user_id, dose, dose_quantity, dose_unit, instructions, times_json,
 			start_date, end_date, notify_family, active, created_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			medicine_id = excluded.medicine_id,
 			assigned_user_id = excluded.assigned_user_id,
 			dose = excluded.dose,
+			dose_quantity = excluded.dose_quantity,
+			dose_unit = excluded.dose_unit,
 			instructions = excluded.instructions,
 			times_json = excluded.times_json,
 			start_date = excluded.start_date,
@@ -101,7 +105,7 @@ func (r *MedicineTherapyRepository) SaveTherapy(ctx context.Context, item *domai
 			notify_family = excluded.notify_family,
 			active = excluded.active,
 			updated_at = excluded.updated_at
-	`, item.ID, item.MedicineID, item.AssignedUserID, item.Dose, item.Instructions, string(timesJSON),
+	`, item.ID, item.MedicineID, item.AssignedUserID, item.Dose, item.DoseQuantity, string(item.DoseUnit), item.Instructions, string(timesJSON),
 		item.StartDate, item.EndDate, boolInt(item.NotifyFamily), boolInt(item.Active), item.CreatedBy,
 		item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
 	if err != nil { return fmt.Errorf("sqlite: save medicine therapy: %w", err) }
@@ -210,3 +214,98 @@ func (r *MedicineTherapyRepository) ResolveIntake(ctx context.Context, id, statu
 	if affected == 0 { return item, domain.ErrIntakeAlreadyResolved }
 	return item, nil
 }
+
+ // ResolveIntakeWithInventory atomically acknowledges a scheduled dose and,
+ // only for the "taken" outcome, deducts the structured dose from its medicine.
+ func (r *MedicineTherapyRepository) ResolveIntakeWithInventory(
+  ctx context.Context,
+  therapyID, intakeID, status, userID string,
+  amount float64,
+  unit domain.Unit,
+ ) (*domain.IntakeInventoryResult, error) {
+  if status != domain.IntakeTaken && status != domain.IntakeNotTaken {
+   return nil, domain.ErrInvalidTherapy
+  }
+  if status == domain.IntakeTaken && (amount <= 0 || unit == "") {
+   return nil, domain.ErrInvalidTherapy
+  }
+
+  tx, err := r.db.BeginTx(ctx, nil)
+  if err != nil {
+   return nil, fmt.Errorf("sqlite: begin medication intake transaction: %w", err)
+  }
+  defer func() { _ = tx.Rollback() }()
+
+  var storedTherapyID, medicineID, intakeStatus, inventoryUnit string
+  var remaining float64
+  err = tx.QueryRowContext(ctx, `
+   SELECT i.therapy_id, t.medicine_id, i.status, m.quantity, m.unit
+   FROM medicine_therapy_intakes i
+   JOIN medicine_therapies t ON t.id = i.therapy_id
+   JOIN medicines m ON m.id = t.medicine_id
+   WHERE i.id = ?
+  `, intakeID).Scan(&storedTherapyID, &medicineID, &intakeStatus, &remaining, &inventoryUnit)
+  if errors.Is(err, sql.ErrNoRows) {
+   return nil, domain.ErrIntakeNotFound
+  }
+  if err != nil {
+   return nil, fmt.Errorf("sqlite: load medicine intake inventory: %w", err)
+  }
+  if storedTherapyID != therapyID {
+   return nil, domain.ErrIntakeNotFound
+  }
+  if intakeStatus != domain.IntakePending {
+   return nil, domain.ErrIntakeAlreadyResolved
+  }
+
+  storedUnit := domain.Unit(inventoryUnit)
+  if status == domain.IntakeTaken {
+   if unit != storedUnit {
+    return nil, domain.ErrDoseUnitMismatch
+   }
+   result, updateErr := tx.ExecContext(ctx, `
+    UPDATE medicines
+    SET quantity = quantity - ?, updated_at = ?
+    WHERE id = ? AND unit = ? AND quantity >= ?
+   `, amount, time.Now().UTC().Format(time.RFC3339), medicineID, string(unit), amount)
+   if updateErr != nil {
+    return nil, fmt.Errorf("sqlite: deduct scheduled medicine dose: %w", updateErr)
+   }
+   affected, affectedErr := result.RowsAffected()
+   if affectedErr != nil {
+    return nil, affectedErr
+   }
+   if affected == 0 {
+    return nil, domain.ErrInsufficientInventory
+   }
+   remaining -= amount
+  }
+
+  now := time.Now().UTC()
+  result, err := tx.ExecContext(ctx, `
+   UPDATE medicine_therapy_intakes
+   SET status = ?, handled_by_user_id = ?, handled_at = ?
+   WHERE id = ? AND therapy_id = ? AND status = 'pending'
+  `, status, userID, now.Format(time.RFC3339), intakeID, therapyID)
+  if err != nil {
+   return nil, fmt.Errorf("sqlite: resolve medicine intake: %w", err)
+  }
+  affected, err := result.RowsAffected()
+  if err != nil {
+   return nil, err
+  }
+  if affected != 1 {
+   return nil, domain.ErrIntakeAlreadyResolved
+  }
+  intake, err := scanMedicineIntake(tx.QueryRowContext(ctx, intakeSelect+" WHERE id = ?", intakeID))
+  if err != nil {
+   return nil, fmt.Errorf("sqlite: read resolved medicine intake: %w", err)
+  }
+  if err := tx.Commit(); err != nil {
+   return nil, fmt.Errorf("sqlite: commit medication intake transaction: %w", err)
+  }
+  return &domain.IntakeInventoryResult{
+   Intake: intake,
+   Medicine: &domain.Medicine{ID: medicineID, Quantity: remaining, Unit: storedUnit},
+  }, nil
+ }
