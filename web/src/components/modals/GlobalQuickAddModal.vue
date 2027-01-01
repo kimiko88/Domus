@@ -188,7 +188,7 @@ function close() {
             <p class="quick-add-note">{{ t('quickAdd.medicineHint') }}</p>
             <label>{{ t('quickAdd.medicineName') }}<input v-model="medicineName" autofocus required maxlength="150" /></label>
             <div class="quick-add-fields">
-              <label>{{ t('quickAdd.expiration') }}<input v-model="medicineExpiry" type="date" required :min="localDateString()" /></label>
+              <label>{{ t('quickAdd.expiration') }}<input v-model="medicineExpiry" type="date" required /></label>
               <label>{{ t('quickAdd.quantity') }}<input v-model="medicineQuantity" type="number" min="0.001" step="any" inputmode="decimal" required /></label>
               <label>{{ t('quickAdd.unit') }}
                 <select v-model="medicineUnit">
