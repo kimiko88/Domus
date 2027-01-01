@@ -41,8 +41,9 @@ describe('GlobalQuickAddModal.vue', () => {
   it('creates a maintenance record with planned status', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ id: 'maintenance-1' })
     const wrapper = mountModal()
-    await wrapper.get('[aria-label="Scegli cosa aggiungere"]').findAll('button')[3].trigger('click')
-    await wrapper.get('input[maxlength="150"]').setValue('Controllo caldaia')
+    await wrapper.get('[data-testid="quick-add-type-maintenance"]').trigger('click')
+    expect(wrapper.get('[data-testid="quick-add-type-maintenance"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="quick-add-maintenance-title"]').setValue('Controllo caldaia')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
