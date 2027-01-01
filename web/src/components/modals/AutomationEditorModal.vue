@@ -320,7 +320,7 @@ function validateGuidedTriggers(parsed: Record<string, any>): boolean {
     }
     if (trigger.for_seconds !== undefined &&
       (!Number.isInteger(trigger.for_seconds) || trigger.for_seconds < 0 || trigger.for_seconds > 86400 ||
-        !['state', 'numeric_state'].includes(trigger.platform))) {
+        (trigger.for_seconds > 0 && !['state', 'numeric_state'].includes(trigger.platform)))) {
       validationError.value = t('automations.editor.errors.triggerIncomplete')
       return false
     }
