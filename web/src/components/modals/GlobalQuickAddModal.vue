@@ -93,7 +93,7 @@ async function submit() {
         await apiClient.post('/api/v1/chores', {
           title: choreTitle.value.trim(),
           description: choreDescription.value.trim() || undefined,
-          due_date: choreDue ? new Date(choreDue.value).toISOString() : undefined,
+          due_date: choreDue.value ? new Date(choreDue.value).toISOString() : undefined,
           priority: 'medium',
           recurrence_type: 'none'
         })
@@ -116,7 +116,7 @@ async function submit() {
           title: maintenanceTitle.value.trim(),
           description: maintenanceDescription.value.trim() || undefined,
           kind: 'maintenance',
-          due_at: maintenanceDue ? new Date(maintenanceDue.value).toISOString() : undefined,
+          due_at: maintenanceDue.value ? new Date(maintenanceDue.value).toISOString() : undefined,
           status: 'planned',
           recurrence: 'none',
           cost_eur: 0
