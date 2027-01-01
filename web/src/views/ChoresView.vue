@@ -37,7 +37,7 @@ const familyStore = useFamilyStore()
 const notifStore = useNotificationsStore()
 const rotatingChoreId = ref<string | null>(null)
 
-const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed'>('all')
+const currentTab = ref<'all' | 'pending' | 'overdue' | 'completed' | 'today' | 'upcoming'>('all')
 const viewMode = ref<'list' | 'calendar'>('list')
 const showCreateModal = ref(false)
 const editingChoreId = ref<string | null>(null)
@@ -63,8 +63,32 @@ const form = ref({
   recurrence_interval: 1
 })
 
+function localDayBoundary(date: Date): string {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).toISOString()
+}
+
 function activeChoreFilter() {
-  return currentTab.value === 'all' ? {} : { status: currentTab.value }
+  if (currentTab.value === 'today') {
+    const today = new Date()
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    return {
+      status: 'pending',
+      from: localDayBoundary(today),
+      before: tomorrow.toISOString()
+    }
+  }
+  if (currentTab.value === 'upcoming') {
+    const today = new Date()
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    const nextWeek = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 8)
+    return {
+      status: 'pending',
+      from: tomorrow.toISOString(),
+      before: nextWeek.toISOString()
+    }
+  }
+  if (currentTab.value === 'all') return {}
+  return { status: currentTab.value }
 }
 
 watch(currentTab, (tab) => {
@@ -658,7 +682,26 @@ function selectDayView(dateStr: string) {
           </button>
           <button
             class="tab-btn"
+            :class="{ active: currentTab === 'today' }"
+            :aria-pressed="currentTab === 'today'"
+            data-testid="chores-filter-today"
+            @click="currentTab = 'today'"
+          >
+            {{ t('chores.view.quickFilters.today') }}
+          </button>
+          <button
+            class="tab-btn"
+            :class="{ active: currentTab === 'upcoming' }"
+            :aria-pressed="currentTab === 'upcoming'"
+            data-testid="chores-filter-upcoming"
+            @click="currentTab = 'upcoming'"
+          >
+            {{ t('chores.view.quickFilters.upcoming') }}
+          </button>
+          <button
+            class="tab-btn"
             :class="{ active: currentTab === 'completed' }"
+            :aria-pressed="currentTab === 'completed'"
             @click="currentTab = 'completed'"
           >
             {{ t('chores.completed') }} ({{ choresStore.choreStats.completed }})
