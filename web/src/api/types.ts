@@ -1180,6 +1180,8 @@ export interface MedicineTherapy {
   assigned_user_id: string
   assigned_name?: string
   dose: string
+  dose_quantity?: number
+  dose_unit?: MedicineUnit
   instructions?: string
   times: string[]
   start_date: string
@@ -1192,6 +1194,11 @@ export interface MedicineTherapy {
 }
 
 export type MedicineIntakeStatus = 'pending' | 'taken' | 'not_taken'
+
+export interface MedicineTherapyIntakeResolution {
+  intake: MedicineTherapyIntake
+  medicine: Pick<Medicine, 'id' | 'quantity' | 'unit'>
+}
 
 export interface MedicineTherapyIntake {
   id: string
