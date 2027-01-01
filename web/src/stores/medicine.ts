@@ -72,6 +72,14 @@ export const useMedicineStore = defineStore('medicine', () => {
     }
   }
 
+  async function fetchMedicine(id: string): Promise<Medicine> {
+    const medicine = await apiClient.get<Medicine>(`/api/v1/medicines/${encodeURIComponent(id)}`)
+    const index = medicines.value.findIndex(item => item.id === medicine.id)
+    if (index >= 0) medicines.value[index] = medicine
+    else medicines.value = [...medicines.value, medicine]
+    return medicine
+  }
+
   async function fetchSummary(): Promise<void> {
     try {
       medicineStats.value = (await apiClient.get<typeof medicineStats.value>('/api/v1/medicines/summary')) ?? { total: 0, expired: 0, expiring: 0, cold_chain: 0, low_stock: 0 }
@@ -291,6 +299,7 @@ export const useMedicineStore = defineStore('medicine', () => {
     lowStockCount,
     filteredMedicines,
     fetchMedicines,
+    fetchMedicine,
     fetchSummary,
     fetchAlerts,
     fetchTherapies,
