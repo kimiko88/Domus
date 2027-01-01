@@ -4073,6 +4073,7 @@
       "recipeCooking": {
         "mode": "Modalità preparazione",
         "open": "Apri e cucina",
+        "startSteps": "Inizia i passaggi", "previousStep": "Indietro", "nextStep": "Passo successivo",
         "close": "Chiudi ricetta",
         "prepTime": "Preparazione {minutes} min",
         "cookTime": "Cottura {minutes} min",
