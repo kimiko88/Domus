@@ -4667,5 +4667,37 @@
     "tooLargeTitle": "File too large",
     "tooLargeMessage": "The maximum file size is 12 MiB.",
     "categoryLabel": "Category"
+  },
+  "quickAdd": {
+    "open": "Add",
+    "title": "Quick add",
+    "subtitle": "Create an item without leaving the current screen.",
+    "chooseType": "Choose what to add",
+    "types": {
+      "shopping": "Shopping",
+      "chore": "Chore",
+      "medicine": "Medicine",
+      "maintenance": "Maintenance"
+    },
+    "shoppingName": "Product",
+    "shoppingPlaceholder": "e.g. Milk",
+    "quantity": "Quantity",
+    "quantityPlaceholder": "e.g. 1 pack",
+    "choreTitle": "Chore title",
+    "description": "Description",
+    "dueDate": "Due date (optional)",
+    "medicineHint": "Quick entry: always check the package and expiry date. Other details can be edited in Medicines.",
+    "medicineName": "Medicine name",
+    "expiration": "Package expiry",
+    "unit": "Unit",
+    "maintenanceTitle": "Maintenance task",
+    "maintenanceHint": "The record is created as planned maintenance. Link the asset, chore or appointment later from Home care.",
+    "validationRequired": "Enter the required name or title.",
+    "medicineValidation": "A package expiry date and a positive quantity are required.",
+    "createdTitle": "Item created",
+    "createdMessage": "Added: {type}.",
+    "saveFailed": "Could not save this item. Check the details and your permissions, then try again.",
+    "saving": "Saving…",
+    "create": "Create"
   }
 }
