@@ -91,7 +91,7 @@ func (r *MedicineTherapyRepository) SaveTherapy(ctx context.Context, item *domai
 		INSERT INTO medicine_therapies (
 			id, medicine_id, assigned_user_id, dose, dose_quantity, dose_unit, instructions, times_json,
 			start_date, end_date, notify_family, active, created_by, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			medicine_id = excluded.medicine_id,
 			assigned_user_id = excluded.assigned_user_id,
