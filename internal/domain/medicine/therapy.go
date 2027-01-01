@@ -107,8 +107,8 @@ func (t *Therapy) Validate() error {
 // TherapyRepository persists treatment plans and individual intake acknowledgements.
 // IntakeInventoryResult is the committed outcome of a therapy confirmation.
 type IntakeInventoryResult struct {
-	Intake  *TherapyIntake
-	Medicine *Medicine
+	Intake   *TherapyIntake `json:"intake"`
+	Medicine *Medicine      `json:"medicine"`
 }
 
 // AtomicTherapyInventoryRepository resolves the scheduled intake and adjusts
