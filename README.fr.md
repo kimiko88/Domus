@@ -14,7 +14,9 @@ Domus rassemble automatisations, appareils, énergie et tâches du foyer. Le cœ
 - Gestion du foyer avec rôles, invitations, tâches, maintenance, notifications et journal d’audit.
 - Garde-manger et recettes avec import JSON, planification des repas et aperçu des quantités adaptées aux convives avant consommation.
 - Liste de courses partagée avec mode magasin, progression, impression complète, sélection multiple et réorganisation persistante.
-- Calendriers hebdomadaires des tâches et du climat adaptés au mobile, avec sélection d’un jour à la fois.
+- Calendriers hebdomadaires des tâches et du climat adaptés au mobile, avec sélection d’un jour à la fois ; suggestions de repas sur 3, 7 ou 14 jours.
+- Action globale **Ajouter** pour les courses, tâches, médicaments et maintenances ; recherche globale des appareils, recettes, médicaments, tâches et manuels.
+- Thérapies liées au stock : confirmation de prise et déduction de la boîte dans une transaction unique, avec contrôle d’unité et de quantité disponible.
 - Armoire à médicaments et thérapies avec suivi des dates et journal organisationnel des prises.
 - Pagination côté serveur pour recettes, garde-manger, médicaments, dépenses, tâches et audit : 10, 25 ou 100 lignes par page.
 - Interface responsive en italien, anglais, français, espagnol, allemand et russe.
