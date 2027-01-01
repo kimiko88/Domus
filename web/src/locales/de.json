@@ -1995,7 +1995,9 @@
       "printHeading": "Einkaufsliste",
       "printGenerated": "Gedruckt am {date}",
       "deletedSelected": "{count} ausgewählte Artikel gelöscht",
-      "storeUpdated": "Supermarkt für {count} Artikel aktualisiert"
+      "storeUpdated": "Supermarkt für {count} Artikel aktualisiert",
+      "boughtProducts": "Bereits gekauft",
+      "restoreToBuy": "Wieder auf die Einkaufsliste"
     }
   },
   "chores": {
