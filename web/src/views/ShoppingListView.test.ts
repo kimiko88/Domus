@@ -203,9 +203,9 @@ describe('ShoppingListView.vue', () => {
     }))
   })
 
-  it('shows only products still to buy in shopping mode and lets users check them off', async () => {
+  it('marks products only through the checkbox and lets users restore mistaken purchases', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([
-      { id: 'item-pending', name: 'Latte', quantity: '1 l', category: 'bevande', supermarket: 'Coop', completed: false, added_by: 'Io', created_at: 'Oggi' },
+      { id: 'item-pending', name: 'Latte intero fresco', quantity: '2 bottiglie da 1,5 litri', category: 'bevande', supermarket: 'Coop', completed: false, added_by: 'Io', created_at: 'Oggi' },
       { id: 'item-pending-2', name: 'Farina', quantity: '1 kg', category: 'alimentari', supermarket: 'Conad', completed: false, added_by: 'Io', created_at: 'Oggi' },
       { id: 'item-bought', name: 'Pane', quantity: '1', category: 'alimentari', supermarket: 'Coop', completed: true, added_by: 'Io', completed_by: 'Io', created_at: 'Ieri' }
     ])
@@ -216,20 +216,29 @@ describe('ShoppingListView.vue', () => {
 
     await wrapper.get('[data-testid="shopping-mode-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="shopping-mode-progress"]').element).toBeTruthy()
-    expect(wrapper.text()).toContain('Latte')
-    expect(wrapper.text()).toContain('Farina')
-    expect(wrapper.text()).not.toContain('Pane')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).toContain('Latte intero fresco')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).toContain('2 bottiglie da 1,5 litri')
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"]').text()).toContain('Farina')
+    expect(wrapper.get('[data-testid="shopping-purchased-section"]').text()).toContain('Pane')
 
-    // Store tags remain informational in shopping mode; they must not filter
-    // out products assigned to other supermarkets.
-    await wrapper.get('.supermarket-tag').trigger('click')
-    expect(wrapper.text()).toContain('Farina')
+    // Tapping the product name or store must never mark it as purchased.
+    await wrapper.get('[data-item-id="item-pending"] .item-name').trigger('click')
+    await wrapper.get('[data-item-id="item-pending"] .supermarket-tag').trigger('click')
+    expect(apiClient.post).not.toHaveBeenCalled()
 
-    await wrapper.get('.checkbox-btn').trigger('click')
+    // Only the empty circle marks the product as purchased.
+    await wrapper.get('[data-testid="shopping-items-to-buy"] [data-item-id="item-pending"] [data-testid="shopping-item-toggle"]').trigger('click')
     await flushPromises()
-
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/shopping/item-pending/toggle', { completed_by: 'Io' })
-    expect(wrapper.text()).not.toContain('Latte')
+    expect(wrapper.get('[data-testid="shopping-purchased-list"] [data-item-id="item-pending"]').text()).toContain('Latte intero fresco')
+    expect(wrapper.get('[data-testid="shopping-purchased-list"] [data-item-id="item-pending"]').text()).toContain('2 bottiglie da 1,5 litri')
+
+    // A second press on the checked circle restores a mistaken purchase.
+    await wrapper.get('[data-testid="shopping-purchased-list"] [data-item-id="item-pending"] [data-testid="shopping-item-restore"]').trigger('click')
+    await flushPromises()
+    expect(apiClient.post).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="shopping-items-to-buy"] [data-item-id="item-pending"]').text()).toContain('Latte intero fresco')
+    expect(wrapper.find('[data-testid="shopping-purchased-list"] [data-item-id="item-pending"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
