@@ -1289,7 +1289,7 @@ function handleSubmit() {
                 type="button"
                 class="btn-template"
                 data-testid="add-condition"
-                 :disabled="simpleConditions.length >= 256 || (conditionGroupType === 'not' && simpleConditions.length >= 1)
+                :disabled="simpleConditions.length >= 256 || (conditionGroupType === 'not' && simpleConditions.length >= 1)"
                 @click="addSimpleCondition"
               >
                 <Plus :size="13" />
