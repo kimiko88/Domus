@@ -3158,7 +3158,7 @@
     "step7Desc": "Conecta cámaras compatibles, verifica el streaming WebRTC/RTSP y configura zonas de movimiento. El reconocimiento AI de personas, caras o matrículas no está disponible en producción hasta instalar y validar un runtime con modelos reales.",
     "step8Title": "Gestión del hogar 🏡",
     "step8Tagline": "Compra, tareas, medicamentos y despensa",
-    "step8Desc": "Comparte la lista de la compra, asigna tareas recurrentes y controla vencimientos. En Medicamentos separa la caducidad del envase, la fecha de apertura y el PAO; en Despensa registra cantidades y fechas de los alimentos.",
+    "step8Desc": "Comparte la lista de la compra, asigna tareas recurrentes y controla vencimientos. Cuando compres, usa el Modo compra para marcar artículos y seguir el progreso; puedes imprimir la lista completa y gestionar varios elementos a la vez. En móviles, la vista semanal de Tareas muestra un día cada vez. En Medicamentos separa la caducidad del envase, la fecha de apertura y el PAO; en Despensa registra cantidades y fechas de los alimentos.",
     "step9Title": "Historial climático 🌡️",
     "step9Tagline": "Consulta las mediciones recogidas por tu hub",
     "step9Desc": "Activa la recopilación y selecciona sensores y termostatos compatibles. Compara temperatura, humedad y consigna en 24 horas, 7 días, 30 días o un periodo personalizado; los análisis dependen de los datos y opciones activadas.",
