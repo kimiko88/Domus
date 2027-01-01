@@ -51,3 +51,13 @@ En la **Lista de la compra**, activa el **Modo compra** cuando estés en el supe
 **Imprimir lista** incluye todos los artículos, también los ya comprados, independientemente de los filtros activos. La pantalla conserva sus filtros y modo después de imprimir. Con **Seleccionar artículos** puedes asignar o quitar un supermercado, reordenar varios artículos o eliminarlos en bloque.
 
 En el calendario de **Tareas**, desde el móvil elige un día de la semana para ver solo sus actividades; en escritorio se mantiene visible toda la semana. En **Programaciones**, elige un perfil y termostato, modifica las franjas horarias de cada día y guarda. En móvil se selecciona un día cada vez; en escritorio se muestra la matriz semanal completa.
+
+## 9. Búsqueda global, añadido rápido e inventario de medicamentos
+
+Usa **Añadir** en la barra superior para crear rápidamente una compra, una tarea, un medicamento o un mantenimiento sin cambiar de página. La sección abierta actualiza su lista después de guardar. La entrada rápida de medicamentos requiere nombre, caducidad del envase, cantidad y unidad; completa los demás datos en la ficha del medicamento.
+
+Usa **Buscar** o **Ctrl+K** (⌘K en Mac) para buscar dispositivos, recetas, medicamentos, tareas y manuales. Escribe al menos dos caracteres; los resultados se agrupan por tipo y abren la sección correspondiente. El centro de notificaciones muestra **Abrir sección** cuando un aviso está vinculado a un recurso interno.
+
+Las sugerencias de comidas permiten elegir **3, 7 o 14 días** y de 1 a 20 personas. Antes de registrar una comida como consumida, revisa las cantidades de ingredientes ajustadas.
+
+Las terapias requieren una dosis numérica y una unidad igual a la del envase seleccionado. Confirmar **Tomado** registra la toma y descuenta existencias en una sola transacción; **No tomado** no modifica el inventario. Si no hay existencias suficientes, la toma queda pendiente. Un administrador u operador debe editar los planes antiguos para añadir una dosis estructurada antes de poder confirmar **Tomado**. Son recordatorios organizativos, no instrucciones de dosificación.
