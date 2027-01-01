@@ -42,6 +42,63 @@ const dslJson = ref('')
 const validationError = ref<string | null>(null)
 const jsonValid = ref(true)
 
+interface EditableServiceAction {
+  type: 'service'
+  service?: string
+  target_entity_key?: string
+  [key: string]: any
+}
+
+function parseEditableServiceActions(): Record<string, any> | null {
+  try {
+    const parsed = JSON.parse(dslJson.value)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      !Array.isArray(parsed.actions) ||
+      !parsed.actions.every((action: any) => action && typeof action === 'object' &&
+        !Array.isArray(action) && action.type === 'service')) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+const simpleServiceActions = computed<EditableServiceAction[] | null>(() =>
+  parseEditableServiceActions()?.actions ?? null
+)
+
+function updateServiceAction(index: number, field: 'service' | 'target_entity_key', event: Event) {
+  const parsed = parseEditableServiceActions()
+  const current = parsed?.actions[index]
+  if (!parsed || !current) return
+  parsed.actions[index] = {
+    ...current,
+    [field]: (event.target as HTMLInputElement | HTMLSelectElement).value
+  }
+  dslJson.value = JSON.stringify(parsed, null, 2)
+  jsonValid.value = true
+  validationError.value = null
+}
+
+function addServiceAction() {
+  const parsed = parseEditableServiceActions()
+  if (!parsed || parsed.actions.length >= 100) return
+  parsed.actions.push({ type: 'service', service: 'turn_on', target_entity_key: '' })
+  dslJson.value = JSON.stringify(parsed, null, 2)
+  jsonValid.value = true
+  validationError.value = null
+}
+
+function removeServiceAction(index: number) {
+  const parsed = parseEditableServiceActions()
+  if (!parsed || index < 0 || index >= parsed.actions.length) return
+  parsed.actions.splice(index, 1)
+  dslJson.value = JSON.stringify(parsed, null, 2)
+  jsonValid.value = true
+  validationError.value = null
+}
+
 // Guided weekly thermostat program: at each configured time, read the latest
 // temperature reported by a sensor and choose a setpoint for the thermostat.
 interface ClimateScheduleSlot {
@@ -405,6 +462,18 @@ function handleSubmit() {
     return
   }
 
+  if (!Number.isInteger(cooldownSeconds.value) || cooldownSeconds.value < 0 || cooldownSeconds.value > 86400) {
+    validationError.value = t('automations.editor.errors.cooldownRange')
+    return
+  }
+
+  if (parsed.actions.every((action: any) => action?.type === 'service') &&
+    parsed.actions.some((action: any) => !String(action.service || '').trim() ||
+      !String(action.target_entity_key || '').trim())) {
+    validationError.value = t('automations.editor.errors.serviceActionIncomplete')
+    return
+  }
+
   emit('save', {
     name: name.value.trim(),
     description: description.value.trim() || undefined,
@@ -680,6 +749,80 @@ function handleSubmit() {
             </template>
           </section>
 
+          <section class="service-actions-editor" :aria-label="t('automations.editor.actionsTitle')">
+            <div class="service-actions-heading">
+              <div>
+                <strong>{{ t('automations.editor.actionsTitle') }}</strong>
+                <p class="builder-hint">{{ t('automations.editor.actionsHint') }}</p>
+              </div>
+              <button
+                v-if="simpleServiceActions !== null"
+                type="button"
+                class="btn-template"
+                data-testid="add-service-action"
+                :disabled="simpleServiceActions.length >= 100"
+                @click="addServiceAction"
+              >
+                <Plus :size="13" />
+                <span>{{ t('automations.editor.addAction') }}</span>
+              </button>
+            </div>
+
+            <template v-if="simpleServiceActions !== null">
+              <p v-if="simpleServiceActions.length === 0" class="builder-hint">
+                {{ t('automations.editor.emptyActions') }}
+              </p>
+              <div
+                v-for="(action, index) in simpleServiceActions"
+                :key="index"
+                class="service-action-row"
+                :data-testid="`service-action-row-${index}`"
+              >
+                <div class="service-action-fields">
+                  <label>
+                    <span>{{ t('automations.editor.serviceLabel') }}</span>
+                    <select
+                      :data-testid="`service-action-service-${index}`"
+                      :aria-label="t('automations.editor.actionIndex', { index: index + 1 }) + ' · ' + t('automations.editor.serviceLabel')"
+                      :value="action.service || 'turn_on'"
+                      @change="updateServiceAction(index, 'service', $event)"
+                    >
+                      <option value="turn_on">{{ t('automations.editor.serviceTurnOn') }}</option>
+                      <option value="turn_off">{{ t('automations.editor.serviceTurnOff') }}</option>
+                      <option value="toggle">{{ t('automations.editor.serviceToggle') }}</option>
+                      <option v-if="action.service && !['turn_on', 'turn_off', 'toggle'].includes(action.service)" :value="action.service">
+                        {{ action.service }}
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>{{ t('automations.editor.targetLabel') }}</span>
+                    <input
+                      :data-testid="`service-action-target-${index}`"
+                      :aria-label="t('automations.editor.actionIndex', { index: index + 1 }) + ' · ' + t('automations.editor.targetLabel')"
+                      :value="action.target_entity_key || ''"
+                      type="text"
+                      :placeholder="t('automations.editor.targetPlaceholder')"
+                      @change="updateServiceAction(index, 'target_entity_key', $event)"
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  class="service-action-remove"
+                  :data-testid="`remove-service-action-${index}`"
+                  :aria-label="t('automations.editor.removeAction', { index: index + 1 })"
+                  @click="removeServiceAction(index)"
+                >
+                  <Trash2 :size="16" />
+                </button>
+              </div>
+            </template>
+            <p v-else class="builder-hint" data-testid="advanced-actions-hint">
+              {{ t('automations.editor.advancedActionsHint') }}
+            </p>
+          </section>
+
           <textarea
             v-model="dslJson"
             name="dsl-json"
@@ -719,8 +862,10 @@ function handleSubmit() {
 .modal-card {
   width: 100%;
   max-width: 680px;
-  max-height: 90vh;
+  max-height: min(90dvh, 880px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
   border-radius: var(--radius-xl);
   padding: 28px;
   border: 1px solid var(--border-card);
@@ -750,7 +895,10 @@ h3 {
   color: var(--text-main);
 }
 
-.btn-close {
+ .btn-close {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   background: transparent;
   color: var(--text-dim);
   padding: 4px;
@@ -820,6 +968,8 @@ label {
 }
 
 input, select {
+  box-sizing: border-box;
+  min-height: 44px;
   width: 100%;
   padding: 10px 14px;
   background: var(--bg-surface);
@@ -863,8 +1013,10 @@ input:focus, select:focus {
   gap: 6px;
 }
 
-.btn-template, .btn-format {
+ .btn-template, .btn-format {
   display: inline-flex;
+  min-height: 44px;
+  padding-inline: 10px;
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
@@ -880,6 +1032,83 @@ input:focus, select:focus {
 .btn-template:hover, .btn-format:hover {
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-main);
+}
+
+.service-actions-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.service-actions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.service-actions-heading strong {
+  color: var(--text-main);
+  font-size: 14px;
+}
+
+.service-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.service-action-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.service-action-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.service-action-fields input,
+.service-action-fields select {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.service-action-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.service-action-remove:hover {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
 }
 
 .climate-builder {
@@ -922,8 +1151,8 @@ input:focus, select:focus {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 36px;
-  padding: 0.35rem 0.55rem;
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
   border: 1px solid var(--border-color, #d1d5db);
   border-radius: 0.5rem;
   font-size: 0.8rem;
@@ -966,8 +1195,8 @@ input:focus, select:focus {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 6px 9px;
+  min-height: 44px;
+  padding: 8px 10px;
   border: 1px solid var(--border-card);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1026,8 +1255,9 @@ input:focus, select:focus {
   outline: none;
 }
 
-.modal-footer {
+ .modal-footer {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1041,17 +1271,20 @@ input:focus, select:focus {
 .dsl-textarea { max-width: 100%; min-width: 0; }
 .climate-slot-heading { flex-wrap: wrap; }
 @media (max-width: 600px) {
-  .modal-backdrop { align-items: flex-end; padding: 0; }
-  .modal-card { width: 100%; max-width: none; max-height: 94dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
-  .modal-header { gap: 10px; margin-bottom: 14px; }
+  .modal-backdrop { align-items: flex-end; padding: 0; overflow-y: auto; }
+  .modal-card { width: 100%; max-width: none; max-height: calc(100dvh - max(8px, env(safe-area-inset-top))); overflow-y: auto; overscroll-behavior: contain; border-radius: 18px 18px 0 0; padding: 18px 14px max(18px, env(safe-area-inset-bottom)); }
+  .modal-header { gap: 10px; margin-bottom: 14px; position: sticky; top: -18px; z-index: 20; padding-block: 8px; background: var(--bg-surface); }
   .header-title { min-width: 0; }
   .modal-form { gap: 14px; }
   .form-row { flex-direction: column; gap: 12px; }
   .climate-builder { padding: 12px; }
   .climate-slots-heading { align-items: flex-start; }
   .climate-weekdays { gap: 6px; }
-  .climate-weekday { min-height: 40px; padding: 7px 9px; }
-  .climate-slot-remove { min-height: 40px; }
+  .climate-weekday { min-height: 44px; padding: 8px 9px; }
+  .climate-slot-remove { min-height: 44px; }
+  .service-action-fields { grid-template-columns: minmax(0, 1fr); }
+  .service-action-row { align-items: start; }
+  .service-action-remove { align-self: end; }
   .dsl-header { align-items: flex-start; }
   .dsl-actions { flex-wrap: wrap; }
   .dsl-textarea { font-size: 11px; }
