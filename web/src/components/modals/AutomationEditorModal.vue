@@ -90,20 +90,20 @@ const simpleConditions = computed<any[] | null>(() =>
   parseEditableConditions()?.conditions ?? null
 )
 
-const triggerPlatforms: { value: SimpleTriggerPlatform; label: string }[] = [
-  { value: 'state', label: 'State change' },
-  { value: 'numeric_state', label: 'Numeric threshold' },
-  { value: 'time', label: 'Time' },
-  { value: 'event', label: 'Event' },
-  { value: 'sun', label: 'Sunrise / sunset' },
-  { value: 'geofence', label: 'Geofence' }
-]
+const triggerPlatforms = computed<{ value: SimpleTriggerPlatform; label: string }[]>(() => [
+  { value: 'state', label: t('automations.editor.triggerPlatforms.state') },
+  { value: 'numeric_state', label: t('automations.editor.triggerPlatforms.numericState') },
+  { value: 'time', label: t('automations.editor.triggerPlatforms.time') },
+  { value: 'event', label: t('automations.editor.triggerPlatforms.event') },
+  { value: 'sun', label: t('automations.editor.triggerPlatforms.sun') },
+  { value: 'geofence', label: t('automations.editor.triggerPlatforms.geofence') }
+])
 
-const conditionTypes: { value: SimpleConditionType; label: string }[] = [
-  { value: 'state', label: 'State equals' },
-  { value: 'numeric_state', label: 'Numeric range' },
-  { value: 'time', label: 'Time window' }
-]
+const conditionTypes = computed<{ value: SimpleConditionType; label: string }[]>(() => [
+  { value: 'state', label: t('automations.editor.conditionTypes.state') },
+  { value: 'numeric_state', label: t('automations.editor.conditionTypes.numericState') },
+  { value: 'time', label: t('automations.editor.conditionTypes.time') }
+])
 
 function writeEditedRule(parsed: Record<string, any>) {
   dslJson.value = JSON.stringify(parsed, null, 2)
@@ -158,6 +158,20 @@ function replaceConditionType(index: number, condition: SimpleConditionType) {
   const extra = Object.fromEntries(Object.entries(current).filter(([key]) => !known.has(key)))
   parsed.conditions[index] = { ...extra, ...defaultCondition(condition) }
   writeEditedRule(parsed)
+}
+
+function replaceTriggerPlatformFromEvent(index: number, event: Event) {
+  const platform = (event.target as HTMLSelectElement).value as SimpleTriggerPlatform
+  if (supportedSimpleTriggers.has(platform)) replaceTriggerPlatform(index, platform)
+}
+
+function replaceConditionTypeFromEvent(index: number, event: Event) {
+  const condition = (event.target as HTMLSelectElement).value as SimpleConditionType
+  if (supportedSimpleConditions.has(condition)) replaceConditionType(index, condition)
+}
+
+function toggleTriggerDayFromEvent(index: number, day: number, event: Event) {
+  toggleTriggerDay(index, day, (event.target as HTMLInputElement).checked)
 }
 
 function updateSimpleTrigger(index: number, field: string, event: Event) {
@@ -249,7 +263,7 @@ function removeSimpleCondition(index: number) {
 
 function validClockValue(value: unknown): boolean {
   return typeof value === 'string' &&
-    /^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(value)
+    /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)
 }
 
 function validateGuidedTriggers(parsed: Record<string, any>): boolean {
@@ -1040,6 +1054,254 @@ function handleSubmit() {
             </template>
           </section>
 
+          <section class="rule-editor-section" :aria-label="t('automations.editor.triggersTitle')">
+            <div class="rule-editor-heading">
+              <div>
+                <strong>{{ t('automations.editor.triggersTitle') }}</strong>
+                <p class="builder-hint">{{ t('automations.editor.triggersHint') }}</p>
+              </div>
+              <button
+                v-if="simpleTriggers !== null"
+                type="button"
+                class="btn-template"
+                data-testid="add-trigger"
+                :disabled="simpleTriggers.length >= 64"
+                @click="addSimpleTrigger"
+              >
+                <Plus :size="13" />
+                <span>{{ t('automations.editor.addTrigger') }}</span>
+              </button>
+            </div>
+
+            <template v-if="simpleTriggers !== null">
+              <p v-if="simpleTriggers.length === 0" class="builder-hint">
+                {{ t('automations.editor.emptyTriggers') }}
+              </p>
+              <article
+                v-for="(trigger, index) in simpleTriggers"
+                :key="trigger.id || index"
+                class="rule-item-card"
+                :data-testid="`trigger-row-${index}`"
+              >
+                <div class="rule-item-heading">
+                  <div>
+                    <strong>{{ t('automations.editor.triggerIndex', { index: index + 1 }) }}</strong>
+                    <small v-if="trigger.id" class="rule-item-id">{{ t('automations.editor.triggerId') }}: {{ trigger.id }}</small>
+                  </div>
+                  <button
+                    type="button"
+                    class="rule-item-remove"
+                    :data-testid="`remove-trigger-${index}`"
+                    :aria-label="t('automations.editor.removeTrigger', { index: index + 1 })"
+                    :title="triggerIsReferenced(trigger.id) ? t('automations.editor.triggerReferenced') : t('automations.editor.removeTrigger', { index: index + 1 })"
+                    :disabled="simpleTriggers.length <= 1 || triggerIsReferenced(trigger.id)"
+                    @click="removeSimpleTrigger(index)"
+                  >
+                    <Trash2 :size="15" />
+                  </button>
+                </div>
+
+                <div class="rule-item-fields">
+                  <label>
+                    <span>{{ t('automations.editor.triggerType') }}</span>
+                    <select :data-testid="`trigger-platform-${index}`" :value="trigger.platform" @change="replaceTriggerPlatformFromEvent(index, $event)">
+                      <option v-for="platform in triggerPlatforms" :key="platform.value" :value="platform.value">{{ platform.label }}</option>
+                    </select>
+                  </label>
+
+                  <template v-if="trigger.platform === 'state'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.entityKey') }}</span>
+                      <input :data-testid="`trigger-entity-${index}`" :value="trigger.entity_key || ''" :placeholder="t('automations.editor.entityPlaceholder')" @change="updateSimpleTrigger(index, 'entity_key', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.fromState') }}</span>
+                      <input :value="trigger.from || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleTrigger(index, 'from', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.toState') }}</span>
+                      <input :value="trigger.to || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleTrigger(index, 'to', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.forSeconds') }}</span>
+                      <input type="number" min="0" max="86400" step="1" :value="trigger.for_seconds ?? ''" @change="updateSimpleTrigger(index, 'for_seconds', $event)" />
+                    </label>
+                  </template>
+
+                  <template v-else-if="trigger.platform === 'numeric_state'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.entityKey') }}</span>
+                      <input :data-testid="`trigger-entity-${index}`" :value="trigger.entity_key || ''" :placeholder="t('automations.editor.entityPlaceholder')" @change="updateSimpleTrigger(index, 'entity_key', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.attribute') }}</span>
+                      <input :value="trigger.attribute || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleTrigger(index, 'attribute', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.above') }}</span>
+                      <input type="number" step="any" :value="trigger.above ?? ''" @change="updateSimpleTrigger(index, 'above', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.below') }}</span>
+                      <input type="number" step="any" :value="trigger.below ?? ''" @change="updateSimpleTrigger(index, 'below', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.forSeconds') }}</span>
+                      <input type="number" min="0" max="86400" step="1" :value="trigger.for_seconds ?? ''" @change="updateSimpleTrigger(index, 'for_seconds', $event)" />
+                    </label>
+                  </template>
+
+                  <template v-else-if="trigger.platform === 'time'">
+                    <label>
+                      <span>{{ t('automations.editor.time') }}</span>
+                      <input type="time" :data-testid="`trigger-time-${index}`" :value="String(trigger.at || '').slice(0, 5)" @change="updateSimpleTrigger(index, 'at', $event)" />
+                    </label>
+                    <div class="field-wide rule-weekdays">
+                      <span>{{ t('automations.editor.activeDays') }}</span>
+                      <div class="climate-weekdays" role="group" :aria-label="t('automations.editor.activeDays')">
+                        <label v-for="day in climateWeekdays" :key="day.value" class="climate-weekday">
+                          <input type="checkbox" :checked="!trigger.days?.length || trigger.days.includes(day.value)" @change="toggleTriggerDayFromEvent(index, day.value, $event)" />
+                          <span>{{ day.label }}</span>
+                        </label>
+                      </div>
+                      <small class="builder-hint">{{ t('automations.editor.allDaysWhenUnselected') }}</small>
+                    </div>
+                  </template>
+
+                  <template v-else-if="trigger.platform === 'event'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.eventType') }}</span>
+                      <input :value="trigger.event_type || ''" :placeholder="t('automations.editor.eventTypePlaceholder')" @change="updateSimpleTrigger(index, 'event_type', $event)" />
+                    </label>
+                  </template>
+
+                  <template v-else-if="trigger.platform === 'sun'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.sunEvent') }}</span>
+                      <select :value="trigger.event_type" @change="updateSimpleTrigger(index, 'event_type', $event)">
+                        <option value="sunrise">{{ t('automations.editor.sunrise') }}</option>
+                        <option value="sunset">{{ t('automations.editor.sunset') }}</option>
+                      </select>
+                    </label>
+                  </template>
+
+                  <template v-else-if="trigger.platform === 'geofence'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.geofenceEvent') }}</span>
+                      <select :value="trigger.event_type" @change="updateSimpleTrigger(index, 'event_type', $event)">
+                        <option value="enter_home">{{ t('automations.editor.enterHome') }}</option>
+                        <option value="leave_home">{{ t('automations.editor.leaveHome') }}</option>
+                      </select>
+                    </label>
+                  </template>
+                </div>
+
+                <p v-if="triggerIsReferenced(trigger.id)" class="builder-hint rule-reference-hint">
+                  {{ t('automations.editor.triggerReferenced') }}
+                </p>
+              </article>
+            </template>
+            <p v-else class="builder-hint" data-testid="advanced-triggers-hint">
+              {{ t('automations.editor.advancedTriggersHint') }}
+            </p>
+          </section>
+
+          <section class="rule-editor-section" :aria-label="t('automations.editor.conditionsTitle')">
+            <div class="rule-editor-heading">
+              <div>
+                <strong>{{ t('automations.editor.conditionsTitle') }}</strong>
+                <p class="builder-hint">{{ t('automations.editor.conditionsHint') }}</p>
+              </div>
+              <button
+                v-if="simpleConditions !== null"
+                type="button"
+                class="btn-template"
+                data-testid="add-condition"
+                :disabled="simpleConditions.length >= 256"
+                @click="addSimpleCondition"
+              >
+                <Plus :size="13" />
+                <span>{{ t('automations.editor.addCondition') }}</span>
+              </button>
+            </div>
+
+            <template v-if="simpleConditions !== null">
+              <p v-if="simpleConditions.length === 0" class="builder-hint">
+                {{ t('automations.editor.emptyConditions') }}
+              </p>
+              <article
+                v-for="(condition, index) in simpleConditions"
+                :key="index"
+                class="rule-item-card"
+                :data-testid="`condition-row-${index}`"
+              >
+                <div class="rule-item-heading">
+                  <strong>{{ t('automations.editor.conditionIndex', { index: index + 1 }) }}</strong>
+                  <button type="button" class="rule-item-remove" :data-testid="`remove-condition-${index}`" :aria-label="t('automations.editor.removeCondition', { index: index + 1 })" @click="removeSimpleCondition(index)">
+                    <Trash2 :size="15" />
+                  </button>
+                </div>
+
+                <div class="rule-item-fields">
+                  <label>
+                    <span>{{ t('automations.editor.conditionType') }}</span>
+                    <select :data-testid="`condition-type-${index}`" :value="condition.condition" @change="replaceConditionTypeFromEvent(index, $event)">
+                      <option v-for="item in conditionTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
+                    </select>
+                  </label>
+
+                  <template v-if="condition.condition === 'state'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.entityKey') }}</span>
+                      <input :data-testid="`condition-entity-${index}`" :value="condition.entity_key || ''" :placeholder="t('automations.editor.entityPlaceholder')" @change="updateSimpleCondition(index, 'entity_key', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.stateEquals') }}</span>
+                      <input :value="condition.state || ''" @change="updateSimpleCondition(index, 'state', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.attribute') }}</span>
+                      <input :value="condition.attribute || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleCondition(index, 'attribute', $event)" />
+                    </label>
+                  </template>
+
+                  <template v-else-if="condition.condition === 'numeric_state'">
+                    <label class="field-wide">
+                      <span>{{ t('automations.editor.entityKey') }}</span>
+                      <input :data-testid="`condition-entity-${index}`" :value="condition.entity_key || ''" :placeholder="t('automations.editor.entityPlaceholder')" @change="updateSimpleCondition(index, 'entity_key', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.attribute') }}</span>
+                      <input :value="condition.attribute || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleCondition(index, 'attribute', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.above') }}</span>
+                      <input type="number" step="any" :value="condition.above ?? ''" @change="updateSimpleCondition(index, 'above', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.below') }}</span>
+                      <input type="number" step="any" :value="condition.below ?? ''" @change="updateSimpleCondition(index, 'below', $event)" />
+                    </label>
+                  </template>
+
+                  <template v-else-if="condition.condition === 'time'">
+                    <label>
+                      <span>{{ t('automations.editor.after') }}</span>
+                      <input type="time" :value="String(condition.after || '').slice(0, 5)" @change="updateSimpleCondition(index, 'after', $event)" />
+                    </label>
+                    <label>
+                      <span>{{ t('automations.editor.before') }}</span>
+                      <input type="time" :value="String(condition.before || '').slice(0, 5)" @change="updateSimpleCondition(index, 'before', $event)" />
+                    </label>
+                  </template>
+                </div>
+              </article>
+            </template>
+            <p v-else class="builder-hint" data-testid="advanced-conditions-hint">
+              {{ t('automations.editor.advancedConditionsHint') }}
+            </p>
+          </section>
+
           <section class="service-actions-editor" :aria-label="t('automations.editor.actionsTitle')">
             <div class="service-actions-heading">
               <div>
@@ -1325,6 +1587,121 @@ input:focus, select:focus {
   color: var(--text-main);
 }
 
+
+.rule-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.rule-editor-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rule-editor-heading strong {
+  color: var(--text-main);
+  font-size: 14px;
+}
+
+.rule-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.rule-item-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rule-item-heading strong {
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.rule-item-id {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-dim);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.rule-item-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.rule-item-fields label,
+.rule-weekdays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rule-item-fields input,
+.rule-item-fields select {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.rule-item-fields .field-wide {
+  grid-column: 1 / -1;
+}
+
+.rule-item-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rule-item-remove:hover:not(:disabled) {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.rule-item-remove:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.rule-reference-hint {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(14, 165, 233, .08);
+}
+
 .service-actions-editor {
   display: flex;
   flex-direction: column;
@@ -1574,6 +1951,12 @@ input:focus, select:focus {
   .climate-weekday { min-height: 44px; padding: 8px 9px; }
   .climate-slot-remove { min-height: 44px; }
   .service-action-fields { grid-template-columns: minmax(0, 1fr); }
+  .rule-item-fields { grid-template-columns: minmax(0, 1fr); }
+  .rule-item-fields .field-wide { grid-column: auto; }
+  .rule-editor-section { padding: 12px; }
+  .rule-item-card { padding: 10px; }
+  .rule-editor-heading { align-items: stretch; }
+  .rule-editor-heading > button { width: 100%; justify-content: center; }
   .service-action-row { align-items: start; }
   .service-action-remove { align-self: end; }
   .dsl-header { align-items: flex-start; }
