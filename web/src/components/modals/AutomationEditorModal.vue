@@ -42,6 +42,295 @@ const dslJson = ref('')
 const validationError = ref<string | null>(null)
 const jsonValid = ref(true)
 
+
+type SimpleTriggerPlatform = 'state' | 'numeric_state' | 'time' | 'event' | 'sun' | 'geofence'
+type SimpleConditionType = 'state' | 'numeric_state' | 'time'
+
+const supportedSimpleTriggers = new Set<SimpleTriggerPlatform>([
+  'state', 'numeric_state', 'time', 'event', 'sun', 'geofence'
+])
+const supportedSimpleConditions = new Set<SimpleConditionType>([
+  'state', 'numeric_state', 'time'
+])
+
+function parseEditableRule(): Record<string, any> | null {
+  try {
+    const parsed = JSON.parse(dslJson.value)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function parseEditableTriggers(): Record<string, any> | null {
+  const parsed = parseEditableRule()
+  if (!parsed || !Array.isArray(parsed.triggers) ||
+    !parsed.triggers.every((trigger: any) => trigger && typeof trigger === 'object' &&
+      !Array.isArray(trigger) && supportedSimpleTriggers.has(trigger.platform))) {
+    return null
+  }
+  return parsed
+}
+
+function parseEditableConditions(): Record<string, any> | null {
+  const parsed = parseEditableRule()
+  const conditions = parsed?.conditions ?? []
+  if (!parsed || !Array.isArray(conditions) ||
+    !conditions.every((condition: any) => condition && typeof condition === 'object' &&
+      !Array.isArray(condition) && supportedSimpleConditions.has(condition.condition))) {
+    return null
+  }
+  return parsed
+}
+
+const simpleTriggers = computed<any[] | null>(() =>
+  parseEditableTriggers()?.triggers ?? null
+)
+const simpleConditions = computed<any[] | null>(() =>
+  parseEditableConditions()?.conditions ?? null
+)
+
+const triggerPlatforms: { value: SimpleTriggerPlatform; label: string }[] = [
+  { value: 'state', label: 'State change' },
+  { value: 'numeric_state', label: 'Numeric threshold' },
+  { value: 'time', label: 'Time' },
+  { value: 'event', label: 'Event' },
+  { value: 'sun', label: 'Sunrise / sunset' },
+  { value: 'geofence', label: 'Geofence' }
+]
+
+const conditionTypes: { value: SimpleConditionType; label: string }[] = [
+  { value: 'state', label: 'State equals' },
+  { value: 'numeric_state', label: 'Numeric range' },
+  { value: 'time', label: 'Time window' }
+]
+
+function writeEditedRule(parsed: Record<string, any>) {
+  dslJson.value = JSON.stringify(parsed, null, 2)
+  jsonValid.value = true
+  validationError.value = null
+}
+
+function defaultTrigger(platform: SimpleTriggerPlatform, id?: string): Record<string, any> {
+  const identity = id ? { id } : {}
+  switch (platform) {
+    case 'state':
+      return { ...identity, platform, entity_key: '', to: 'on' }
+    case 'numeric_state':
+      return { ...identity, platform, entity_key: '', above: 20 }
+    case 'time':
+      return { ...identity, platform, at: '07:00:00', days: [] }
+    case 'event':
+      return { ...identity, platform, event_type: '' }
+    case 'sun':
+      return { ...identity, platform, event_type: 'sunrise' }
+    case 'geofence':
+      return { ...identity, platform, event_type: 'enter_home' }
+  }
+}
+
+function defaultCondition(condition: SimpleConditionType): Record<string, any> {
+  switch (condition) {
+    case 'state':
+      return { condition, entity_key: '', state: 'on' }
+    case 'numeric_state':
+      return { condition, entity_key: '', above: 20 }
+    case 'time':
+      return { condition, after: '22:00:00', before: '06:00:00' }
+  }
+}
+
+function replaceTriggerPlatform(index: number, platform: SimpleTriggerPlatform) {
+  const parsed = parseEditableTriggers()
+  const current = parsed?.triggers[index]
+  if (!parsed || !current) return
+  const known = new Set(['id', 'platform', 'entity_key', 'attribute', 'from', 'to', 'above', 'below', 'at', 'days', 'event_type', 'for_seconds'])
+  const extra = Object.fromEntries(Object.entries(current).filter(([key]) => !known.has(key)))
+  parsed.triggers[index] = { ...extra, ...defaultTrigger(platform, current.id) }
+  writeEditedRule(parsed)
+}
+
+function replaceConditionType(index: number, condition: SimpleConditionType) {
+  const parsed = parseEditableConditions()
+  const current = parsed?.conditions?.[index]
+  if (!parsed || !current) return
+  const known = new Set(['condition', 'entity_key', 'attribute', 'state', 'above', 'below', 'after', 'before'])
+  const extra = Object.fromEntries(Object.entries(current).filter(([key]) => !known.has(key)))
+  parsed.conditions[index] = { ...extra, ...defaultCondition(condition) }
+  writeEditedRule(parsed)
+}
+
+function updateSimpleTrigger(index: number, field: string, event: Event) {
+  const parsed = parseEditableTriggers()
+  const current = parsed?.triggers[index]
+  if (!parsed || !current) return
+  const raw = (event.target as HTMLInputElement | HTMLSelectElement).value
+  const numericFields = new Set(['above', 'below', 'for_seconds'])
+  if (numericFields.has(field)) {
+    if (raw.trim() === '') delete current[field]
+    else current[field] = Number(raw)
+  } else {
+    current[field] = raw
+  }
+  writeEditedRule(parsed)
+}
+
+function updateSimpleCondition(index: number, field: string, event: Event) {
+  const parsed = parseEditableConditions()
+  const current = parsed?.conditions?.[index]
+  if (!parsed || !current) return
+  const raw = (event.target as HTMLInputElement | HTMLSelectElement).value
+  if (field === 'above' || field === 'below') {
+    if (raw.trim() === '') delete current[field]
+    else current[field] = Number(raw)
+  } else {
+    current[field] = raw
+  }
+  writeEditedRule(parsed)
+}
+
+function addSimpleTrigger() {
+  const parsed = parseEditableTriggers()
+  if (!parsed || parsed.triggers.length >= 64) return
+  const used = new Set(parsed.triggers.map((trigger: any) => String(trigger.id || '')))
+  let suffix = parsed.triggers.length + 1
+  let id = `trigger_${suffix}`
+  while (used.has(id)) id = `trigger_${++suffix}`
+  parsed.triggers.push(defaultTrigger('state', id))
+  writeEditedRule(parsed)
+}
+
+function triggerIsReferenced(id?: string): boolean {
+  if (!id) return false
+  const parsed = parseEditableRule()
+  if (!parsed) return false
+  const containsReference = (value: any): boolean => {
+    if (!value || typeof value !== 'object') return false
+    if (!Array.isArray(value) && value.condition === 'trigger' && value.trigger_id === id) return true
+    return Object.values(value).some(item => containsReference(item))
+  }
+  return containsReference(parsed.conditions) || containsReference(parsed.actions)
+}
+
+function removeSimpleTrigger(index: number) {
+  const parsed = parseEditableTriggers()
+  const trigger = parsed?.triggers[index]
+  if (!parsed || !trigger || triggerIsReferenced(trigger.id)) return
+  parsed.triggers.splice(index, 1)
+  writeEditedRule(parsed)
+}
+
+function toggleTriggerDay(index: number, day: number, checked: boolean) {
+  const parsed = parseEditableTriggers()
+  const trigger = parsed?.triggers[index]
+  if (!parsed || !trigger || trigger.platform !== 'time') return
+  const days = new Set<number>(Array.isArray(trigger.days) && trigger.days.length
+    ? trigger.days
+    : [1, 2, 3, 4, 5, 6, 7])
+  if (checked) days.add(day)
+  else days.delete(day)
+  trigger.days = days.size === 7 ? [] : [...days].sort((a, b) => a - b)
+  writeEditedRule(parsed)
+}
+
+function addSimpleCondition() {
+  const parsed = parseEditableConditions()
+  if (!parsed || parsed.conditions.length >= 256) return
+  parsed.conditions.push(defaultCondition('state'))
+  writeEditedRule(parsed)
+}
+
+function removeSimpleCondition(index: number) {
+  const parsed = parseEditableConditions()
+  if (!parsed || index < 0 || index >= parsed.conditions.length) return
+  parsed.conditions.splice(index, 1)
+  writeEditedRule(parsed)
+}
+
+function validClockValue(value: unknown): boolean {
+  return typeof value === 'string' &&
+    /^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(value)
+}
+
+function validateGuidedTriggers(parsed: Record<string, any>): boolean {
+  if (!Array.isArray(parsed.triggers)) return false
+  if (!parsed.triggers.every((trigger: any) => supportedSimpleTriggers.has(trigger?.platform))) return true
+  const ids = new Set<string>()
+  for (const trigger of parsed.triggers) {
+    if (trigger.id) {
+      if (ids.has(trigger.id)) {
+        validationError.value = t('automations.editor.errors.duplicateTriggerId')
+        return false
+      }
+      ids.add(trigger.id)
+    }
+    if (trigger.platform === 'state' && !String(trigger.entity_key || '').trim()) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+    if (trigger.platform === 'numeric_state') {
+      const hasAbove = trigger.above !== undefined && Number.isFinite(trigger.above)
+      const hasBelow = trigger.below !== undefined && Number.isFinite(trigger.below)
+      if (!String(trigger.entity_key || '').trim() || (!hasAbove && !hasBelow) ||
+        (hasAbove && hasBelow && trigger.above >= trigger.below)) {
+        validationError.value = t('automations.editor.errors.triggerIncomplete')
+        return false
+      }
+    }
+    if (trigger.platform === 'time' && !validClockValue(trigger.at)) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+    if (trigger.platform === 'event' && !String(trigger.event_type || '').trim()) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+    if (trigger.platform === 'sun' && !['sunrise', 'sunset'].includes(trigger.event_type)) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+    if (trigger.platform === 'geofence' && !['enter_home', 'leave_home'].includes(trigger.event_type)) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+    if (trigger.for_seconds !== undefined &&
+      (!Number.isInteger(trigger.for_seconds) || trigger.for_seconds < 0 || trigger.for_seconds > 86400 ||
+        !['state', 'numeric_state'].includes(trigger.platform))) {
+      validationError.value = t('automations.editor.errors.triggerIncomplete')
+      return false
+    }
+  }
+  return true
+}
+
+function validateGuidedConditions(parsed: Record<string, any>): boolean {
+  const conditions = parsed.conditions ?? []
+  if (!Array.isArray(conditions) || !conditions.every((condition: any) =>
+    supportedSimpleConditions.has(condition?.condition))) return true
+  for (const condition of conditions) {
+    if (condition.condition === 'state' &&
+      (!String(condition.entity_key || '').trim() || !String(condition.state || '').trim())) {
+      validationError.value = t('automations.editor.errors.conditionIncomplete')
+      return false
+    }
+    if (condition.condition === 'numeric_state') {
+      const hasAbove = condition.above !== undefined && Number.isFinite(condition.above)
+      const hasBelow = condition.below !== undefined && Number.isFinite(condition.below)
+      if (!String(condition.entity_key || '').trim() || (!hasAbove && !hasBelow) ||
+        (hasAbove && hasBelow && condition.above >= condition.below)) {
+        validationError.value = t('automations.editor.errors.conditionIncomplete')
+        return false
+      }
+    }
+    if (condition.condition === 'time' &&
+      !validClockValue(condition.after) && !validClockValue(condition.before)) {
+      validationError.value = t('automations.editor.errors.conditionIncomplete')
+      return false
+    }
+  }
+  return true
+}
+
 interface EditableServiceAction {
   type: 'service'
   service?: string
@@ -461,6 +750,8 @@ function handleSubmit() {
     validationError.value = t('automations.editor.errors.actionRequired')
     return
   }
+
+  if (!validateGuidedTriggers(parsed) || !validateGuidedConditions(parsed)) return
 
   if (!Number.isInteger(cooldownSeconds.value) || cooldownSeconds.value < 0 || cooldownSeconds.value > 86400) {
     validationError.value = t('automations.editor.errors.cooldownRange')
