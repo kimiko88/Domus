@@ -57,7 +57,8 @@ const expandedSections = ref<Record<string, boolean>>({
   sec16: false,
   sec17: false,
   sec18: false,
-  sec19: false
+  sec19: false,
+  sec20: false
 })
 
 interface GuideTopic {
@@ -312,6 +313,14 @@ const topics: GuideTopic[] = [
     routePath: '/schedules',
     routeLabelKey: 'schedules.view.weeklyProgrammer',
     highlightsKeys: ['guide.sec19H1', 'guide.sec19H2', 'guide.sec19H3']
+  },
+  {
+    id: 'sec20',
+    category: 'fundamentals',
+    icon: Search,
+    titleKey: 'guide.sec20Title',
+    descKey: 'guide.sec20Desc',
+    highlightsKeys: ['guide.sec20H1', 'guide.sec20H2', 'guide.sec20H3']
   }
 ]
 
