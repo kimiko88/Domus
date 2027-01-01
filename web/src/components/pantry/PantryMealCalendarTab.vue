@@ -200,7 +200,7 @@ function getMonthName(dateStr: string): string {
             >
               <div class="meal-card-top">
                 <button type="button" class="meal-card-open" data-testid="meal-card-open"
-                  :aria-label="t('pantry.view.mealCalendar.viewRecipe', { meal: plan.recipe?.title || plan.custom_title || slot.label })"
+                  :aria-label="plan.recipe || plan.recipe_id ? t('pantry.view.mealCalendar.viewRecipe') : t('pantry.view.mealCalendar.detailsTitle')"
                   @click="emit('view-meal', plan)">
                   <span class="meal-title">{{ plan.recipe?.title || plan.custom_title || 'Pasto Pianificato' }}</span>
                   <span class="meal-card-meta">
@@ -209,7 +209,7 @@ function getMonthName(dateStr: string): string {
                     </span>
                     <span v-if="plan.notes" class="meal-note-snippet" :title="plan.notes">{{ plan.notes }}</span>
                   </span>
-                  <span class="meal-open-hint"><BookOpen :size="13" /> {{ t('pantry.view.mealCalendar.viewRecipe') }}</span>
+                  <span class="meal-open-hint"><BookOpen :size="13" /> {{ plan.recipe || plan.recipe_id ? t('pantry.view.mealCalendar.viewRecipe') : t('pantry.view.mealCalendar.detailsTitle') }}</span>
                 </button>
                 <button type="button" class="del-btn" data-testid="meal-delete"
                   :title="t('pantry.view.mealCalendar.deleteMeal')"
@@ -519,5 +519,23 @@ function getMonthName(dateStr: string): string {
 }
 .btn-primary:hover {
   background: #2563eb;
+}
+
+@media (max-width: 680px) {
+  .calendar-nav-bar { padding: 10px 12px; }
+  .nav-left { flex-wrap: wrap; gap: 8px; }
+  .days-schedule-container {
+    grid-template-columns: repeat(7, minmax(84vw, 1fr));
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 4px;
+  }
+  .day-column {
+    min-height: 0;
+    scroll-snap-align: start;
+  }
+  .calendar-nav-bar > .btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
 }
 </style>
