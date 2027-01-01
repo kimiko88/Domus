@@ -125,6 +125,11 @@ async function submit() {
     }
     const label = availableTypes.value.find(item => item.id === activeType.value)?.label || ''
     notifications.success(t('quickAdd.createdTitle'), t('quickAdd.createdMessage', { type: label }))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('domus:resource-created', {
+        detail: { type: activeType.value }
+      }))
+    }
     emit('created', activeType.value)
     emit('close')
   } catch {
