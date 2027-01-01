@@ -1878,6 +1878,10 @@ paths:
           name: status
           schema: { type: string }
         - in: query
+          name: q
+          description: Case-insensitive search in chore title and description (maximum 120 characters).
+          schema: { type: string, maxLength: 120 }
+        - in: query
           name: user_id
           description: Filter by assigned family member.
           schema: { type: string }
@@ -1886,11 +1890,11 @@ paths:
           schema: { type: string }
         - in: query
           name: from
-          description: Due date lower bound, YYYY-MM-DD.
+          description: Due date lower bound, YYYY-MM-DD or RFC3339 timestamp.
           schema: { type: string, format: date }
         - in: query
           name: before
-          description: Exclusive due date upper bound, YYYY-MM-DD.
+          description: Exclusive due date upper bound, YYYY-MM-DD or RFC3339 timestamp.
           schema: { type: string, format: date }
       responses:
         "200":
