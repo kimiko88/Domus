@@ -2226,7 +2226,12 @@
       "updateFailed": "Die Aufgabe konnte nicht aktualisiert werden.",
       "editHouseholdChore": "Haushaltsaufgabe bearbeiten",
       "saveChanges": "Änderungen speichern",
-      "editTaskTitle": "„{title}“ bearbeiten"
+      "editTaskTitle": "„{title}“ bearbeiten",
+      "quickFilters": {
+        "today": "Heute",
+        "overdue": "Überfällig",
+        "upcoming": "Demnächst (7 Tage)"
+      }
     },
     "priorities": {
       "low": "Niedrig",
