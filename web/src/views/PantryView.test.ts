@@ -153,6 +153,8 @@ describe('PantryView.vue', () => {
       persons: '4'
     })
 
+    // Restore the default horizon before checking the participant upper bound.
+    await daysSelect.setValue('7')
     await peopleInput.setValue('25')
     await wrapper.find('.meal-suggestions-trigger').trigger('click')
     await flushPromises()
