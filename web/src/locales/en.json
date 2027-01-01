@@ -1306,7 +1306,7 @@
       "attribute": "Attribute (optional)",
       "above": "Above",
       "below": "Below",
-      "allDaysWhenUnselected": "All days are active when no specific day is selected.",
+      "allDaysWhenUnselected": "With every day selected, the trigger runs daily.",
       "eventType": "Event type",
       "eventTypePlaceholder": "e.g. domus.presence_detected",
       "sunEvent": "Solar event",
@@ -1317,7 +1317,8 @@
       "leaveHome": "Leave home",
       "stateEquals": "Required state",
       "after": "After",
-      "before": "Before"
+      "before": "Before",
+      "triggerDays": "Active days"
     },
     "validation": {
       "objectExpected": "{path} must be a JSON object.",
