@@ -88,6 +88,18 @@ const therapyMembersError = ref('')
 const therapyError = ref('')
 const intakeActionFeedback = ref('')
 
+function medicineUnitLabel(unit?: MedicineUnit): string {
+  const keys: Record<MedicineUnit, string> = {
+    compresse: 'tablets',
+    bustine: 'sachets',
+    gocce: 'drops',
+    ml: 'ml',
+    pz: 'pieces',
+    confezione: 'package'
+  }
+  return unit ? t(`medicines.units.${keys[unit]}`) : ''
+}
+
 function localDateString(date = new Date()): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -851,16 +863,28 @@ onMounted(async () => {
               <small>{{ therapy.notify_family ? t('medicines.familyReceivesInfo') : t('medicines.onlyAssignedReceives') }}</small>
               <small v-if="!therapy.active" class="therapy-inactive">{{ t('medicines.therapyStopped') }}</small>
               <div v-if="therapy.assigned_user_id === authStore.user?.id && pendingIntakesForTherapy(therapy.id).length > 0" class="therapy-intake-actions">
+                <small v-if="!therapy.dose_quantity || therapy.dose_quantity <= 0" class="therapy-dose-warning">{{ t('medicines.therapyLegacyDoseWarning') }}</small>
                 <div v-for="intake in pendingIntakesForTherapy(therapy.id)" :key="intake.id" class="therapy-intake-row">
                   <strong>{{ intake.scheduled_time }}</strong>
-                  <button type="button" class="btn-intake-taken" @click="markIntake(therapy, intake.id, 'taken')">{{ t('medicines.actionTaken') }}</button>
+                  <button
+                    type="button"
+                    class="btn-intake-taken"
+                    :disabled="!therapy.dose_quantity || therapy.dose_quantity <= 0"
+                    :title="!therapy.dose_quantity || therapy.dose_quantity <= 0 ? t('medicines.therapyLegacyDoseWarning') : t('medicines.actionTaken')"
+                    @click="markIntake(therapy, intake.id, 'taken')"
+                  >{{ t('medicines.actionTaken') }}</button>
                   <button type="button" class="btn-intake-not-taken" @click="markIntake(therapy, intake.id, 'not_taken')">{{ t('medicines.actionNotTaken') }}</button>
                 </div>
               </div>
             </div>
-            <button v-if="therapy.active && canManageTherapies" class="btn-therapy-stop" type="button" @click="stopTherapy(therapy)">
-              {{ t('medicines.stopTherapy') }}
-            </button>
+            <div v-if="canManageTherapies" class="therapy-management-actions">
+              <button class="btn-therapy-edit" type="button" @click="openEditTherapy(therapy)">
+                {{ t('medicines.editTherapy') }}
+              </button>
+              <button v-if="therapy.active" class="btn-therapy-stop" type="button" @click="stopTherapy(therapy)">
+                {{ t('medicines.stopTherapy') }}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1131,7 +1155,7 @@ onMounted(async () => {
         <header class="modal-header">
           <div class="modal-title-box">
             <Clock :size="20" class="text-primary" />
-            <h2 class="modal-title">{{ t('medicines.therapyTitle') }}</h2>
+            <h2 class="modal-title">{{ editingTherapyId ? t('medicines.editTherapyTitle') : t('medicines.therapyTitle') }}</h2>
           </div>
           <button class="btn-close-modal" type="button" @click="showTherapyModal = false"><X :size="20" /></button>
         </header>
@@ -1167,6 +1191,14 @@ onMounted(async () => {
             <div class="form-group">
               <label class="form-label" for="therapy-dose">{{ t('medicines.therapyDose') }}</label>
               <input id="therapy-dose" v-model="therapyDose" class="form-input" type="text" maxlength="120" required :placeholder="t('medicines.therapyDosePlaceholder')" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="therapy-dose-quantity">{{ t('medicines.therapyDoseQuantity') }}</label>
+              <div class="therapy-dose-quantity-field">
+                <input id="therapy-dose-quantity" v-model="therapyDoseQuantity" class="form-input" type="number" min="0.001" step="any" inputmode="decimal" required />
+                <span class="therapy-dose-unit">{{ therapyMedicine ? medicineUnitLabel(therapyMedicine.unit) : '' }}</span>
+              </div>
+              <small class="therapy-dose-hint">{{ t('medicines.therapyDoseStockHint') }}</small>
             </div>
             <div class="form-group">
               <label class="form-label">{{ t('medicines.therapyTimes') }}</label>
@@ -1205,7 +1237,7 @@ onMounted(async () => {
             <div class="modal-footer">
               <button type="button" class="btn-cancel" :disabled="therapySaving" @click="showTherapyModal = false">{{ t('medicines.cancel') }}</button>
               <button type="submit" class="btn-save" :disabled="therapySaving || therapyMembersLoading || eligibleTherapyMembers.length === 0">
-                <Check :size="16" /><span>{{ therapySaving ? t('medicines.saving') : t('medicines.therapySave') }}</span>
+                <Check :size="16" /><span>{{ therapySaving ? t('medicines.saving') : editingTherapyId ? t('medicines.saveChanges') : t('medicines.therapySave') }}</span>
               </button>
             </div>
           </form>
@@ -2588,6 +2620,13 @@ onMounted(async () => {
 .therapy-role-hint, .therapy-planner-hint, .therapy-members-status { color: var(--text-muted); font-size: .82rem; line-height: 1.45; }
 .therapy-role-hint { margin: -8px 0 0; }
 .therapy-planner-hint { margin: 0 0 14px; }
+.therapy-management-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.btn-therapy-edit { min-height: 40px; padding: 7px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--surface-card); color: var(--text-main); font: inherit; font-size: .8rem; cursor: pointer; }
+.therapy-dose-quantity-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px; }
+.therapy-dose-quantity-field .form-input { min-width: 0; }
+.therapy-dose-unit { display: inline-flex; min-height: 42px; align-items: center; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface-hover); color: var(--text-main); font-size: .85rem; font-weight: 650; }
+.therapy-dose-hint, .therapy-dose-warning { color: var(--text-muted); font-size: .78rem; line-height: 1.4; }
+.therapy-dose-warning { display: block; color: var(--color-warning); }
 .therapy-members-status { display: block; margin-top: 6px; }
 .btn-therapy-stop { color: var(--color-danger); white-space: nowrap; }
 .therapy-time-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -2603,6 +2642,8 @@ onMounted(async () => {
 @media (max-width: 640px) {
   .medicine-therapy-row { align-items: flex-start; flex-direction: column; }
   .btn-therapy-stop { align-self: flex-start; }
+  .therapy-management-actions { align-self: stretch; }
+  .therapy-management-actions > button { flex: 1 1 auto; min-height: 44px; }
   .therapy-modal-card { max-height: 92dvh; overflow-y: auto; }
 }
 
