@@ -72,24 +72,59 @@ function parseEditableTriggers(): Record<string, any> | null {
   return parsed
 }
 
-function parseEditableConditions(): Record<string, any> | null {
-  const parsed = parseEditableRule()
-  const conditions = parsed?.conditions ?? []
-  if (!parsed || !Array.isArray(conditions) ||
-    !conditions.every((condition: any) => condition && typeof condition === 'object' &&
-      !Array.isArray(condition) && supportedSimpleConditions.has(condition.condition))) {
+type ConditionGroupType = 'and' | 'or' | 'not'
+
+interface EditableConditionSet {
+  rule: Record<string, any>
+  groupType: ConditionGroupType
+  conditions: any[]
+}
+
+function parseEditableConditions(): EditableConditionSet | null {
+  const rule = parseEditableRule()
+  const rawConditions = rule?.conditions ?? []
+  if (!rule || !Array.isArray(rawConditions)) return null
+
+  if (rawConditions.length === 1) {
+    const group = rawConditions[0]
+    if (group && typeof group === 'object' && !Array.isArray(group) &&
+      ['and', 'or', 'not'].includes(group.condition) &&
+      Array.isArray(group.conditions) &&
+      group.conditions.every((condition: any) => condition && typeof condition === 'object' &&
+        !Array.isArray(condition) && supportedSimpleConditions.has(condition.condition))) {
+      return {
+        rule,
+        groupType: group.condition as ConditionGroupType,
+        conditions: group.conditions
+      }
+    }
+  }
+
+  if (!rawConditions.every((condition: any) => condition && typeof condition === 'object' &&
+    !Array.isArray(condition) && supportedSimpleConditions.has(condition.condition))) {
     return null
   }
-  return parsed
+
+  // A flat top-level condition list is evaluated as AND by the automation engine.
+  return { rule, groupType: 'and', conditions: rawConditions }
+}
+
+function writeEditedConditions(editable: EditableConditionSet, groupType = editable.groupType) {
+  editable.rule.conditions = groupType === 'and'
+    ? editable.conditions
+    : [{ condition: groupType, conditions: editable.conditions }]
+  writeEditedRule(editable.rule)
 }
 
 const simpleTriggers = computed<any[] | null>(() =>
   parseEditableTriggers()?.triggers ?? null
 )
-const simpleConditions = computed<any[] | null>(() => {
-  const parsed = parseEditableConditions()
-  return parsed ? parsed.conditions ?? [] : null
-})
+const simpleConditions = computed<any[] | null>(() =>
+  parseEditableConditions()?.conditions ?? null
+)
+const conditionGroupType = computed<ConditionGroupType>(() =>
+  parseEditableConditions()?.groupType ?? 'and'
+)
 
 const triggerPlatforms = computed<{ value: SimpleTriggerPlatform; label: string }[]>(() => [
   { value: 'state', label: t('automations.editor.triggerPlatforms.state') },
@@ -152,13 +187,13 @@ function replaceTriggerPlatform(index: number, platform: SimpleTriggerPlatform) 
 }
 
 function replaceConditionType(index: number, condition: SimpleConditionType) {
-  const parsed = parseEditableConditions()
-  const current = parsed?.conditions?.[index]
-  if (!parsed || !current) return
+  const editable = parseEditableConditions()
+  const current = editable?.conditions[index]
+  if (!editable || !current) return
   const known = new Set(['condition', 'entity_key', 'attribute', 'state', 'above', 'below', 'after', 'before'])
   const extra = Object.fromEntries(Object.entries(current).filter(([key]) => !known.has(key)))
-  parsed.conditions[index] = { ...extra, ...defaultCondition(condition) }
-  writeEditedRule(parsed)
+  editable.conditions[index] = { ...extra, ...defaultCondition(condition) }
+  writeEditedConditions(editable)
 }
 
 function replaceTriggerPlatformFromEvent(index: number, event: Event) {
@@ -192,9 +227,9 @@ function updateSimpleTrigger(index: number, field: string, event: Event) {
 }
 
 function updateSimpleCondition(index: number, field: string, event: Event) {
-  const parsed = parseEditableConditions()
-  const current = parsed?.conditions?.[index]
-  if (!parsed || !current) return
+  const editable = parseEditableConditions()
+  const current = editable?.conditions[index]
+  if (!editable || !current) return
   const raw = (event.target as HTMLInputElement | HTMLSelectElement).value
   if (field === 'above' || field === 'below') {
     if (raw.trim() === '') delete current[field]
@@ -202,7 +237,15 @@ function updateSimpleCondition(index: number, field: string, event: Event) {
   } else {
     current[field] = raw
   }
-  writeEditedRule(parsed)
+  writeEditedConditions(editable)
+}
+
+function updateConditionGroupFromEvent(event: Event) {
+  const editable = parseEditableConditions()
+  const groupType = (event.target as HTMLSelectElement).value as ConditionGroupType
+  if (!editable || !['and', 'or', 'not'].includes(groupType)) return
+  if (groupType === 'not' && editable.conditions.length > 1) return
+  writeEditedConditions(editable, groupType)
 }
 
 function addSimpleTrigger() {
@@ -254,19 +297,18 @@ function toggleTriggerDay(index: number, day: number, checked: boolean): boolean
 }
 
 function addSimpleCondition() {
-  const parsed = parseEditableConditions()
-  if (!parsed) return
-  parsed.conditions = parsed.conditions ?? []
-  if (parsed.conditions.length >= 256) return
-  parsed.conditions.push(defaultCondition('state'))
-  writeEditedRule(parsed)
+  const editable = parseEditableConditions()
+  if (!editable || editable.conditions.length >= 256 ||
+    (editable.groupType === 'not' && editable.conditions.length >= 1)) return
+  editable.conditions.push(defaultCondition('state'))
+  writeEditedConditions(editable)
 }
 
 function removeSimpleCondition(index: number) {
-  const parsed = parseEditableConditions()
-  if (!parsed || index < 0 || index >= parsed.conditions.length) return
-  parsed.conditions.splice(index, 1)
-  writeEditedRule(parsed)
+  const editable = parseEditableConditions()
+  if (!editable || index < 0 || index >= editable.conditions.length) return
+  editable.conditions.splice(index, 1)
+  writeEditedConditions(editable)
 }
 
 function validClockValue(value: unknown): boolean {
@@ -331,9 +373,21 @@ function validateGuidedTriggers(parsed: Record<string, any>): boolean {
 }
 
 function validateGuidedConditions(parsed: Record<string, any>): boolean {
-  const conditions = parsed.conditions ?? []
-  if (!Array.isArray(conditions) || !conditions.every((condition: any) =>
-    supportedSimpleConditions.has(condition?.condition))) return true
+  let conditions = parsed.conditions ?? []
+  if (!Array.isArray(conditions)) return true
+
+  if (conditions.length === 1 && conditions[0] && typeof conditions[0] === 'object' &&
+    ['and', 'or', 'not'].includes(conditions[0].condition)) {
+    const group = conditions[0]
+    if (!Array.isArray(group.conditions)) return true
+    if (group.conditions.length === 0 || (group.condition === 'not' && group.conditions.length !== 1)) {
+      validationError.value = t('automations.editor.errors.conditionGroupIncomplete')
+      return false
+    }
+    conditions = group.conditions
+  }
+
+  if (!conditions.every((condition: any) => supportedSimpleConditions.has(condition?.condition))) return true
   for (const condition of conditions) {
     if (condition.condition === 'state' &&
       (!String(condition.entity_key || '').trim() || !String(condition.state || '').trim())) {
@@ -830,7 +884,7 @@ function handleSubmit() {
         </button>
       </div>
 
-      <div v-if="validationError" class="error-alert">
+      <div v-if="validationError" class="error-alert" role="alert" aria-live="assertive">
         <AlertCircle :size="16" class="error-icon" />
         <span>{{ validationError }}</span>
       </div>
@@ -1235,12 +1289,32 @@ function handleSubmit() {
                 type="button"
                 class="btn-template"
                 data-testid="add-condition"
-                :disabled="simpleConditions.length >= 256"
+                 :disabled="simpleConditions.length >= 256 || (conditionGroupType === 'not' && simpleConditions.length >= 1)
                 @click="addSimpleCondition"
               >
                 <Plus :size="13" />
                 <span>{{ t('automations.editor.addCondition') }}</span>
               </button>
+            </div>
+
+            <div v-if="simpleConditions !== null" class="condition-group-picker">
+              <label>
+                <span>{{ t('automations.editor.conditionGroupLabel') }}</span>
+                <select
+                  data-testid="condition-group-mode"
+                  :value="conditionGroupType"
+                  @change="updateConditionGroupFromEvent"
+                >
+                  <option value="and">{{ t('automations.editor.conditionGroupAnd') }}</option>
+                  <option value="or">{{ t('automations.editor.conditionGroupOr') }}</option>
+                  <option value="not" :disabled="simpleConditions.length > 1 && conditionGroupType !== 'not'">
+                    {{ t('automations.editor.conditionGroupNot') }}
+                  </option>
+                </select>
+              </label>
+              <small v-if="conditionGroupType === 'not'" class="builder-hint">
+                {{ t('automations.editor.conditionGroupNotHint') }}
+              </small>
             </div>
 
             <template v-if="simpleConditions !== null">
@@ -1626,6 +1700,38 @@ input:focus, select:focus {
   font-size: 14px;
 }
 
+.condition-group-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.condition-group-picker label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.condition-group-picker select {
+  width: min(100%, 260px);
+  min-width: 0;
+  min-height: 44px;
+}
+
+.condition-group-picker small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .rule-item-card {
   display: flex;
   flex-direction: column;
@@ -1966,6 +2072,8 @@ input:focus, select:focus {
   .climate-slot-remove { min-height: 44px; }
   .service-action-fields { grid-template-columns: minmax(0, 1fr); }
   .rule-item-fields { grid-template-columns: minmax(0, 1fr); }
+  .condition-group-picker label { align-items: stretch; flex-direction: column; }
+  .condition-group-picker select { width: 100%; }
   .rule-item-fields .field-wide { grid-column: auto; }
   .rule-editor-section { padding: 12px; }
   .rule-item-card { padding: 10px; }

@@ -1252,7 +1252,8 @@
       "errors": {
         "triggerIncomplete": "Completa los campos obligatorios del disparador y comprueba sus umbrales u hora.",
         "conditionIncomplete": "Completa los campos obligatorios de la condición y comprueba sus umbrales u hora.",
-        "duplicateTriggerId": "Cada disparador debe tener un ID único."
+        "duplicateTriggerId": "Cada disparador debe tener un ID único.",
+        "conditionGroupIncomplete": "Añade al menos una condición; NOT debe contener exactamente una."
       },
       "actionsTitle": "Acciones rápidas",
       "actionsHint": "Gestiona aquí las acciones sencillas. Las acciones avanzadas o anidadas siguen disponibles en el editor JSON.",
@@ -1318,7 +1319,13 @@
       "stateEquals": "Estado requerido",
       "after": "Después de",
       "before": "Antes de",
-      "triggerDays": "Días activos"
+      "triggerDays": "Días activos",
+      "conditionGroupLabel": "Cómo combinar las condiciones",
+      "conditionGroupAnd": "Todas las condiciones deben ser verdaderas (AND)",
+      "conditionGroupOr": "Al menos una condición debe ser verdadera (OR)",
+      "conditionGroupNot": "La condición no debe ser verdadera (NOT)",
+      "conditionGroupNotHint": "NOT acepta una condición. Si es verdadera, la regla no se ejecuta.",
+      "conditionGroupIncomplete": "Añade al menos una condición; NOT debe contener exactamente una."
     },
     "validation": {
       "objectExpected": "{path} debe ser un objeto JSON.",

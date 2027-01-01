@@ -1252,7 +1252,8 @@
       "errors": {
         "triggerIncomplete": "Completa i campi obbligatori del trigger e verifica le soglie o gli orari.",
         "conditionIncomplete": "Completa i campi obbligatori della condizione e verifica le soglie o gli orari.",
-        "duplicateTriggerId": "Ogni trigger deve avere un ID univoco."
+        "duplicateTriggerId": "Ogni trigger deve avere un ID univoco.",
+        "conditionGroupIncomplete": "Configura almeno una condizione; NOT deve contenere esattamente una condizione."
       },
       "actionsTitle": "Azioni rapide",
       "actionsHint": "Gestisci qui le azioni semplici. Le azioni avanzate o nidificate restano disponibili nell’editor JSON.",
@@ -1318,7 +1319,13 @@
       "stateEquals": "Stato richiesto",
       "after": "Dopo le",
       "before": "Prima delle",
-      "triggerDays": "Giorni di attivazione"
+      "triggerDays": "Giorni di attivazione",
+      "conditionGroupLabel": "Come combinare le condizioni",
+      "conditionGroupAnd": "Tutte le condizioni devono essere vere (AND)",
+      "conditionGroupOr": "Almeno una condizione deve essere vera (OR)",
+      "conditionGroupNot": "La condizione non deve essere vera (NOT)",
+      "conditionGroupNotHint": "NOT accetta una sola condizione. Se è vera, la regola non viene eseguita.",
+      "conditionGroupIncomplete": "Configura almeno una condizione; NOT deve contenere esattamente una condizione."
     },
     "validation": {
       "objectExpected": "{path} deve essere un oggetto JSON.",

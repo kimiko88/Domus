@@ -447,63 +447,6 @@ it('rejects cooldown values outside the supported 0–86400 second range', async
 })
 
 
-it('lets users add, edit and remove simple service actions without changing the trigger', async () => {
-  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
-
-  await wrapper.find('[data-testid="service-action-target-0"]').setValue('switch.hallway')
-  await wrapper.find('[data-testid="service-action-service-0"]').setValue('turn_off')
-  await wrapper.find('[data-testid="add-service-action"]').trigger('click')
-
-  let dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
-  expect(dsl.triggers).toEqual([{ platform: 'state', entity_key: 'binary_sensor.motion', to: 'on' }])
-  expect(dsl.actions).toHaveLength(2)
-  expect(dsl.actions[0]).toMatchObject({
-    type: 'service', service: 'turn_off', target_entity_key: 'switch.hallway'
-  })
-  expect(dsl.actions[1]).toMatchObject({
-    type: 'service', service: 'turn_on', target_entity_key: ''
-  })
-
-  await wrapper.find('[data-testid="remove-service-action-1"]').trigger('click')
-  dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
-  expect(dsl.actions).toHaveLength(1)
-  expect(dsl.actions[0].target_entity_key).toBe('switch.hallway')
-})
-
-it('keeps nested advanced actions in the JSON editor instead of flattening them', async () => {
-  const automation = {
-    id: 'advanced-rule', name: 'Advanced rule', enabled: true,
-    execution_mode: 'single' as const, cooldown_seconds: 0,
-    triggers: [{ platform: 'time', at: '08:00:00' }],
-    conditions: [],
-    actions: [{
-      type: 'choose',
-      choose: [{
-        conditions: [{ condition: 'trigger', trigger_id: 'morning' }],
-        sequence: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.kitchen' }]
-      }]
-    }],
-    created_at: '', updated_at: ''
-  }
-  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true, automation } })
-
-  expect(wrapper.find('[data-testid="advanced-actions-hint"]').exists()).toBe(true)
-  expect(wrapper.find('[data-testid="add-service-action"]').exists()).toBe(false)
-  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
-  expect(dsl.actions[0].type).toBe('choose')
-  expect(dsl.actions[0].choose[0].sequence[0].target_entity_key).toBe('light.kitchen')
-})
-
-it('rejects cooldown values outside the supported 0–86400 second range', async () => {
-  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
-  await wrapper.find('#cooldown').setValue('-1')
-  await wrapper.find('form').trigger('submit.prevent')
-
-  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.errors.cooldownRange'))
-  expect(wrapper.emitted('save')).toBeUndefined()
-})
-
-
 it('adds and edits simple triggers and conditions without changing existing actions', async () => {
   const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
 
@@ -632,5 +575,76 @@ it('keeps at least one weekday selected for a weekly time trigger', async () => 
   expect((lastDay.element as HTMLInputElement).checked).toBe(true)
   const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
   expect(dsl.triggers[0].days).toEqual([7])
+
+
+it('edits simple root conditions as AND, OR or NOT without losing their fields', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+  await wrapper.find('[data-testid="condition-entity-0"]').setValue('binary_sensor.window')
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+  await wrapper.find('[data-testid="condition-entity-1"]').setValue('binary_sensor.motion')
+
+  const groupMode = wrapper.find('[data-testid="condition-group-mode"]')
+  expect(groupMode.exists()).toBe(true)
+  await groupMode.setValue('or')
+
+  let dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.conditions).toEqual([{
+    condition: 'or',
+    conditions: [
+      { condition: 'state', entity_key: 'binary_sensor.window', state: 'on' },
+      { condition: 'state', entity_key: 'binary_sensor.motion', state: 'on' }
+    ]
+  }])
+  await wrapper.find('[data-testid="remove-condition-1"]').trigger('click')
+  await groupMode.setValue('not')
+  dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.conditions).toEqual([{
+    condition: 'not',
+    conditions: [{ condition: 'state', entity_key: 'binary_sensor.window', state: 'on' }]
+  }])
+
+  await groupMode.setValue('and')
+  dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.conditions).toEqual([{ condition: 'state', entity_key: 'binary_sensor.window', state: 'on' }])
+  wrapper.unmount()
+})
+
+it('prevents selecting NOT for multiple conditions and rejects invalid NOT cardinality', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+
+  const groupMode = wrapper.find('[data-testid="condition-group-mode"]')
+  expect(groupMode.find('option[value="not"]').attributes('disabled')).toBeDefined()
+
+  const currentDsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  currentDsl.conditions = [{ condition: 'not', conditions: currentDsl.conditions }]
+  await wrapper.find('textarea[name="dsl-json"]').setValue(JSON.stringify(currentDsl))
+  await wrapper.find('input[name="auto-name"]').setValue('Invalid NOT cardinality')
+  await wrapper.find('form').trigger('submit.prevent')
+
+  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.errors.conditionGroupIncomplete'))
+  expect(wrapper.emitted('save')).toBeUndefined()
+  wrapper.unmount()
+})
+
+it('rejects numeric conditions with inverted thresholds before sending them to the backend', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+  await wrapper.find('[data-testid="condition-type-0"]').setValue('numeric_state')
+  await wrapper.find('[data-testid="condition-entity-0"]').setValue('sensor.hall_temperature')
+  const bounds = wrapper.findAll('[data-testid="condition-row-0"] input[type="number"]')
+  await bounds[0].setValue('25')
+  await bounds[1].setValue('18')
+  await wrapper.find('input[name="auto-name"]').setValue('Invalid numeric condition')
+  await wrapper.find('form').trigger('submit.prevent')
+
+  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.errors.conditionIncomplete'))
+  expect(wrapper.emitted('save')).toBeUndefined()
+  wrapper.unmount()
+})
+
 })
 

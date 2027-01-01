@@ -1252,7 +1252,8 @@
       "errors": {
         "triggerIncomplete": "Complete the required trigger fields and check its thresholds or time.",
         "conditionIncomplete": "Complete the required condition fields and check its thresholds or time.",
-        "duplicateTriggerId": "Every trigger must have a unique ID."
+        "duplicateTriggerId": "Every trigger must have a unique ID.",
+        "conditionGroupIncomplete": "Add at least one condition; NOT must contain exactly one condition."
       },
       "actionsTitle": "Quick actions",
       "actionsHint": "Manage simple actions here. Advanced or nested actions remain available in the JSON editor.",
@@ -1318,7 +1319,13 @@
       "stateEquals": "Required state",
       "after": "After",
       "before": "Before",
-      "triggerDays": "Active days"
+      "triggerDays": "Active days",
+      "conditionGroupLabel": "How to combine conditions",
+      "conditionGroupAnd": "All conditions must be true (AND)",
+      "conditionGroupOr": "At least one condition must be true (OR)",
+      "conditionGroupNot": "Condition must not be true (NOT)",
+      "conditionGroupNotHint": "NOT accepts one condition. When it is true, the rule does not run.",
+      "conditionGroupIncomplete": "Add at least one condition; NOT must contain exactly one condition."
     },
     "validation": {
       "objectExpected": "{path} must be a JSON object.",

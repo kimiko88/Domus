@@ -230,6 +230,12 @@ describe('mobile automations and devices usability guardrails', () => {
     expect(devices).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
   })
 
+  it('keeps the logical condition selector accessible on narrow screens', () => {
+    expect(automationEditor).toContain('data-testid="condition-group-mode"')
+    expect(automationEditor).toContain('.condition-group-picker select')
+    expect(automationEditor).toContain('.condition-group-picker select { width: 100%; }')
+  })
+
   it('gives inbound webhook copy and delete controls a touch-sized target', () => {
     expect(automations).toContain('min-width: 44px;')
     expect(automations).toContain('min-height: 44px;')

@@ -1252,7 +1252,8 @@
       "errors": {
         "triggerIncomplete": "Vervollständige die Pflichtfelder des Auslösers und überprüfe Schwellenwerte oder Uhrzeit.",
         "conditionIncomplete": "Vervollständige die Pflichtfelder der Bedingung und überprüfe Schwellenwerte oder Uhrzeit.",
-        "duplicateTriggerId": "Jeder Auslöser muss eine eindeutige ID haben."
+        "duplicateTriggerId": "Jeder Auslöser muss eine eindeutige ID haben.",
+        "conditionGroupIncomplete": "Füge mindestens eine Bedingung hinzu; NOT muss genau eine enthalten."
       },
       "actionsTitle": "Schnellaktionen",
       "actionsHint": "Einfache Aktionen lassen sich hier bearbeiten. Erweiterte oder verschachtelte Aktionen bleiben im JSON-Editor verfügbar.",
@@ -1318,7 +1319,13 @@
       "stateEquals": "Erforderlicher Zustand",
       "after": "Nach",
       "before": "Vor",
-      "triggerDays": "Aktive Tage"
+      "triggerDays": "Aktive Tage",
+      "conditionGroupLabel": "Bedingungen kombinieren",
+      "conditionGroupAnd": "Alle Bedingungen müssen erfüllt sein (AND)",
+      "conditionGroupOr": "Mindestens eine Bedingung muss erfüllt sein (OR)",
+      "conditionGroupNot": "Die Bedingung darf nicht erfüllt sein (NOT)",
+      "conditionGroupNotHint": "NOT akzeptiert eine Bedingung. Ist sie erfüllt, wird die Regel nicht ausgeführt.",
+      "conditionGroupIncomplete": "Füge mindestens eine Bedingung hinzu; NOT muss genau eine enthalten."
     },
     "validation": {
       "objectExpected": "{path} muss ein JSON-Objekt sein.",

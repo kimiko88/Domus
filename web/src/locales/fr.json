@@ -1252,7 +1252,8 @@
       "errors": {
         "triggerIncomplete": "Complétez les champs obligatoires du déclencheur et vérifiez ses seuils ou son heure.",
         "conditionIncomplete": "Complétez les champs obligatoires de la condition et vérifiez ses seuils ou son heure.",
-        "duplicateTriggerId": "Chaque déclencheur doit avoir un ID unique."
+        "duplicateTriggerId": "Chaque déclencheur doit avoir un ID unique.",
+        "conditionGroupIncomplete": "Ajoutez au moins une condition ; NOT doit en contenir exactement une."
       },
       "actionsTitle": "Actions rapides",
       "actionsHint": "Gérez ici les actions simples. Les actions avancées ou imbriquées restent disponibles dans l’éditeur JSON.",
@@ -1318,7 +1319,13 @@
       "stateEquals": "État requis",
       "after": "Après",
       "before": "Avant",
-      "triggerDays": "Jours actifs"
+      "triggerDays": "Jours actifs",
+      "conditionGroupLabel": "Combiner les conditions",
+      "conditionGroupAnd": "Toutes les conditions doivent être vraies (AND)",
+      "conditionGroupOr": "Au moins une condition doit être vraie (OR)",
+      "conditionGroupNot": "La condition ne doit pas être vraie (NOT)",
+      "conditionGroupNotHint": "NOT accepte une seule condition. Si elle est vraie, la règle ne s’exécute pas.",
+      "conditionGroupIncomplete": "Ajoutez au moins une condition ; NOT doit en contenir exactement une."
     },
     "validation": {
       "objectExpected": "{path} doit être un objet JSON.",
