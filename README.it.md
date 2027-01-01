@@ -14,7 +14,9 @@ Domus riunisce automazioni, dispositivi, consumi, attività familiari e strument
 - Gestione familiare con ruoli, inviti, faccende, manutenzioni, notifiche e registro di audit.
 - Dispensa e ricettario con importazione JSON, pianificazione pasti e ingredienti mancanti; il consumo dei pasti mostra le quantità adattate ai commensali prima di scalare le scorte.
 - Lista della spesa condivisa con modalità in negozio, progresso, stampa completa, selezione multipla e riordino persistente.
-- Calendari settimanali di faccende e clima adattati allo smartphone, con selezione di un giorno alla volta.
+- Calendari settimanali di faccende e clima adattati allo smartphone, con selezione di un giorno alla volta; suggerimenti pasti configurabili su 3, 7 o 14 giorni.
+- Azione globale **Aggiungi** per acquisti, faccende, farmaci e manutenzioni; ricerca globale di dispositivi, ricette, farmaci, faccende e manuali.
+- Terapie collegate alle giacenze: conferma dell'assunzione e decremento della confezione in un'unica transazione, con controllo unità e scorta sufficiente.
 - Armadietto farmaci e terapie con scadenze e registrazione organizzativa delle assunzioni.
 - Paginazione lato server per ricette, dispensa, medicinali, spese, faccende e audit: 10, 25 o 100 elementi per pagina.
 - Interfaccia responsive in italiano, inglese, francese, spagnolo, tedesco e russo.
