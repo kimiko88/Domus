@@ -3816,7 +3816,8 @@
     "therapyDoseStockHint": "La unidad procede del envase seleccionado. Al marcar la toma como realizada, esta cantidad se descuenta del inventario en la misma transacción.",
     "therapyLegacyDoseWarning": "Este plan no tiene una dosis numérica vinculada al inventario. Un administrador u operador debe editarlo antes de poder marcar una toma como realizada.",
     "therapyMedicineUnavailable": "El envase vinculado a esta terapia no está disponible en la página actual. Recarga la lista e inténtalo de nuevo.",
-    "intakeInsufficientStock": "Existencias insuficientes: la toma no se ha registrado y el inventario no se ha modificado."
+    "intakeInsufficientStock": "Existencias insuficientes: la toma no se ha registrado y el inventario no se ha modificado.",
+    "intakeDoseUnitMismatch": "La unidad de la dosis no coincide con la del envase. Edita el plan antes de confirmar la toma."
   },
   "pantry": {
     "title": "Despensa y recetario inteligente",
