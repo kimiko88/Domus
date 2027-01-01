@@ -110,6 +110,7 @@ function handleKeydown(event: KeyboardEvent) {
             <p class="bulk-json-import-eyebrow">{{ versionLabel }}</p>
             <h2 :id="titleId">{{ title }}</h2>
             <p>{{ description }}</p>
+            <slot name="header-extra" />
           </div>
           <button type="button" class="bulk-json-import-close" :aria-label="closeLabel" @click="emit('close')">×</button>
         </header>
@@ -191,6 +192,7 @@ function handleKeydown(event: KeyboardEvent) {
   border-bottom: 1px solid var(--border-card, rgba(255,255,255,.12));
 }
 .bulk-json-import-heading { min-width: 0; }
+:deep(.bulk-json-import-allowed) { margin-top: 6px; color: var(--text-muted, #94a3b8); font-size: .77rem; }
 .bulk-json-import-header h2 { margin: 0; font-size: 1.2rem; }
 .bulk-json-import-header p { margin: 6px 0 0; color: var(--text-muted, #94a3b8); font-size: .88rem; line-height: 1.45; }
 .bulk-json-import-eyebrow { font-size: .72rem !important; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }

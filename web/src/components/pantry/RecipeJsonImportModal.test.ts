@@ -36,8 +36,11 @@ describe('RecipeJsonImportModal.vue', () => {
       global: { plugins: [i18n], stubs: { teleport: true } }
     })
     await wrapper.find('textarea').setValue(JSON.stringify(validDocument))
+    const confirmBeforeValidation = wrapper.get('[data-testid="bulk-json-import-confirm"]')
+    expect((confirmBeforeValidation.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
     expect(wrapper.text()).toContain('Frittata alle erbe')
-    const confirm = wrapper.get('[data-testid="recipe-import-confirm"]')
+    const confirm = wrapper.get('[data-testid="bulk-json-import-confirm"]')
     expect((confirm.element as HTMLButtonElement).disabled).toBe(false)
     await confirm.trigger('click')
     expect(wrapper.emitted('import')).toHaveLength(1)
@@ -59,7 +62,29 @@ describe('RecipeJsonImportModal.vue', () => {
         ingredients: [{ name: 'Uova', quantity: 4, unit: 'cup' }]
       }]
     }))
-    expect((wrapper.get('[data-testid="recipe-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).not.toContain('ingredients[0].unit')
+    await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
     expect(wrapper.text()).toContain('ingredients[0].unit')
+    expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('requires revalidation after the JSON changes', async () => {
+    const wrapper = mount(RecipeJsonImportModal, {
+      props: { isOpen: true, existingTitles: [] },
+      global: { plugins: [i18n], stubs: { teleport: true } }
+    })
+    await wrapper.get('textarea').setValue(JSON.stringify(validDocument))
+    await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
+    expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(false)
+    await wrapper.get('textarea').setValue(JSON.stringify({
+      ...validDocument,
+      recipes: [{ ...validDocument.recipes[0], title: 'Ricetta modificata' }]
+    }))
+    expect((wrapper.get('[data-testid="bulk-json-import-confirm"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).not.toContain('Ricetta modificata')
+    await wrapper.get('[data-testid="bulk-json-import-validate"]').trigger('click')
+    expect(wrapper.text()).toContain('Ricetta modificata')
+    wrapper.unmount()
   })
 })
