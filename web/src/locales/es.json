@@ -4073,7 +4073,9 @@
       "recipeCooking": {
         "mode": "Modo de cocina",
         "open": "Abrir y cocinar",
-        "startSteps": "Empezar los pasos", "previousStep": "Anterior", "nextStep": "Paso siguiente",
+        "startSteps": "Empezar los pasos",
+        "previousStep": "Anterior",
+        "nextStep": "Paso siguiente",
         "close": "Cerrar receta",
         "prepTime": "Preparación {minutes} min",
         "cookTime": "Cocción {minutes} min",
