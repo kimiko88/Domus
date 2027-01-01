@@ -4667,5 +4667,37 @@
     "tooLargeTitle": "Datei zu groß",
     "tooLargeMessage": "Die maximale Dateigröße beträgt 12 MiB.",
     "categoryLabel": "Kategorie"
+  },
+  "quickAdd": {
+    "open": "Hinzufügen",
+    "title": "Schnell hinzufügen",
+    "subtitle": "Erstellen Sie einen Eintrag, ohne die aktuelle Ansicht zu verlassen.",
+    "chooseType": "Was möchten Sie hinzufügen?",
+    "types": {
+      "shopping": "Einkauf",
+      "chore": "Aufgabe",
+      "medicine": "Medikament",
+      "maintenance": "Wartung"
+    },
+    "shoppingName": "Produkt",
+    "shoppingPlaceholder": "z. B. Milch",
+    "quantity": "Menge",
+    "quantityPlaceholder": "z. B. 1 Packung",
+    "choreTitle": "Aufgabentitel",
+    "description": "Beschreibung",
+    "dueDate": "Fälligkeitsdatum (optional)",
+    "medicineHint": "Schnelleingabe: Prüfen Sie immer Packung und Verfallsdatum. Weitere Angaben können Sie unter Medikamente bearbeiten.",
+    "medicineName": "Medikamentenname",
+    "expiration": "Packungsablauf",
+    "unit": "Einheit",
+    "maintenanceTitle": "Wartungsarbeit",
+    "maintenanceHint": "Der Eintrag wird als geplante Wartung angelegt. Anlage, Aufgabe oder Termin können später unter Hauswartung verknüpft werden.",
+    "validationRequired": "Geben Sie den erforderlichen Namen oder Titel ein.",
+    "medicineValidation": "Packungsablauf und eine positive Menge sind erforderlich.",
+    "createdTitle": "Eintrag erstellt",
+    "createdMessage": "Hinzugefügt: {type}.",
+    "saveFailed": "Der Eintrag konnte nicht gespeichert werden. Prüfen Sie Angaben und Berechtigungen und versuchen Sie es erneut.",
+    "saving": "Wird gespeichert…",
+    "create": "Erstellen"
   }
 }
