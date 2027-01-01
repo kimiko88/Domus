@@ -4699,5 +4699,21 @@
     "saveFailed": "Impossible d’enregistrer. Vérifiez les informations et vos autorisations, puis réessayez.",
     "saving": "Enregistrement…",
     "create": "Créer"
+  },
+  "globalSearch": {
+    "open": "Rechercher",
+    "title": "Recherche globale",
+    "placeholder": "Rechercher des appareils, recettes, médicaments, tâches ou manuels…",
+    "minimumChars": "Saisissez au moins 2 caractères.",
+    "searching": "Recherche…",
+    "noResults": "Aucun résultat. Essayez un autre terme.",
+    "unavailable": "La recherche est temporairement indisponible. Réessayez.",
+    "groups": {
+      "device": "Appareils",
+      "recipe": "Recettes",
+      "medicine": "Médicaments",
+      "chore": "Tâches",
+      "manual": "Manuels"
+    }
   }
 }
