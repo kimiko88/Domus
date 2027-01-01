@@ -183,3 +183,21 @@ describe('mobile first-block usability guardrails', () => {
     expect(scenes).toContain('min-height: 44px;')
   })
 })
+
+
+describe('mobile chores and climate schedule guardrails', () => {
+  const chores = readFileSync(resolve(process.cwd(), 'src/views/ChoresView.vue'), 'utf8')
+  const schedules = readFileSync(resolve(process.cwd(), 'src/views/ScheduleView.vue'), 'utf8')
+
+  it('uses a day picker instead of a horizontal seven-column chores calendar on mobile', () => {
+    expect(chores).toContain('data-testid="chores-weekday-picker"')
+    expect(chores).toContain('.week-day-col.is-mobile-selected { display: flex; }')
+    expect(chores).toContain('grid-template-columns: minmax(0, 1fr);')
+  })
+
+  it('keeps climate schedule editing focused on one selected weekday on mobile', () => {
+    expect(schedules).toContain('data-testid="schedule-day-picker"')
+    expect(schedules).toContain('.weekly-matrix .day-row.is-mobile-selected { display: grid; }')
+    expect(schedules).toContain('.btn-del-slot { width: 44px; height: 44px;')
+  })
+})

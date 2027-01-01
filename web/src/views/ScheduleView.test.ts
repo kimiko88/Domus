@@ -54,6 +54,20 @@ describe('ScheduleView.vue', () => {
     expect(wrapper.find('#slot-temp').attributes('step')).toBe('0.1')
   })
 
+  it('selects one weekday in the climate schedule editor', async () => {
+    const wrapper = mount(ScheduleView)
+    await flushPromises()
+
+    const dayPicker = wrapper.get('[data-testid="schedule-day-picker"]')
+    expect(dayPicker.findAll('button')).toHaveLength(7)
+    await dayPicker.get('[data-testid="schedule-day-tuesday"]').trigger('click')
+
+    expect(dayPicker.get('[data-testid="schedule-day-tuesday"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="schedule-row-tuesday"]').classes()).toContain('is-mobile-selected')
+    expect(wrapper.get('[data-testid="schedule-row-monday"]').classes()).not.toContain('is-mobile-selected')
+    wrapper.unmount()
+  })
+
   it('switches to calendar view and shows events', async () => {
     const wrapper = mount(ScheduleView)
     await flushPromises()

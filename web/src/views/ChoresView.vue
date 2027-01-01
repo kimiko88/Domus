@@ -436,6 +436,17 @@ const weekDays = computed<WeekDay[]>(() => {
   return days
 })
 
+const selectedWeekDay = computed(() => {
+  const selectedDate = localDateKey(calendarDate.value)
+  return weekDays.value.find((day) => day.dateString === selectedDate) ?? weekDays.value[0]
+})
+
+function selectWeekDay(dateString: string) {
+  const [year, month, day] = dateString.split('-').map(Number)
+  if (!year || !month || !day) return
+  calendarDate.value = new Date(year, month - 1, day)
+}
+
 const selectedDayData = computed(() => {
   const d = calendarDate.value
   const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -912,12 +923,31 @@ function selectDayView(dateStr: string) {
       </div>
 
       <!-- WEEK VIEW -->
-      <div v-else-if="calendarViewMode === 'week'" class="week-grid-container">
+      <div v-else-if="calendarViewMode === 'week'" class="week-view-content">
+        <div class="week-day-picker" role="group" :aria-label="t('chores.view.calendarModes')" data-testid="chores-weekday-picker">
+          <button
+            v-for="day in weekDays"
+            :key="day.dateString"
+            type="button"
+            class="week-day-picker-btn"
+            :class="{ active: selectedWeekDay?.dateString === day.dateString, 'is-today': day.isToday }"
+            :aria-pressed="selectedWeekDay?.dateString === day.dateString"
+            :aria-label="day.fullDayName + ', ' + day.dayNumber + ': ' + day.chores.length"
+            :data-testid="'chores-weekday-' + day.dateString"
+            @click="selectWeekDay(day.dateString)"
+          >
+            <span class="picker-day-name">{{ day.dayName }}</span>
+            <strong>{{ day.dayNumber }}</strong>
+            <span class="picker-day-count">{{ day.chores.length }}</span>
+          </button>
+        </div>
+        <div class="week-grid-container">
         <div
           v-for="day in weekDays"
           :key="day.dateString"
           class="week-day-col"
-          :class="{ 'is-today': day.isToday }"
+          :class="{ 'is-today': day.isToday, 'is-mobile-selected': selectedWeekDay?.dateString === day.dateString }"
+          :data-testid="'chores-week-column-' + day.dateString"
         >
           <div class="week-col-header" role="button" tabindex="0" @click="selectDayView(day.dateString)" @keydown.enter="selectDayView(day.dateString)" @keydown.space.prevent="selectDayView(day.dateString)" :title="t('chores.view.openDayTitle')">
             <div class="col-header-text">
@@ -3029,4 +3059,99 @@ function selectDayView(dateStr: string) {
 }
 .cal-chore-badge { cursor: pointer; }
 .week-chore-card { cursor: pointer; }
+
+/* Mobile weekly planner: choose a day first, then work in a single readable column. */
+.week-day-picker { display: none; }
+@media (max-width: 640px) {
+  .week-day-picker {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: .35rem;
+    padding: .5rem;
+    border: 1px solid var(--border-card);
+    border-radius: .75rem;
+    background: var(--bg-glass-card, var(--bg-card));
+  }
+  .week-day-picker-btn {
+    display: flex;
+    min-width: 0;
+    min-height: 58px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .12rem;
+    padding: .3rem .1rem;
+    border: 1px solid transparent;
+    border-radius: .55rem;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .week-day-picker-btn .picker-day-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: .64rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+  }
+  .week-day-picker-btn strong { font-size: .95rem; line-height: 1.15; color: var(--text-main); }
+  .week-day-picker-btn .picker-day-count { font-size: .62rem; line-height: 1; }
+  .week-day-picker-btn.active {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary);
+  }
+  .week-day-picker-btn.active strong { color: var(--primary); }
+  .week-day-picker-btn.is-today:not(.active) { border-color: var(--border-card); }
+  .week-grid-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .65rem;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+  .week-day-col { display: none; min-height: 0; padding: .85rem; }
+  .week-day-col.is-mobile-selected { display: flex; }
+  .week-col-header { min-height: 44px; }
+  .col-add-btn, .calendar-check-btn, .cal-chore-check, .check-btn,
+  .checkbox-btn, .nav-arrow-btn, .btn-today, .cell-add-btn,
+  .btn-delete-chore, .delete-btn, .rotate-assignment-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .col-add-btn { width: 44px; height: 44px; }
+  .week-chore-card { padding: .75rem; gap: .45rem; }
+  .week-chore-card .card-title { overflow-wrap: anywhere; }
+  .week-chore-card .card-footer { flex-wrap: wrap; gap: .35rem; }
+  .week-chore-card .calendar-check-btn { width: 44px; height: 44px; }
+  .week-chore-card .btn-delete-chore { width: 44px; height: 44px; }
+  .chore-card { flex-wrap: wrap; }
+  .chore-card .chore-main { flex: 1 1 calc(100% - 58px); }
+  .rotate-assignment-btn { justify-content: center; width: 44px; padding: 0; }
+  .rotate-assignment-btn span { display: none; }
+  .delete-btn { width: 44px; height: 44px; padding: 0; }
+  .day-chore-card { flex-wrap: wrap; }
+  .day-chore-main { width: 100%; }
+  .day-chore-actions { width: 100%; justify-content: flex-end; }
+  .btn-delete-chore { width: 44px; height: 44px; }
+  .modal-backdrop { z-index: 1200; }
+  .modal-card {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+    overflow-y: auto;
+  }
+  .modal-footer {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom));
+    background: var(--bg-card);
+  }
+}
+@media (max-width: 380px) {
+  .week-day-picker { gap: .2rem; padding: .35rem; }
+  .week-day-picker-btn { min-height: 54px; }
+  .week-day-picker-btn .picker-day-name { font-size: .58rem; }
+}
 </style>

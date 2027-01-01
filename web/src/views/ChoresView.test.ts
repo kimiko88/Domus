@@ -185,6 +185,29 @@ describe('ChoresView.vue', () => {
     expect(completeSpy).not.toHaveBeenCalled()
   })
 
+  it('lets the user select a single day in the weekly calendar view', async () => {
+    const choresStore = useChoresStore()
+    const areasStore = useAreasStore()
+    vi.spyOn(choresStore, 'fetchChores').mockResolvedValue([])
+    vi.spyOn(choresStore, 'fetchAllChores').mockResolvedValue([])
+    vi.spyOn(areasStore, 'fetchAreas').mockResolvedValue([])
+
+    const wrapper = mount(ChoresView)
+    await wrapper.findAll('.view-mode-toggle .toggle-btn')[1].trigger('click')
+    const weekTab = wrapper.findAll('.cal-view-btn').find((button) => button.text().includes('Settimana'))
+    expect(weekTab).toBeDefined()
+    await weekTab!.trigger('click')
+
+    const picker = wrapper.get('[data-testid="chores-weekday-picker"]')
+    const buttons = picker.findAll('button')
+    expect(buttons).toHaveLength(7)
+    const targetDay = buttons[4]
+    await targetDay.trigger('click')
+    expect(targetDay.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.week-day-col.is-mobile-selected')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('opens create modal on button click', async () => {
     const choresStore = useChoresStore()
     const areasStore = useAreasStore()
