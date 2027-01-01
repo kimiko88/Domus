@@ -18,7 +18,6 @@ const portions = ref(2)
 const completedSteps = ref<number[]>([])
 const kitchenPhase = ref<'prep' | 'steps'>('prep')
 const activeStepIndex = ref(0)
-const activeStep = computed(() => steps.value[activeStepIndex.value] ?? null)
 const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
 const activeTimers = ref<number[]>([])
@@ -69,6 +68,7 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
 }
 
 const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
+const activeStep = computed(() => steps.value[activeStepIndex.value] ?? null)
 const completedCount = computed(() => completedSteps.value.length)
 const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
 const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
