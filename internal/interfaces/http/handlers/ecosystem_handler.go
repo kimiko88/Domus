@@ -188,8 +188,9 @@ func (h *EcosystemHandler) RingIntercomDoorbell(w http.ResponseWriter, r *http.R
 		_, _ = h.notifMgr.CreateNotification(r.Context(), &appNotif.ActionableNotification{
 			ID:       "doorbell_" + callID,
 			Title:    "Campanello: " + req.CallerName,
-			Message:  req.Message,
-			Critical: true,
+			Message:       req.Message,
+			ResourceRoute: "/cameras",
+			Critical:      true,
 			Volume:   1.0,
 			Actions: []appNotif.NotificationAction{
 				{ID: "unlock_gate", Title: "Apri Cancello"},
