@@ -173,12 +173,13 @@ async function handleApply() {
 .secondary-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .btn-icon {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-dim);
@@ -193,6 +194,8 @@ async function handleApply() {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-main);
 }
+
+.btn-apply { min-height: 44px; }
 
 .btn-delete:hover {
   background: rgba(244, 63, 94, 0.1);

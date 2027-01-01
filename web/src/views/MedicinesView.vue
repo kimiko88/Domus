@@ -2569,9 +2569,23 @@ onMounted(async () => {
 }
 
 .therapy-intake-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.therapy-intake-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.therapy-intake-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .therapy-intake-row strong { margin-right: 4px; }
-.btn-intake-taken, .btn-intake-not-taken { border: 1px solid var(--border-color); border-radius: 7px; padding: 5px 8px; background: var(--surface-card); color: var(--text-main); font-size: .75rem; cursor: pointer; }
+.btn-intake-taken, .btn-intake-not-taken {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--surface-card);
+  color: var(--text-main);
+  font-size: .85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
 .btn-intake-taken { border-color: var(--color-success, #228b5a); }
 .btn-intake-not-taken { border-color: var(--color-danger, #c44); }
 
@@ -2757,4 +2771,13 @@ onMounted(async () => {
   }
 }
 
+
+@media (max-width: 640px) {
+  .therapy-intake-row { align-items: stretch; gap: 8px; }
+  .therapy-intake-row strong { flex: 0 0 100%; margin: 0 0 2px; }
+  .btn-intake-taken, .btn-intake-not-taken { flex: 1 1 calc(50% - 4px); min-height: 46px; }
+}
+@media (max-width: 360px) {
+  .btn-intake-taken, .btn-intake-not-taken { flex-basis: 100%; }
+}
 </style>

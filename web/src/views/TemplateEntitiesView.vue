@@ -314,7 +314,7 @@ h1 {
 
 .templates-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 1rem;
   margin-top: 1rem;
 }
@@ -389,6 +389,9 @@ h1 {
 }
 
 .btn-delete {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   margin-left: auto;
   background: transparent;
   border: none;
@@ -482,5 +485,47 @@ h1 {
   min-height: 36px;
   padding: 0.25rem 0.75rem;
   font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .template-entities-view { min-width: 0; padding: 0 0 1rem; gap: 1rem; }
+  .view-header { align-items: stretch; flex-direction: column; gap: .85rem; }
+  .view-header h1 { font-size: 1.4rem; }
+  .header-content { min-width: 0; }
+  .header-actions .btn { width: 100%; min-height: 46px; }
+  .playground-card { min-width: 0; padding: 1rem; }
+  .playground-header { align-items: stretch; flex-direction: column; gap: .7rem; }
+  .playground-header .btn { min-height: 44px; width: 100%; }
+  .playground-body { min-width: 0; }
+  .template-editor { min-height: 180px; font-size: 16px; line-height: 1.5; }
+  .preview-output { align-items: flex-start; flex-direction: column; gap: .4rem; min-width: 0; }
+  .preview-result { max-width: 100%; overflow-wrap: anywhere; }
+  .templates-grid { grid-template-columns: minmax(0, 1fr); }
+  .template-card { min-width: 0; padding: .9rem; }
+  .card-top { align-items: flex-start; flex-wrap: wrap; }
+  .entity-title { min-width: 0; flex: 1 1 calc(100% - 52px); }
+  .entity-id, .template-code-preview code { overflow-wrap: anywhere; word-break: break-word; }
+  .domain-tag { margin-left: 0; }
+  .card-footer { align-items: center; flex-wrap: wrap; }
+  .btn-delete { min-height: 44px; }
+  .modal-backdrop {
+    z-index: 1200;
+    align-items: flex-end;
+    overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 8px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .modal-card {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px)));
+    overflow-y: auto;
+    padding: 1rem;
+    border-radius: 18px 18px 12px 12px;
+  }
+  .modal-form { gap: .85rem; }
+  .form-row { grid-template-columns: minmax(0, 1fr); }
+  .input { min-height: 44px; font-size: 16px; }
+  .modal-actions { flex-direction: column-reverse; }
+  .modal-actions .btn { width: 100%; min-height: 46px; }
 }
 </style>

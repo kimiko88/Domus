@@ -22,6 +22,7 @@ const responsiveComponents = [
   '../App.vue',
   '../views/HomeCareView.vue',
   '../views/MedicinesView.vue',
+  './pantry/BulkJsonImportDialog.vue',
 ]
 
 describe('mobile modal layout regressions', () => {
@@ -142,5 +143,43 @@ describe('tablet navigation and manuals layout regressions', () => {
     expect(homeCare).toContain('.document-card { grid-template-columns:42px minmax(0,1fr); }')
     expect(homeCare).toContain('grid-column:2;')
     expect(homeCare).toContain('flex-wrap:wrap;')
+  })
+})
+
+ 
+describe('mobile first-block usability guardrails', () => {
+  const topbar = readFileSync(resolve(process.cwd(), 'src/components/layout/AppTopbar.vue'), 'utf8')
+  const helpers = readFileSync(resolve(process.cwd(), 'src/views/HelpersView.vue'), 'utf8')
+  const family = readFileSync(resolve(process.cwd(), 'src/views/FamilyView.vue'), 'utf8')
+  const templates = readFileSync(resolve(process.cwd(), 'src/views/TemplateEntitiesView.vue'), 'utf8')
+  const floorplanView = readFileSync(resolve(process.cwd(), 'src/views/FloorplanView.vue'), 'utf8')
+  const medicines = readFileSync(resolve(process.cwd(), 'src/views/MedicinesView.vue'), 'utf8')
+  const scenes = readFileSync(resolve(process.cwd(), 'src/components/cards/SceneCard.vue'), 'utf8')
+
+  it('keeps the page title visible at 360px and exposes hidden actions in the compact menu', () => {
+    expect(topbar).toContain('max-width: min(24vw, 84px)')
+    expect(topbar).toContain('toggleTheme(); isQuickActionsOpen = false')
+    expect(topbar).toContain('handleLogout(); isQuickActionsOpen = false')
+    expect(topbar).not.toContain('.page-title { display: none; }')
+  })
+
+  it('prevents fixed 320px cards from widening helper, family and template pages', () => {
+    expect(helpers).toContain('minmax(min(100%, 320px), 1fr)')
+    expect(family).toContain('minmax(min(100%, 320px), 1fr)')
+    expect(templates).toContain('minmax(min(100%, 320px), 1fr)')
+  })
+
+  it('stacks the floorplan marker drawer below the map on mobile', () => {
+    expect(floorplanView).toContain('.floorplan-workspace.with-sidebar')
+    expect(floorplanView).toContain('grid-template-columns: minmax(0, 1fr);')
+    expect(floorplanView).toContain('.edit-sidebar { min-width: 0; max-height: 360px;')
+  })
+
+  it('keeps medicine dose actions and scene card actions at least 44px tall', () => {
+    expect(medicines).toContain('min-height: 44px;')
+    expect(medicines).toContain('min-height: 46px;')
+    expect(scenes).toContain('width: 44px;')
+    expect(scenes).toContain('height: 44px;')
+    expect(scenes).toContain('min-height: 44px;')
   })
 })
