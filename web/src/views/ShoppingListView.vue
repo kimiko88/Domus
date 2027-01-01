@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -601,7 +601,13 @@ async function handleImportShoppingReceipt(data: {
   }, 6000)
 }
 
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type === 'shopping') void refreshShoppingItems()
+}
+
 onMounted(async () => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
   try {
     const list = await apiClient.get<ShoppingItem[]>('/api/v1/shopping')
     items.value = list || []
@@ -610,6 +616,10 @@ onMounted(async () => {
   }
   // Preload pantry items for instant matching
   pantryStore.fetchPantryItems().catch(() => {})
+})
+
+onUnmounted(() => {
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
 })
 </script>
 
