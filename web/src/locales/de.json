@@ -4699,5 +4699,21 @@
     "saveFailed": "Der Eintrag konnte nicht gespeichert werden. Prüfen Sie Angaben und Berechtigungen und versuchen Sie es erneut.",
     "saving": "Wird gespeichert…",
     "create": "Erstellen"
+  },
+  "globalSearch": {
+    "open": "Suchen",
+    "title": "Globale Suche",
+    "placeholder": "Geräte, Rezepte, Medikamente, Aufgaben oder Handbücher suchen…",
+    "minimumChars": "Geben Sie mindestens 2 Zeichen ein.",
+    "searching": "Suche läuft…",
+    "noResults": "Keine Ergebnisse. Versuchen Sie einen anderen Begriff.",
+    "unavailable": "Die Suche ist vorübergehend nicht verfügbar. Bitte versuchen Sie es erneut.",
+    "groups": {
+      "device": "Geräte",
+      "recipe": "Rezepte",
+      "medicine": "Medikamente",
+      "chore": "Aufgaben",
+      "manual": "Handbücher"
+    }
   }
 }
