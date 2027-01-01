@@ -3816,7 +3816,8 @@
     "therapyDoseStockHint": "The unit is taken from the selected package. When marked as taken, this quantity is deducted from stock in the same database transaction.",
     "therapyLegacyDoseWarning": "This plan has no numeric dose linked to inventory. An administrator or operator must edit it before a dose can be marked as taken.",
     "therapyMedicineUnavailable": "The package linked to this plan is not available on the current page. Reload the list and try again.",
-    "intakeInsufficientStock": "Insufficient stock: the dose was not recorded and inventory was not changed."
+    "intakeInsufficientStock": "Insufficient stock: the dose was not recorded and inventory was not changed.",
+    "intakeDoseUnitMismatch": "The dose unit does not match the package unit. Edit the plan before confirming this intake."
   },
   "pantry": {
     "title": "Smart Pantry & Recipe Book",
