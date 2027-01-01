@@ -208,6 +208,35 @@ describe('ChoresView.vue', () => {
     wrapper.unmount()
   })
 
+  it('filters chores by today and the next seven days using local date boundaries', async () => {
+    const choresStore = useChoresStore()
+    const areasStore = useAreasStore()
+    const fetchSpy = vi.spyOn(choresStore, 'fetchChores').mockResolvedValue([])
+    vi.spyOn(areasStore, 'fetchAreas').mockResolvedValue([])
+
+    const wrapper = mount(ChoresView)
+    const today = new Date()
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString()
+    const startTomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toISOString()
+    const startNextWeek = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 8).toISOString()
+
+    await wrapper.get('[data-testid="chores-filter-today"]').trigger('click')
+    expect(fetchSpy).toHaveBeenLastCalledWith({
+      status: 'pending',
+      from: startOfToday,
+      before: startTomorrow
+    }, { page: 1 })
+
+    await wrapper.get('[data-testid="chores-filter-upcoming"]').trigger('click')
+    expect(fetchSpy).toHaveBeenLastCalledWith({
+      status: 'pending',
+      from: startTomorrow,
+      before: startNextWeek
+    }, { page: 1 })
+    expect(wrapper.get('[data-testid="chores-filter-upcoming"]').attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('opens create modal on button click', async () => {
     const choresStore = useChoresStore()
     const areasStore = useAreasStore()
