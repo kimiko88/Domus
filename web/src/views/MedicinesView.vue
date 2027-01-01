@@ -604,8 +604,19 @@ watch(
   }
 )
 
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type !== 'medicine') return
+  void Promise.allSettled([
+    medicineStore.fetchMedicines({ page: 1 }),
+    medicineStore.fetchSummary(),
+    medicineStore.fetchAlerts()
+  ])
+}
+
 onBeforeUnmount(() => {
   if (medicineFilterTimer) clearTimeout(medicineFilterTimer)
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
 })
 
 function changeMedicinePage(page: number) {
@@ -617,6 +628,7 @@ function changeMedicinePageSize(pageSize: number) {
 }
 
 onMounted(async () => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
   await handleNotificationIntakeAction()
   const [, , therapies] = await Promise.all([
     medicineStore.fetchMedicines({ page: 1 }),
