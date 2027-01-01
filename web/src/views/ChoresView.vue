@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CheckSquare,
@@ -113,13 +113,27 @@ function changeChorePageSize(pageSize: number) {
   void choresStore.fetchChores(undefined, { page: 1, pageSize })
 }
 
+function handleQuickAddCreated(event: Event) {
+  const type = (event as CustomEvent<{ type?: string }>).detail?.type
+  if (type !== 'chore') return
+  void Promise.allSettled([
+    choresStore.fetchChores(activeChoreFilter(), { page: 1 }),
+    choresStore.fetchSummary()
+  ])
+}
+
 onMounted(async () => {
+  window.addEventListener('domus:resource-created', handleQuickAddCreated)
   await Promise.allSettled([
     choresStore.fetchChores({}, { page: 1 }),
     choresStore.fetchSummary(),
     areasStore.fetchAreas(),
     familyStore.fetchMembers()
   ])
+})
+
+onUnmounted(() => {
+  window.removeEventListener('domus:resource-created', handleQuickAddCreated)
 })
 
 const filteredChores = computed(() => choresStore.chores)
