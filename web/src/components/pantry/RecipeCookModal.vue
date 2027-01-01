@@ -198,7 +198,11 @@ function initializeCooking() {
   leftoverError.value = ''
   remainingSeconds.value = Object.fromEntries(steps.value.filter(step => step.time_minutes > 0).map(step => [step.step, step.time_minutes * 60]))
 }
-watch(() => [props.isOpen, props.recipe?.id, props.initialPortions] as const, ([open]) => { if (open) initializeCooking(); else clearTimers() })
+watch(
+  () => [props.isOpen, props.recipe?.id, props.initialPortions] as const,
+  ([open]) => { if (open) initializeCooking(); else clearTimers() },
+  { immediate: true }
+)
 
 function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
   substitutionSelections.value = {
