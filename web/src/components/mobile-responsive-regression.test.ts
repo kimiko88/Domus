@@ -25,6 +25,23 @@ const responsiveComponents = [
   './pantry/BulkJsonImportDialog.vue',
 ]
 
+describe('dark theme primary button contrast guardrails', () => {
+  const tokens = readFileSync(resolve(process.cwd(), 'src/assets/styles/tokens.css'), 'utf8')
+  const styles = readFileSync(resolve(process.cwd(), 'src/assets/styles/main.css'), 'utf8')
+
+  it('uses a white primary foreground in dark and OLED themes while preserving the light override', () => {
+    expect(tokens).toContain('--primary-foreground: #ffffff')
+    expect(tokens).toContain(':root[data-theme="light"]')
+  })
+
+  it('overrides muted WebKit text fill on primary action buttons in dark and OLED modes', () => {
+    expect(styles).toContain(':root:not([data-theme="light"]) #app button:is(')
+    expect(styles).toContain('-webkit-text-fill-color: #ffffff !important')
+    expect(styles).toContain('[class*="confirm"]')
+    expect(styles).toContain('[class*="save"]')
+  })
+})
+
 describe('mobile modal layout regressions', () => {
   it.each(responsiveComponents)('%s keeps mobile viewport and safe-area rules', (componentPath) => {
     const source = readFileSync(resolve(process.cwd(), 'src/components', componentPath), 'utf8')
