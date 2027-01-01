@@ -388,3 +388,61 @@ it('generates weekly Comfort Eco Night thermostat profile automations', async ()
   getSpy.mockRestore()
   wrapper.unmount()
 })
+
+
+it('lets users add, edit and remove simple service actions without changing the trigger', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+
+  await wrapper.find('[data-testid="service-action-target-0"]').setValue('switch.hallway')
+  await wrapper.find('[data-testid="service-action-service-0"]').setValue('turn_off')
+  await wrapper.find('[data-testid="add-service-action"]').trigger('click')
+
+  let dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.triggers).toEqual([{ platform: 'state', entity_key: 'binary_sensor.motion', to: 'on' }])
+  expect(dsl.actions).toHaveLength(2)
+  expect(dsl.actions[0]).toMatchObject({
+    type: 'service', service: 'turn_off', target_entity_key: 'switch.hallway'
+  })
+  expect(dsl.actions[1]).toMatchObject({
+    type: 'service', service: 'turn_on', target_entity_key: ''
+  })
+
+  await wrapper.find('[data-testid="remove-service-action-1"]').trigger('click')
+  dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.actions).toHaveLength(1)
+  expect(dsl.actions[0].target_entity_key).toBe('switch.hallway')
+})
+
+it('keeps nested advanced actions in the JSON editor instead of flattening them', async () => {
+  const automation = {
+    id: 'advanced-rule', name: 'Advanced rule', enabled: true,
+    execution_mode: 'single' as const, cooldown_seconds: 0,
+    triggers: [{ platform: 'time', at: '08:00:00' }],
+    conditions: [],
+    actions: [{
+      type: 'choose',
+      choose: [{
+        conditions: [{ condition: 'trigger', trigger_id: 'morning' }],
+        sequence: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.kitchen' }]
+      }]
+    }],
+    created_at: '', updated_at: ''
+  }
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true, automation } })
+
+  expect(wrapper.find('[data-testid="advanced-actions-hint"]').exists()).toBe(true)
+  expect(wrapper.find('[data-testid="add-service-action"]').exists()).toBe(false)
+  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.actions[0].type).toBe('choose')
+  expect(dsl.actions[0].choose[0].sequence[0].target_entity_key).toBe('light.kitchen')
+})
+
+it('rejects cooldown values outside the supported 0–86400 second range', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('#cooldown').setValue('-1')
+  await wrapper.find('form').trigger('submit.prevent')
+
+  expect(wrapper.text()).toContain(i18n.global.t('automations.editor.errors.cooldownRange'))
+  expect(wrapper.emitted('save')).toBeUndefined()
+})
+
