@@ -1803,3 +1803,7 @@ Object.assign(ru, {
     groups: { device: 'Устройства', recipe: 'Рецепты', medicine: 'Лекарства', chore: 'Домашние дела', manual: 'Руководства' }
   }
 });
+Object.assign(ru.common.notificationsView, {
+  openResource: 'Открыть раздел',
+  processing: 'Выполняется…'
+});
