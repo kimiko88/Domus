@@ -75,6 +75,89 @@ func TestMedicineTherapyRepository_PersistsPlanAndDoseOutcome(t *testing.T) {
 	}
 }
 
+func TestMedicineTherapyRepository_ResolvesTakenDoseAndDeductsStockAtomically(t *testing.T) {
+	ctx := context.Background()
+	repo, medicines, cleanup := setupMedicineTherapyRepo(t)
+	defer cleanup()
+
+	therapy := &domain.Therapy{
+		MedicineID: "med-therapy-test", AssignedUserID: "user-maria",
+		Dose: "1 compressa", DoseQuantity: 1, DoseUnit: domain.UnitTablets,
+		Times: []string{"08:00"}, StartDate: "2026-12-11", EndDate: "2026-12-18", Active: true,
+	}
+	if err := repo.SaveTherapy(ctx, therapy); err != nil { t.Fatalf("save therapy: %v", err) }
+	intake, _, err := repo.CreateIntakeIfAbsent(ctx, therapy.ID, "2026-12-15", "08:00")
+	if err != nil { t.Fatalf("create intake: %v", err) }
+
+	result, err := repo.ResolveIntakeWithInventory(ctx, therapy.ID, intake.ID, domain.IntakeTaken, "user-maria", 1, domain.UnitTablets)
+	if err != nil { t.Fatalf("resolve taken intake: %v", err) }
+	if result.Intake.Status != domain.IntakeTaken || result.Medicine.Quantity != 29 || result.Medicine.Unit != domain.UnitTablets {
+		t.Fatalf("unexpected atomic result: %+v", result)
+	}
+	stored, err := medicines.GetByID(ctx, "med-therapy-test")
+	if err != nil || stored.Quantity != 29 { t.Fatalf("expected persisted inventory quantity 29, got %+v err=%v", stored, err) }
+
+	if _, err := repo.ResolveIntakeWithInventory(ctx, therapy.ID, intake.ID, domain.IntakeTaken, "user-maria", 1, domain.UnitTablets); !errors.Is(err, domain.ErrIntakeAlreadyResolved) {
+		t.Fatalf("expected duplicate intake conflict, got %v", err)
+	}
+	stored, err = medicines.GetByID(ctx, "med-therapy-test")
+	if err != nil || stored.Quantity != 29 { t.Fatalf("duplicate acknowledgement must not deduct again: quantity=%v err=%v", stored.Quantity, err) }
+}
+
+func TestMedicineTherapyRepository_InsufficientStockRollsBackIntake(t *testing.T) {
+	ctx := context.Background()
+	repo, medicines, cleanup := setupMedicineTherapyRepo(t)
+	defer cleanup()
+
+	med, err := medicines.GetByID(ctx, "med-therapy-test")
+	if err != nil { t.Fatal(err) }
+	med.Quantity = 0.5
+	if err := medicines.Update(ctx, med); err != nil { t.Fatal(err) }
+
+	therapy := &domain.Therapy{
+		MedicineID: med.ID, AssignedUserID: "user-maria",
+		Dose: "1 compressa", DoseQuantity: 1, DoseUnit: domain.UnitTablets,
+		Times: []string{"08:00"}, StartDate: "2026-12-11", EndDate: "2026-12-18", Active: true,
+	}
+	if err := repo.SaveTherapy(ctx, therapy); err != nil { t.Fatal(err) }
+	intake, _, err := repo.CreateIntakeIfAbsent(ctx, therapy.ID, "2026-12-15", "08:00")
+	if err != nil { t.Fatal(err) }
+
+	if _, err := repo.ResolveIntakeWithInventory(ctx, therapy.ID, intake.ID, domain.IntakeTaken, "user-maria", 1, domain.UnitTablets); !errors.Is(err, domain.ErrInsufficientInventory) {
+		t.Fatalf("expected insufficient inventory error, got %v", err)
+	}
+	storedIntake, err := repo.GetIntake(ctx, intake.ID)
+	if err != nil || storedIntake.Status != domain.IntakePending {
+		t.Fatalf("failed deduction must leave intake pending: %+v err=%v", storedIntake, err)
+	}
+	storedMedicine, err := medicines.GetByID(ctx, med.ID)
+	if err != nil || storedMedicine.Quantity != 0.5 {
+		t.Fatalf("failed deduction must preserve stock: %+v err=%v", storedMedicine, err)
+	}
+}
+
+func TestMedicineTherapyRepository_RejectsDoseUnitMismatchWithoutMutation(t *testing.T) {
+	ctx := context.Background()
+	repo, medicines, cleanup := setupMedicineTherapyRepo(t)
+	defer cleanup()
+	therapy := &domain.Therapy{
+		MedicineID: "med-therapy-test", AssignedUserID: "user-maria",
+		Dose: "5 ml", DoseQuantity: 5, DoseUnit: domain.UnitMl,
+		Times: []string{"08:00"}, StartDate: "2026-12-11", EndDate: "2026-12-18", Active: true,
+	}
+	if err := repo.SaveTherapy(ctx, therapy); err != nil { t.Fatal(err) }
+	intake, _, err := repo.CreateIntakeIfAbsent(ctx, therapy.ID, "2026-12-15", "08:00")
+	if err != nil { t.Fatal(err) }
+	if _, err := repo.ResolveIntakeWithInventory(ctx, therapy.ID, intake.ID, domain.IntakeTaken, "user-maria", 5, domain.UnitMl); !errors.Is(err, domain.ErrDoseUnitMismatch) {
+		t.Fatalf("expected unit mismatch, got %v", err)
+	}
+	storedIntake, _ := repo.GetIntake(ctx, intake.ID)
+	storedMedicine, _ := medicines.GetByID(ctx, "med-therapy-test")
+	if storedIntake.Status != domain.IntakePending || storedMedicine.Quantity != 30 {
+		t.Fatalf("unit mismatch must not mutate intake or stock: intake=%+v medicine=%+v", storedIntake, storedMedicine)
+	}
+}
+
 func TestMedicineTherapyRepository_DeleteCascadesDoseHistory(t *testing.T) {
 	ctx := context.Background()
 	repo, _, cleanup := setupMedicineTherapyRepo(t)
