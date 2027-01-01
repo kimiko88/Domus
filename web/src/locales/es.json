@@ -134,7 +134,9 @@
       "smart": "Notificación inteligente",
       "archive": "Archivar",
       "archiveNotification": "Archivar notificación: {title}",
-      "eventPreview": "Vista previa del evento"
+      "eventPreview": "Vista previa del evento",
+      "openResource": "Abrir sección",
+      "processing": "En curso…"
     },
     "notifications": {
       "actionExecutedTitle": "Acción completada",
