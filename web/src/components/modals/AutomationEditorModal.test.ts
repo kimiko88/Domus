@@ -597,3 +597,24 @@ it('blocks saving a simple trigger with no entity target', async () => {
   expect(wrapper.emitted('save')).toBeUndefined()
 })
 
+
+it('lets older rules without a conditions property add their first condition', async () => {
+  const automation = {
+    id: 'legacy-rule', name: 'Legacy rule', enabled: true,
+    execution_mode: 'single' as const, cooldown_seconds: 0,
+    triggers: [{ platform: 'time', at: '08:00:00' }],
+    actions: [{ type: 'service', service: 'turn_on', target_entity_key: 'light.kitchen' }],
+    created_at: '', updated_at: ''
+  }
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true, automation } })
+
+  expect(wrapper.find('[data-testid="add-condition"]').exists()).toBe(true)
+  await wrapper.find('[data-testid="add-condition"]').trigger('click')
+
+  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.conditions).toHaveLength(1)
+  expect(dsl.conditions[0]).toMatchObject({
+    condition: 'state', entity_key: '', state: 'on'
+  })
+})
+
