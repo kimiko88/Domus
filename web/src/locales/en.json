@@ -2225,7 +2225,12 @@
       "updateFailed": "Unable to update the chore.",
       "editHouseholdChore": "Edit household chore",
       "saveChanges": "Save changes",
-      "editTaskTitle": "Edit {title}"
+      "editTaskTitle": "Edit {title}",
+      "quickFilters": {
+        "today": "Today",
+        "overdue": "Overdue",
+        "upcoming": "Upcoming (7 days)"
+      }
     },
     "newChore": "New chore",
     "priorities": {
