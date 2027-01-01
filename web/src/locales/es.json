@@ -4699,5 +4699,21 @@
     "saveFailed": "No se pudo guardar. Comprueba los datos y tus permisos e inténtalo de nuevo.",
     "saving": "Guardando…",
     "create": "Crear"
+  },
+  "globalSearch": {
+    "open": "Buscar",
+    "title": "Búsqueda global",
+    "placeholder": "Buscar dispositivos, recetas, medicamentos, tareas o manuales…",
+    "minimumChars": "Escribe al menos 2 caracteres.",
+    "searching": "Buscando…",
+    "noResults": "No hay resultados. Prueba otro término.",
+    "unavailable": "La búsqueda no está disponible temporalmente. Vuelve a intentarlo.",
+    "groups": {
+      "device": "Dispositivos",
+      "recipe": "Recetas",
+      "medicine": "Medicamentos",
+      "chore": "Tareas",
+      "manual": "Manuales"
+    }
   }
 }
