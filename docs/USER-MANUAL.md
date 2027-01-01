@@ -1,6 +1,6 @@
 # Domus 🏠 — Manuale Utente
 
-> **Revisione manuale**: 1.3 · **Aggiornato**: 1 gennaio 2027  
+> **Revisione manuale**: 1.4 · **Aggiornato**: 1 gennaio 2027  
 > **Piattaforme**: Raspberry Pi 4 ARM64 (Domus OS), Linux/Docker, macOS/Windows (sviluppo)
 
 ---
@@ -56,6 +56,7 @@
 43. [Uso da smartphone e scorciatoie](#43-uso-da-smartphone-e-scorciatoie)
 44. [Paginazione e raccolte numerose](#44-paginazione-e-raccolte-numerose)
 45. [Programmazione settimanale del clima](#45-programmazione-settimanale-del-clima)
+46. [Ricerca globale, aggiunta rapida e notifiche azionabili](#46-ricerca-globale-aggiunta-rapida-e-notifiche-azionabili)
 
 ---
 
@@ -1020,13 +1021,15 @@ La data finale è obbligatoria. La terapia è separata dalle singole confezioni:
 
 Il membro assegnato vede le azioni **Assunto** e **Non assunto** per le proprie assunzioni. La registrazione memorizza l'esito, l'utente che ha risposto e l'istante di gestione. Le azioni non sono mostrate ai membri non assegnati. Una dose già risolta non deve essere confermata nuovamente.
 
-**Limite attuale:** la conferma di assunzione non scala automaticamente il quantitativo nell'inventario. Il registro terapia e la quantità del farmaco sono due informazioni distinte: usa separatamente l'azione di consumo della confezione per aggiornare il saldo. Non dedurre un decremento dalla dose descrittiva libera. Una futura integrazione richiede una dose numerica, un'unità verificata e una transazione idempotente lato server.
+**Aggiornamento delle scorte:** ogni terapia deve avere, oltre alla descrizione leggibile, una quantità numerica positiva e un'unità che corrisponde all'unità della confezione selezionata. Quando il membro assegnato sceglie **Assunto**, Domus registra l'esito e decrementa la scorta nella stessa transazione SQLite. Le richieste duplicate sono rifiutate e non scalano nuovamente il magazzino. Se la quantità disponibile è insufficiente, l'assunzione resta pendente e la scorta non cambia. **Non assunto** registra l'esito senza decrementare la confezione.
+
+I piani creati prima dell'introduzione della dose numerica sono indicati come incompleti: il pulsante **Assunto** resta disabilitato finché un amministratore o un operatore non modifica il piano e inserisce quantità e unità corrette. Se l'unità del piano non corrisponde più a quella della confezione, la conferma viene rifiutata. Non usare quantità approssimative o conversioni implicite tra compresse, millilitri, gocce e confezioni: la quantità deve essere espressa esattamente nell'unità dell'inventario.
 
 Le notifiche dipendono da Web Push, dai permessi concessi dal dispositivo e dalle impostazioni di notifica della terapia. I dati registrati aiutano a ricordare e tracciare le attività; non costituiscono indicazioni mediche.
 
 ## 38. Assegnazione e rotazione delle faccende
 
-In **Faccende** puoi alternare vista elenco e calendario, navigare tra giorno, settimana e mese e tornare rapidamente a oggi. Crea una faccenda indicando titolo, descrizione, area, assegnatario, priorità, scadenza e ricorrenza. Puoi completarla, modificarla o eliminarla.
+In **Faccende** puoi alternare vista elenco e calendario, navigare tra giorno, settimana e mese e tornare rapidamente a oggi. Nell'elenco sono disponibili i filtri rapidi **Oggi**, **Scadute** e **In arrivo (7 giorni)**, oltre ai filtri di stato ordinari. **Oggi** considera la giornata nel fuso orario locale; **In arrivo** mostra le attività pendenti dalla mezzanotte del giorno successivo fino ai sette giorni successivi. Crea una faccenda indicando titolo, descrizione, area, assegnatario, priorità, scadenza e ricorrenza. Puoi completarla, modificarla o eliminarla.
 
 La rotazione dell'assegnazione è un'azione manuale disponibile sulla faccenda. Domus sceglie tra i membri familiari attivi e idonei considerando il carico delle faccende aperte, il peso della priorità e lo stato di ritardo; in caso di parità usa i criteri di assegnazione più datata e un identificativo stabile. Gli account disabilitati, gli ospiti e gli ospiti scaduti sono esclusi. La funzione non gira automaticamente ogni volta che una faccenda viene creata: l'utente decide quando ruotare l'assegnatario.
 
@@ -1036,7 +1039,7 @@ Il collegamento a Google Calendar richiede l'autorizzazione e la configurazione 
 
 ## 39. Suggerimenti per la pianificazione dei pasti
 
-In **Dispensa & Ricettario** il pulsante **Pianifica i pasti** propone un calendario per i sette giorni successivi. Il numero di persone può essere impostato prima della richiesta (da 1 a 20). Il motore considera ricette, ingredienti disponibili, piani già presenti e prodotti prossimi alla scadenza. Nella modale di pianificazione la ricerca ricette è lazy: l'apertura non carica il catalogo. Digita almeno due caratteri; dopo circa 250 ms senza ulteriori input il server restituisce al massimo dieci risultati. Una ricetta preselezionata viene recuperata per ID se non è già disponibile nella pagina corrente.
+In **Dispensa & Ricettario** il pulsante **Pianifica i pasti** propone un orizzonte selezionabile di **3, 7 o 14 giorni**. Il numero di persone può essere impostato prima della richiesta (da 1 a 20). Il motore considera ricette, ingredienti disponibili, piani già presenti e prodotti prossimi alla scadenza. Nella modale di pianificazione la ricerca ricette è lazy: l'apertura non carica il catalogo. Digita almeno due caratteri; dopo circa 250 ms senza ulteriori input il server restituisce al massimo dieci risultati. Una ricetta preselezionata viene recuperata per ID se non è già disponibile nella pagina corrente.
 
 Ogni proposta mostra:
 - giorno e tipo di pasto;
@@ -1129,10 +1132,12 @@ Domus è una PWA responsive e può essere aggiunta alla schermata Home del telef
 
 Suggerimenti per l'uso rapido:
 - usa la Lista Spesa direttamente dalla barra inferiore mentre fai acquisti;
+- usa **Aggiungi** nella barra superiore, o nel menu compatto su smartphone, per creare un acquisto, una faccenda, un farmaco o una manutenzione senza cambiare sezione;
+- apri la **Ricerca globale** dalla barra superiore o premi **Ctrl+K** (su Mac **⌘K**) per trovare dispositivi, ricette, farmaci, faccende e manuali; digita almeno due caratteri e seleziona un risultato per aprire la relativa sezione;
 - registra una confezione in modalità rapida e apri i campi avanzati solo quando servono;
-- assegna una faccenda e imposta la scadenza nel momento in cui la crei;
+- assegna una faccenda e imposta la scadenza nel momento in cui la crei; usa i filtri **Oggi**, **Scadute** e **In arrivo** per ridurre l'elenco;
 - registra data d'acquisto e manuale quando aggiungi un nuovo elettrodomestico, così saranno disponibili durante la manutenzione;
-- usa i filtri di ricerca prima di scorrere elenchi lunghi.
+- dal centro notifiche usa **Apri sezione** quando la notifica è collegata a una risorsa. Le azioni della notifica mostrano lo stato di esecuzione e non devono essere premute ripetutamente.
 
 I pulsanti sono dimensionati per il tocco e la barra inferiore tiene conto delle safe-area del dispositivo. Per schermi piccoli, la griglia ricette usa una colonna e le azioni delle schede vengono impilate; anche il pannello dei pasti suggeriti può essere compresso, espanso o chiuso. Ruota il telefono se un grafico o una tabella richiede più larghezza; non è necessario usare la modalità desktop per le operazioni quotidiane.
 
@@ -1157,6 +1162,30 @@ La paginazione si applica dopo i filtri: il conteggio rappresenta tutti i record
 Le richieste REST usano page (predefinito 1) e page_size (predefinito 25, valori ammessi 10, 25, 100). Se nessuno dei due parametri è presente, Domus mantiene il formato legacy per la compatibilità con i client esistenti. Se viene richiesta la modalità paginata, le risorse standard restituiscono items, total, page, page_size e total_pages; l'audit usa entries al posto di items. Un parametro non valido restituisce HTTP 400 con codice INVALID_PAGINATION.
 
 La Lista della Spesa condivisa non fa parte di questo gruppo di elenchi paginati. Per percorsi, filtri ed esempi di risposta consulta [PAGINATION.md](PAGINATION.md).
+
+---
+
+## 46. Ricerca globale, aggiunta rapida e notifiche azionabili
+
+La barra superiore mette a disposizione due strumenti globali, disponibili senza dover prima tornare alla Dashboard.
+
+### Aggiunta rapida
+
+Premi **Aggiungi** per aprire una modale unica con quattro tipi di record:
+- **Spesa:** nome e quantità facoltativa; l'articolo viene inserito nella lista condivisa.
+- **Faccenda:** titolo, descrizione e scadenza facoltativa; viene creata come attività pendente, con priorità media e senza ricorrenza.
+- **Farmaco:** nome, scadenza della confezione, quantità e unità. È una registrazione rapida: completa in seguito ingredienti attivi, lotto, posizione, PAO, catena del freddo e altri dati dalla sezione Armadietto Farmaci.
+- **Manutenzione:** titolo, descrizione e scadenza facoltativa; viene creato un intervento pianificato. Collega in seguito l'impianto, la faccenda, l'appuntamento o il materiale da acquistare dalla sezione Impianti e manutenzioni.
+
+Dopo il salvataggio, la sezione già aperta aggiorna il proprio elenco senza richiedere un cambio di pagina. L'azione rapida rispetta i permessi: in caso di rifiuto del server mostra un errore e non segnala la creazione come riuscita.
+
+### Ricerca globale
+
+Premi il pulsante **Cerca** nella barra superiore oppure **Ctrl+K** (su macOS **⌘K**). Digita almeno due caratteri. La ricerca raggruppa i risultati per **Dispositivi**, **Ricette**, **Farmaci**, **Faccende** e **Manuali**; per i manuali usa titolo e nome del file, senza scaricare il PDF. Seleziona un risultato per aprire la sezione corrispondente. I risultati restano soggetti ai permessi e alla disponibilità delle API delle rispettive sezioni.
+
+### Notifiche azionabili
+
+Il centro notifiche può mostrare il comando **Apri sezione** quando il mittente ha associato un percorso Domus alla notifica. Il collegamento è limitato alle rotte interne dell'applicazione. Le azioni mostrano uno stato di elaborazione e vengono disabilitate durante la richiesta per evitare invii ripetuti. Una notifica senza percorso associato continua a mostrare soltanto il messaggio e le eventuali azioni.
 
 ---
 
@@ -1223,7 +1252,6 @@ Gli endpoint di Dispensa, Ricettario, Farmaci, Spese, Faccende e Audit supportan
 
 ---
 
-*Domus v1.2.0 — Dicembre 2026 · Licenza MIT*
 ## 45. Programmazione settimanale del clima
 
 Apri **Programmazioni** per gestire i profili settimanali dei termostati. Nella scheda del programmatore seleziona il profilo e il termostato da controllare. Domus mostra un avviso quando l'entità selezionata non espone un setpoint programmabile.
@@ -1233,3 +1261,4 @@ Per ogni giorno puoi aggiungere più fasce indicando ora iniziale, ora finale e 
 Su desktop la matrice mostra tutti e sette i giorni. Su smartphone compare un selettore con i giorni e il numero di fasce presenti: scegli un giorno per modificare soltanto la relativa riga. I dati degli altri giorni restano nel profilo e non vengono cancellati quando cambi selezione.
 
 La vista Programmazioni contiene anche la sezione del calendario/eventi sincronizzati. La modifica di una fascia non conferma che il termostato abbia eseguito il comando: verifica la compatibilità del dispositivo, il salvataggio del profilo e lo stato reale dell'entità.
+
