@@ -1995,7 +1995,9 @@
       "printHeading": "Liste de courses",
       "printGenerated": "Imprimée le {date}",
       "deletedSelected": "{count} articles sélectionnés supprimés",
-      "storeUpdated": "Supermarché mis à jour pour {count} articles"
+      "storeUpdated": "Supermarché mis à jour pour {count} articles",
+      "boughtProducts": "Déjà achetés",
+      "restoreToBuy": "Remettre dans la liste à acheter"
     }
   },
   "chores": {
