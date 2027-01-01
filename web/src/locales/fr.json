@@ -1250,20 +1250,22 @@
       "weeklyDescription": "Lire {sensor} et régler {thermostat} selon le programme hebdomadaire : {summary}.",
       "scheduleSummary": "{days} à {time} : sous {threshold} °C → {cold} °C, sinon {warm} °C",
       "errors": {
-        "entitiesLoad": "Impossible de charger les appareils.",
-        "thermostatRequired": "Sélectionnez un thermostat avant de générer les profils.",
-        "durationRange": "La durée temporaire doit être comprise entre 0 et 1440 minutes.",
-        "sensorAndThermostatRequired": "Sélectionnez un capteur de température et un thermostat.",
-        "slotRequired": "Ajoutez au moins un créneau horaire.",
-        "invalidTime": "Saisissez des heures valides au format HH:MM.",
-        "dayRequired": "Sélectionnez au moins un jour valide pour chaque créneau.",
-        "duplicateTime": "L’heure {time} est dupliquée pour au moins un des jours sélectionnés.",
-        "thresholdRange": "Les seuils et les consignes doivent être compris entre 5 et 35 °C.",
-        "nameRequired": "Le nom de l’automatisation est obligatoire.",
-        "invalidJson": "Syntaxe JSON invalide.",
-        "triggerRequired": "La règle doit contenir au moins un déclencheur.",
-        "actionRequired": "La règle doit contenir au moins une action."
-      }
+        "cooldownRange": "L’intervalle doit être un nombre entier compris entre 0 et 86400 secondes.",
+        "serviceActionIncomplete": "Chaque action simple doit contenir une commande et une entité cible."
+      },
+      "actionsTitle": "Actions rapides",
+      "actionsHint": "Gérez ici les actions simples. Les actions avancées ou imbriquées restent disponibles dans l’éditeur JSON.",
+      "actionIndex": "Action {index}",
+      "serviceLabel": "Commande",
+      "targetLabel": "Entité cible",
+      "targetPlaceholder": "ex. light.salon",
+      "serviceTurnOn": "Allumer",
+      "serviceTurnOff": "Éteindre",
+      "serviceToggle": "Basculer",
+      "addAction": "Ajouter une action",
+      "removeAction": "Supprimer l’action {index}",
+      "emptyActions": "Aucune action. Ajoutez une commande pour compléter la règle.",
+      "advancedActionsHint": "Cette règle contient des actions avancées ou imbriquées. Modifiez sa structure dans l’éditeur JSON ci-dessous."
     },
     "validation": {
       "objectExpected": "{path} doit être un objet JSON.",
