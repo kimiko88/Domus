@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command producers emit only the canonical payload keys (`command` alias removed); consumers still accept legacy aliases.
 
 ### Added
+- Medication therapies now store a structured numeric dose and package unit. Confirming a taken intake and deducting stock is one SQLite transaction; duplicate confirmations, incompatible units and insufficient stock fail without partial inventory changes. Legacy plans require an administrator/operator to add a structured dose.
+- Global quick-add modal for shopping items, chores, medicines and planned maintenance, exposed from the top bar and compact mobile menu; the active section refreshes after creation.
+- Global search across devices, recipes, medicines, chores and manual documents, with grouped results, two-character minimum, debounce and Ctrl/⌘+K shortcut.
+- Chore list quick filters for today, overdue and the next seven days; local date boundaries are passed as RFC3339 filters, and chore title/description search is supported server-side.
+- Meal suggestion horizon selector for 3, 7 or 14 days while retaining the 1–20 people selector.
+- Actionable notifications can include an internal resource route, expose an “Open section” action and disable action buttons while a request is pending.
+- Dark/OLED primary buttons use a white foreground and explicit WebKit text fill to prevent muted text on blue primary surfaces.
+- Focused tests for therapy inventory transactions, chore search/date filters, meal horizon, global quick-add/search, notification resource routing and dark primary contrast.
 - Shared household and recipe JSON import dialogs with a consistent validate → preview → confirm workflow, stable mobile layout, and clear recovery from validation errors.
 - Meal-plan details and consumption confirmation scale ingredient quantities to the planned number of people and preview inventory deductions before confirmation.
 - Mobile weekly day selectors for the chores calendar and climate schedule editor; desktop retains the complete seven-day view.
@@ -36,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Localized project README files and quick-start guides for all six supported UI languages, plus a pagination API contract.
 
 ### Changed
+- The medication intake result includes the updated package quantity; the frontend refreshes medicine stock and summary after a successful therapy confirmation.
+- The Italian user manual and six localized quick starts now describe global tools, medicine stock safeguards, chore quick filters and configurable meal suggestions.
+- Shopping-list printing uses a dedicated print-only list containing every item, independent of active filters and shopping mode; returning from print preserves the user's screen state.
+- The documentation index, README feature summaries, changelog and UX roadmap are aligned with the latest mobile and household workflows.
 - Shopping-list printing uses a dedicated print-only list containing every item, independent of active filters and shopping mode; returning from print preserves the user's screen state.
 - The Italian user manual, six localized quick starts, documentation index and UX roadmap now describe current shopping, meal-consumption and weekly-calendar workflows.
 - Documentation now reflects the six supported web languages, paginated collection behavior, current recipe-import constraints and mobile meal-planning workflow.
