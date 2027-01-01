@@ -25,7 +25,7 @@ La recherche utilise un délai d’environ 250 ms après la saisie. Les suggesti
 
 ## 4. Médicaments et thérapies
 
-Enregistrez le nom, la date d’expiration, le lot et les conditions de conservation ; vérifiez les informations sur l’emballage. Une thérapie peut être attribuée à un membre, qui indique **Pris** ou **Non pris**. L’action mémorise le résultat, l’heure et l’utilisateur, mais **ne diminue pas automatiquement le stock**. La consommation d’une boîte est une action distincte. Domus est un outil de rappel organisationnel, pas un substitut à une prescription ou à un avis médical.
+Enregistrez le nom, la date d’expiration, le lot et les conditions de conservation ; vérifiez les informations sur l’emballage. Les traitements nécessitent une dose numérique et une unité identique à celle de la boîte. Lorsque le membre affecté confirme **Pris**, Domus enregistre la prise et déduit le stock dans une seule transaction ; **Non pris** ne modifie pas le stock. Si le stock est insuffisant, la prise reste en attente. Un administrateur ou un opérateur doit compléter les anciens plans avant de confirmer **Pris**. Domus est un outil de rappel organisationnel, pas un substitut à une prescription ou à un avis médical.
 
 ## 5. Tâches, dépenses et audit
 
