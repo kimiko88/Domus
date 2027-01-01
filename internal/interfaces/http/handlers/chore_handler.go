@@ -45,9 +45,12 @@ func (h *ChoreHandler) List(w http.ResponseWriter, r *http.Request) {
 		if raw == "" {
 			continue
 		}
-		parsed, err := time.Parse("2006-01-02", raw)
+		parsed, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "INVALID_FILTER", key+" must use YYYY-MM-DD format")
+			parsed, err = time.Parse("2006-01-02", raw)
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "INVALID_FILTER", key+" must use YYYY-MM-DD or RFC3339 format")
 			return
 		}
 		parsed = parsed.UTC()
