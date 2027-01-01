@@ -15,6 +15,8 @@ var (
 	ErrTherapyNotFound = errors.New("medicine: therapy not found")
 	ErrIntakeNotFound = errors.New("medicine: intake not found")
 	ErrIntakeAlreadyResolved = errors.New("medicine: intake already resolved")
+	ErrInsufficientInventory = errors.New("medicine: insufficient inventory for scheduled dose")
+	ErrDoseUnitMismatch = errors.New("medicine: scheduled dose unit does not match package inventory unit")
 )
 
 const (
@@ -32,6 +34,8 @@ type Therapy struct {
 	AssignedUserID string    `json:"assigned_user_id"`
 	AssignedName   string    `json:"assigned_name,omitempty"`
 	Dose           string    `json:"dose"`
+	DoseQuantity   float64   `json:"dose_quantity,omitempty"`
+	DoseUnit       Unit      `json:"dose_unit,omitempty"`
 	Instructions   string    `json:"instructions,omitempty"`
 	Times          []string  `json:"times"`
 	StartDate      string    `json:"start_date"`
@@ -63,8 +67,17 @@ func (t *Therapy) Validate() error {
 	t.Instructions = strings.TrimSpace(t.Instructions)
 	t.StartDate = strings.TrimSpace(t.StartDate)
 	t.EndDate = strings.TrimSpace(t.EndDate)
-	if t.MedicineID == "" || t.AssignedUserID == "" || t.Dose == "" || len(t.Dose) > 120 || len(t.Instructions) > 500 {
+	if t.MedicineID == "" || t.AssignedUserID == "" || t.Dose == "" || len(t.Dose) > 120 || len(t.Instructions) > 500 || t.DoseQuantity < 0 {
 		return ErrInvalidTherapy
+	}
+	if t.DoseQuantity > 0 {
+		switch t.DoseUnit {
+		case UnitTablets, UnitSachets, UnitDrops, UnitMl, UnitPieces, UnitPack:
+		default:
+			return fmt.Errorf("%w: a structured dose requires a supported inventory unit", ErrInvalidTherapy)
+		}
+	} else if t.DoseUnit != "" {
+		return fmt.Errorf("%w: dose_unit requires a positive dose_quantity", ErrInvalidTherapy)
 	}
 	start, startErr := time.Parse("2006-01-02", t.StartDate)
 	end, endErr := time.Parse("2006-01-02", t.EndDate)
@@ -92,6 +105,19 @@ func (t *Therapy) Validate() error {
 }
 
 // TherapyRepository persists treatment plans and individual intake acknowledgements.
+// IntakeInventoryResult is the committed outcome of a therapy confirmation.
+type IntakeInventoryResult struct {
+	Intake  *TherapyIntake
+	Medicine *Medicine
+}
+
+// AtomicTherapyInventoryRepository resolves the scheduled intake and adjusts
+// medicine stock inside one database transaction. Implementations must reject
+// duplicate confirmations and insufficient inventory without partial writes.
+type AtomicTherapyInventoryRepository interface {
+	ResolveIntakeWithInventory(ctx context.Context, therapyID, intakeID, status, userID string, amount float64, unit Unit) (*IntakeInventoryResult, error)
+}
+
 type TherapyRepository interface {
 	ListTherapies(ctx context.Context, medicineID string) ([]*Therapy, error)
 	GetTherapy(ctx context.Context, id string) (*Therapy, error)
