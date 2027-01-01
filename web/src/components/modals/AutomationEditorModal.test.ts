@@ -618,3 +618,19 @@ it('lets older rules without a conditions property add their first condition', a
   })
 })
 
+
+it('keeps at least one weekday selected for a weekly time trigger', async () => {
+  const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('[data-testid="trigger-platform-0"]').setValue('time')
+
+  for (let index = 0; index < 6; index += 1) {
+    await wrapper.findAll('.rule-weekdays input')[index].setValue(false)
+  }
+  const lastDay = wrapper.findAll('.rule-weekdays input')[6]
+  await lastDay.setValue(false)
+
+  expect((lastDay.element as HTMLInputElement).checked).toBe(true)
+  const dsl = JSON.parse((wrapper.find('textarea[name="dsl-json"]').element as HTMLTextAreaElement).value)
+  expect(dsl.triggers[0].days).toEqual([7])
+})
+
