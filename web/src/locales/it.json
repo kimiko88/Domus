@@ -3786,7 +3786,7 @@
     "familyReceivesInfo": "Notifica informativa inviata ai familiari abilitati.",
     "onlyAssignedReceives": "La notifica viene inviata solo al familiare assegnato.",
     "therapyActionOnlyAssignee": "Solo il destinatario può usare i pulsanti Assunto / Non assunto.",
-    "therapyValidation": "Completa destinatario, dose, orari e periodo. La data finale non può precedere quella iniziale.",
+    "therapyValidation": "Completa destinatario, descrizione, quantità numerica, orari e periodo. La quantità deve essere positiva e la data finale non può precedere quella iniziale.",
     "therapyDuplicateTime": "Non puoi inserire due volte lo stesso orario.",
     "therapySaveFailed": "Impossibile salvare la terapia.",
     "therapyStopConfirm": "Vuoi terminare questa terapia?",
@@ -3802,7 +3802,14 @@
     "actionNotTaken": "Segna non assunto",
     "showAdvancedFields": "Mostra dati avanzati",
     "hideAdvancedFields": "Nascondi dati avanzati",
-    "quickModeHint": "Inserisci solo nome, scadenza e quantità. AIC, lotto, PAO e conservazione sono disponibili nei dati avanzati."
+    "quickModeHint": "Inserisci solo nome, scadenza e quantità. AIC, lotto, PAO e conservazione sono disponibili nei dati avanzati.",
+    "editTherapy": "Modifica piano",
+    "editTherapyTitle": "Modifica terapia",
+    "therapyDoseQuantity": "Quantità da assumere",
+    "therapyDoseStockHint": "L’unità è quella della confezione selezionata. Quando l’assunzione viene registrata come effettuata, questa quantità sarà sottratta dalla scorta in modo atomico.",
+    "therapyLegacyDoseWarning": "Questo piano non ha una dose numerica collegata alle scorte. Un amministratore o operatore deve modificarlo prima di poter registrare un’assunzione come effettuata.",
+    "therapyMedicineUnavailable": "La confezione associata a questa terapia non è presente nella pagina corrente. Ricarica l’elenco e riprova.",
+    "intakeInsufficientStock": "Scorta insufficiente: l'assunzione non è stata registrata e la quantità non è stata modificata."
   },
   "pantry": {
     "title": "Dispensa e ricettario intelligente",
