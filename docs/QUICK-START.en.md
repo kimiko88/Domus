@@ -21,7 +21,7 @@ Pagination limits the number of records transferred and displayed at once. It do
 5. The planner does not preload the full cookbook when opened: enter at least two characters and select from at most ten matching results.
 6. Review missing ingredients and the suggested shopping list. Confirm only the meals you want with **Add to Calendar**.
 
-Recipe search uses an approximately 250 ms debounce. Suggestions do not create meal plans or consume pantry stock automatically. Stock is reduced only when you record meal consumption. On narrow screens, recipe cards use one column and their action buttons stack vertically.
+Recipe search uses an approximately 250 ms debounce. Suggestions do not create meal plans or consume pantry stock automatically. Stock is reduced only when you record meal consumption. Meal details scale ingredient quantities to the planned number of people; before stock is deducted, a confirmation lists the ingredients and quantities to be consumed. On narrow screens, recipe cards use one column and their action buttons stack vertically.
 
 ## 4. Medicines and therapies
 
@@ -43,3 +43,11 @@ Enable browser notifications and the relevant notification preferences. Delivery
 The interface is available in Italian, English, French, Spanish, German and Russian. Change the language from the top bar or Settings; the choice is stored in the browser.
 
 For backup, restore, diagnostics and configuration, see the [full user manual (Italian)](USER-MANUAL.md). Interactive API docs: /docs. See [PAGINATION.md](PAGINATION.md) for the pagination contract.
+
+## 8. In-store shopping and weekly calendars
+
+In the **Shopping List**, turn on **Shopping mode** when you are at the store. It focuses on items still to buy, lets you check them off and shows progress. Purchased items stay in a separate section and can be restored. Supermarket labels remain informational and do not filter the list in this mode.
+
+**Print list** always includes every item, including purchased ones, regardless of the active filters. Your screen filters and mode remain unchanged after printing. Use **Select items** to assign or clear a supermarket, reorder several items, or delete them in bulk.
+
+In the **Chores** calendar, phone users can select a weekday to focus on that day's tasks; desktop keeps the full week visible. In **Schedules**, choose a profile and thermostat, edit each day's time slots and save. On phones, select one day at a time; desktop shows the full weekly matrix.
