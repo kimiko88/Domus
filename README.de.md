@@ -12,7 +12,9 @@ Domus vereint Automatisierungen, Geräte, Energie und Aufgaben im Haushalt. Der 
 - Geräte und Integrationen über MQTT, Zigbee2MQTT, ESPHome, LAN-Erkennung und kompatible Adapter.
 - Energie und Klima mit Verlauf, Tarifen, flexiblen Verbrauchern und Raumanalysen; Schätzungen werden von verifizierten Daten getrennt.
 - Haushaltsverwaltung mit Rollen, Einladungen, Aufgaben, Wartung, Benachrichtigungen und Audit-Protokoll.
-- Vorrat und Rezepte mit JSON-Import, Essensplanung, fehlenden Zutaten und Einkaufsliste.
+- Vorrat und Rezepte mit JSON-Import und Essensplanung; vor dem Verbrauch zeigt Domus die auf die Personenzahl skalierten Zutatenmengen.
+- Gemeinsame Einkaufsliste mit Einkaufsmodus, Fortschritt, vollständigem Ausdruck, Mehrfachauswahl und dauerhaft gespeicherter Sortierung.
+- Mobile Wochenkalender für Aufgaben und Klima mit Tagesauswahl auf schmalen Bildschirmen.
 - Medikamentenschrank und Therapien mit Ablaufdaten und organisatorischer Einnahmedokumentation.
 - Serverseitige Paginierung für Rezepte, Vorrat, Medikamente, Ausgaben, Aufgaben und Audit: 10, 25 oder 100 Einträge pro Seite.
 - Responsive Oberfläche auf Italienisch, Englisch, Französisch, Spanisch, Deutsch und Russisch.
