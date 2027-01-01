@@ -2226,7 +2226,12 @@
       "updateFailed": "Impossible de mettre à jour la tâche.",
       "editHouseholdChore": "Modifier la tâche ménagère",
       "saveChanges": "Enregistrer les modifications",
-      "editTaskTitle": "Modifier {title}"
+      "editTaskTitle": "Modifier {title}",
+      "quickFilters": {
+        "today": "Aujourd’hui",
+        "overdue": "En retard",
+        "upcoming": "À venir (7 jours)"
+      }
     },
     "priorities": {
       "low": "Faible",
