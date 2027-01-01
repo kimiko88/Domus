@@ -3158,7 +3158,7 @@
     "step7Desc": "Connectez les caméras prises en charge, vérifiez le streaming WebRTC/RTSP et configurez les zones de mouvement. La reconnaissance IA des personnes, visages ou plaques n'est pas disponible en production sans runtime et modèles réels installés et validés.",
     "step8Title": "Gestion du foyer 🏡",
     "step8Tagline": "Courses, tâches, médicaments et garde-manger",
-    "step8Desc": "Partagez la liste de courses, attribuez des tâches récurrentes et suivez les échéances. Dans Médicaments, distinguez la date d'expiration, la date d'ouverture et la PAO ; le Garde-manger suit les quantités et dates des produits.",
+    "step8Desc": "Partagez la liste de courses, attribuez des tâches récurrentes et suivez les échéances. En magasin, utilisez le mode courses pour cocher les articles et suivre la progression ; vous pouvez imprimer la liste complète et gérer plusieurs articles à la fois. Sur téléphone, la vue hebdomadaire des tâches affiche un jour à la fois. Dans Médicaments, distinguez la date d'expiration, la date d'ouverture et la PAO ; le Garde-manger suit les quantités et dates des produits.",
     "step9Title": "Historique climatique 🌡️",
     "step9Tagline": "Consultez les mesures collectées par votre hub",
     "step9Desc": "Activez la collecte et sélectionnez les capteurs et thermostats compatibles. Comparez température, humidité et consigne sur 24 h, 7 jours, 30 jours ou une période personnalisée ; les analyses dépendent des données et options activées.",
