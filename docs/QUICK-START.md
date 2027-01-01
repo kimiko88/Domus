@@ -56,3 +56,13 @@ Nella **Lista della Spesa**, attiva **Modalità spesa** quando sei al supermerca
 **Stampa lista** prepara l'elenco completo, inclusi gli articoli acquistati, indipendentemente dai filtri attivi. Dopo la stampa la schermata mantiene filtri e modalità precedenti. Con **Seleziona prodotti** puoi selezionare più voci, assegnare o rimuovere un supermercato, riordinare gli articoli o eliminarli in blocco.
 
 Nel calendario delle **Faccende**, su smartphone scegli un giorno nella vista settimanale per visualizzare solo le attività di quel giorno; su desktop resta visibile l'intera settimana. In **Programmazioni**, seleziona profilo e termostato, modifica le fasce orarie dei singoli giorni e salva: su telefono scegli un giorno alla volta, mentre su desktop puoi vedere tutta la settimana.
+
+## 9. Ricerca, aggiunta rapida e farmaci
+
+Dalla barra superiore usa **Aggiungi** per inserire rapidamente un acquisto, una faccenda, un farmaco o una manutenzione senza cambiare pagina. La sezione già aperta aggiorna l'elenco dopo il salvataggio. Per i farmaci l'inserimento rapido richiede nome, scadenza, quantità e unità: completa gli altri dettagli dalla scheda del prodotto.
+
+Usa **Cerca** oppure **Ctrl+K** (su Mac **⌘K**) per cercare dispositivi, ricette, farmaci, faccende e manuali. Digita almeno due caratteri; i risultati sono raggruppati per categoria e aprono la sezione corrispondente. Nel centro notifiche compare **Apri sezione** quando la notifica è collegata a una risorsa interna.
+
+I suggerimenti dei pasti consentono di scegliere **3, 7 o 14 giorni** e da 1 a 20 commensali. Prima di consumare un pasto controlla il riepilogo delle quantità scalate.
+
+Le terapie richiedono una quantità numerica e un'unità uguale a quella della confezione. Confermando **Assunto**, Domus registra l'esito e scala la giacenza in un'unica transazione; **Non assunto** non scala il magazzino. Se la scorta è insufficiente, l'assunzione resta pendente. I piani creati in precedenza devono essere modificati da un amministratore o operatore per inserire la dose strutturata prima di poter confermare **Assunto**. Queste funzioni sono promemoria organizzativi e non indicazioni sul dosaggio.
