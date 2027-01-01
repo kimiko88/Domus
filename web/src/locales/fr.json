@@ -4279,7 +4279,8 @@
     "shoppingListFailed": "Impossible de lire ou de mettre à jour la liste de courses.",
     "selectAllSuggestedMeals": "Tout sélectionner",
     "clearMealSelection": "Effacer la sélection",
-    "weeklyPlanSelection": "Sélection des repas de la semaine"
+    "weeklyPlanSelection": "Sélection des repas de la semaine",
+    "mealSuggestionsDays": "Période des suggestions (jours)"
   },
   "predictiveClimate": {
     "view": {
