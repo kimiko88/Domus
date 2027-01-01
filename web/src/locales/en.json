@@ -4699,5 +4699,21 @@
     "saveFailed": "Could not save this item. Check the details and your permissions, then try again.",
     "saving": "Saving…",
     "create": "Create"
+  },
+  "globalSearch": {
+    "open": "Search",
+    "title": "Global search",
+    "placeholder": "Search devices, recipes, medicines, chores or manuals…",
+    "minimumChars": "Type at least 2 characters to search.",
+    "searching": "Searching…",
+    "noResults": "No results. Try a different term.",
+    "unavailable": "Search is temporarily unavailable. Please try again.",
+    "groups": {
+      "device": "Devices",
+      "recipe": "Recipes",
+      "medicine": "Medicines",
+      "chore": "Chores",
+      "manual": "Manuals"
+    }
   }
 }
