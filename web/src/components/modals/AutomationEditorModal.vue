@@ -1270,10 +1270,6 @@ function handleSubmit() {
                       <span>{{ t('automations.editor.stateEquals') }}</span>
                       <input :value="condition.state || ''" @change="updateSimpleCondition(index, 'state', $event)" />
                     </label>
-                    <label>
-                      <span>{{ t('automations.editor.attribute') }}</span>
-                      <input :value="condition.attribute || ''" :placeholder="t('automations.editor.optional')" @change="updateSimpleCondition(index, 'attribute', $event)" />
-                    </label>
                   </template>
 
                   <template v-else-if="condition.condition === 'numeric_state'">
