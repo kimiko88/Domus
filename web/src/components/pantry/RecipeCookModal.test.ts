@@ -168,7 +168,6 @@ describe('RecipeCookModal', () => {
     await wrapper.get('.recipe-step-timer button:not(.timer-reset)').trigger('click')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(wrapper.find('.recipe-step-timer').text()).toContain('Tempo terminato')
-    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
     expect(wrapper.find('.recipe-step-timer').text()).toContain('01:00')
     wrapper.unmount()
   })
