@@ -4667,5 +4667,37 @@
     "tooLargeTitle": "Fichier trop volumineux",
     "tooLargeMessage": "La taille maximale est de 12 Mio.",
     "categoryLabel": "Catégorie"
+  },
+  "quickAdd": {
+    "open": "Ajouter",
+    "title": "Ajout rapide",
+    "subtitle": "Créez un élément sans quitter l’écran actuel.",
+    "chooseType": "Que souhaitez-vous ajouter ?",
+    "types": {
+      "shopping": "Courses",
+      "chore": "Tâche",
+      "medicine": "Médicament",
+      "maintenance": "Maintenance"
+    },
+    "shoppingName": "Produit",
+    "shoppingPlaceholder": "Ex. Lait",
+    "quantity": "Quantité",
+    "quantityPlaceholder": "Ex. 1 paquet",
+    "choreTitle": "Titre de la tâche",
+    "description": "Description",
+    "dueDate": "Échéance (facultative)",
+    "medicineHint": "Saisie rapide : vérifiez toujours l’emballage et la date d’expiration. Les autres détails peuvent être modifiés dans Médicaments.",
+    "medicineName": "Nom du médicament",
+    "expiration": "Expiration de l’emballage",
+    "unit": "Unité",
+    "maintenanceTitle": "Intervention",
+    "maintenanceHint": "L’enregistrement est créé comme maintenance planifiée. Vous pourrez ensuite associer l’équipement, la tâche ou le rendez-vous dans Maintenance du foyer.",
+    "validationRequired": "Saisissez le nom ou le titre requis.",
+    "medicineValidation": "Une date d’expiration et une quantité positive sont nécessaires.",
+    "createdTitle": "Élément créé",
+    "createdMessage": "Ajouté : {type}.",
+    "saveFailed": "Impossible d’enregistrer. Vérifiez les informations et vos autorisations, puis réessayez.",
+    "saving": "Enregistrement…",
+    "create": "Créer"
   }
 }
