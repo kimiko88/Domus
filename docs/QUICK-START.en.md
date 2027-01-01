@@ -51,3 +51,13 @@ In the **Shopping List**, turn on **Shopping mode** when you are at the store. I
 **Print list** always includes every item, including purchased ones, regardless of the active filters. Your screen filters and mode remain unchanged after printing. Use **Select items** to assign or clear a supermarket, reorder several items, or delete them in bulk.
 
 In the **Chores** calendar, phone users can select a weekday to focus on that day's tasks; desktop keeps the full week visible. In **Schedules**, choose a profile and thermostat, edit each day's time slots and save. On phones, select one day at a time; desktop shows the full weekly matrix.
+
+## 9. Global search, quick add and medicine stock
+
+Use **Add** in the top bar to quickly create a shopping item, chore, medicine or maintenance record without changing pages. The section already open refreshes after saving. Quick medicine entry requires a name, package expiry, quantity and unit; complete any other product details from the medicine record.
+
+Use **Search** or **Ctrl+K** (⌘K on Mac) to search devices, recipes, medicines, chores and manuals. Enter at least two characters; results are grouped by type and open the relevant section. The notification center shows **Open section** when an alert is linked to an internal resource.
+
+Meal suggestions let you choose **3, 7 or 14 days** and 1–20 people. Before recording a meal as consumed, review the scaled ingredient quantities.
+
+Therapies require a numeric dose and a unit matching the selected package. Confirming **Taken** records the intake and deducts stock in one database transaction; **Not taken** does not change stock. When stock is insufficient, the intake remains pending. Older plans must be edited by an administrator or operator to add a structured dose before **Taken** can be confirmed. These are organizational reminders, not dosage instructions.
