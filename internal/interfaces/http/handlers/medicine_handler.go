@@ -395,12 +395,17 @@ func (h *MedicineHandler) canManageTherapies(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *MedicineHandler) validateTherapyReferences(w http.ResponseWriter, r *http.Request, therapy *domainMed.Therapy) bool {
-	if _, err := h.svc.GetMedicine(r.Context(), therapy.MedicineID); err != nil {
+	medicine, err := h.svc.GetMedicine(r.Context(), therapy.MedicineID)
+	if err != nil {
 		if errors.Is(err, domainMed.ErrMedicineNotFound) {
 			writeError(w, http.StatusNotFound, "MEDICINE_NOT_FOUND", "medicine not found")
 		} else {
 			writeError(w, http.StatusInternalServerError, "MEDICINE_LOOKUP_FAILED", "could not validate medicine")
 		}
+		return false
+	}
+	if therapy.DoseQuantity > 0 && therapy.DoseUnit != medicine.Unit {
+		writeError(w, http.StatusBadRequest, "DOSE_UNIT_MISMATCH", "structured therapy dose unit must match the selected medicine package unit")
 		return false
 	}
 	if h.users == nil {
@@ -555,14 +560,34 @@ func (h *MedicineHandler) HandleTherapyIntakeAction(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusBadRequest, "INVALID_ACTION", "action must be taken or not_taken")
 		return
 	}
-	updated, err := h.therapies.ResolveIntake(r.Context(), intake.ID, req.Action, current.ID)
+	if req.Action == domainMed.IntakeTaken && therapy.DoseQuantity <= 0 {
+		writeError(w, http.StatusUnprocessableEntity, "DOSE_NOT_STRUCTURED", "edit this therapy and set a numeric dose with the same unit as the medicine package before confirming it as taken")
+		return
+	}
+	atomicRepo, ok := h.therapies.(domainMed.AtomicTherapyInventoryRepository)
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "ATOMIC_INVENTORY_UNAVAILABLE", "atomic medication inventory updates are not available")
+		return
+	}
+	result, err := atomicRepo.ResolveIntakeWithInventory(
+		r.Context(), therapy.ID, intake.ID, req.Action, current.ID,
+		therapy.DoseQuantity, therapy.DoseUnit,
+	)
 	if errors.Is(err, domainMed.ErrIntakeAlreadyResolved) {
 		writeError(w, http.StatusConflict, "INTAKE_ALREADY_RESOLVED", "this dose has already been confirmed")
 		return
 	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTAKE_ACTION_FAILED", "could not record medication intake")
+	if errors.Is(err, domainMed.ErrInsufficientInventory) {
+		writeError(w, http.StatusConflict, "INSUFFICIENT_MEDICINE_STOCK", "medicine inventory is insufficient; the dose was not recorded")
 		return
 	}
-	writeJSON(w, http.StatusOK, updated)
+	if errors.Is(err, domainMed.ErrDoseUnitMismatch) {
+		writeError(w, http.StatusUnprocessableEntity, "DOSE_UNIT_MISMATCH", "therapy dose unit no longer matches the medicine inventory unit")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTAKE_ACTION_FAILED", "could not atomically record medication intake and inventory")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
