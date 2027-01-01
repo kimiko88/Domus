@@ -197,5 +197,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 .meal-detail-cook,.meal-detail-cancel,.meal-detail-edit{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 15px;border:1px solid transparent;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
 .meal-detail-edit{border-color:var(--border-card,rgba(255,255,255,.16));background:transparent;color:var(--text-main,#f8fafc)}
 .meal-detail-cancel{margin-left:auto}
-@media(max-width:768px){.meal-detail-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.meal-detail-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.meal-detail-header{padding:13px 15px 11px}.meal-detail-heading h2{font-size:1.08rem}.meal-detail-body{padding:14px 15px;gap:13px}.meal-detail-footer{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:10px 15px max(10px,env(safe-area-inset-bottom))}.meal-detail-footer-hint{display:none}.meal-detail-cook,.meal-detail-cancel,.meal-detail-edit{width:100%;padding:8px 9px;font-size:.8rem}}
+@media(max-width:768px){
+.meal-detail-backdrop{inset:0;align-items:flex-end;padding:env(safe-area-inset-top,0px) 0 calc(66px + env(safe-area-inset-bottom,0px));overflow:hidden;touch-action:pan-y}
+.meal-detail-dialog{width:100%;height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:none;min-height:0;border-radius:18px 18px 0 0}
+.meal-detail-header{padding:13px 15px 11px}
+.meal-detail-heading h2{font-size:1.08rem}
+.meal-detail-body{flex:1 1 0%;min-height:0;max-height:100%;overflow-y:scroll;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:14px 15px;gap:13px}
+.meal-detail-footer{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:10px 15px max(10px,env(safe-area-inset-bottom))}
+.meal-detail-footer-hint{display:none}
+.meal-detail-cook,.meal-detail-cancel,.meal-detail-edit{width:100%;padding:8px 9px;font-size:.8rem}
+}
 </style>
