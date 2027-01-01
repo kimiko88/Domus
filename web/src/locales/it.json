@@ -4667,5 +4667,37 @@
     "tooLargeTitle": "File troppo grande",
     "tooLargeMessage": "La dimensione massima è 12 MiB.",
     "categoryLabel": "Categoria"
+  },
+  "quickAdd": {
+    "open": "Aggiungi",
+    "title": "Aggiunta rapida",
+    "subtitle": "Crea una voce senza lasciare la schermata corrente.",
+    "chooseType": "Scegli cosa aggiungere",
+    "types": {
+      "shopping": "Spesa",
+      "chore": "Faccenda",
+      "medicine": "Farmaco",
+      "maintenance": "Manutenzione"
+    },
+    "shoppingName": "Prodotto",
+    "shoppingPlaceholder": "Es. Latte",
+    "quantity": "Quantità",
+    "quantityPlaceholder": "Es. 1 confezione",
+    "choreTitle": "Titolo faccenda",
+    "description": "Descrizione",
+    "dueDate": "Scadenza (facoltativa)",
+    "medicineHint": "Inserimento rapido: verifica sempre confezione e scadenza. Gli altri dettagli sono modificabili in Armadietto Farmaci.",
+    "medicineName": "Nome farmaco",
+    "expiration": "Scadenza confezione",
+    "unit": "Unità",
+    "maintenanceTitle": "Intervento",
+    "maintenanceHint": "La voce viene creata come manutenzione pianificata. Potrai collegare l'impianto, la faccenda o l'appuntamento dalla sezione Impianti e manutenzioni.",
+    "validationRequired": "Inserisci il nome o il titolo richiesto.",
+    "medicineValidation": "Per registrare il farmaco servono una scadenza e una quantità positiva.",
+    "createdTitle": "Elemento creato",
+    "createdMessage": "È stato aggiunto: {type}.",
+    "saveFailed": "Non è stato possibile salvare. Controlla i dati e i permessi, quindi riprova.",
+    "saving": "Salvataggio…",
+    "create": "Crea"
   }
 }
