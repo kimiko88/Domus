@@ -117,12 +117,12 @@ async function handleValidate() {
 
   const lookups = new Map<string, { kind: 'id' | 'title'; value: string; rows: number[] }>()
   current.payload.entries.forEach((entry, index) => {
-    const kind = entry.recipe_id ? 'id' : entry.recipe_title ? 'title' : null
+    const kind = entry.recipe_id ? 'id' : entry.recipe_title ? 'title' : entry.custom_title ? 'custom' : null
     if (!kind) return
-    const value = kind === 'id' ? entry.recipe_id! : entry.recipe_title!
-    const normalized = kind === 'title' ? normalizeRecipeTitle(value) : value
+    const value = kind === 'id' ? entry.recipe_id! : kind === 'title' ? entry.recipe_title! : entry.custom_title!
+    const normalized = kind === 'id' ? value : normalizeRecipeTitle(value)
     const key = kind + ':' + normalized
-    const lookup = lookups.get(key) ?? { kind, value, rows: [] }
+    const lookup = lookups.get(key) ?? { kind: kind === 'custom' ? 'title' : kind, value, rows: [] }
     lookup.rows.push(index)
     lookups.set(key, lookup)
   })
@@ -149,8 +149,11 @@ async function handleValidate() {
           })
           const list = response?.items ?? []
           const matches = list.filter(recipe => normalizeRecipeTitle(recipe.title) === normalizeRecipeTitle(lookup.value))
-          if (matches.length === 0) code = 'recipeNotFound'
-          else if (matches.length > 1 || (response.total ?? list.length) > list.length) code = 'recipeAmbiguous'
+          if (matches.length === 0) {
+            // A custom_title is also a recipe-name candidate: when no exact
+            // cookbook match exists, preserve it as a free-form meal.
+            if (!key.startsWith('custom:')) code = 'recipeNotFound'
+          } else if (matches.length > 1 || (response.total ?? list.length) > list.length) code = 'recipeAmbiguous'
           else foundIds[key] = matches[0].id
         }
       } catch (error) {
@@ -225,8 +228,12 @@ function handleImport() {
   if (payload.mode === 'meals') {
     const entries = payload.entries.map(entry => {
       const { recipe_title, ...meal } = entry
-      if (!recipe_title) return meal
-      return { ...meal, recipe_id: resolvedRecipeIds.value['title:' + normalizeRecipeTitle(recipe_title)]! }
+      if (recipe_title) return { ...meal, recipe_id: resolvedRecipeIds.value['title:' + normalizeRecipeTitle(recipe_title)]! }
+      if (entry.custom_title) {
+        const matchedId = resolvedRecipeIds.value['custom:' + normalizeRecipeTitle(entry.custom_title)]
+        if (matchedId) return { ...meal, recipe_id: matchedId, custom_title: undefined }
+      }
+      return meal
     })
     emit('import', { mode: 'meals', entries })
   } else {
