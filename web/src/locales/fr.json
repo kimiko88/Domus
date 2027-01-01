@@ -3786,7 +3786,7 @@
     "familyReceivesInfo": "Une notification informative est envoyée aux membres abonnés de la famille.",
     "onlyAssignedReceives": "Seul le membre désigné reçoit une notification.",
     "therapyActionOnlyAssignee": "Seul le destinataire peut utiliser les boutons Pris / Non pris.",
-    "therapyValidation": "Renseignez le destinataire, la dose, les horaires et la période. La fin ne peut pas précéder le début.",
+    "therapyValidation": "Renseignez le destinataire, la description, la quantité numérique, les horaires et la période. La quantité doit être positive et la date de fin ne peut précéder la date de début.",
     "therapyDuplicateTime": "Un même horaire ne peut pas être ajouté deux fois.",
     "therapySaveFailed": "Impossible d’enregistrer le traitement.",
     "therapyStopConfirm": "Voulez-vous terminer ce traitement ?",
@@ -3802,7 +3802,14 @@
     "actionNotTaken": "Marquer comme non pris",
     "showAdvancedFields": "Afficher les détails avancés",
     "hideAdvancedFields": "Masquer les détails avancés",
-    "quickModeHint": "Saisissez uniquement le nom, la date d’expiration et la quantité. Le code AIC, le lot, la PAO et la conservation sont disponibles dans les détails avancés."
+    "quickModeHint": "Saisissez uniquement le nom, la date d’expiration et la quantité. Le code AIC, le lot, la PAO et la conservation sont disponibles dans les détails avancés.",
+    "editTherapy": "Modifier le plan",
+    "editTherapyTitle": "Modifier le traitement",
+    "therapyDoseQuantity": "Quantité à prendre",
+    "therapyDoseStockHint": "L’unité provient de la boîte sélectionnée. Lorsque la prise est confirmée, cette quantité est déduite du stock dans la même transaction.",
+    "therapyLegacyDoseWarning": "Ce plan ne comporte pas de dose numérique liée au stock. Un administrateur ou un opérateur doit le modifier avant de pouvoir confirmer une prise.",
+    "therapyMedicineUnavailable": "La boîte liée à ce traitement n’est pas disponible dans la page actuelle. Rechargez la liste puis réessayez.",
+    "intakeInsufficientStock": "Stock insuffisant : la prise n’a pas été enregistrée et le stock n’a pas été modifié."
   },
   "pantry": {
     "title": "Garde-manger et livre de recettes intelligent",
