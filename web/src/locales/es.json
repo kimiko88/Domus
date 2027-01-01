@@ -1306,7 +1306,7 @@
       "attribute": "Atributo (opcional)",
       "above": "Mayor que",
       "below": "Menor que",
-      "allDaysWhenUnselected": "Todos los días están activos cuando no se selecciona un día concreto.",
+      "allDaysWhenUnselected": "Con todos los días seleccionados, el disparador se ejecuta a diario.",
       "eventType": "Tipo de evento",
       "eventTypePlaceholder": "p. ej. domus.presence_detected",
       "sunEvent": "Evento solar",
@@ -1317,7 +1317,8 @@
       "leaveHome": "Salida de casa",
       "stateEquals": "Estado requerido",
       "after": "Después de",
-      "before": "Antes de"
+      "before": "Antes de",
+      "triggerDays": "Días activos"
     },
     "validation": {
       "objectExpected": "{path} debe ser un objeto JSON.",
