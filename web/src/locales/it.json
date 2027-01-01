@@ -4279,7 +4279,8 @@
     "shoppingListFailed": "Impossibile leggere o aggiornare la lista della spesa.",
     "selectAllSuggestedMeals": "Seleziona tutti",
     "clearMealSelection": "Deseleziona tutti",
-    "weeklyPlanSelection": "Selezione dei pasti settimanali"
+    "weeklyPlanSelection": "Selezione dei pasti settimanali",
+    "mealSuggestionsDays": "Durata suggerimenti (giorni)"
   },
   "predictiveClimate": {
     "view": {
