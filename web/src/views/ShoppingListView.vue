@@ -111,6 +111,7 @@ const filteredItems = computed(() => {
 })
 
 const pendingCount = computed(() => items.value.filter(i => !i.completed).length)
+const purchasedItems = computed(() => items.value.filter(i => i.completed))
 const completedCount = computed(() => items.value.filter(i => i.completed).length)
 const selectedCount = computed(() => selectedItemIds.value.length)
 
@@ -863,15 +864,16 @@ onMounted(async () => {
     </div>
 
     <!-- Shopping Items List -->
-    <div class="items-list" :class="{ 'shopping-mode-list': shoppingMode }">
+    <div class="items-list" data-testid="shopping-items-to-buy" :class="{ 'shopping-mode-list': shoppingMode }">
       <div
         v-for="it in filteredItems"
         :key="it.id"
         :class="['item-card', 'glass-panel', { completed: it.completed, selected: selectedItemIds.includes(it.id) }]"
+        :data-item-id="it.id"
       >
         <input v-if="selectionMode" class="item-selection-checkbox" type="checkbox" :checked="selectedItemIds.includes(it.id)" :aria-label="t('shopping.view.selectItem', { name: it.name })" @change="toggleSelectedItem(it.id, $event)" />
-        <div class="item-left" @click="toggleItem(it)">
-          <button type="button" class="checkbox-btn" :aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })">
+        <div class="item-left">
+          <button type="button" class="checkbox-btn" :aria-pressed="it.completed" :aria-label="t('shopping.view.markItem', { name: it.name, status: it.completed ? t('shopping.view.toBuy') : t('shopping.view.bought') })" data-testid="shopping-item-toggle" @click.stop="toggleItem(it)">
             <CheckCircle v-if="it.completed" :size="22" class="text-success check-icon" />
             <Circle v-else :size="22" class="text-muted uncheck-icon" />
           </button>
@@ -937,6 +939,60 @@ onMounted(async () => {
         </p>
       </div>
     </div>
+
+    <section
+      v-if="shoppingMode && purchasedItems.length > 0"
+      class="shopping-bought-section"
+      data-testid="shopping-purchased-section"
+      aria-live="polite"
+    >
+      <div class="shopping-bought-heading">
+        <h3>{{ t('shopping.view.boughtProducts') }}</h3>
+        <span>{{ purchasedItems.length }}</span>
+      </div>
+      <div class="items-list shopping-mode-list shopping-bought-list" data-testid="shopping-purchased-list">
+        <div
+          v-for="it in purchasedItems"
+          :key="it.id"
+          class="item-card glass-panel completed"
+          :data-item-id="it.id"
+        >
+          <div class="item-left">
+            <button
+              type="button"
+              class="checkbox-btn"
+              :aria-pressed="true"
+              :aria-label="t('shopping.view.restoreToBuy', { name: it.name })"
+              :title="t('shopping.view.restoreToBuy', { name: it.name })"
+              data-testid="shopping-item-restore"
+              @click.stop="toggleItem(it)"
+            >
+              <CheckCircle :size="22" class="text-success check-icon" />
+            </button>
+            <div class="item-info">
+              <div class="name-qty-row">
+                <span class="item-name">{{ it.name }}</span>
+                <span v-if="it.quantity" class="item-qty">{{ it.quantity }}</span>
+                <span v-if="it.supermarket" class="supermarket-tag">
+                  <Building2 :size="12" />
+                  <span>{{ it.supermarket }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="item-card-actions">
+            <button
+              class="btn-delete"
+              @click="deleteItem(it.id)"
+              :title="t('common.delete')"
+              :aria-label="t('shopping.view.removeProduct')"
+            >
+              <Trash2 :size="16" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <HouseholdJsonImportModal
       :is-open="showHouseholdImportModal"
@@ -2374,26 +2430,29 @@ onMounted(async () => {
 
   .shopping-mode-list .name-qty-row {
     min-width: 0;
-    flex-wrap: nowrap;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 5px 6px;
   }
 
   .shopping-mode-list .item-name {
-    flex: 0 1 auto;
+    flex: 1 1 100%;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
+    overflow-wrap: anywhere;
     font-size: .92rem;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+    text-overflow: clip;
+    white-space: normal;
   }
 
   .shopping-mode-list .item-qty {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    max-width: 100%;
     padding: 2px 6px;
     font-size: .76rem;
-    line-height: 1.2;
-    white-space: nowrap;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .shopping-mode-list .supermarket-tag {
@@ -2413,6 +2472,46 @@ onMounted(async () => {
 
   .shopping-mode-list .item-meta {
     display: none;
+  }
+
+  .shopping-bought-section {
+    display: grid;
+    gap: 7px;
+    margin-top: 4px;
+  }
+
+  .shopping-bought-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 2px 0;
+    color: var(--text-main, #f8fafc);
+  }
+
+  .shopping-bought-heading h3 {
+    margin: 0;
+    font-size: .9rem;
+    font-weight: 700;
+  }
+
+  .shopping-bought-heading span {
+    min-width: 26px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-hover, rgba(148,163,184,.18));
+    color: var(--text-muted, #94a3b8);
+    font-size: .75rem;
+    text-align: center;
+  }
+
+  .shopping-bought-list .item-card {
+    opacity: .9;
+  }
+
+  .shopping-bought-list .item-name {
+    text-decoration: none;
+    color: var(--text-main, #f8fafc);
   }
 
   .shopping-mode-list .item-card-actions {
@@ -2479,26 +2578,71 @@ onMounted(async () => {
   }
   .items-list .item-card {
     display: flex !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
+    align-items: center !important;
+    gap: 5px !important;
+    min-height: 0 !important;
     margin: 0 !important;
-    padding: 9px 0 !important;
+    padding: 2px 0 !important;
     border: 0 !important;
-    border-bottom: 1px solid #ddd !important;
+    border-bottom: 1px solid #e5e5e5 !important;
     border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
     color: #111 !important;
+    line-height: 1.15 !important;
     break-inside: avoid;
   }
-  .items-list .item-card.completed { opacity: .65; }
-  .items-list .item-left { flex: 1 1 auto !important; cursor: default !important; }
-  .items-list .item-name,
-  .items-list .item-qty,
-  .items-list .item-meta,
-  .items-list .supermarket-tag { color: #111 !important; }
+  .items-list .item-card.completed { opacity: .85; }
+  .items-list .item-left {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    gap: 6px !important;
+    cursor: default !important;
+  }
+  .items-list .checkbox-btn {
+    width: 12px !important;
+    height: 12px !important;
+    flex: 0 0 12px !important;
+  }
+  .items-list .checkbox-btn svg { width: 11px !important; height: 11px !important; }
+  .items-list .item-info {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: baseline !important;
+    min-width: 0 !important;
+    gap: 6px !important;
+  }
+  .items-list .name-qty-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    gap: 2px 7px !important;
+  }
+  .items-list .item-name {
+    color: #111 !important;
+    font-size: 9pt !important;
+    font-weight: 600 !important;
+    line-height: 1.15 !important;
+  }
+  .items-list .item-qty {
+    padding: 0 !important;
+    background: transparent !important;
+    color: #333 !important;
+    font-size: 8pt !important;
+    font-weight: 400 !important;
+    line-height: 1.15 !important;
+  }
+  .items-list .item-meta { display: none !important; }
+  .items-list .supermarket-tag {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: #555 !important;
+    font-size: 7pt !important;
+  }
   .items-list .item-card-actions,
   .items-list .item-selection-checkbox { display: none !important; }
-  .items-list .checkbox-btn { color: #111 !important; }
 }
 </style>
