@@ -167,6 +167,7 @@ function close() {
             class="quick-add-type"
             :class="{ active: activeType === item.id }"
             :aria-pressed="activeType === item.id"
+            :data-testid="`quick-add-type-${item.id}`"
             @click="activeType = item.id; errorMessage = ''"
           >
             <component :is="item.icon" :size="17" />
@@ -203,7 +204,7 @@ function close() {
             </div>
           </template>
           <template v-else>
-            <label>{{ t('quickAdd.maintenanceTitle') }}<input v-model="maintenanceTitle" autofocus required maxlength="150" /></label>
+            <label>{{ t('quickAdd.maintenanceTitle') }}<input v-model="maintenanceTitle" data-testid="quick-add-maintenance-title" autofocus required maxlength="150" /></label>
             <label>{{ t('quickAdd.description') }}<textarea v-model="maintenanceDescription" rows="2" maxlength="1000"></textarea></label>
             <label>{{ t('quickAdd.dueDate') }}<input v-model="maintenanceDue" type="datetime-local" /></label>
             <p class="quick-add-note">{{ t('quickAdd.maintenanceHint') }}</p>
