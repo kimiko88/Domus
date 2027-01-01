@@ -1306,7 +1306,7 @@
       "attribute": "Attributo (facoltativo)",
       "above": "Maggiore di",
       "below": "Minore di",
-      "allDaysWhenUnselected": "Tutti i giorni sono attivi quando non viene selezionato un giorno specifico.",
+      "allDaysWhenUnselected": "Con tutti i giorni selezionati, il trigger si ripete ogni giorno.",
       "eventType": "Tipo evento",
       "eventTypePlaceholder": "es. domus.presenza_rilevata",
       "sunEvent": "Evento solare",
@@ -1317,7 +1317,8 @@
       "leaveHome": "Uscita da casa",
       "stateEquals": "Stato richiesto",
       "after": "Dopo le",
-      "before": "Prima delle"
+      "before": "Prima delle",
+      "triggerDays": "Giorni di attivazione"
     },
     "validation": {
       "objectExpected": "{path} deve essere un oggetto JSON.",
