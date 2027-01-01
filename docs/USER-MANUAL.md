@@ -1165,6 +1165,16 @@ La Lista della Spesa condivisa non fa parte di questo gruppo di elenchi paginati
 
 ---
 
+## 45. Programmazione settimanale del clima
+
+Apri **Programmazioni** per gestire i profili settimanali dei termostati. Nella scheda del programmatore seleziona il profilo e il termostato da controllare. Domus mostra un avviso quando l'entità selezionata non espone un setpoint programmabile.
+
+Per ogni giorno puoi aggiungere più fasce indicando ora iniziale, ora finale e temperatura obiettivo. Dopo aver modificato il profilo premi **Salva programmazione**. Le azioni rapide **Copia lunedì ai giorni lavorativi** e **Copia sabato a domenica** aiutano a riutilizzare fasce ricorrenti; controlla sempre i giorni di destinazione prima di salvare.
+
+Su desktop la matrice mostra tutti e sette i giorni. Su smartphone compare un selettore con i giorni e il numero di fasce presenti: scegli un giorno per modificare soltanto la relativa riga. I dati degli altri giorni restano nel profilo e non vengono cancellati quando cambi selezione.
+
+La vista Programmazioni contiene anche la sezione del calendario/eventi sincronizzati. La modifica di una fascia non conferma che il termostato abbia eseguito il comando: verifica la compatibilità del dispositivo, il salvataggio del profilo e lo stato reale dell'entità.
+
 ## 46. Ricerca globale, aggiunta rapida e notifiche azionabili
 
 La barra superiore mette a disposizione due strumenti globali, disponibili senza dover prima tornare alla Dashboard.
@@ -1252,13 +1262,4 @@ Gli endpoint di Dispensa, Ricettario, Farmaci, Spese, Faccende e Audit supportan
 
 ---
 
-## 45. Programmazione settimanale del clima
-
-Apri **Programmazioni** per gestire i profili settimanali dei termostati. Nella scheda del programmatore seleziona il profilo e il termostato da controllare. Domus mostra un avviso quando l'entità selezionata non espone un setpoint programmabile.
-
-Per ogni giorno puoi aggiungere più fasce indicando ora iniziale, ora finale e temperatura obiettivo. Dopo aver modificato il profilo premi **Salva programmazione**. Le azioni rapide **Copia lunedì ai giorni lavorativi** e **Copia sabato a domenica** aiutano a riutilizzare fasce ricorrenti; controlla sempre i giorni di destinazione prima di salvare.
-
-Su desktop la matrice mostra tutti e sette i giorni. Su smartphone compare un selettore con i giorni e il numero di fasce presenti: scegli un giorno per modificare soltanto la relativa riga. I dati degli altri giorni restano nel profilo e non vengono cancellati quando cambi selezione.
-
-La vista Programmazioni contiene anche la sezione del calendario/eventi sincronizzati. La modifica di una fascia non conferma che il termostato abbia eseguito il comando: verifica la compatibilità del dispositivo, il salvataggio del profilo e lo stato reale dell'entità.
-
+*Domus v1.2.0 — Manuale aggiornato il 1 gennaio 2027 · Licenza MIT*
