@@ -250,7 +250,9 @@ function toggleTriggerDay(index: number, day: number, checked: boolean) {
 
 function addSimpleCondition() {
   const parsed = parseEditableConditions()
-  if (!parsed || parsed.conditions.length >= 256) return
+  if (!parsed) return
+  parsed.conditions = parsed.conditions ?? []
+  if (parsed.conditions.length >= 256) return
   parsed.conditions.push(defaultCondition('state'))
   writeEditedRule(parsed)
 }
