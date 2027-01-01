@@ -648,5 +648,3 @@ it('rejects numeric conditions with inverted thresholds before sending them to t
   wrapper.unmount()
 })
 
-})
-
