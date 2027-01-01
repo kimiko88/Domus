@@ -589,6 +589,7 @@ it('prevents removing a trigger referenced by a choose action', async () => {
 
 it('blocks saving a simple trigger with no entity target', async () => {
   const wrapper = mount(AutomationEditorModal, { props: { isOpen: true } })
+  await wrapper.find('input[name="auto-name"]').setValue('Trigger validation')
   await wrapper.find('[data-testid="trigger-entity-0"]').setValue('')
   await wrapper.find('form').trigger('submit.prevent')
 
