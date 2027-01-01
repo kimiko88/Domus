@@ -165,14 +165,25 @@ function pendingIntakesForTherapy(therapyId: string) {
     .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time))
 }
 
+function intakeActionErrorMessage(error: unknown): string {
+  const apiError = error as { status?: number; data?: { code?: string }; message?: string }
+  if (apiError?.data?.code === 'INSUFFICIENT_MEDICINE_STOCK' || apiError?.message?.includes('insufficient')) {
+    return t('medicines.intakeInsufficientStock')
+  }
+  if (apiError?.data?.code === 'DOSE_UNIT_MISMATCH') {
+    return t('medicines.intakeDoseUnitMismatch')
+  }
+  return t('medicines.intakeActionFailed')
+}
+
 async function markIntake(therapy: MedicineTherapy, intakeId: string, action: 'taken' | 'not_taken') {
   try {
     await medicineStore.resolveTherapyIntake(therapy.id, intakeId, action)
     intakeActionFeedback.value = action === 'taken'
       ? t('medicines.intakeMarkedTaken')
       : t('medicines.intakeMarkedNotTaken')
-  } catch {
-    intakeActionFeedback.value = t('medicines.intakeActionFailed')
+  } catch (error) {
+    intakeActionFeedback.value = intakeActionErrorMessage(error)
   }
 }
 
@@ -302,8 +313,8 @@ async function handleNotificationIntakeAction() {
     } else {
       intakeActionFeedback.value = t('medicines.intakeActionInvalid')
     }
-  } catch {
-    intakeActionFeedback.value = t('medicines.intakeActionFailed')
+  } catch (error) {
+    intakeActionFeedback.value = intakeActionErrorMessage(error)
   } finally {
     url.searchParams.delete('intake_action')
     url.searchParams.delete('therapy_id')
