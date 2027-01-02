@@ -100,7 +100,7 @@ describe('PantryRecipeTab recipe management', () => {
       filters: { category: 'all', search: '', excludeAllergens: ['glutine'], onlyCookable: false }
     })
 
-    expect(wrapper.get('[data-testid="recipe-empty-state"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="recipe-empty-state"]').exists()).toBe(false)
     expect(wrapper.get('.allergen-filter-bar').exists()).toBe(true)
     expect(wrapper.get('.allergen-filter-clear').exists()).toBe(true)
     await wrapper.get('.allergen-filter-clear').trigger('click')
