@@ -12,7 +12,8 @@ import {
   ShoppingCart,
   ChefHat,
   MapPin,
-  Check
+  Check,
+  X
 } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe } from '../../api/types'
 import { apiClient } from '../../api/client'
@@ -257,6 +258,14 @@ async function addToShoppingList(item: PantryItem) {
           placeholder="Cerca alimenti per nome o barcode..."
           aria-label="Cerca alimenti"
         />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="search-clear-btn"
+          :aria-label="t('pantry.view.clearSearch')"
+          :title="t('pantry.view.clearSearch')"
+          @click="searchQuery = ''"
+        ><X :size="16" /></button>
       </div>
 
       <div class="toolbar-actions">
@@ -269,6 +278,14 @@ async function addToShoppingList(item: PantryItem) {
             {{ l.label }}
           </option>
         </select>
+
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="inventory-reset-filter-btn"
+          data-testid="inventory-clear-filters"
+          @click="clearInventoryFilters"
+        >{{ t('pantry.view.resetFilters') }}</button>
 
         <button
           type="button"
@@ -506,6 +523,35 @@ async function addToShoppingList(item: PantryItem) {
 .search-input:focus {
   outline: none;
 }
+
+.search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+}
+.search-clear-btn:hover { background: var(--surface-hover, rgba(148, 163, 184, .14)); color: var(--text-main, #f8fafc); }
+
+.inventory-reset-filter-btn {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.14));
+  border-radius: var(--radius-md, 10px);
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+}
+.inventory-reset-filter-btn:hover { border-color: var(--primary, #3b82f6); color: var(--text-main, #f8fafc); }
 
 .toolbar-actions {
   display: flex;
