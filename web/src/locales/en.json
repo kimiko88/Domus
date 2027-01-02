@@ -4155,6 +4155,7 @@
       },
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
+      "clearSearch": "Clear search",
       "unitCostLabel": "Unit cost (€ / {unit})",
       "unitCostHint": "Price per measurement unit. Used to estimate recipe costs even after part of the stock has been consumed.",
       "leftoverFromRecipe": "Leftover from: {title}",
