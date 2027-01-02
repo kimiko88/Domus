@@ -142,8 +142,7 @@ describe('RecipeCookModal', () => {
 
   it('starts with equipment and ingredients, then guides one step at a time with back and forward navigation', async () => {
     const wrapper = mountCookingModal()
-    const cookingBody = wrapper.get('.recipe-cook-body')
-    expect(cookingBody.classes()).toContain('recipe-cook-body--prep')
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--prep')
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('forno')
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('teglia')
     expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
@@ -151,7 +150,7 @@ describe('RecipeCookModal', () => {
 
     await wrapper.get('[data-testid="recipe-cook-start-steps"]').trigger('click')
     await flushPromises()
-    expect(cookingBody.classes()).toContain('recipe-cook-body--guided')
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--guided')
     expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Indietro')
     expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo successivo')
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
@@ -253,21 +252,20 @@ describe('RecipeCookModal', () => {
 
   it('tracks ingredients prepared and keeps their checklist available during guided cooking', async () => {
     const wrapper = mountCookingModal()
-    const progress = wrapper.get('[data-testid="ingredients-prep-progress"]')
     const ingredientCheckbox = wrapper.get('.recipe-cook-ingredient-check input')
 
-    expect(progress.text()).toContain('Preparati: 0/1')
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 0/1')
     await ingredientCheckbox.setValue(true)
     await flushPromises()
-    expect(progress.text()).toContain('Preparati: 1/1')
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 1/1')
     expect(wrapper.get('.recipe-cook-ingredients li').classes()).toContain('is-prepared')
 
     await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
     expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(true)
-    expect(progress.text()).toContain('Preparati: 1/1')
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 1/1')
 
     await wrapper.get('[data-testid="reset-prepared-ingredients"]').trigger('click')
-    expect(progress.text()).toContain('Preparati: 0/1')
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 0/1')
     expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(false)
     wrapper.unmount()
   })
