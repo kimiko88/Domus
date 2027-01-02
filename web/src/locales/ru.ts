@@ -1432,6 +1432,7 @@ Object.assign(ru.pantry.view.recipeCooking, {
   startSteps: 'Начать приготовление',
   previousStep: 'Назад',
   nextStep: 'Следующий шаг',
+  swipeStepsHint: 'Проведите влево или вправо, чтобы сменить этап.',
   open: 'Открыть рецепт и начать готовить',
   close: 'Закрыть рецепт',
   prepTime: 'Подготовка: {minutes} мин',
