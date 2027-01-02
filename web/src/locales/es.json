@@ -4098,6 +4098,8 @@
         "appliances": "Electrodomésticos necesarios",
         "equipment": "Herramientas necesarias",
         "ingredientsPreparedCount": "Preparados: {count}/{total}",
+        "hideIngredients": "Ocultar ingredientes",
+        "showIngredients": "Mostrar ingredientes",
         "markIngredientPrepared": "Marcar {name} como preparado",
         "resetIngredients": "Reiniciar",
         "ingredients": "Ingredientes y cantidades",

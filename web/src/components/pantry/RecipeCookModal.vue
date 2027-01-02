@@ -22,6 +22,7 @@ watch(portions, (next, previous) => {
 const completedSteps = ref<number[]>([])
 const preparedIngredientKeys = ref<string[]>([])
 const kitchenPhase = ref<'prep' | 'steps'>('prep')
+const ingredientsPanelVisible = ref(true)
 const activeStepIndex = ref(0)
 const remainingSeconds = ref<Record<number, number>>({})
 const runningTimers = new Map<number, ReturnType<typeof setInterval>>()
@@ -271,6 +272,7 @@ function initializeCooking() {
   completedSteps.value = []
   preparedIngredientKeys.value = []
   kitchenPhase.value = 'prep'
+  ingredientsPanelVisible.value = true
   activeStepIndex.value = 0
   finishedTimers.value = []
   substitutionSelections.value = {}
@@ -431,7 +433,11 @@ function resetPreparedIngredients() {
 function resetSteps() { completedSteps.value = [] }
 function startKitchenSteps() {
   activeStepIndex.value = 0
+  ingredientsPanelVisible.value = true
   kitchenPhase.value = 'steps'
+}
+function toggleIngredientsPanel() {
+  ingredientsPanelVisible.value = !ingredientsPanelVisible.value
 }
 function previousKitchenStep() {
   if (activeStepIndex.value <= 0) {
@@ -617,7 +623,7 @@ onBeforeUnmount(() => {
           <button type="button" class="recipe-cook-close" :aria-label="t('pantry.view.recipeCooking.close')" @click="emit('close')"><X :size="20" /></button>
         </header>
 
-        <div class="recipe-cook-body" :class="{ 'recipe-cook-body--prep': kitchenPhase === 'prep', 'recipe-cook-body--guided': kitchenPhase === 'steps' }" data-modal-scrollable>
+        <div class="recipe-cook-body" :class="{ 'recipe-cook-body--prep': kitchenPhase === 'prep', 'recipe-cook-body--guided': kitchenPhase === 'steps', 'recipe-cook-body--guided-ingredients-hidden': kitchenPhase === 'steps' && !ingredientsPanelVisible }" data-modal-scrollable>
           <div v-if="allRecipeAllergens.length || hasUnknownSubstitutionAllergens" class="recipe-cook-allergens" role="alert">
             <div class="allergen-heading"><AlertTriangle :size="18" /><strong>{{ t('pantry.view.recipeCooking.allergenWarning') }}</strong></div>
             <ul v-if="allRecipeAllergens.length" class="recipe-cook-chip-list"><li v-for="allergen in allRecipeAllergens" :key="allergen">{{ allergen }}</li></ul>
@@ -703,7 +709,7 @@ onBeforeUnmount(() => {
           </section>
 
           </div>
-          <section class="recipe-cook-section recipe-cook-ingredients-panel" data-testid="recipe-cook-ingredients-panel">
+          <section v-if="kitchenPhase !== 'steps' || ingredientsPanelVisible" class="recipe-cook-section recipe-cook-ingredients-panel" data-testid="recipe-cook-ingredients-panel">
             <div class="recipe-cook-ingredients-heading">
               <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
               <span data-testid="ingredients-prep-progress" role="status" aria-live="polite">{{ t('pantry.view.recipeCooking.ingredientsPreparedCount', { count: preparedIngredientCount, total: scaledIngredients.length }) }}</span>
@@ -748,7 +754,7 @@ onBeforeUnmount(() => {
             </ul>
           </section>
           <section v-if="kitchenPhase === 'steps'" class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
-            <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
+            <div class="recipe-cook-section-heading"><button type="button" class="recipe-cook-ingredients-toggle" data-testid="toggle-cooking-ingredients" :aria-expanded="ingredientsPanelVisible" @click="toggleIngredientsPanel">{{ ingredientsPanelVisible ? t('pantry.view.recipeCooking.hideIngredients') : t('pantry.view.recipeCooking.showIngredients') }}</button><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
             <p v-if="!activeStep" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
             <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]" data-testid="recipe-cook-step-card" @touchstart.passive="handleStepTouchStart" @touchend.passive="handleStepTouchEnd" @touchcancel.passive="handleStepTouchCancel">
               <label class="recipe-cook-step-main">
@@ -868,7 +874,7 @@ onBeforeUnmount(() => {
 .recipe-cook-finished{margin:0;color:var(--success,#10b981);font-weight:650;font-size:.9rem}
 .recipe-cook-rating{margin:0;color:var(--warning,#fbbf24);font-weight:750}
 .recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
-.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
+.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-ingredients-toggle{min-height:40px;padding:7px 11px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:9px;background:rgba(59,130,246,.1);color:var(--primary,#60a5fa);font:inherit;font-size:.82rem;font-weight:650;cursor:pointer;white-space:nowrap}.recipe-cook-ingredients-toggle:focus-visible{outline:2px solid var(--primary,#3b82f6);outline-offset:2px}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
 .recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 /* Tablet landscape cooking workspace: keep ingredients visible beside the
    active instruction, with enough width and type size to read at arm's length. */
@@ -921,6 +927,10 @@ onBeforeUnmount(() => {
   .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
     grid-column: 1;
     align-self: start;
+  }
+
+  .recipe-cook-body--guided-ingredients-hidden > .recipe-cook-guided-steps {
+    grid-column: 1 / -1;
   }
 
   .recipe-cook-body--guided > .recipe-cook-guided-steps {
@@ -1127,6 +1137,10 @@ onBeforeUnmount(() => {
     max-height: calc(100dvh - 150px);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .recipe-cook-body--guided-ingredients-hidden > .recipe-cook-guided-steps {
+    grid-column: 1 / -1;
   }
 
   .recipe-cook-body--guided > .recipe-cook-guided-steps {

@@ -250,6 +250,28 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
+  it('allows hiding and restoring the ingredient panel during guided cooking without losing checklist state', async () => {
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-cook-ingredient-check input').setValue(true)
+    await wrapper.get('[data-testid="recipe-cook-start-steps"]').trigger('click')
+
+    const toggle = wrapper.get('[data-testid="toggle-cooking-ingredients"]')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-testid="recipe-cook-ingredients-panel"]').exists()).toBe(true)
+
+    await toggle.trigger('click')
+    expect(wrapper.find('[data-testid="recipe-cook-ingredients-panel"]').exists()).toBe(false)
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--guided-ingredients-hidden')
+    expect(wrapper.get('[data-testid="toggle-cooking-ingredients"]').text()).toContain('Mostra ingredienti')
+    expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="toggle-cooking-ingredients"]').trigger('click')
+    expect(wrapper.find('[data-testid="recipe-cook-ingredients-panel"]').exists()).toBe(true)
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.get('[data-testid="toggle-cooking-ingredients"]').attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('tracks ingredients prepared and keeps their checklist available during guided cooking', async () => {
     const wrapper = mountCookingModal()
     const ingredientCheckbox = wrapper.get('.recipe-cook-ingredient-check input')
