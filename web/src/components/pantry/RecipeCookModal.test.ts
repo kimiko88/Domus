@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import RecipeCookModal from './RecipeCookModal.vue'
 import { i18n } from '../../locales'
@@ -67,6 +67,8 @@ function dispatchTouch(
 }
 
 describe('RecipeCookModal', () => {
+  enableAutoUnmount(afterEach)
+
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.spyOn(apiClient, 'get').mockResolvedValue({
@@ -147,7 +149,8 @@ describe('RecipeCookModal', () => {
     expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
     expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(false)
 
-    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    await wrapper.get('[data-testid="recipe-cook-start-steps"]').trigger('click')
+    await flushPromises()
     expect(cookingBody.classes()).toContain('recipe-cook-body--guided')
     expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Indietro')
     expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo successivo')
@@ -255,6 +258,7 @@ describe('RecipeCookModal', () => {
 
     expect(progress.text()).toContain('Preparati: 0/1')
     await ingredientCheckbox.setValue(true)
+    await flushPromises()
     expect(progress.text()).toContain('Preparati: 1/1')
     expect(wrapper.get('.recipe-cook-ingredients li').classes()).toContain('is-prepared')
 
@@ -442,8 +446,8 @@ describe('RecipeCookModal', () => {
     const wrapper = mountCookingModal()
     await flushPromises()
 
-    expect(wrapper.get('.recipe-cook-dialog').exists()).toBe(true)
-    expect(wrapper.get('.recipe-cook-prep').exists()).toBe(true)
+    expect(wrapper.find('.recipe-cook-dialog').exists()).toBe(true)
+    expect(wrapper.find('.recipe-cook-prep').exists()).toBe(true)
     wrapper.unmount()
   })
 
