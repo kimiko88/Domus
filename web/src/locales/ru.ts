@@ -1376,6 +1376,13 @@ Object.assign(ru.pantry.view, {
   resetFilters: 'Сбросить все фильтры',
   inventoryQuickFilter: 'Быстрый фильтр: {filter}',
   showAllInventory: 'Показать все запасы',
+  shoppingItemAlreadyAdding: "\"{name}\" уже добавляется в список покупок.",
+  shoppingItemAlreadyInList: "\"{name}\" уже есть в списке покупок.",
+  shoppingItemAdded: "\"{name}\" добавлен в список покупок.",
+  shoppingItemAddFailed: "Не удалось добавить \"{name}\" в список покупок. Попробуйте ещё раз.",
+  shoppingItemAddingLabel: "Добавление…",
+  shoppingItemInListLabel: "В списке",
+  shoppingItemAddLabel: "Купить",
   partialDeleteSelectedRecipes: 'Удалено: {deleted}; не удалось удалить: {failed}.'
 });
 
