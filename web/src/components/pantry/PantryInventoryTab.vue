@@ -201,7 +201,7 @@ const addedToShopping = ref<Record<string, boolean>>({})
 const addingToShopping = ref<Record<string, boolean>>({})
 
 function normalizeShoppingName(value: string): string {
-  return value.trim().normalize('NFKC').replace(/\\s+/g, ' ').toLocaleLowerCase()
+  return value.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase()
 }
 
 async function addToShoppingList(item: PantryItem) {
