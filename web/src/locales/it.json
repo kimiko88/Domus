@@ -4137,6 +4137,8 @@
         "leftoversSuffix": "avanzi",
         "stockAvailable": "Disponibile in dispensa",
         "stockMissing": "Quantità mancante",
+        "stockChecking": "Verifica delle scorte…",
+        "stockCheckUnavailable": "Scorte non verificabili: riprova.",
         "useOriginalIngredient": "Usa ingrediente originale",
         "substitutionAllergensUnknown": "Allergeni dell'alternativa non dichiarati: verifica l'etichetta del prodotto e le possibili contaminazioni.",
         "noIngredients": "Non sono stati indicati ingredienti per questa ricetta."
