@@ -77,6 +77,24 @@ describe('Pantry Store', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pantry/items', { page: 1, page_size: 25 })
   })
 
+  it('keeps the total inventory KPI global while the visible list is filtered', async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        items: [mockItem], total: 250, page: 1, page_size: 25, total_pages: 10
+      })
+      .mockResolvedValueOnce({
+        items: [mockItem], total: 4, page: 1, page_size: 25, total_pages: 1
+      })
+    const store = usePantryStore()
+
+    await store.fetchPantryItems()
+    expect(store.totalItemsCount).toBe(250)
+
+    await store.fetchPantryItems('pantry', undefined, { search: 'Pasta' })
+    expect(store.itemsTotal).toBe(4)
+    expect(store.totalItemsCount).toBe(250)
+  })
+
   it('creates and deletes pantry items', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce(mockItem)
     vi.mocked(apiClient.delete).mockResolvedValueOnce({})
