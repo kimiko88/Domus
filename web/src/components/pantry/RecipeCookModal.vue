@@ -291,7 +291,9 @@ watch(
   { immediate: true }
 )
 
-function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
+function chooseSubstitution(ingredientKey: string, substituteName: string | null, preparationKey: string) {
+  // A different product must be prepared from scratch: never carry its checkbox state over.
+  preparedIngredientKeys.value = preparedIngredientKeys.value.filter(key => key !== preparationKey)
   substitutionSelections.value = {
     ...substitutionSelections.value,
     [ingredientKey]: substituteName
@@ -551,8 +553,8 @@ onBeforeUnmount(() => {
                         : t('pantry.view.recipeCooking.stockMissing') }}</span>
                   <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
                     <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
-                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
-                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
+                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null, ingredient.prepKey)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
+                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name, ingredient.prepKey)">
                       {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
                     </button>
                   </div>
