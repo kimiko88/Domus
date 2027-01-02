@@ -371,6 +371,11 @@ async function saveLeftovers() {
       source_recipe_id: recipe.id,
       ...(localDateAfterDays(days) ? { expiration_date: localDateAfterDays(days) } : {})
     })
+    void Promise.allSettled([
+      pantryStore.fetchLowStockItems(),
+      pantryStore.fetchExpiringItems(),
+      pantryStore.fetchCookableRecipeCount()
+    ])
     leftoverSaved.value = true
     leftoverPortions.value = 0
   } catch {
