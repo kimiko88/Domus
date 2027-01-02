@@ -33,6 +33,7 @@ export const usePantryStore = defineStore('pantry', () => {
   const recipesTotal = ref(0)
   // Unfiltered catalogue size for navigation badges; recipesTotal remains filter-aware.
   const recipesCatalogTotal = ref(0)
+  const recipesCatalogCountLoading = ref(false)
   // Full server-side count; null means the initial aggregate has not loaded yet.
   const cookableRecipesTotal = ref<number | null>(null)
   let cookableRecipeCountRequest = 0
@@ -296,6 +297,7 @@ export const usePantryStore = defineStore('pantry', () => {
 
   async function fetchRecipeCount(): Promise<number> {
     const requestId = ++recipeCountRequest
+    recipesCatalogCountLoading.value = true
     try {
       const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
         '/api/v1/recipes',
@@ -332,6 +334,8 @@ export const usePantryStore = defineStore('pantry', () => {
       // The badge is informational; a count failure must not block pantry use.
       console.warn('Errore nel caricamento del totale ricette', err)
       return recipesCatalogTotal.value
+    } finally {
+      if (requestId === recipeCountRequest) recipesCatalogCountLoading.value = false
     }
   }
 
@@ -742,6 +746,7 @@ export const usePantryStore = defineStore('pantry', () => {
     recipes,
     recipesTotal,
     recipesCatalogTotal,
+    recipesCatalogCountLoading,
     cookableRecipesTotal,
     recipesPage,
     recipesPageSize,
