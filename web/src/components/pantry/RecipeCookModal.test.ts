@@ -51,7 +51,7 @@ describe('RecipeCookModal', () => {
     const wrapper = mountCookingModal()
     const portionsSection = wrapper.get('.recipe-cook-portions')
     expect(portionsSection.get('label').attributes('for')).toBe('recipe-cook-portions')
-    expect(portionsSection.get('#recipe-cook-portions').exists()).toBe(true)
+    expect(portionsSection.find('#recipe-cook-portions').exists()).toBe(true)
     wrapper.unmount()
   })
 
