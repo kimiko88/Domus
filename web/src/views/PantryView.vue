@@ -932,7 +932,12 @@ function editSelectedMealPlan() {
       >
         <ChefHat :size="18" />
         <span>{{ t('pantry.view.recipesTab') }}</span>
-        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipesCatalogTotal }}</span>
+        <span
+          class="badge-count"
+          data-testid="pantry-recipe-count"
+          :aria-label="pantryStore.recipesCatalogCountLoading ? t('pantry.view.recipeCountLoading') : t('pantry.view.recipeCount', { count: pantryStore.recipesCatalogTotal })"
+          :aria-busy="pantryStore.recipesCatalogCountLoading"
+        >{{ pantryStore.recipesCatalogCountLoading ? '…' : pantryStore.recipesCatalogTotal }}</span>
         <span v-if="pantryStore.cookableCount > 0" class="badge-cookable">
           {{ pantryStore.cookableCount }} {{ t('pantry.view.cookableRecipes') }}
         </span>
