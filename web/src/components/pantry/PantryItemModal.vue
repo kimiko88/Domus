@@ -93,6 +93,7 @@ let productLookupGeneration = 0
 watch(name, (rawName, _previousName, onCleanup) => {
   const generation = ++productLookupGeneration
   const query = rawName.trim()
+  matchingProductItems.value = []
   if (query.length < 2) {
     matchingProductItems.value = []
     return
