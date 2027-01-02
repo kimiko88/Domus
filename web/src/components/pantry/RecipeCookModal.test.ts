@@ -100,7 +100,7 @@ describe('RecipeCookModal', () => {
 
     await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
     expect(cookingBody.classes()).toContain('recipe-cook-body--guided')
-    expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo precedente')
+    expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Indietro')
     expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo successivo')
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
     expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
