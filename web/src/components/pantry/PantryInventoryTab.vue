@@ -298,11 +298,11 @@ async function addToShoppingList(item: PantryItem) {
     <!-- Inventory Cards Grid -->
     <div v-if="filteredItems.length === 0" class="empty-state glass-panel">
       <div class="empty-icon">🧺</div>
-      <h3 class="empty-title">{{ hasActiveFilters || props.quickFilterLabel ? 'Nessun alimento corrisponde ai filtri' : 'Dispensa vuota' }}</h3>
+      <h3 class="empty-title">{{ hasActiveFilters || props.quickFilterLabel ? t('pantry.view.noPantryItemsMatchFilters') : 'Dispensa vuota' }}</h3>
       <p class="empty-desc">
-        {{ hasActiveFilters || props.quickFilterLabel ? 'Prova a modificare i filtri oppure azzerali per rivedere tutti gli alimenti.' : 'Aggiungi i tuoi cibi manualmente o scansiona un nuovo scontrino nella sezione Scanner!' }}
+        {{ hasActiveFilters || props.quickFilterLabel ? t('pantry.view.noPantryItemsMatchFilters') : 'Aggiungi i tuoi cibi manualmente o scansiona un nuovo scontrino nella sezione Scanner!' }}
       </p>
-      <button v-if="hasActiveFilters || props.quickFilterLabel" type="button" class="btn btn-primary" @click="clearInventoryFilters">Azzera filtri</button>
+      <button v-if="hasActiveFilters || props.quickFilterLabel" type="button" class="btn btn-primary" data-testid="inventory-reset-filters" @click="clearInventoryFilters">{{ t('pantry.view.resetFilters') }}</button>
       <button v-else type="button" class="btn btn-primary" @click="emit('add-item')">
         <Plus :size="18" />
         <span>Aggiungi Alimento</span>
