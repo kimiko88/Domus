@@ -154,29 +154,34 @@ describe('RecipeCookModal', () => {
     let step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
     dispatchTouch(step, 'touchstart', { clientX: 240, clientY: 100 })
     dispatchTouch(step, 'touchend', { clientX: 150, clientY: 108 })
+    await flushPromises()
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Inforna la teglia')
 
     step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
     dispatchTouch(step, 'touchstart', { clientX: 150, clientY: 100 })
     dispatchTouch(step, 'touchend', { clientX: 240, clientY: 108 })
+    await flushPromises()
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
 
     // A predominantly vertical gesture should leave the active instruction unchanged.
     step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
     dispatchTouch(step, 'touchstart', { clientX: 220, clientY: 100 })
     dispatchTouch(step, 'touchend', { clientX: 130, clientY: 190 })
+    await flushPromises()
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
 
     // Starting on an interactive control must not navigate away from the current step.
     const checkbox = wrapper.get('.recipe-cook-step-main input').element
     dispatchTouch(checkbox, 'touchstart', { clientX: 220, clientY: 100 })
     dispatchTouch(checkbox, 'touchend', { clientX: 130, clientY: 100 })
+    await flushPromises()
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
 
     // Swiping right on the first instruction returns to the preparation overview.
     step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
     dispatchTouch(step, 'touchstart', { clientX: 150, clientY: 100 })
     dispatchTouch(step, 'touchend', { clientX: 240, clientY: 108 })
+    await flushPromises()
     expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--prep')
     wrapper.unmount()
   })
