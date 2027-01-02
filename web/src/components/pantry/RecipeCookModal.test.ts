@@ -66,11 +66,12 @@ describe('RecipeCookModal', () => {
     const wrapper = mountCookingModal()
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('forno')
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('teglia')
-    expect(wrapper.get('.recipe-cook-prep').text()).toContain('Pasta')
+    expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
     expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(false)
 
     await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+    expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
     expect(wrapper.findAll('.recipe-cook-step input[type="checkbox"]')).toHaveLength(1)
 
     await wrapper.get('.recipe-cook-step input[type="checkbox"]').setValue(true)
