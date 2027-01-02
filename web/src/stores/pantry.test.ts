@@ -77,6 +77,53 @@ describe('Pantry Store', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pantry/items', { page: 1, page_size: 25 })
   })
 
+  it('keeps the total inventory KPI global while the visible list is filtered', async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        items: [mockItem], total: 250, page: 1, page_size: 25, total_pages: 10
+      })
+      .mockResolvedValueOnce({
+        items: [mockItem], total: 4, page: 1, page_size: 25, total_pages: 1
+      })
+    const store = usePantryStore()
+
+    await store.fetchPantryItems()
+    expect(store.totalItemsCount).toBe(250)
+
+    await store.fetchPantryItems('pantry', undefined, { search: 'Pasta' })
+    expect(store.itemsTotal).toBe(4)
+    expect(store.totalItemsCount).toBe(250)
+  })
+
+  it('loads the full recipe catalogue total for the navigation badge', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: [mockRecipe], total: 266, page: 1, page_size: 100, total_pages: 3
+    })
+    const store = usePantryStore()
+
+    await store.fetchRecipeCount()
+
+    expect(store.recipesCatalogTotal).toBe(266)
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 100 })
+  })
+
+  it('counts all recipe pages when a paginated response omits total', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({ ...mockRecipe, id: `recipe-${index}` }))
+    const secondPage = Array.from({ length: 100 }, (_, index) => ({ ...mockRecipe, id: `recipe-${index + 100}` }))
+    const thirdPage = Array.from({ length: 66 }, (_, index) => ({ ...mockRecipe, id: `recipe-${index + 200}` }))
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({ items: firstPage, page: 1, page_size: 100, total_pages: 3 })
+      .mockResolvedValueOnce({ items: secondPage, page: 2, page_size: 100, total_pages: 3 })
+      .mockResolvedValueOnce({ items: thirdPage, page: 3, page_size: 100, total_pages: 3 })
+    const store = usePantryStore()
+
+    await store.fetchRecipeCount()
+
+    expect(store.recipesCatalogTotal).toBe(266)
+    expect(apiClient.get).toHaveBeenNthCalledWith(2, '/api/v1/recipes', { page: 2, page_size: 100 })
+    expect(apiClient.get).toHaveBeenNthCalledWith(3, '/api/v1/recipes', { page: 3, page_size: 100 })
+  })
+
   it('creates and deletes pantry items', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce(mockItem)
     vi.mocked(apiClient.delete).mockResolvedValueOnce({})
@@ -107,19 +154,38 @@ describe('Pantry Store', () => {
   it('fetches the complete recipe catalogue count without loading a full page', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({
       items: [mockRecipe],
-      total: 73,
+      total: 266,
       page: 1,
-      page_size: 1,
-      total_pages: 73
+      page_size: 100,
+      total_pages: 3
     })
     const store = usePantryStore()
 
     const count = await store.fetchRecipeCount()
 
-    expect(count).toBe(73)
-    expect(store.recipesCatalogTotal).toBe(73)
+    expect(count).toBe(266)
+    expect(store.recipesCatalogTotal).toBe(266)
     expect(store.recipes).toEqual([])
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 1 })
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 100 })
+  })
+
+  it('loads the global cookable recipe count from server-side pagination metadata', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: [mockRecipe],
+      total: 148,
+      page: 1,
+      page_size: 10,
+      total_pages: 15
+    })
+    const store = usePantryStore()
+
+    const count = await store.fetchCookableRecipeCount()
+
+    expect(count).toBe(148)
+    expect(store.cookableCount).toBe(148)
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
+      page: 1, page_size: 10, cookable: true
+    })
   })
 
   it('consumes meal plan and refreshes inventory', async () => {

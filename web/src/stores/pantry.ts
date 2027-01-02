@@ -25,11 +25,18 @@ export const usePantryStore = defineStore('pantry', () => {
   const parsedReceipt = ref<Receipt | null>(null)
   const receiptHistory = ref<Receipt[]>([])
   const itemsTotal = ref(0)
+  // Unfiltered pantry catalogue size for the main KPI; itemsTotal remains
+  // aware of the current search/category/location filters.
+  const inventoryCatalogTotal = ref<number | null>(null)
   const itemsPage = ref(1)
   const itemsPageSize = ref(25)
   const recipesTotal = ref(0)
   // Unfiltered catalogue size for navigation badges; recipesTotal remains filter-aware.
   const recipesCatalogTotal = ref(0)
+  const recipesCatalogCountLoading = ref(false)
+  // Full server-side count; null means the initial aggregate has not loaded yet.
+  const cookableRecipesTotal = ref<number | null>(null)
+  let cookableRecipeCountRequest = 0
   const recipesPage = ref(1)
   const recipesPageSize = ref(25)
   const recipesTotalPages = ref(0)
@@ -66,10 +73,10 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- COMPUTED ---
 
-  const totalItemsCount = computed(() => itemsTotal.value)
+  const totalItemsCount = computed(() => inventoryCatalogTotal.value ?? itemsTotal.value)
   const lowStockCount = computed(() => lowStockItems.value.length)
   const expiringCount = computed(() => expiringItems.value.length)
-  const cookableCount = computed(() => cookableRecipes.value.filter((c) => c.is_cookable).length)
+  const cookableCount = computed(() => cookableRecipesTotal.value ?? cookableRecipes.value.filter((c) => c.is_cookable).length)
 
   const filteredItems = computed(() => {
     return items.value.filter((it) => {
@@ -122,6 +129,13 @@ export const usePantryStore = defineStore('pantry', () => {
       const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', params)
       items.value = response?.items ?? []
       itemsTotal.value = response?.total ?? items.value.length
+      const isUnfilteredCatalogueRequest =
+        (!category || category === 'all') &&
+        (!location || location === 'all') &&
+        !options.search?.trim()
+      if (isUnfilteredCatalogueRequest) {
+        inventoryCatalogTotal.value = itemsTotal.value
+      }
       itemsPage.value = response?.page ?? page
       itemsPageSize.value = response?.page_size ?? pageSize
       return items.value
@@ -155,6 +169,7 @@ export const usePantryStore = defineStore('pantry', () => {
       } while (allItems.length < total)
       items.value = allItems
       itemsTotal.value = total
+      inventoryCatalogTotal.value = total
       itemsPage.value = 1
       itemsPageSize.value = 100
       return items.value
@@ -195,6 +210,7 @@ export const usePantryStore = defineStore('pantry', () => {
       const created = await apiClient.post<PantryItem>('/api/v1/pantry/items', item)
       items.value.unshift(created)
       itemsTotal.value += 1
+      if (inventoryCatalogTotal.value !== null) inventoryCatalogTotal.value += 1
       if (created.quantity <= created.min_threshold) {
         lowStockItems.value.unshift(created)
       }
@@ -243,6 +259,7 @@ export const usePantryStore = defineStore('pantry', () => {
       await apiClient.delete(`/api/v1/pantry/items/${id}`)
       items.value = items.value.filter((i) => i.id !== id)
       itemsTotal.value = Math.max(0, itemsTotal.value - 1)
+      if (inventoryCatalogTotal.value !== null) inventoryCatalogTotal.value = Math.max(0, inventoryCatalogTotal.value - 1)
       lowStockItems.value = lowStockItems.value.filter((i) => i.id !== id)
       expiringItems.value = expiringItems.value.filter((i) => i.id !== id)
     } catch (err: any) {
@@ -276,23 +293,69 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- RECIPE ACTIONS ---
 
+  let recipeCountRequest = 0
+
   async function fetchRecipeCount(): Promise<number> {
+    const requestId = ++recipeCountRequest
+    recipesCatalogCountLoading.value = true
     try {
-      // Request one lightweight row: the API returns the full matching total
-      // independently of the current page size.
       const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
         '/api/v1/recipes',
-        { page: 1, page_size: 1 }
+        { page: 1, page_size: 100 }
       )
-      const count = Array.isArray(response)
-        ? response.length
-        : (response?.total ?? response?.items?.length ?? 0)
-      recipesCatalogTotal.value = Math.max(0, Number(count) || 0)
+      let count: number
+      if (Array.isArray(response)) {
+        count = response.length
+      } else if (typeof response?.total === 'number' && Number.isFinite(response.total)) {
+        count = response.total
+      } else {
+        // Compatibility fallback for deployments whose paginated envelope omits total.
+        const collected = new Set((response?.items ?? []).map(recipe => recipe.id))
+        let page = 2
+        let received = response?.items?.length ?? 0
+        while (received === 100) {
+          const next = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
+            '/api/v1/recipes',
+            { page, page_size: 100 }
+          )
+          const nextItems = Array.isArray(next) ? next : (next?.items ?? [])
+          nextItems.forEach(recipe => collected.add(recipe.id))
+          if (Array.isArray(next) || nextItems.length === 0) break
+          received = nextItems.length
+          page += 1
+        }
+        count = collected.size
+      }
+      if (requestId === recipeCountRequest) {
+        recipesCatalogTotal.value = Math.max(0, Number(count) || 0)
+      }
       return recipesCatalogTotal.value
     } catch (err) {
       // The badge is informational; a count failure must not block pantry use.
       console.warn('Errore nel caricamento del totale ricette', err)
       return recipesCatalogTotal.value
+    } finally {
+      if (requestId === recipeCountRequest) recipesCatalogCountLoading.value = false
+    }
+  }
+
+  async function fetchCookableRecipeCount(): Promise<number> {
+    const requestId = ++cookableRecipeCountRequest
+    try {
+      const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
+        '/api/v1/recipes',
+        { page: 1, page_size: 10, cookable: true }
+      )
+      const count = Array.isArray(response)
+        ? response.length
+        : (response?.total ?? response?.items?.length ?? 0)
+      if (requestId === cookableRecipeCountRequest) {
+        cookableRecipesTotal.value = Math.max(0, Number(count) || 0)
+      }
+      return cookableCount.value
+    } catch (err) {
+      console.warn('Errore nel caricamento del totale ricette cucinabili', err)
+      return cookableCount.value
     }
   }
 
@@ -362,7 +425,8 @@ export const usePantryStore = defineStore('pantry', () => {
     const page = Math.min(recipesPage.value, lastPage)
     await Promise.all([
       fetchRecipes({ ...currentRecipeQuery, page, pageSize: recipesPageSize.value }),
-      fetchRecipeCount()
+      fetchRecipeCount(),
+      fetchCookableRecipeCount()
     ])
     await refreshCurrentPageCookable()
   }
@@ -674,6 +738,7 @@ export const usePantryStore = defineStore('pantry', () => {
   return {
     items,
     itemsTotal,
+    inventoryCatalogTotal,
     itemsPage,
     itemsPageSize,
     expiringItems,
@@ -681,6 +746,8 @@ export const usePantryStore = defineStore('pantry', () => {
     recipes,
     recipesTotal,
     recipesCatalogTotal,
+    recipesCatalogCountLoading,
+    cookableRecipesTotal,
     recipesPage,
     recipesPageSize,
     recipesTotalPages,
@@ -710,6 +777,7 @@ export const usePantryStore = defineStore('pantry', () => {
     adjustQuantity,
     fetchRecipes,
     fetchRecipeCount,
+    fetchCookableRecipeCount,
     fetchCookableRecipes,
     createRecipe,
     createRecipesBulk,

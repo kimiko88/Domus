@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X, Save, AlertCircle, AlertTriangle, Check } from '@lucide/vue'
-import type { PantryItem, PantryCategory, PantryLocation, PantryUnit } from '../../api/types'
+import type { PantryItem, PantryCategory, PantryLocation, PantryUnit, PaginatedResponse } from '../../api/types'
+import { apiClient } from '../../api/client'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
@@ -84,10 +85,62 @@ interface ExistingProductSummary {
   batchesCount: number
 }
 
-// Compute distinct existing products from the pantry store
+// The visible inventory is paginated, so merge it with a debounced server
+// lookup to keep autocomplete and threshold matching catalogue-wide.
+const matchingProductItems = ref<PantryItem[]>([])
+let productLookupGeneration = 0
+
+watch(name, (rawName, _previousName, onCleanup) => {
+  const generation = ++productLookupGeneration
+  const query = rawName.trim()
+  matchingProductItems.value = []
+  if (query.length < 2) {
+    matchingProductItems.value = []
+    return
+  }
+
+  const timeout = setTimeout(async () => {
+    const matches = new Map<string, PantryItem>()
+    let page = 1
+    let total = 0
+    let receivedCount = 0
+    try {
+      do {
+        const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
+          q: query,
+          page,
+          page_size: 100
+        })
+        const received = response?.items ?? []
+        received.forEach(item => matches.set(item.id, item))
+        receivedCount += received.length
+        total = response?.total ?? receivedCount
+        if (received.length === 0) break
+        page += 1
+      } while (receivedCount < total)
+      if (generation === productLookupGeneration) matchingProductItems.value = [...matches.values()]
+    } catch (error) {
+      console.warn('Errore nella ricerca dei prodotti esistenti', error)
+      if (generation === productLookupGeneration) matchingProductItems.value = []
+    }
+  }, 250)
+  onCleanup(() => clearTimeout(timeout))
+})
+
+const existingProductItems = computed(() => {
+  const unique = new Map<string, PantryItem>()
+  ;[...pantryStore.items, ...matchingProductItems.value].forEach(item => unique.set(item.id, item))
+  return [...unique.values()]
+})
+
+onBeforeUnmount(() => {
+  productLookupGeneration += 1
+})
+
+// Compute distinct existing products using local and remotely matched pantry rows.
 const existingProducts = computed<ExistingProductSummary[]>(() => {
   const map = new Map<string, ExistingProductSummary>()
-  for (const item of pantryStore.items) {
+  for (const item of existingProductItems.value) {
     const key = item.name.trim().toLowerCase()
     if (!key) continue
     const existing = map.get(key)

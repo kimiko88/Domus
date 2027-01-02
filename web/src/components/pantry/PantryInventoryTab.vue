@@ -12,7 +12,8 @@ import {
   ShoppingCart,
   ChefHat,
   MapPin,
-  Check
+  Check,
+  X
 } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, Recipe } from '../../api/types'
 import { apiClient } from '../../api/client'
@@ -27,6 +28,7 @@ interface Props {
   itemsPage?: number
   itemsPageSize?: number
   filters?: { category: PantryCategory | 'all'; location: PantryLocation | 'all'; search: string }
+  quickFilterLabel?: string
   loading?: boolean
 }
 
@@ -40,6 +42,7 @@ const emit = defineEmits<{
   (e: 'set-qty', id: string, quantity: number): void
   (e: 'toast', msg: string): void
   (e: 'filter-change', filters: { category: PantryCategory | 'all'; location: PantryLocation | 'all'; search: string }): void
+  (e: 'clear-quick-filter'): void
   (e: 'page-change', page: number): void
   (e: 'page-size-change', pageSize: number): void
 }>()
@@ -77,6 +80,23 @@ function getSourceRecipeTitle(recipeId: string): string {
 }
 
 const filteredItems = computed(() => props.items)
+const hasActiveFilters = computed(() =>
+  selectedCategory.value !== 'all' || selectedLocation.value !== 'all' || !!searchQuery.value.trim()
+)
+
+watch(() => props.filters, filters => {
+  if (!filters) return
+  searchQuery.value = filters.search ?? ''
+  selectedCategory.value = filters.category ?? 'all'
+  selectedLocation.value = filters.location ?? 'all'
+}, { deep: true })
+
+function clearInventoryFilters() {
+  searchQuery.value = ''
+  selectedCategory.value = 'all'
+  selectedLocation.value = 'all'
+  emit('clear-quick-filter')
+}
 
 let filterTimer: ReturnType<typeof setTimeout> | undefined
 watch([searchQuery, selectedCategory, selectedLocation], () => {
@@ -179,9 +199,33 @@ function saveQuantity(item: PantryItem) {
   if (quantity !== item.quantity) emit('set-qty', item.id, quantity)
 }
 const addedToShopping = ref<Record<string, boolean>>({})
+const addingToShopping = ref<Record<string, boolean>>({})
+const addingShoppingNames = ref<Record<string, boolean>>({})
+
+function normalizeShoppingName(value: string): string {
+  return value.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase()
+}
 
 async function addToShoppingList(item: PantryItem) {
+  if (addedToShopping.value[item.id] || addingToShopping.value[item.id]) return
+  const normalizedName = normalizeShoppingName(item.name)
+  if (addingShoppingNames.value[normalizedName]) {
+    emit('toast', t('pantry.view.shoppingItemAlreadyAdding', { name: item.name }))
+    return
+  }
+  addingToShopping.value[item.id] = true
+  addingShoppingNames.value[normalizedName] = true
   try {
+    const existing = await apiClient.get<Array<{ name: string; completed: boolean }>>('/api/v1/shopping')
+    const alreadyActive = (existing ?? []).some(entry =>
+      !entry.completed && normalizeShoppingName(entry.name) === normalizedName
+    )
+    if (alreadyActive) {
+      addedToShopping.value[item.id] = true
+      emit('toast', t('pantry.view.shoppingItemAlreadyInList', { name: item.name }))
+      return
+    }
+
     const qty = `${Math.max(1, item.min_threshold * 2 - item.quantity)} ${item.unit}`
     await apiClient.post('/api/v1/shopping', {
       name: item.name,
@@ -190,9 +234,13 @@ async function addToShoppingList(item: PantryItem) {
       added_by: 'Dispensa Automatica'
     })
     addedToShopping.value[item.id] = true
-    emit('toast', `Aggiunto "${item.name}" alla Lista della Spesa!`)
+    emit('toast', t('pantry.view.shoppingItemAdded', { name: item.name }))
   } catch (err) {
     console.warn('Errore aggiunta lista spesa', err)
+    emit('toast', t('pantry.view.shoppingItemAddFailed', { name: item.name }))
+  } finally {
+    delete addingToShopping.value[item.id]
+    delete addingShoppingNames.value[normalizedName]
   }
 }
 </script>
@@ -210,6 +258,14 @@ async function addToShoppingList(item: PantryItem) {
           placeholder="Cerca alimenti per nome o barcode..."
           aria-label="Cerca alimenti"
         />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="search-clear-btn"
+          :aria-label="t('pantry.view.clearSearch')"
+          :title="t('pantry.view.clearSearch')"
+          @click="searchQuery = ''"
+        ><X :size="16" /></button>
       </div>
 
       <div class="toolbar-actions">
@@ -222,6 +278,14 @@ async function addToShoppingList(item: PantryItem) {
             {{ l.label }}
           </option>
         </select>
+
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="inventory-reset-filter-btn"
+          data-testid="inventory-clear-filters"
+          @click="clearInventoryFilters"
+        >{{ t('pantry.view.resetFilters') }}</button>
 
         <button
           type="button"
@@ -250,18 +314,20 @@ async function addToShoppingList(item: PantryItem) {
       </button>
     </div>
 
+    <div v-if="props.quickFilterLabel" class="inventory-quick-filter-banner" data-testid="inventory-quick-filter" role="status">
+      <span>{{ t('pantry.view.inventoryQuickFilter', { filter: props.quickFilterLabel }) }}</span>
+      <button type="button" @click="clearInventoryFilters">{{ t('pantry.view.showAllInventory') }}</button>
+    </div>
+
     <!-- Inventory Cards Grid -->
     <div v-if="filteredItems.length === 0" class="empty-state glass-panel">
       <div class="empty-icon">🧺</div>
-      <h3 class="empty-title">Nessun alimento trovato</h3>
+      <h3 class="empty-title">{{ hasActiveFilters || props.quickFilterLabel ? t('pantry.view.noPantryItemsMatchFilters') : 'Dispensa vuota' }}</h3>
       <p class="empty-desc">
-        Aggiungi i tuoi cibi manualmente o scansiona un nuovo scontrino nella sezione Scanner!
+        {{ hasActiveFilters || props.quickFilterLabel ? t('pantry.view.noPantryItemsMatchFilters') : 'Aggiungi i tuoi cibi manualmente o scansiona un nuovo scontrino nella sezione Scanner!' }}
       </p>
-      <button
-        type="button"
-        class="btn btn-primary"
-        @click="emit('add-item')"
-      >
+      <button v-if="hasActiveFilters || props.quickFilterLabel" type="button" class="btn btn-primary" data-testid="inventory-reset-filters" @click="clearInventoryFilters">{{ t('pantry.view.resetFilters') }}</button>
+      <button v-else type="button" class="btn btn-primary" @click="emit('add-item')">
         <Plus :size="18" />
         <span>Aggiungi Alimento</span>
       </button>
@@ -391,12 +457,13 @@ async function addToShoppingList(item: PantryItem) {
             <button
               type="button"
               :class="['shopping-quick-btn', { 'is-added': addedToShopping[item.id] }]"
-              :disabled="addedToShopping[item.id]"
+              :disabled="addedToShopping[item.id] || addingToShopping[item.id]"
+              :aria-busy="!!addingToShopping[item.id]"
               @click="addToShoppingList(item)"
             >
               <Check v-if="addedToShopping[item.id]" :size="14" />
               <ShoppingCart v-else :size="14" />
-              <span>{{ addedToShopping[item.id] ? 'In Lista' : 'Compra' }}</span>
+              <span>{{ addedToShopping[item.id] ? t('pantry.view.shoppingItemInListLabel') : addingToShopping[item.id] ? t('pantry.view.shoppingItemAddingLabel') : t('pantry.view.shoppingItemAddLabel') }}</span>
             </button>
           </div>
         </div>
@@ -457,6 +524,35 @@ async function addToShoppingList(item: PantryItem) {
   outline: none;
 }
 
+.search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+}
+.search-clear-btn:hover { background: var(--surface-hover, rgba(148, 163, 184, .14)); color: var(--text-main, #f8fafc); }
+
+.inventory-reset-filter-btn {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--border-color, rgba(255,255,255,.14));
+  border-radius: var(--radius-md, 10px);
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+}
+.inventory-reset-filter-btn:hover { border-color: var(--primary, #3b82f6); color: var(--text-main, #f8fafc); }
+
 .toolbar-actions {
   display: flex;
   align-items: center;
@@ -516,6 +612,8 @@ async function addToShoppingList(item: PantryItem) {
   box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
 }
 
+.inventory-quick-filter-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--primary);border-radius:10px;background:var(--surface-card,rgba(59,130,246,.08));color:var(--text-main)}
+.inventory-quick-filter-banner button{border:0;background:transparent;color:var(--primary);font:inherit;font-weight:650;cursor:pointer}
 .items-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

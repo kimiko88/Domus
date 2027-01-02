@@ -155,6 +155,16 @@ describe('tablet navigation and manuals layout regressions', () => {
     expect(topbar).toContain('.quick-actions-container { display: block; }')
   })
 
+  it('keeps tablet topbar actions on one row and moves Guide & Manual into the overflow menu', () => {
+    expect(topbar).toContain('@media (min-width: 769px) and (max-width: 1366px)')
+    expect(topbar).toContain('flex-wrap: nowrap;')
+    expect(topbar).toContain('.guide-toggle-btn,')
+    expect(topbar).toContain('.quick-actions-container { display: block; }')
+    expect(topbar).toContain("t('nav.guide')")
+    expect(topbar).toContain('class="quick-actions-item" role="menuitem"')
+    expect(topbar).toContain('min-height: 44px;')
+  })
+
   it('moves manual actions below metadata rather than squeezing titles into narrow columns', () => {
     expect(homeCare).toContain('.document-grid { grid-template-columns:minmax(0,1fr); }')
     expect(homeCare).toContain('.document-card { grid-template-columns:42px minmax(0,1fr); }')

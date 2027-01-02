@@ -13,7 +13,8 @@ import {
   Trash2,
   Sparkles,
   Upload,
-  Star
+  Star,
+  X
 } from '@lucide/vue'
 import type { Recipe, RecipeCategory, CookableRecipeResult } from '../../api/types'
 import type { RecipeImportPayload } from '../../utils/recipeImport'
@@ -25,6 +26,7 @@ interface Props {
   recipes: Recipe[]
   cookableResults: CookableRecipeResult[]
   recipesTotal?: number
+  recipesCatalogTotal?: number
   recipesPage?: number
   recipesPageSize?: number
   filters?: {
@@ -35,11 +37,13 @@ interface Props {
     onlyCookable: boolean
   }
   loading?: boolean
+  selectionResetKey?: number
 }
 
 const props = defineProps<Props>()
 const { t } = useI18n()
 const recipesTotal = computed(() => props.recipesTotal ?? props.recipes.length)
+const recipeCatalogTotal = computed(() => props.recipesCatalogTotal ?? recipesTotal.value)
 const recipesPage = computed(() => props.recipesPage ?? 1)
 const recipesPageSize = computed(() => props.recipesPageSize ?? 25)
 const isRecipeImportOpen = ref(false)
@@ -92,15 +96,39 @@ const onlyCookable = ref(props.filters?.onlyCookable ?? false)
 const searchQuery = ref(props.filters?.search ?? '')
 const viewMode = ref<'cards' | 'titles'>('cards')
 const selectedRecipeIds = ref<string[]>([])
+watch(() => props.selectionResetKey, (key, previousKey) => {
+  if (key !== previousKey) selectedRecipeIds.value = []
+})
 const selectedAllergens = ref<string[]>(props.filters?.excludeAllergens ?? [])
 const availableAllergens = computed(() => [...new Set(props.recipes.flatMap(recipe => [
   ...(recipe.allergens ?? []),
   ...(recipe.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])
 ]))].sort((a, b) => a.localeCompare(b)))
+const allergenFilterOptions = computed(() => [...new Set([
+  ...availableAllergens.value,
+  ...selectedAllergens.value
+])].sort((a, b) => a.localeCompare(b)))
 function toggleAllergenFilter(allergen: string) {
   selectedAllergens.value = selectedAllergens.value.includes(allergen)
     ? selectedAllergens.value.filter(item => item !== allergen)
     : [...selectedAllergens.value, allergen]
+}
+
+const hasActiveFilters = computed(() =>
+  selectedCategory.value !== 'all' ||
+  !!searchQuery.value.trim() ||
+  selectedAllergens.value.length > 0 ||
+  showFavoritesOnly.value ||
+  onlyCookable.value
+)
+
+function clearRecipeFilters() {
+  selectedCategory.value = 'all'
+  searchQuery.value = ''
+  selectedAllergens.value = []
+  showFavoritesOnly.value = false
+  onlyCookable.value = false
+  selectedRecipeIds.value = []
 }
 function toggleRecipeSelection(id: string) {
   selectedRecipeIds.value = selectedRecipeIds.value.includes(id)
@@ -244,6 +272,14 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           placeholder="Cerca ricette o ingredienti..."
           aria-label="Cerca ricette"
         />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="search-clear-btn"
+          :aria-label="t('pantry.view.clearSearch')"
+          :title="t('pantry.view.clearSearch')"
+          @click="searchQuery = ''"
+        ><X :size="16" /></button>
       </div>
 
       <div class="toolbar-actions" data-testid="recipe-toolbar-actions">
@@ -293,6 +329,13 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
           :class="{ active: showFavoritesOnly }"
           @click="showFavoritesOnly = !showFavoritesOnly"
         ><Star :size="15" /> {{ t('pantry.view.favoritesOnly') }} <span>{{ favoriteCount }}</span></button>
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="recipe-clear-filters"
+          data-testid="recipe-clear-filters"
+          @click="clearRecipeFilters"
+        ><X :size="14" /> {{ t('pantry.view.resetFilters') }}</button>
       </div>
       <div class="recipe-view-controls" role="group" :aria-label="t('pantry.view.recipeDisplayMode')">
         <button
@@ -326,23 +369,27 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       </button>
     </div>
 
-    <div v-if="availableAllergens.length" class="allergen-filter-bar">
+    <div v-if="availableAllergens.length || selectedAllergens.length" class="allergen-filter-bar">
       <span class="allergen-filter-label"><AlertCircle :size="15" /> {{ t('pantry.view.allergenFiltersLabel') }}</span>
-      <label v-for="allergen in availableAllergens" :key="allergen" class="allergen-filter-chip" :class="{ active: selectedAllergens.includes(allergen) }">
+      <label v-for="allergen in allergenFilterOptions" :key="allergen" class="allergen-filter-chip" :class="{ active: selectedAllergens.includes(allergen) }">
         <input type="checkbox" :checked="selectedAllergens.includes(allergen)" @change="toggleAllergenFilter(allergen)" />
         <span>{{ allergen }}</span>
       </label>
       <button v-if="selectedAllergens.length" type="button" class="allergen-filter-clear" @click="selectedAllergens = []">{{ t('pantry.view.clearAllergenFilters') }}</button>
     </div>
 
-    <!-- Empty State -->
-    <div v-if="filteredRecipes.length === 0" class="empty-state glass-panel">
+    <!-- Empty state distinguishes an actually empty catalogue from active filters. -->
+    <div v-if="filteredRecipes.length === 0" class="empty-state glass-panel" data-testid="recipe-empty-state">
       <div class="empty-icon">🍳</div>
-      <h3 class="empty-title">Nessuna ricetta trovata</h3>
+      <h3 class="empty-title">{{ hasActiveFilters ? t('pantry.view.noRecipesMatchFilters') : t('pantry.view.noRecipesToDisplay') }}</h3>
       <p class="empty-desc">
-        {{ onlyCookable ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.' : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
+        {{ onlyCookable
+          ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.'
+          : hasActiveFilters
+            ? t('pantry.view.noRecipesMatchFilters')
+            : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
       </p>
-      <div v-if="recipesTotal === 0" class="empty-import-callout">
+      <div v-if="recipeCatalogTotal === 0 && !hasActiveFilters" class="empty-import-callout">
         <p>{{ t('pantry.view.recipeImport.emptyImportHint') }}</p>
         <button
           type="button"
@@ -355,6 +402,16 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
         </button>
       </div>
       <button
+        v-if="hasActiveFilters"
+        type="button"
+        class="btn btn-primary"
+        data-testid="recipe-reset-filters"
+        @click="clearRecipeFilters"
+      >
+        <span>{{ t('pantry.view.resetFilters') }}</span>
+      </button>
+      <button
+        v-else-if="recipeCatalogTotal === 0"
         type="button"
         class="btn btn-primary"
         @click="emit('add-recipe')"
@@ -610,6 +667,22 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
   outline: none;
 }
 
+.search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+}
+.search-clear-btn:hover { background: var(--surface-hover, rgba(148, 163, 184, .14)); color: var(--text-main, #f8fafc); }
+
 .toolbar-actions {
   display: flex;
   align-items: center;
@@ -717,6 +790,8 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 .recipe-favorites-filter { display:inline-flex; align-items:center; gap:7px; min-height:38px; padding:7px 11px; border:1px solid var(--border-color,rgba(255,255,255,.12)); border-radius:var(--radius-md,10px); background:transparent; color:var(--text-muted,#94a3b8); cursor:pointer; font:inherit; font-size:.84rem; }
 .recipe-favorites-filter.active { color:var(--warning,#fbbf24); border-color:rgba(251,191,36,.4); background:rgba(251,191,36,.08); }
 .recipe-favorites-filter span { font-variant-numeric:tabular-nums; }
+.recipe-clear-filters { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:38px; padding:7px 10px; border:1px solid var(--border-color,rgba(255,255,255,.12)); border-radius:var(--radius-md,10px); background:transparent; color:var(--text-muted,#94a3b8); font:inherit; font-size:.82rem; cursor:pointer; }
+.recipe-clear-filters:hover { color:var(--text-main,#f8fafc); border-color:var(--primary,#3b82f6); }
 .allergen-filter-bar { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:9px 11px; border:1px solid var(--border-color,rgba(255,255,255,.1)); border-radius:12px; background:rgba(245,158,11,.035); }
 .allergen-filter-label { display:inline-flex; align-items:center; gap:5px; margin-right:3px; color:var(--text-muted,#94a3b8); font-size:.8rem; font-weight:650; }
 .allergen-filter-chip { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 9px; border:1px solid var(--border-color,rgba(255,255,255,.13)); border-radius:20px; color:var(--text-muted,#94a3b8); font-size:.78rem; cursor:pointer; }

@@ -38,6 +38,32 @@ const inventoryFilters = ref({
   location: 'all' as PantryLocation | 'all',
   search: ''
 })
+type InventoryQuickFilter = 'all' | 'low-stock' | 'expiring'
+const inventoryQuickFilter = ref<InventoryQuickFilter>('all')
+const inventoryQuickPage = ref(1)
+const inventoryQuickPageSize = ref(25)
+const isInventoryQuickFilter = computed(() => inventoryQuickFilter.value !== 'all')
+const quickFilterItems = computed(() => {
+  if (inventoryQuickFilter.value === 'low-stock') return pantryStore.lowStockItems
+  if (inventoryQuickFilter.value === 'expiring') return pantryStore.expiringItems
+  return []
+})
+const visibleInventoryItems = computed(() => {
+  if (!isInventoryQuickFilter.value) return pantryStore.items
+  const start = (inventoryQuickPage.value - 1) * inventoryQuickPageSize.value
+  return quickFilterItems.value.slice(start, start + inventoryQuickPageSize.value)
+})
+const visibleInventoryTotal = computed(() =>
+  isInventoryQuickFilter.value ? quickFilterItems.value.length : pantryStore.itemsTotal
+)
+const visibleInventoryPage = computed(() => isInventoryQuickFilter.value ? inventoryQuickPage.value : pantryStore.itemsPage)
+const visibleInventoryPageSize = computed(() => isInventoryQuickFilter.value ? inventoryQuickPageSize.value : pantryStore.itemsPageSize)
+const quickFilterLabel = computed(() => {
+  if (inventoryQuickFilter.value === 'low-stock') return t('pantry.view.kpis.lowStock')
+  if (inventoryQuickFilter.value === 'expiring') return t('pantry.view.kpis.expiring')
+  return ''
+})
+const recipeSelectionResetKey = ref(0)
 const recipeFilters = ref({
   category: 'all' as RecipeCategory | 'all',
   search: '',
@@ -69,15 +95,33 @@ async function loadRecipePage(page = pantryStore.recipesPage, pageSize = pantryS
 
 function onInventoryFiltersChange(filters: typeof inventoryFilters.value) {
   inventoryFilters.value = filters
+  inventoryQuickFilter.value = 'all'
+  inventoryQuickPage.value = 1
   void loadInventoryPage(1)
 }
 
 function onInventoryPageChange(page: number) {
+  if (isInventoryQuickFilter.value) {
+    inventoryQuickPage.value = page
+    return
+  }
   void loadInventoryPage(page)
 }
 
 function onInventoryPageSizeChange(pageSize: number) {
+  if (isInventoryQuickFilter.value) {
+    inventoryQuickPageSize.value = pageSize
+    inventoryQuickPage.value = 1
+    return
+  }
   void loadInventoryPage(1, pageSize)
+}
+
+function onClearInventoryQuickFilter() {
+  inventoryQuickFilter.value = 'all'
+  inventoryQuickPage.value = 1
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
+  void loadInventoryPage(1)
 }
 
 function onRecipeFiltersChange(filters: {
@@ -335,10 +379,19 @@ function showToast(msg: string) {
   }, 4000)
 }
 
+function refreshInventoryHighlights() {
+  // KPI refreshes are derived UI data and must not delay inventory operations.
+  void Promise.allSettled([
+    pantryStore.fetchLowStockItems(),
+    pantryStore.fetchExpiringItems()
+  ])
+}
+
 onMounted(async () => {
   await Promise.allSettled([
     loadInventoryPage(1),
     pantryStore.fetchRecipeCount(),
+    pantryStore.fetchCookableRecipeCount(),
     pantryStore.fetchExpiringItems(),
     pantryStore.fetchLowStockItems(),
     pantryStore.fetchMealPlans()
@@ -347,9 +400,15 @@ onMounted(async () => {
 
 // Tab navigation helpers from KPI cards
 function onFilterLowStock() {
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
+  inventoryQuickFilter.value = 'low-stock'
+  inventoryQuickPage.value = 1
   activeTab.value = 'inventory'
 }
 function onFilterExpiring() {
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
+  inventoryQuickFilter.value = 'expiring'
+  inventoryQuickPage.value = 1
   activeTab.value = 'inventory'
 }
 function onGoRecipesCookable() {
@@ -371,9 +430,13 @@ function openEditItem(item: PantryItem) {
 async function handleSaveItem(payload: Partial<PantryItem>) {
   if (itemToEdit.value) {
     await pantryStore.updatePantryItem(itemToEdit.value.id, payload)
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemUpdated'))
   } else {
     await pantryStore.createPantryItem(payload)
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemCreated'))
   }
 }
@@ -381,6 +444,8 @@ async function handleSaveItem(payload: Partial<PantryItem>) {
 async function handleDeleteItem(id: string) {
   if (window.confirm(t('pantry.view.confirmDeleteItem'))) {
     await pantryStore.deletePantryItem(id)
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemDeleted'))
   }
 }
@@ -388,6 +453,8 @@ async function handleDeleteItem(id: string) {
 async function handleSetQty(id: string, quantity: number) {
   try {
     const updated = await pantryStore.updatePantryItem(id, { quantity })
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.quantityUpdated', { name: updated.name, quantity: updated.quantity, unit: updated.unit }))
   } catch {
     showToast(t('pantry.view.stockAdjustFailed'))
@@ -396,6 +463,8 @@ async function handleSetQty(id: string, quantity: number) {
 async function handleAdjustQty(id: string, delta: number) {
   try {
     const updated = await pantryStore.adjustQuantity(id, delta)
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     if (updated.quantity <= updated.min_threshold) {
       showToast(t('pantry.view.lowStockToast', { name: updated.name, quantity: updated.quantity, unit: updated.unit }))
     }
@@ -478,6 +547,7 @@ async function handleDeleteRecipe(id: string) {
 async function handleDeleteRecipes(ids: string[]) {
   if (ids.length === 0 || !window.confirm(t('pantry.view.confirmDeleteSelectedRecipes', { count: ids.length }))) return
   const result = await pantryStore.deleteRecipesBulk(ids)
+  recipeSelectionResetKey.value += 1
   if (result.failedIds.length === 0) {
     showToast(t('pantry.view.deletedSelectedRecipes', { count: result.deletedCount }))
   } else {
@@ -623,6 +693,8 @@ async function confirmMealConsumption() {
   mealConsumeProcessing.value = true
   try {
     await pantryStore.consumeMealPlan(plan.id)
+    refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     closeMealConsumeConfirmation()
     showToast(t('pantry.view.mealConsumed'))
   } catch {
@@ -862,7 +934,12 @@ function editSelectedMealPlan() {
       >
         <ChefHat :size="18" />
         <span>{{ t('pantry.view.recipesTab') }}</span>
-        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipesCatalogTotal }}</span>
+        <span
+          class="badge-count"
+          data-testid="pantry-recipe-count"
+          :aria-label="pantryStore.recipesCatalogCountLoading ? t('pantry.view.recipeCountLoading') : t('pantry.view.recipeCount', { count: pantryStore.recipesCatalogTotal })"
+          :aria-busy="pantryStore.recipesCatalogCountLoading"
+        >{{ pantryStore.recipesCatalogCountLoading ? '…' : pantryStore.recipesCatalogTotal }}</span>
         <span v-if="pantryStore.cookableCount > 0" class="badge-cookable">
           {{ pantryStore.cookableCount }} {{ t('pantry.view.cookableRecipes') }}
         </span>
@@ -909,11 +986,12 @@ function editSelectedMealPlan() {
       <!-- 1. Inventory -->
       <PantryInventoryTab
         v-if="activeTab === 'inventory'"
-        :items="pantryStore.items"
-        :items-total="pantryStore.itemsTotal"
-        :items-page="pantryStore.itemsPage"
-        :items-page-size="pantryStore.itemsPageSize"
+        :items="visibleInventoryItems"
+        :items-total="visibleInventoryTotal"
+        :items-page="visibleInventoryPage"
+        :items-page-size="visibleInventoryPageSize"
         :filters="inventoryFilters"
+        :quick-filter-label="quickFilterLabel"
         :loading="pantryStore.loading"
         @add-item="openAddItem"
         @edit-item="openEditItem"
@@ -922,6 +1000,7 @@ function editSelectedMealPlan() {
         @set-qty="handleSetQty"
         @toast="showToast"
         @filter-change="onInventoryFiltersChange"
+        @clear-quick-filter="onClearInventoryQuickFilter"
         @page-change="onInventoryPageChange"
         @page-size-change="onInventoryPageSizeChange"
       />
@@ -932,10 +1011,12 @@ function editSelectedMealPlan() {
         :recipes="pantryStore.recipes"
         :cookable-results="pantryStore.cookableRecipes"
         :recipes-total="pantryStore.recipesTotal"
+        :recipes-catalog-total="pantryStore.recipesCatalogTotal"
         :recipes-page="pantryStore.recipesPage"
         :recipes-page-size="pantryStore.recipesPageSize"
         :filters="recipeFilters"
         :loading="pantryStore.loading"
+        :selection-reset-key="recipeSelectionResetKey"
         @add-recipe="openAddRecipe"
         @edit-recipe="openEditRecipe"
         @delete-recipe="handleDeleteRecipe"

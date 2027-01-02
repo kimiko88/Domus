@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X, Clock, Users, RotateCcw, CheckCircle2, Play, Pause, Timer, AlertTriangle } from '@lucide/vue'
-import type { PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
+import type { PantryItem, PantryUnit, PaginatedResponse, Recipe, RecipeIngredient } from '../../api/types'
+import { apiClient } from '../../api/client'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
@@ -15,7 +16,11 @@ const pantryStore = usePantryStore()
 useModalScrollLock(() => props.isOpen)
 
 const portions = ref(2)
+watch(portions, (next, previous) => {
+  if (next !== previous) preparedIngredientKeys.value = []
+})
 const completedSteps = ref<number[]>([])
+const preparedIngredientKeys = ref<string[]>([])
 const kitchenPhase = ref<'prep' | 'steps'>('prep')
 const activeStepIndex = ref(0)
 const remainingSeconds = ref<Record<number, number>>({})
@@ -70,6 +75,9 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
 const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
 const activeStep = computed(() => steps.value[activeStepIndex.value] ?? null)
 const completedCount = computed(() => completedSteps.value.length)
+const preparedIngredientCount = computed(() =>
+  scaledIngredients.value.filter(ingredient => preparedIngredientKeys.value.includes(ingredient.prepKey)).length
+)
 const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
 const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
   g: { dimension: 'mass', factor: 1 }, kg: { dimension: 'mass', factor: 1000 },
@@ -84,10 +92,76 @@ function convertQuantity(quantity: number, from: PantryUnit, to: PantryUnit): nu
 function normalizeName(value: string): string {
   return value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
-function findPantryItems(name: string, linkedItemId?: string): typeof pantryStore.items {
-  const linked = linkedItemId ? pantryStore.items.find(item => item.id === linkedItemId) : undefined
+// The Pinia inventory list is deliberately paginated. Resolve ingredient stock
+// with targeted server searches so a batch on page 2+ is not reported as missing.
+const recipePantryItems = ref<PantryItem[]>([])
+const stockLookupStatus = ref<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
+let stockLookupGeneration = 0
+
+async function loadRecipePantryItems(recipe: Recipe | null | undefined) {
+  const generation = ++stockLookupGeneration
+  recipePantryItems.value = [...pantryStore.items]
+  if (!recipe) {
+    stockLookupStatus.value = 'idle'
+    return
+  }
+
+  const ingredients = recipe.ingredients ?? []
+  const names = [...new Set(ingredients.flatMap(ingredient => [
+    ingredient.name,
+    ...(ingredient.substitutions ?? []).map(substitution => substitution.name)
+  ]).map(name => name.trim()).filter(Boolean))]
+  const linkedIds = [...new Set(ingredients
+    .map(ingredient => ingredient.pantry_item_id)
+    .filter((id): id is string => !!id))]
+  const collected = new Map<string, PantryItem>(pantryStore.items.map(item => [item.id, item]))
+  stockLookupStatus.value = names.length || linkedIds.length ? 'loading' : 'ready'
+  let lookupFailed = false
+
+  await Promise.all(names.map(async name => {
+      let page = 1
+      let total = 0
+      let receivedCount = 0
+      try {
+        do {
+          const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
+            q: name,
+            page,
+            page_size: 100
+          })
+          const received = response?.items ?? []
+          received.forEach(item => collected.set(item.id, item))
+          receivedCount += received.length
+          total = response?.total ?? receivedCount
+          if (received.length === 0) break
+          page += 1
+        } while (receivedCount < total)
+      } catch (error) {
+        lookupFailed = true
+        // Keep locally available stock usable even if an individual lookup fails.
+        console.warn('Errore nella ricerca delle scorte per ingrediente', { name, error })
+      }
+    }))
+  await Promise.all(linkedIds.filter(id => !collected.has(id)).map(async id => {
+    try {
+      const item = await apiClient.get<PantryItem>(`/api/v1/pantry/items/${encodeURIComponent(id)}`)
+      if (item?.id) collected.set(item.id, item)
+    } catch (error) {
+      lookupFailed = true
+      console.warn('Errore nel recupero della scorta collegata alla ricetta', { id, error })
+    }
+  }))
+
+  if (generation === stockLookupGeneration) {
+    recipePantryItems.value = [...collected.values()]
+    stockLookupStatus.value = lookupFailed ? 'unavailable' : 'ready'
+  }
+}
+
+function findPantryItems(name: string, linkedItemId?: string): PantryItem[] {
+  const linked = linkedItemId ? recipePantryItems.value.find(item => item.id === linkedItemId) : undefined
   const normalized = normalizeName(linked?.name ?? name)
-  const matchingBatches = pantryStore.items.filter(item => normalizeName(item.name) === normalized)
+  const matchingBatches = recipePantryItems.value.filter(item => normalizeName(item.name) === normalized)
   if (matchingBatches.length > 0) return matchingBatches
   return linked ? [linked] : []
 }
@@ -128,7 +202,8 @@ const scaledIngredients = computed(() => {
   const recipe = props.recipe
   if (!recipe) return []
   const multiplier = Math.max(1, portions.value) / Math.max(1, recipe.portions_base || 1)
-  return (recipe.ingredients ?? []).map(ingredient => {
+  return (recipe.ingredients ?? []).map((ingredient, index) => {
+    const prepKey = ingredient.id || `${normalizeName(ingredient.name)}-${index}`
     const scaledQuantity = Math.round(ingredient.quantity * multiplier * 100) / 100
     const originalStock = summarizePantryStock(findPantryItems(ingredient.name, ingredient.pantry_item_id), ingredient.unit, scaledQuantity)
     const alternatives = (ingredient.substitutions ?? []).map(substitution => {
@@ -148,6 +223,7 @@ const scaledIngredients = computed(() => {
     const chosenSubstitution = selectedAlternative || suggestedAlternative
     return {
       ...ingredient,
+      prepKey,
       scaledQuantity,
       available: chosenSubstitution ? chosenSubstitution.available : originalStock.available,
       originalAvailable: originalStock.available,
@@ -193,6 +269,7 @@ function initializeCooking() {
   const requestedPortions = Number(props.initialPortions ?? props.recipe?.portions_base ?? 2)
   portions.value = Math.min(100, Math.max(1, Number.isFinite(requestedPortions) ? requestedPortions : 2))
   completedSteps.value = []
+  preparedIngredientKeys.value = []
   kitchenPhase.value = 'prep'
   activeStepIndex.value = 0
   finishedTimers.value = []
@@ -205,11 +282,131 @@ function initializeCooking() {
 }
 watch(
   () => [props.isOpen, props.recipe?.id, props.initialPortions] as const,
-  ([open]) => { if (open) initializeCooking(); else clearTimers() },
+  ([open]) => {
+    if (open) {
+      initializeCooking()
+      void loadRecipePantryItems(props.recipe)
+    } else {
+      stockLookupGeneration += 1
+      clearTimers()
+    }
+  },
   { immediate: true }
 )
 
-function chooseSubstitution(ingredientKey: string, substituteName: string | null) {
+interface ScreenWakeLockSentinelLike {
+  release: () => Promise<void>
+  addEventListener: (type: 'release', listener: EventListener, options?: AddEventListenerOptions | boolean) => void
+}
+
+interface ScreenWakeLockApiLike {
+  request: (type: 'screen') => Promise<ScreenWakeLockSentinelLike>
+}
+
+let screenWakeLock: ScreenWakeLockSentinelLike | null = null
+let screenWakeLockRequestInFlight = false
+let screenWakeLockGeneration = 0
+let visibilityListenerRegistered = false
+
+async function releaseScreenWakeLock() {
+  const sentinel = screenWakeLock
+  screenWakeLock = null
+  if (!sentinel) return
+  try {
+    await sentinel.release()
+  } catch {
+    // The browser may already have released the lock.
+  }
+}
+
+async function requestScreenWakeLock() {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof document === 'undefined' ||
+    !props.isOpen ||
+    !props.recipe ||
+    document.visibilityState !== 'visible' ||
+    screenWakeLock ||
+    screenWakeLockRequestInFlight
+  ) return
+
+  const wakeLockApi = (navigator as Navigator & { wakeLock?: ScreenWakeLockApiLike }).wakeLock
+  if (!wakeLockApi?.request) return
+
+  const requestGeneration = screenWakeLockGeneration
+  screenWakeLockRequestInFlight = true
+  try {
+    const sentinel = await wakeLockApi.request('screen')
+    if (
+      requestGeneration !== screenWakeLockGeneration ||
+      !props.isOpen ||
+      !props.recipe ||
+      document.visibilityState !== 'visible'
+    ) {
+      try {
+        await sentinel.release()
+      } catch {
+        // Ignore a stale lock that the browser has already released.
+      }
+      return
+    }
+
+    screenWakeLock = sentinel
+    sentinel.addEventListener('release', () => {
+      if (screenWakeLock === sentinel) screenWakeLock = null
+    }, { once: true })
+  } catch {
+    // Wake Lock is optional: unsupported browsers and denied requests keep working normally.
+  } finally {
+    screenWakeLockRequestInFlight = false
+    if (
+      requestGeneration !== screenWakeLockGeneration &&
+      props.isOpen &&
+      props.recipe &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      !screenWakeLock
+    ) {
+      void requestScreenWakeLock()
+    }
+  }
+}
+
+function handleWakeLockVisibilityChange() {
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'visible') {
+    void requestScreenWakeLock()
+  } else {
+    screenWakeLockGeneration += 1
+    void releaseScreenWakeLock()
+  }
+}
+
+watch(
+  () => props.isOpen && !!props.recipe,
+  (active) => {
+    if (typeof document === 'undefined') return
+    if (active) {
+      if (!visibilityListenerRegistered) {
+        document.addEventListener('visibilitychange', handleWakeLockVisibilityChange)
+        visibilityListenerRegistered = true
+      }
+      void requestScreenWakeLock()
+    } else {
+      if (visibilityListenerRegistered) {
+        document.removeEventListener('visibilitychange', handleWakeLockVisibilityChange)
+        visibilityListenerRegistered = false
+      }
+      screenWakeLockGeneration += 1
+      void releaseScreenWakeLock()
+    }
+  },
+  { immediate: true }
+)
+
+function chooseSubstitution(ingredientKey: string, substituteName: string | null, preparationKey: string) {
+  // A different product must be prepared from scratch: never carry its checkbox state over.
+  preparedIngredientKeys.value = preparedIngredientKeys.value.filter(key => key !== preparationKey)
   substitutionSelections.value = {
     ...substitutionSelections.value,
     [ingredientKey]: substituteName
@@ -220,6 +417,17 @@ function toggleStep(step: number, checked: boolean) {
   completedSteps.value = checked ? [...new Set([...completedSteps.value, step])] : completedSteps.value.filter(item => item !== step)
 }
 function handleStepChange(step: number, event: Event) { toggleStep(step, (event.target as HTMLInputElement).checked) }
+function toggleIngredientPrepared(key: string, checked: boolean) {
+  preparedIngredientKeys.value = checked
+    ? [...new Set([...preparedIngredientKeys.value, key])]
+    : preparedIngredientKeys.value.filter(item => item !== key)
+}
+function handleIngredientPrepared(key: string, event: Event) {
+  toggleIngredientPrepared(key, (event.target as HTMLInputElement).checked)
+}
+function resetPreparedIngredients() {
+  preparedIngredientKeys.value = []
+}
 function resetSteps() { completedSteps.value = [] }
 function startKitchenSteps() {
   activeStepIndex.value = 0
@@ -236,6 +444,71 @@ function nextKitchenStep() {
   if (activeStepIndex.value < steps.value.length - 1) activeStepIndex.value += 1
 }
 
+let stepTouchStart: { x: number; y: number; ignored: boolean } | null = null
+
+function isInteractiveStepTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('button, input, select, textarea, a, [role="button"]')
+}
+
+function handleStepTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1) {
+    stepTouchStart = null
+    return
+  }
+  const touch = event.touches[0]
+  stepTouchStart = {
+    x: touch.clientX,
+    y: touch.clientY,
+    ignored: isInteractiveStepTarget(event.target)
+  }
+}
+
+function handleStepTouchEnd(event: TouchEvent) {
+  const start = stepTouchStart
+  stepTouchStart = null
+  if (!start || start.ignored || event.changedTouches.length !== 1) return
+
+  const touch = event.changedTouches[0]
+  const deltaX = touch.clientX - start.x
+  const deltaY = touch.clientY - start.y
+  const horizontalDistance = Math.abs(deltaX)
+  const verticalDistance = Math.abs(deltaY)
+
+  // Require a deliberate horizontal gesture; vertical reading/scrolling stays native.
+  if (horizontalDistance < 60 || horizontalDistance < verticalDistance * 1.25) return
+  if (deltaX < 0) nextKitchenStep()
+  else previousKitchenStep()
+}
+
+function handleStepTouchCancel() {
+  stepTouchStart = null
+}
+
+function handleCookingKeydown(event: KeyboardEvent) {
+  if (
+    kitchenPhase.value !== 'steps' ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) return
+
+  const target = event.target
+  if (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="spinbutton"], [role="slider"], [role="combobox"], [role="listbox"]')
+  ) return
+
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    previousKitchenStep()
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    nextKitchenStep()
+  }
+}
 
 function toggleTimer(step: CookingStep) {
   const existing = runningTimers.get(step.step)
@@ -296,6 +569,11 @@ async function saveLeftovers() {
       source_recipe_id: recipe.id,
       ...(localDateAfterDays(days) ? { expiration_date: localDateAfterDays(days) } : {})
     })
+    void Promise.allSettled([
+      pantryStore.fetchLowStockItems(),
+      pantryStore.fetchExpiringItems(),
+      pantryStore.fetchCookableRecipeCount()
+    ])
     leftoverSaved.value = true
     leftoverPortions.value = 0
   } catch {
@@ -309,13 +587,22 @@ function formatTimer(step: CookingStep): string {
   const seconds = remainingSeconds.value[step.step] ?? step.time_minutes * 60
   return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + (seconds % 60).toString().padStart(2, '0')
 }
-onBeforeUnmount(clearTimers)
+onBeforeUnmount(() => {
+  stockLookupGeneration += 1
+  clearTimers()
+  if (visibilityListenerRegistered && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleWakeLockVisibilityChange)
+    visibilityListenerRegistered = false
+  }
+  screenWakeLockGeneration += 1
+  void releaseScreenWakeLock()
+})
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="isOpen && recipe" class="recipe-cook-backdrop" @click.self="emit('close')">
-      <section class="recipe-cook-dialog" role="dialog" aria-modal="true" aria-labelledby="recipe-cook-title">
+      <section class="recipe-cook-dialog" role="dialog" aria-modal="true" aria-labelledby="recipe-cook-title" aria-keyshortcuts="ArrowLeft ArrowRight" @keydown="handleCookingKeydown">
         <header class="recipe-cook-header">
           <div class="recipe-cook-title-group">
             <p class="recipe-cook-eyebrow">{{ t('pantry.view.recipeCooking.mode') }}</p>
@@ -417,18 +704,41 @@ onBeforeUnmount(clearTimers)
 
           </div>
           <section class="recipe-cook-section recipe-cook-ingredients-panel" data-testid="recipe-cook-ingredients-panel">
-            <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+            <div class="recipe-cook-ingredients-heading">
+              <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+              <span data-testid="ingredients-prep-progress" role="status" aria-live="polite">{{ t('pantry.view.recipeCooking.ingredientsPreparedCount', { count: preparedIngredientCount, total: scaledIngredients.length }) }}</span>
+              <button v-if="preparedIngredientCount > 0" type="button" class="recipe-cook-reset recipe-cook-reset-ingredients" data-testid="reset-prepared-ingredients" @click="resetPreparedIngredients">
+                <RotateCcw :size="13" /> {{ t('pantry.view.recipeCooking.resetIngredients') }}
+              </button>
+            </div>
             <ul class="recipe-cook-ingredients">
-              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
+              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length, 'is-prepared': preparedIngredientKeys.includes(ingredient.prepKey) }">
                 <div class="recipe-cook-ingredient-name">
-                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  <label class="recipe-cook-ingredient-check">
+                    <input
+                      type="checkbox"
+                      :checked="preparedIngredientKeys.includes(ingredient.prepKey)"
+                      :aria-label="t('pantry.view.recipeCooking.markIngredientPrepared', { name: ingredient.usedName })"
+                      @change="handleIngredientPrepared(ingredient.prepKey, $event)"
+                    />
+                    <span class="recipe-cook-ingredient-label">{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  </label>
                   <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
                   <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
-                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
+                  <span
+                    :class="['ingredient-stock-label', stockLookupStatus !== 'ready' ? 'stock-checking' : ingredient.available ? 'stock-available' : 'stock-missing']"
+                    :data-stock-status="stockLookupStatus"
+                  >{{ stockLookupStatus === 'loading'
+                    ? t('pantry.view.recipeCooking.stockChecking')
+                    : stockLookupStatus === 'unavailable'
+                      ? t('pantry.view.recipeCooking.stockCheckUnavailable')
+                      : ingredient.available
+                        ? t('pantry.view.recipeCooking.stockAvailable')
+                        : t('pantry.view.recipeCooking.stockMissing') }}</span>
                   <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
                     <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
-                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
-                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
+                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null, ingredient.prepKey)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
+                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name, ingredient.prepKey)">
                       {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
                     </button>
                   </div>
@@ -440,7 +750,7 @@ onBeforeUnmount(clearTimers)
           <section v-if="kitchenPhase === 'steps'" class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
             <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
             <p v-if="!activeStep" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
-            <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]">
+            <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]" data-testid="recipe-cook-step-card" @touchstart.passive="handleStepTouchStart" @touchend.passive="handleStepTouchEnd" @touchcancel.passive="handleStepTouchCancel">
               <label class="recipe-cook-step-main">
                 <input type="checkbox" :checked="completedSteps.includes(activeStep.step)" @change="handleStepChange(activeStep.step, $event)" />
                 <span class="recipe-cook-step-number">{{ activeStep.step }}</span>
@@ -458,6 +768,7 @@ onBeforeUnmount(clearTimers)
                 <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(activeStep)"><RotateCcw :size="14" /></button>
               </div>
             </article>
+            <p v-if="steps.length > 1" class="recipe-cook-swipe-hint" data-testid="recipe-cook-swipe-hint">{{ t('pantry.view.recipeCooking.swipeStepsHint') }}</p>
             <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
           </section>
           <section v-if="kitchenPhase === 'prep' && recipe.personal_notes" class="recipe-cook-section" data-testid="recipe-cook-personal-notes"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
@@ -468,7 +779,7 @@ onBeforeUnmount(clearTimers)
           <span v-if="totalStepMinutes > 0"><Timer :size="14" /> {{ t('pantry.view.recipeCooking.stepTimeTotal', { minutes: totalStepMinutes }) }}</span>
           <div v-if="kitchenPhase === 'prep'" class="recipe-cook-navigation">
             <button type="button" class="recipe-cook-close-action recipe-cook-secondary" data-testid="recipe-cook-close-action" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
-            <button type="button" class="recipe-cook-close-action" @click="startKitchenSteps">{{ t('pantry.view.recipeCooking.startSteps') }}</button>
+            <button type="button" class="recipe-cook-close-action" data-testid="recipe-cook-start-steps" @click="startKitchenSteps">{{ t('pantry.view.recipeCooking.startSteps') }}</button>
           </div>
           <div v-else class="recipe-cook-navigation">
             <button type="button" class="recipe-cook-close-action recipe-cook-secondary" @click="previousKitchenStep">{{ t('pantry.view.recipeCooking.previousStep') }}</button>
@@ -505,15 +816,16 @@ onBeforeUnmount(clearTimers)
 .allergen-heading{display:flex;align-items:center;gap:8px;color:var(--warning,#fbbf24)}
 .recipe-cook-allergens p{margin:0;color:var(--text-muted,#94a3b8);font-size:.8rem}
 .ingredient-allergen-unknown{color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
+.recipe-cook-ingredients-heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}.recipe-cook-ingredients-heading h3{margin-right:auto}.recipe-cook-ingredients-heading>[data-testid="ingredients-prep-progress"]{color:var(--text-muted,#94a3b8);font-size:.76rem;font-variant-numeric:tabular-nums}.recipe-cook-reset-ingredients{min-height:32px;padding:3px 6px;font-size:.74rem}
 .recipe-cook-ingredients{display:grid;gap:0;padding:0;margin:0;list-style:none;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;overflow:hidden}
 .recipe-cook-ingredients li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.08));font-size:.86rem}
 .recipe-cook-ingredients li:last-child{border-bottom:0}.recipe-cook-ingredients li.ingredient-has-allergen{background:rgba(245,158,11,.06)}
-.recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}
+.recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}.recipe-cook-ingredient-check{display:flex;align-items:flex-start;gap:8px;min-width:0;cursor:pointer}.recipe-cook-ingredient-check input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--success,#10b981)}.recipe-cook-ingredient-label{min-width:0;line-height:1.4;overflow-wrap:anywhere}.recipe-cook-ingredients li.is-prepared .recipe-cook-ingredient-label{text-decoration:line-through;color:var(--text-muted,#94a3b8)}
 .recipe-cook-ingredients small{color:var(--text-muted,#94a3b8)}.recipe-cook-ingredients strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
 .ingredient-allergen-label{display:inline-flex;align-items:center;gap:4px;color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
 .ingredient-stock-label{width:max-content;padding:2px 6px;border-radius:6px;font-size:.73rem;font-weight:650}
 .ingredient-stock-label.stock-available{color:var(--success,#10b981);background:rgba(16,185,129,.08)}
-.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}
+.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}.ingredient-stock-label.stock-checking{color:var(--text-muted,#94a3b8);background:rgba(148,163,184,.12)}
 .ingredient-substitutions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--text-muted,#94a3b8);font-size:.76rem}
 .substitution-choice{padding:4px 7px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:7px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:.74rem;cursor:pointer}
 .substitution-choice.substitution-available{color:var(--success,#10b981);border-color:rgba(16,185,129,.28)}
@@ -537,7 +849,8 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
 .recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
 .recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
-.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s}
+.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s;touch-action:pan-y}
+.recipe-cook-swipe-hint{display:none;margin:0;color:var(--text-muted,#94a3b8);font-size:.76rem;text-align:center}
 .recipe-cook-step-main{display:flex;align-items:flex-start;gap:11px;min-height:30px;cursor:pointer}
 .recipe-cook-step-main input{width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;accent-color:var(--success,#10b981)}
 .recipe-cook-step-number{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:9px;background:rgba(59,130,246,.16);color:var(--primary,#60a5fa);font-size:.82rem;font-weight:750}
@@ -599,7 +912,12 @@ onBeforeUnmount(clearTimers)
     align-self: start;
   }
 
-  .recipe-cook-body--prep > .recipe-cook-ingredients-panel,
+  .recipe-cook-body--prep > .recipe-cook-ingredients-panel {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+  }
+
   .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
     grid-column: 1;
     align-self: start;
@@ -717,5 +1035,191 @@ onBeforeUnmount(clearTimers)
   }
 }
 
+@media (orientation:landscape) and (hover:none){.recipe-cook-swipe-hint{display:block}}
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
+/* Compact landscape workspace for phones and shorter tablet viewports.
+   It covers both narrow phone landscape (including the space otherwise reserved
+   for the mobile bottom bar) and split-screen tablet layouts. */
+@media (orientation: landscape) and (max-width: 1100px) and (max-height: 650px) {
+  .recipe-cook-backdrop {
+    inset: 0;
+    align-items: stretch;
+    justify-content: center;
+    padding: max(4px, env(safe-area-inset-top, 0px)) max(4px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
+    overflow: hidden;
+  }
+
+  .recipe-cook-dialog {
+    width: min(1240px, 100%);
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 12px;
+  }
+
+  .recipe-cook-header {
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+  }
+
+  .recipe-cook-eyebrow,
+  .recipe-cook-tags {
+    display: none;
+  }
+
+  .recipe-cook-header h2 {
+    font-size: clamp(.95rem, 2.2vw, 1.2rem);
+    line-height: 1.2;
+  }
+
+  .recipe-cook-meta {
+    gap: 5px 12px;
+    margin-top: 5px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-close {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+
+  .recipe-cook-body {
+    min-height: 0;
+    padding: 9px 12px;
+    gap: 9px;
+  }
+
+  .recipe-cook-body--prep,
+  .recipe-cook-body--guided {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-content: start;
+    align-items: start;
+    gap: 10px;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-allergens,
+  .recipe-cook-body--prep > .recipe-cook-progress,
+  .recipe-cook-body--guided > .recipe-cook-allergens,
+  .recipe-cook-body--guided > .recipe-cook-progress {
+    grid-column: 1 / -1;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-prep {
+    grid-column: 1;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-ingredients-panel {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
+    grid-column: 1;
+    align-self: start;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .recipe-cook-body--guided > .recipe-cook-guided-steps {
+    grid-column: 2;
+    min-width: 0;
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step {
+    min-height: min(36dvh, 220px);
+    padding: clamp(11px, 1.8vw, 20px);
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main {
+    gap: 8px;
+    min-height: 38px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main input {
+    width: 22px;
+    height: 22px;
+    flex-basis: 22px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-number {
+    width: 31px;
+    height: 31px;
+    flex-basis: 31px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-content {
+    gap: 5px;
+    font-size: .9rem;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step-text {
+    font-size: clamp(1rem, 2.3vw, 1.35rem);
+    line-height: 1.45;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-image {
+    max-height: 18dvh;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer {
+    gap: 6px;
+    padding-top: 7px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer button {
+    min-height: 38px;
+    padding: 5px 8px;
+  }
+
+  .recipe-cook-ingredients li {
+    gap: 7px;
+    padding: 7px 8px;
+    font-size: .78rem;
+  }
+
+  .recipe-cook-ingredients-panel h3,
+  .recipe-cook-body--prep .recipe-cook-section h3 {
+    font-size: .88rem;
+  }
+
+  .recipe-cook-progress {
+    padding: 7px 10px;
+  }
+
+  .recipe-cook-progress-track {
+    height: 5px;
+    margin-top: 6px;
+  }
+
+  .recipe-cook-footer {
+    min-height: 48px;
+    padding: 5px 12px max(5px, env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-navigation {
+    gap: 7px;
+  }
+
+  .recipe-cook-close-action {
+    min-height: 40px;
+    padding: 0 13px;
+    font-size: .82rem;
+  }
+}
 </style>
