@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import RecipeCookModal from './RecipeCookModal.vue'
 import { i18n } from '../../locales'
 import { usePantryStore } from '../../stores/pantry'
-import type { Recipe } from '../../api/types'
+import { apiClient } from '../../api/client'
+import type { PantryItem, Recipe } from '../../api/types'
 
 const recipe: Recipe = {
   id: 'recipe-cook-test', title: 'Pasta al forno', category: 'first_course' as const,
@@ -33,6 +34,9 @@ function mountCookingModal(recipeToMount: Recipe = recipe, initialPortions?: num
 describe('RecipeCookModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      items: [], total: 0, page: 1, page_size: 100, total_pages: 0
+    } as never)
   })
 
   afterEach(() => {
@@ -59,6 +63,29 @@ describe('RecipeCookModal', () => {
     const wrapper = mountCookingModal(recipe, 4)
     expect((wrapper.get('#recipe-cook-portions').element as HTMLInputElement).value).toBe('4')
     expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
+    wrapper.unmount()
+  })
+
+  it('finds ingredient stock beyond the currently loaded pantry page', async () => {
+    const pantryStore = usePantryStore()
+    pantryStore.items = []
+    const remoteItem: PantryItem = {
+      id: 'remote-pasta-batch', name: 'Pasta', category: 'pantry',
+      quantity: 250, unit: 'g', min_threshold: 0, location: 'pantry',
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: [remoteItem], total: 1, page: 1, page_size: 100, total_pages: 1
+    } as never)
+
+    const wrapper = mountCookingModal()
+    await flushPromises()
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/pantry/items', {
+      q: 'Pasta', page: 1, page_size: 100
+    })
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('Disponibile in dispensa')
+    expect(wrapper.get('.recipe-cook-ingredients').text()).not.toContain('Quantità mancante')
     wrapper.unmount()
   })
 
