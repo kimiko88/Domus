@@ -122,6 +122,25 @@ describe('Pantry Store', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 10 })
   })
 
+  it('loads the global cookable recipe count from server-side pagination metadata', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      items: [mockRecipe],
+      total: 148,
+      page: 1,
+      page_size: 10,
+      total_pages: 15
+    })
+    const store = usePantryStore()
+
+    const count = await store.fetchCookableRecipeCount()
+
+    expect(count).toBe(148)
+    expect(store.cookableCount).toBe(148)
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', {
+      page: 1, page_size: 10, cookable: true
+    })
+  })
+
   it('consumes meal plan and refreshes inventory', async () => {
     const consumedMeal: MealPlan = { ...mockMealPlan, status: 'consumed' }
     vi.mocked(apiClient.post).mockResolvedValueOnce(consumedMeal)
