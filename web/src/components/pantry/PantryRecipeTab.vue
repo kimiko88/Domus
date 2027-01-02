@@ -541,7 +541,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
         <!-- Actions -->
         <div class="recipe-actions">
-          <button type="button" class="btn-cook-now" @click="openedRecipe = recipe"><ChefHat :size="16" /><span>{{ t('pantry.view.recipeCooking.open') }}</span></button>
+          <button type="button" class="btn-cook-now" data-testid="recipe-open-cooking-mode" @click="openedRecipe = recipe"><ChefHat :size="16" /><span>{{ t('pantry.view.recipeCooking.open') }}</span></button>
           <button
             type="button"
             class="btn-schedule"

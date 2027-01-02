@@ -90,7 +90,7 @@ describe('PantryRecipeTab recipe management', () => {
     wrapper.unmount()
   })
 
-  it('opens the large cooking view from a recipe title', async () => {
+  it('opens and closes the cooking mode through its dedicated actions', async () => {
     const recipe = {
       id: 'recipe-cook', title: 'Pasta al forno', category: 'first_course' as const,
       portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
@@ -99,11 +99,16 @@ describe('PantryRecipeTab recipe management', () => {
       created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
     }
     const wrapper = mountRecipeTab([recipe])
-    await wrapper.get('.recipe-title-open').trigger('click')
+    const openButton = wrapper.get('[data-testid="recipe-open-cooking-mode"]')
+    expect(openButton.classes()).toContain('btn-cook-now')
+    await openButton.trigger('click')
     expect(wrapper.get('[aria-labelledby="recipe-cook-title"]').text()).toContain('Pasta al forno')
     expect(wrapper.text()).toContain('forno')
     expect(wrapper.text()).toContain('teglia')
-    await wrapper.get('.recipe-cook-close-action').trigger('click')
+    const closeButton = wrapper.get('[data-testid="recipe-cook-close-action"]')
+    expect(closeButton.classes()).toContain('recipe-cook-secondary')
+    await closeButton.trigger('click')
+    expect(wrapper.find('[aria-labelledby="recipe-cook-title"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

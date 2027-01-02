@@ -533,14 +533,27 @@ a:hover {
   -webkit-text-fill-color: #ffffff !important;
 }
 
-/* The cooking dialog is teleported to body, outside #app. Set both the
-   foreground color and WebKit text paint explicitly for its blue actions. */
-:root[data-theme="light"] button.recipe-cook-close-action:not(.recipe-cook-secondary),
-:root[data-theme="light"] button.recipe-leftover-save,
-:root[data-theme="light"] button.recipe-cook-close-action:not(.recipe-cook-secondary) *,
-:root[data-theme="light"] button.recipe-leftover-save * {
+/* Recipe actions need white foregrounds in light mode. The close action
+   previously escaped this rule because it carries .recipe-cook-secondary;
+   the "open cooking mode" action also has its own .btn-cook-now class. */
+:root[data-theme="light"] button.recipe-cook-close-action,
+:root[data-theme="light"] button.recipe-cook-close-action *,
+:root[data-theme="light"] button.btn-cook-now,
+:root[data-theme="light"] button.btn-cook-now * {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
+}
+
+:root[data-theme="light"] button.recipe-cook-close-action,
+:root[data-theme="light"] button.btn-cook-now {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="light"] button.recipe-cook-close-action:hover:not(:disabled),
+:root[data-theme="light"] button.btn-cook-now:hover:not(:disabled) {
+  background: var(--primary-hover) !important;
+  border-color: var(--primary-hover) !important;
 }
 
 /* Keep Dashboard and all native select controls legible in iOS Safari,
