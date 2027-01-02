@@ -496,8 +496,8 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-progress-track{height:8px;margin-top:10px;overflow:hidden;border-radius:10px;background:rgba(148,163,184,.18)}
 .recipe-cook-progress-track span{display:block;height:100%;border-radius:inherit;background:var(--success,#10b981);transition:width .2s ease}
 .recipe-cook-section{display:flex;flex-direction:column;gap:9px}.recipe-cook-section h3{margin:0;font-size:.98rem}
-.recipe-cook-portions{flex-direction:row;align-items:center;justify-content:space-between}.recipe-cook-portions label{font-weight:650;font-size:.9rem}
-.recipe-cook-portions input{width:88px;min-height:42px;padding:5px 10px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:9px;background:rgba(255,255,255,.04);color:inherit;font:inherit}
+.recipe-cook-portions{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;column-gap:12px}.recipe-cook-portions label{min-width:0;font-weight:650;font-size:.9rem;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
+.recipe-cook-portions input{width:100%;min-width:0;min-height:42px;box-sizing:border-box;padding:5px 10px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:9px;background:rgba(255,255,255,.04);color:inherit;font:inherit;justify-self:end}
 .recipe-cook-chip-list{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0;list-style:none}
 .recipe-cook-chip-list li{padding:7px 10px;border-radius:9px;background:rgba(59,130,246,.11);border:1px solid rgba(59,130,246,.22);font-size:.83rem}
 .recipe-cook-tags{margin-top:10px}.recipe-cook-allergens{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid rgba(245,158,11,.45);border-radius:13px;background:rgba(245,158,11,.08)}
