@@ -16,6 +16,9 @@ const pantryStore = usePantryStore()
 useModalScrollLock(() => props.isOpen)
 
 const portions = ref(2)
+watch(portions, (next, previous) => {
+  if (next !== previous) preparedIngredientKeys.value = []
+})
 const completedSteps = ref<number[]>([])
 const preparedIngredientKeys = ref<string[]>([])
 const kitchenPhase = ref<'prep' | 'steps'>('prep')
