@@ -121,6 +121,39 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
+  it('tracks ingredients prepared and keeps their checklist available during guided cooking', async () => {
+    const wrapper = mountCookingModal()
+    const progress = wrapper.get('[data-testid="ingredients-prep-progress"]')
+    const ingredientCheckbox = wrapper.get('.recipe-cook-ingredient-check input')
+
+    expect(progress.text()).toContain('Preparati: 0/1')
+    await ingredientCheckbox.setValue(true)
+    expect(progress.text()).toContain('Preparati: 1/1')
+    expect(wrapper.get('.recipe-cook-ingredients li').classes()).toContain('is-prepared')
+
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(true)
+    expect(progress.text()).toContain('Preparati: 1/1')
+
+    await wrapper.get('[data-testid="reset-prepared-ingredients"]').trigger('click')
+    expect(progress.text()).toContain('Preparati: 0/1')
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('resets ingredient preparation when a new cooking session is opened', async () => {
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-cook-ingredient-check input').setValue(true)
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(true)
+
+    await wrapper.setProps({ isOpen: false })
+    await wrapper.setProps({ isOpen: true })
+
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 0/1')
+    wrapper.unmount()
+  })
+
   it('displays declared allergens, nutrition, storage and make-ahead information', () => {
     const wrapper = mountCookingModal()
     expect(wrapper.get('.recipe-cook-allergens').text()).toContain('glutine')
