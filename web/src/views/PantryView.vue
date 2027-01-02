@@ -338,6 +338,7 @@ function showToast(msg: string) {
 onMounted(async () => {
   await Promise.allSettled([
     loadInventoryPage(1),
+    pantryStore.fetchRecipeCount(),
     pantryStore.fetchExpiringItems(),
     pantryStore.fetchLowStockItems(),
     pantryStore.fetchMealPlans()
@@ -861,7 +862,7 @@ function editSelectedMealPlan() {
       >
         <ChefHat :size="18" />
         <span>{{ t('pantry.view.recipesTab') }}</span>
-        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipes.length }}</span>
+        <span class="badge-count" data-testid="pantry-recipe-count">{{ pantryStore.recipesCatalogTotal }}</span>
         <span v-if="pantryStore.cookableCount > 0" class="badge-cookable">
           {{ pantryStore.cookableCount }} {{ t('pantry.view.cookableRecipes') }}
         </span>
