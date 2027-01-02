@@ -28,6 +28,8 @@ export const usePantryStore = defineStore('pantry', () => {
   const itemsPage = ref(1)
   const itemsPageSize = ref(25)
   const recipesTotal = ref(0)
+  // Unfiltered catalogue size for navigation badges; recipesTotal remains filter-aware.
+  const recipesCatalogTotal = ref(0)
   const recipesPage = ref(1)
   const recipesPageSize = ref(25)
   const recipesTotalPages = ref(0)
@@ -274,6 +276,26 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- RECIPE ACTIONS ---
 
+  async function fetchRecipeCount(): Promise<number> {
+    try {
+      // Request one lightweight row: the API returns the full matching total
+      // independently of the current page size.
+      const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
+        '/api/v1/recipes',
+        { page: 1, page_size: 1 }
+      )
+      const count = Array.isArray(response)
+        ? response.length
+        : (response?.total ?? response?.items?.length ?? 0)
+      recipesCatalogTotal.value = Math.max(0, Number(count) || 0)
+      return recipesCatalogTotal.value
+    } catch (err) {
+      // The badge is informational; a count failure must not block pantry use.
+      console.warn('Errore nel caricamento del totale ricette', err)
+      return recipesCatalogTotal.value
+    }
+  }
+
   async function fetchRecipes(options: string | {
     category?: string
     search?: string
@@ -338,7 +360,10 @@ export const usePantryStore = defineStore('pantry', () => {
   async function refreshRecipePageAfterMutation(): Promise<void> {
     const lastPage = Math.max(1, Math.ceil(recipesTotal.value / recipesPageSize.value))
     const page = Math.min(recipesPage.value, lastPage)
-    await fetchRecipes({ ...currentRecipeQuery, page, pageSize: recipesPageSize.value })
+    await Promise.all([
+      fetchRecipes({ ...currentRecipeQuery, page, pageSize: recipesPageSize.value }),
+      fetchRecipeCount()
+    ])
     await refreshCurrentPageCookable()
   }
 
@@ -655,6 +680,7 @@ export const usePantryStore = defineStore('pantry', () => {
     lowStockItems,
     recipes,
     recipesTotal,
+    recipesCatalogTotal,
     recipesPage,
     recipesPageSize,
     recipesTotalPages,
@@ -683,6 +709,7 @@ export const usePantryStore = defineStore('pantry', () => {
     deletePantryItem,
     adjustQuantity,
     fetchRecipes,
+    fetchRecipeCount,
     fetchCookableRecipes,
     createRecipe,
     createRecipesBulk,
