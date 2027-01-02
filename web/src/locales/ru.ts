@@ -1480,6 +1480,8 @@ Object.assign(ru.pantry.view.recipeCooking, {
   leftoversSuffix: 'остатки',
   stockAvailable: 'Есть в кладовой',
   stockMissing: 'Нет в нужном количестве',
+  stockChecking: 'Проверка запасов…',
+  stockCheckUnavailable: 'Не удалось проверить запасы. Попробуйте ещё раз.',
   useOriginalIngredient: 'Использовать исходный ингредиент',
   substitutionAllergensUnknown: 'Аллергены этой замены не указаны. Проверьте этикетку продукта и возможное перекрёстное загрязнение.'
 });
