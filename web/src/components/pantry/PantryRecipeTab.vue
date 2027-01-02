@@ -359,10 +359,10 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       <div class="empty-icon">🍳</div>
       <h3 class="empty-title">{{ hasActiveFilters ? t('pantry.view.noRecipesMatchFilters') : t('pantry.view.noRecipesToDisplay') }}</h3>
       <p class="empty-desc">
-        {{ hasActiveFilters
-          ? t('pantry.view.noRecipesMatchFilters')
-          : onlyCookable
-            ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.'
+        {{ onlyCookable
+          ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.'
+          : hasActiveFilters
+            ? t('pantry.view.noRecipesMatchFilters')
             : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
       </p>
       <div v-if="recipeCatalogTotal === 0 && !hasActiveFilters" class="empty-import-callout">
