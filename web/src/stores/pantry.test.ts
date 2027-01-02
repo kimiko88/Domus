@@ -107,19 +107,19 @@ describe('Pantry Store', () => {
   it('fetches the complete recipe catalogue count without loading a full page', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({
       items: [mockRecipe],
-      total: 73,
+      total: 266,
       page: 1,
-      page_size: 1,
-      total_pages: 73
+      page_size: 10,
+      total_pages: 27
     })
     const store = usePantryStore()
 
     const count = await store.fetchRecipeCount()
 
-    expect(count).toBe(73)
-    expect(store.recipesCatalogTotal).toBe(73)
+    expect(count).toBe(266)
+    expect(store.recipesCatalogTotal).toBe(266)
     expect(store.recipes).toEqual([])
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 1 })
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 10 })
   })
 
   it('consumes meal plan and refreshes inventory', async () => {
