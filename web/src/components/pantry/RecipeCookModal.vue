@@ -88,44 +88,70 @@ function normalizeName(value: string): string {
 // The Pinia inventory list is deliberately paginated. Resolve ingredient stock
 // with targeted server searches so a batch on page 2+ is not reported as missing.
 const recipePantryItems = ref<PantryItem[]>([])
+const stockLookupStatus = ref<'idle' | 'loading' | 'ready' | 'unavailable'>('idle')
 let stockLookupGeneration = 0
 
 async function loadRecipePantryItems(recipe: Recipe | null | undefined) {
   const generation = ++stockLookupGeneration
   recipePantryItems.value = [...pantryStore.items]
-  if (!recipe) return
+  if (!recipe) {
+    stockLookupStatus.value = 'idle'
+    return
+  }
 
-  const names = [...new Set((recipe.ingredients ?? []).flatMap(ingredient => [
+  const ingredients = recipe.ingredients ?? []
+  const names = [...new Set(ingredients.flatMap(ingredient => [
     ingredient.name,
     ...(ingredient.substitutions ?? []).map(substitution => substitution.name)
   ]).map(name => name.trim()).filter(Boolean))]
+  const linkedIds = [...new Set(ingredients
+    .map(ingredient => ingredient.pantry_item_id)
+    .filter((id): id is string => !!id))]
   const collected = new Map<string, PantryItem>(pantryStore.items.map(item => [item.id, item]))
+  stockLookupStatus.value = names.length || linkedIds.length ? 'loading' : 'ready'
+  let lookupFailed = false
 
-  await Promise.all(names.map(async name => {
-    let page = 1
-    let total = 0
-    let receivedCount = 0
-    try {
-      do {
-        const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
-          q: name,
-          page,
-          page_size: 100
-        })
-        const received = response?.items ?? []
-        received.forEach(item => collected.set(item.id, item))
-        receivedCount += received.length
-        total = response?.total ?? receivedCount
-        if (received.length === 0) break
-        page += 1
-      } while (receivedCount < total)
-    } catch (error) {
-      // Keep locally available stock usable even if an individual lookup fails.
-      console.warn('Errore nella ricerca delle scorte per ingrediente', { name, error })
-    }
-  }))
+  await Promise.all([
+    ...names.map(async name => {
+      let page = 1
+      let total = 0
+      let receivedCount = 0
+      try {
+        do {
+          const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
+            q: name,
+            page,
+            page_size: 100
+          })
+          const received = response?.items ?? []
+          received.forEach(item => collected.set(item.id, item))
+          receivedCount += received.length
+          total = response?.total ?? receivedCount
+          if (received.length === 0) break
+          page += 1
+        } while (receivedCount < total)
+      } catch (error) {
+        lookupFailed = true
+        // Keep locally available stock usable even if an individual lookup fails.
+        console.warn('Errore nella ricerca delle scorte per ingrediente', { name, error })
+      }
+    }),
+    ...linkedIds.map(async id => {
+      if (collected.has(id)) return
+      try {
+        const item = await apiClient.get<PantryItem>(`/api/v1/pantry/items/${encodeURIComponent(id)}`)
+        if (item?.id) collected.set(item.id, item)
+      } catch (error) {
+        lookupFailed = true
+        console.warn('Errore nel recupero della scorta collegata alla ricetta', { id, error })
+      }
+    })
+  ])
 
-  if (generation === stockLookupGeneration) recipePantryItems.value = [...collected.values()]
+  if (generation === stockLookupGeneration) {
+    recipePantryItems.value = [...collected.values()]
+    stockLookupStatus.value = lookupFailed ? 'unavailable' : 'ready'
+  }
 }
 
 function findPantryItems(name: string, linkedItemId?: string): PantryItem[] {
@@ -361,7 +387,10 @@ function formatTimer(step: CookingStep): string {
   const seconds = remainingSeconds.value[step.step] ?? step.time_minutes * 60
   return Math.floor(seconds / 60).toString().padStart(2, '0') + ':' + (seconds % 60).toString().padStart(2, '0')
 }
-onBeforeUnmount(clearTimers)
+onBeforeUnmount(() => {
+  stockLookupGeneration += 1
+  clearTimers()
+})
 </script>
 
 <template>
@@ -476,7 +505,16 @@ onBeforeUnmount(clearTimers)
                   <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
                   <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
                   <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
-                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
+                  <span
+                    :class="['ingredient-stock-label', stockLookupStatus !== 'ready' ? 'stock-checking' : ingredient.available ? 'stock-available' : 'stock-missing']"
+                    :data-stock-status="stockLookupStatus"
+                  >{{ stockLookupStatus === 'loading'
+                    ? t('pantry.view.recipeCooking.stockChecking')
+                    : stockLookupStatus === 'unavailable'
+                      ? t('pantry.view.recipeCooking.stockCheckUnavailable')
+                      : ingredient.available
+                        ? t('pantry.view.recipeCooking.stockAvailable')
+                        : t('pantry.view.recipeCooking.stockMissing') }}</span>
                   <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
                     <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
                     <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
@@ -565,7 +603,7 @@ onBeforeUnmount(clearTimers)
 .ingredient-allergen-label{display:inline-flex;align-items:center;gap:4px;color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
 .ingredient-stock-label{width:max-content;padding:2px 6px;border-radius:6px;font-size:.73rem;font-weight:650}
 .ingredient-stock-label.stock-available{color:var(--success,#10b981);background:rgba(16,185,129,.08)}
-.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}
+.ingredient-stock-label.stock-missing{color:var(--warning,#fbbf24);background:rgba(245,158,11,.08)}.ingredient-stock-label.stock-checking{color:var(--text-muted,#94a3b8);background:rgba(148,163,184,.12)}
 .ingredient-substitutions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--text-muted,#94a3b8);font-size:.76rem}
 .substitution-choice{padding:4px 7px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:7px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:.74rem;cursor:pointer}
 .substitution-choice.substitution-available{color:var(--success,#10b981);border-color:rgba(16,185,129,.28)}
