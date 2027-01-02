@@ -4097,9 +4097,9 @@
         "progress": "Fortschritt",
         "appliances": "Benötigte Elektrogeräte",
         "equipment": "Benötigte Werkzeuge",
-        "ingredientsPreparedCount": "Vorbereitet: {count}/{total}",,
+        "ingredientsPreparedCount": "Vorbereitet: {count}/{total}",
         "hideIngredients": "Zutaten ausblenden",
-        "showIngredients": "Zutaten anzeigen"
+        "showIngredients": "Zutaten anzeigen",
         "markIngredientPrepared": "{name} als vorbereitet markieren",
         "resetIngredients": "Zurücksetzen",
         "ingredients": "Zutaten und Mengen",
