@@ -90,6 +90,18 @@ describe('PantryRecipeTab recipe management', () => {
     wrapper.unmount()
   })
 
+  it('renders structured cooking instructions in the recipe timeline', () => {
+    const recipe = {
+      id: 'recipe-instruction-view', title: 'Pasta al forno', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: JSON.stringify([{ step: 1, text: 'Cuoci la pasta', time_minutes: 5 }]), ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([recipe])
+    expect(wrapper.get('[data-testid="recipe-instruction-steps"]').text()).toContain('Cuoci la pasta')
+    wrapper.unmount()
+  })
+
   it('opens and closes the cooking mode through its dedicated actions', async () => {
     const recipe = {
       id: 'recipe-cook', title: 'Pasta al forno', category: 'first_course' as const,
