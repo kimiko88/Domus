@@ -63,6 +63,7 @@ const quickFilterLabel = computed(() => {
   if (inventoryQuickFilter.value === 'expiring') return t('pantry.view.kpis.expiring')
   return ''
 })
+const recipeSelectionResetKey = ref(0)
 const recipeFilters = ref({
   category: 'all' as RecipeCategory | 'all',
   search: '',
@@ -546,6 +547,7 @@ async function handleDeleteRecipe(id: string) {
 async function handleDeleteRecipes(ids: string[]) {
   if (ids.length === 0 || !window.confirm(t('pantry.view.confirmDeleteSelectedRecipes', { count: ids.length }))) return
   const result = await pantryStore.deleteRecipesBulk(ids)
+  recipeSelectionResetKey.value += 1
   if (result.failedIds.length === 0) {
     showToast(t('pantry.view.deletedSelectedRecipes', { count: result.deletedCount }))
   } else {
@@ -1014,6 +1016,7 @@ function editSelectedMealPlan() {
         :recipes-page-size="pantryStore.recipesPageSize"
         :filters="recipeFilters"
         :loading="pantryStore.loading"
+        :selection-reset-key="recipeSelectionResetKey"
         @add-recipe="openAddRecipe"
         @edit-recipe="openEditRecipe"
         @delete-recipe="handleDeleteRecipe"
