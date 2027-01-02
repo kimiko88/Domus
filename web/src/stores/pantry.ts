@@ -292,18 +292,41 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- RECIPE ACTIONS ---
 
+  let recipeCountRequest = 0
+
   async function fetchRecipeCount(): Promise<number> {
+    const requestId = ++recipeCountRequest
     try {
-      // The API only accepts page sizes 10, 25 and 100. Request the
-      // smallest valid page and use its pre-pagination total for the badge.
       const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
         '/api/v1/recipes',
-        { page: 1, page_size: 10 }
+        { page: 1, page_size: 100 }
       )
-      const count = Array.isArray(response)
-        ? response.length
-        : (response?.total ?? response?.items?.length ?? 0)
-      recipesCatalogTotal.value = Math.max(0, Number(count) || 0)
+      let count: number
+      if (Array.isArray(response)) {
+        count = response.length
+      } else if (typeof response?.total === 'number' && Number.isFinite(response.total)) {
+        count = response.total
+      } else {
+        // Compatibility fallback for deployments whose paginated envelope omits total.
+        const collected = new Set((response?.items ?? []).map(recipe => recipe.id))
+        let page = 2
+        let received = response?.items?.length ?? 0
+        while (received === 100) {
+          const next = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
+            '/api/v1/recipes',
+            { page, page_size: 100 }
+          )
+          const nextItems = Array.isArray(next) ? next : (next?.items ?? [])
+          nextItems.forEach(recipe => collected.add(recipe.id))
+          if (Array.isArray(next) || nextItems.length === 0) break
+          received = nextItems.length
+          page += 1
+        }
+        count = collected.size
+      }
+      if (requestId === recipeCountRequest) {
+        recipesCatalogTotal.value = Math.max(0, Number(count) || 0)
+      }
       return recipesCatalogTotal.value
     } catch (err) {
       // The badge is informational; a count failure must not block pantry use.
