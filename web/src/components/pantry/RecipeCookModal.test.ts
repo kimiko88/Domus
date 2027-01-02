@@ -31,6 +31,29 @@ function mountCookingModal(recipeToMount: Recipe = recipe, initialPortions?: num
   })
 }
 
+const originalWakeLockDescriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock')
+const originalVisibilityStateDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+
+function setWakeLockMock(request: ReturnType<typeof vi.fn>) {
+  Object.defineProperty(navigator, 'wakeLock', {
+    configurable: true,
+    value: { request }
+  })
+}
+
+function restoreWakeLockEnvironment() {
+  if (originalWakeLockDescriptor) {
+    Object.defineProperty(navigator, 'wakeLock', originalWakeLockDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, 'wakeLock')
+  }
+  if (originalVisibilityStateDescriptor) {
+    Object.defineProperty(document, 'visibilityState', originalVisibilityStateDescriptor)
+  } else {
+    Reflect.deleteProperty(document, 'visibilityState')
+  }
+}
+
 function dispatchTouch(
   target: Element,
   type: 'touchstart' | 'touchend',
@@ -54,6 +77,7 @@ describe('RecipeCookModal', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
+    restoreWakeLockEnvironment()
   })
 
   it('scales ingredient amounts for selected portions', async () => {
@@ -356,6 +380,70 @@ describe('RecipeCookModal', () => {
     expect(wrapper.find('.recipe-step-timer').text()).toContain('Tempo terminato')
     await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
     expect(wrapper.find('.recipe-step-timer').text()).toContain('01:00')
+    wrapper.unmount()
+  })
+
+  it('requests a screen wake lock while cooking and releases it when the modal closes', async () => {
+    const sentinel = {
+      release: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn()
+    }
+    const request = vi.fn().mockResolvedValue(sentinel)
+    setWakeLockMock(request)
+
+    const wrapper = mountCookingModal()
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith('screen')
+    expect(sentinel.addEventListener).toHaveBeenCalledWith('release', expect.any(Function), { once: true })
+
+    await wrapper.setProps({ isOpen: false })
+    await flushPromises()
+    expect(sentinel.release).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('reacquires the screen wake lock when the cooking page becomes visible again', async () => {
+    const firstSentinel = {
+      release: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn()
+    }
+    const secondSentinel = {
+      release: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn()
+    }
+    const request = vi.fn()
+      .mockResolvedValueOnce(firstSentinel)
+      .mockResolvedValueOnce(secondSentinel)
+    setWakeLockMock(request)
+
+    const wrapper = mountCookingModal()
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(firstSentinel.release).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenLastCalledWith('screen')
+
+    wrapper.unmount()
+    await flushPromises()
+    expect(secondSentinel.release).toHaveBeenCalledTimes(1)
+  })
+
+  it('continues normally when the browser does not support the Screen Wake Lock API', async () => {
+    const wrapper = mountCookingModal()
+    await flushPromises()
+
+    expect(wrapper.get('.recipe-cook-dialog').exists()).toBe(true)
+    expect(wrapper.get('.recipe-cook-prep').exists()).toBe(true)
     wrapper.unmount()
   })
 
