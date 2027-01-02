@@ -1374,6 +1374,8 @@ Object.assign(ru.pantry.view, {
   noRecipesMatchFilters: 'Нет рецептов, соответствующих активным фильтрам.',
   noPantryItemsMatchFilters: 'Нет продуктов, соответствующих активным фильтрам.',
   resetFilters: 'Сбросить все фильтры',
+  inventoryQuickFilter: 'Быстрый фильтр: {filter}',
+  showAllInventory: 'Показать все запасы',
   partialDeleteSelectedRecipes: 'Удалено: {deleted}; не удалось удалить: {failed}.'
 });
 
