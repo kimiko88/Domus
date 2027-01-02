@@ -334,6 +334,45 @@ function nextKitchenStep() {
   if (activeStepIndex.value < steps.value.length - 1) activeStepIndex.value += 1
 }
 
+let stepTouchStart: { x: number; y: number; ignored: boolean } | null = null
+
+function isInteractiveStepTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('button, input, select, textarea, a, [role="button"]')
+}
+
+function handleStepTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1) {
+    stepTouchStart = null
+    return
+  }
+  const touch = event.touches[0]
+  stepTouchStart = {
+    x: touch.clientX,
+    y: touch.clientY,
+    ignored: isInteractiveStepTarget(event.target)
+  }
+}
+
+function handleStepTouchEnd(event: TouchEvent) {
+  const start = stepTouchStart
+  stepTouchStart = null
+  if (!start || start.ignored || event.changedTouches.length !== 1) return
+
+  const touch = event.changedTouches[0]
+  const deltaX = touch.clientX - start.x
+  const deltaY = touch.clientY - start.y
+  const horizontalDistance = Math.abs(deltaX)
+  const verticalDistance = Math.abs(deltaY)
+
+  // Require a deliberate horizontal gesture; vertical reading/scrolling stays native.
+  if (horizontalDistance < 60 || horizontalDistance < verticalDistance * 1.25) return
+  if (deltaX < 0) nextKitchenStep()
+  else previousKitchenStep()
+}
+
+function handleStepTouchCancel() {
+  stepTouchStart = null
+}
 
 function toggleTimer(step: CookingStep) {
   const existing = runningTimers.get(step.step)
@@ -569,7 +608,7 @@ onBeforeUnmount(() => {
           <section v-if="kitchenPhase === 'steps'" class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
             <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
             <p v-if="!activeStep" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
-            <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]">
+            <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]" data-testid="recipe-cook-step-card" @touchstart.passive="handleStepTouchStart" @touchend.passive="handleStepTouchEnd" @touchcancel.passive="handleStepTouchCancel">
               <label class="recipe-cook-step-main">
                 <input type="checkbox" :checked="completedSteps.includes(activeStep.step)" @change="handleStepChange(activeStep.step, $event)" />
                 <span class="recipe-cook-step-number">{{ activeStep.step }}</span>
@@ -587,6 +626,7 @@ onBeforeUnmount(() => {
                 <button type="button" class="timer-reset" :aria-label="t('pantry.view.recipeCooking.resetTimer')" @click="resetTimer(activeStep)"><RotateCcw :size="14" /></button>
               </div>
             </article>
+            <p v-if="steps.length > 1" class="recipe-cook-swipe-hint" data-testid="recipe-cook-swipe-hint">{{ t('pantry.view.recipeCooking.swipeStepsHint') }}</p>
             <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
           </section>
           <section v-if="kitchenPhase === 'prep' && recipe.personal_notes" class="recipe-cook-section" data-testid="recipe-cook-personal-notes"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
@@ -667,7 +707,8 @@ onBeforeUnmount(() => {
 .recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
 .recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
 .recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
-.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s}
+.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s};touch-action:pan-y
+.recipe-cook-swipe-hint{display:none;margin:0;color:var(--text-muted,#94a3b8);font-size:.76rem;text-align:center}
 .recipe-cook-step-main{display:flex;align-items:flex-start;gap:11px;min-height:30px;cursor:pointer}
 .recipe-cook-step-main input{width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;accent-color:var(--success,#10b981)}
 .recipe-cook-step-number{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:9px;background:rgba(59,130,246,.16);color:var(--primary,#60a5fa);font-size:.82rem;font-weight:750}
@@ -852,6 +893,7 @@ onBeforeUnmount(() => {
   }
 }
 
+@media (orientation:landscape) and (hover:none){.recipe-cook-swipe-hint{display:block}}
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
 /* Compact landscape workspace for phones and shorter tablet viewports.
    It covers both narrow phone landscape (including the space otherwise reserved
