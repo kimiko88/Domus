@@ -412,10 +412,10 @@ async function handleLogout() {
 
 .global-search-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 12px;border:1px solid var(--border-card);border-radius:var(--radius-full);background:var(--bg-surface);color:var(--text-main);font-size:.82rem;font-weight:650;cursor:pointer}
 .global-search-toggle:hover,.global-search-toggle:focus-visible{border-color:var(--primary);color:var(--primary)}
-@media(max-width:1024px){.global-search-toggle{display:none}}
+@media(max-width:1366px){.global-search-toggle{display:none}}
 .global-quick-add-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 12px;border:1px solid var(--primary);border-radius:var(--radius-full);background:var(--primary);color:#fff;-webkit-text-fill-color:#fff;font-size:.82rem;font-weight:700;cursor:pointer}
 .global-quick-add-toggle *{color:#fff;-webkit-text-fill-color:#fff}
-@media(max-width:1024px){.global-quick-add-toggle{display:none}}
+@media(max-width:1366px){.global-quick-add-toggle{display:none}}
 .quick-actions-container {
   position: relative;
   display: none;
@@ -489,8 +489,10 @@ async function handleLogout() {
   box-shadow: 0 0 12px rgba(14, 165, 233, 0.3);
 }
 
-@media (min-width: 769px) and (max-width: 1024px) {
-  .app-topbar { padding-inline: 14px; gap: 10px; }
+/* Compact tablet header: keep primary navigation and the overflow menu on one row.
+   Secondary actions, including Guide & Manual, remain reachable in the overflow menu. */
+@media (min-width: 769px) and (max-width: 1366px) {
+  .app-topbar { padding-inline: 14px; gap: 10px; flex-wrap: nowrap; }
   .topbar-left { min-width: 0; flex: 1 1 auto; gap: 10px; }
   .page-title {
     min-width: 0;
@@ -500,10 +502,13 @@ async function handleLogout() {
     white-space: nowrap;
   }
   .topbar-right { min-width: 0; flex: 0 0 auto; gap: 8px; }
+  .global-search-toggle,
+  .global-quick-add-toggle,
   .guide-toggle-btn,
   .assistant-toggle-btn,
   .intercom-toggle-btn { display: none; }
   .quick-actions-container { display: block; }
+  .quick-actions-toggle { width: 44px; min-width: 44px; height: 44px; padding: 0; }
 }
 
 @media (max-width: 640px) {
