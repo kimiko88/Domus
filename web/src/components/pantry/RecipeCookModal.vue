@@ -294,6 +294,116 @@ watch(
   { immediate: true }
 )
 
+interface ScreenWakeLockSentinelLike {
+  release: () => Promise<void>
+  addEventListener: (type: 'release', listener: EventListener, options?: AddEventListenerOptions | boolean) => void
+}
+
+interface ScreenWakeLockApiLike {
+  request: (type: 'screen') => Promise<ScreenWakeLockSentinelLike>
+}
+
+let screenWakeLock: ScreenWakeLockSentinelLike | null = null
+let screenWakeLockRequestInFlight = false
+let screenWakeLockGeneration = 0
+let visibilityListenerRegistered = false
+
+async function releaseScreenWakeLock() {
+  const sentinel = screenWakeLock
+  screenWakeLock = null
+  if (!sentinel) return
+  try {
+    await sentinel.release()
+  } catch {
+    // The browser may already have released the lock.
+  }
+}
+
+async function requestScreenWakeLock() {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof document === 'undefined' ||
+    !props.isOpen ||
+    !props.recipe ||
+    document.visibilityState !== 'visible' ||
+    screenWakeLock ||
+    screenWakeLockRequestInFlight
+  ) return
+
+  const wakeLockApi = (navigator as Navigator & { wakeLock?: ScreenWakeLockApiLike }).wakeLock
+  if (!wakeLockApi?.request) return
+
+  const requestGeneration = screenWakeLockGeneration
+  screenWakeLockRequestInFlight = true
+  try {
+    const sentinel = await wakeLockApi.request('screen')
+    if (
+      requestGeneration !== screenWakeLockGeneration ||
+      !props.isOpen ||
+      !props.recipe ||
+      document.visibilityState !== 'visible'
+    ) {
+      try {
+        await sentinel.release()
+      } catch {
+        // Ignore a stale lock that the browser has already released.
+      }
+      return
+    }
+
+    screenWakeLock = sentinel
+    sentinel.addEventListener('release', () => {
+      if (screenWakeLock === sentinel) screenWakeLock = null
+    }, { once: true })
+  } catch {
+    // Wake Lock is optional: unsupported browsers and denied requests keep working normally.
+  } finally {
+    screenWakeLockRequestInFlight = false
+    if (
+      requestGeneration !== screenWakeLockGeneration &&
+      props.isOpen &&
+      props.recipe &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      !screenWakeLock
+    ) {
+      void requestScreenWakeLock()
+    }
+  }
+}
+
+function handleWakeLockVisibilityChange() {
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'visible') {
+    void requestScreenWakeLock()
+  } else {
+    screenWakeLockGeneration += 1
+    void releaseScreenWakeLock()
+  }
+}
+
+watch(
+  () => props.isOpen && !!props.recipe,
+  (active) => {
+    if (typeof document === 'undefined') return
+    if (active) {
+      if (!visibilityListenerRegistered) {
+        document.addEventListener('visibilitychange', handleWakeLockVisibilityChange)
+        visibilityListenerRegistered = true
+      }
+      void requestScreenWakeLock()
+    } else {
+      if (visibilityListenerRegistered) {
+        document.removeEventListener('visibilitychange', handleWakeLockVisibilityChange)
+        visibilityListenerRegistered = false
+      }
+      screenWakeLockGeneration += 1
+      void releaseScreenWakeLock()
+    }
+  },
+  { immediate: true }
+)
+
 function chooseSubstitution(ingredientKey: string, substituteName: string | null, preparationKey: string) {
   // A different product must be prepared from scratch: never carry its checkbox state over.
   preparedIngredientKeys.value = preparedIngredientKeys.value.filter(key => key !== preparationKey)
@@ -480,6 +590,12 @@ function formatTimer(step: CookingStep): string {
 onBeforeUnmount(() => {
   stockLookupGeneration += 1
   clearTimers()
+  if (visibilityListenerRegistered && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleWakeLockVisibilityChange)
+    visibilityListenerRegistered = false
+  }
+  screenWakeLockGeneration += 1
+  void releaseScreenWakeLock()
 })
 </script>
 
