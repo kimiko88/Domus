@@ -263,7 +263,7 @@ describe('RecipeCookModal', () => {
     expect(wrapper.find('[data-testid="recipe-cook-ingredients-panel"]').exists()).toBe(false)
     expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--guided-ingredients-hidden')
     expect(wrapper.get('[data-testid="toggle-cooking-ingredients"]').text()).toContain('Mostra ingredienti')
-    expect(wrapper.get('[data-testid="guided-cooking-steps"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="toggle-cooking-ingredients"]').trigger('click')
     expect(wrapper.find('[data-testid="recipe-cook-ingredients-panel"]').exists()).toBe(true)
