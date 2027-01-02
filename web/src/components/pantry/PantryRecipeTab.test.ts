@@ -5,7 +5,7 @@ import PantryRecipeTab from './PantryRecipeTab.vue'
 import { i18n } from '../../locales'
 import type { Recipe } from '../../api/types'
 
-function mountRecipeTab(recipes: Recipe[] = [], extraProps: Record<string, unknown> = {}) {
+function mountRecipeTab(recipes: Recipe[] = [], extraProps: Record<string, any> = {}) {
   return mount(PantryRecipeTab, {
     props: { recipes, cookableResults: [], ...extraProps },
     global: { plugins: [i18n, createPinia()], stubs: { teleport: true } }
