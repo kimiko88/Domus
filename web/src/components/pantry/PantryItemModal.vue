@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X, Save, AlertCircle, AlertTriangle, Check } from '@lucide/vue'
 import type { PantryItem, PantryCategory, PantryLocation, PantryUnit, PaginatedResponse } from '../../api/types'
