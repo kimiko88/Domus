@@ -5,6 +5,7 @@ import PantryItemModal from './PantryItemModal.vue'
 import { usePantryStore } from '../../stores/pantry'
 import type { PantryItem } from '../../api/types'
 import { i18n } from '../../locales'
+import { apiClient } from '../../api/client'
 
 describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
   beforeEach(() => {
@@ -97,6 +98,44 @@ describe('PantryItemModal.vue - Autocomplete & Threshold Confirmation', () => {
     expect(items[0].text()).toContain('Mele Golden')
     expect(items[0].text()).toContain('Soglia: 2 kg')
     expect(items[0].text()).toContain('2 lotti')
+  })
+
+  it('finds existing products that are outside the currently loaded inventory page', async () => {
+    vi.useFakeTimers()
+    const remoteItem: PantryItem = {
+      id: 'remote-walnuts',
+      name: 'Noci',
+      category: 'pantry',
+      quantity: 500,
+      unit: 'g',
+      min_threshold: 100,
+      location: 'pantry',
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z'
+    }
+    const lookup = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      items: [remoteItem], total: 1, page: 1, page_size: 100, total_pages: 1
+    } as never)
+    const wrapper = mount(PantryItemModal, {
+      props: { isOpen: true },
+      global: { plugins: [i18n], stubs: { Teleport: true } }
+    })
+
+    const input = wrapper.find('#pantry-name')
+    await input.setValue('Noci')
+    await input.trigger('focus')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(lookup).toHaveBeenCalledWith('/api/v1/pantry/items', {
+      q: 'Noci', page: 1, page_size: 100
+    })
+    expect(wrapper.find('.autocomplete-dropdown').text()).toContain('Noci')
+    expect(wrapper.find('.autocomplete-dropdown').text()).toContain('Soglia')
+    wrapper.unmount()
+    lookup.mockRestore()
+    vi.useRealTimers()
   })
 
   it('auto-fills fields when clicking an autocomplete suggestion', async () => {
