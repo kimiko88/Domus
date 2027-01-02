@@ -4155,6 +4155,7 @@
       },
       "allergenFiltersLabel": "Exclure les recettes par allergène",
       "clearAllergenFilters": "Effacer les filtres d'allergènes",
+      "clearSearch": "Effacer la recherche",
       "unitCostLabel": "Coût unitaire (€ / {unit})",
       "unitCostHint": "Prix par unité de mesure, utilisé pour estimer le coût des recettes même après consommation d'une partie du stock.",
       "leftoverFromRecipe": "Reste de : {title}",
