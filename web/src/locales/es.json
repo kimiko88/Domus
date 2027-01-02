@@ -4066,6 +4066,8 @@
       "noRecipesMatchFilters": "Ninguna receta coincide con los filtros activos.",
       "noPantryItemsMatchFilters": "Ningún alimento coincide con los filtros activos.",
       "resetFilters": "Borrar todos los filtros",
+      "inventoryQuickFilter": "Filtro rápido: {filter}",
+      "showAllInventory": "Mostrar toda la despensa",
       "confirmDeleteSelectedRecipes": "¿Eliminar definitivamente las {count} recetas seleccionadas?",
       "deletedSelectedRecipes": "Se eliminaron {count} recetas.",
       "partialDeleteSelectedRecipes": "Eliminadas: {deleted}; no eliminadas: {failed}.",
