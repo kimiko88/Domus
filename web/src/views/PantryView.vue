@@ -378,6 +378,13 @@ function showToast(msg: string) {
   }, 4000)
 }
 
+async function refreshInventoryHighlights() {
+  await Promise.allSettled([
+    pantryStore.fetchLowStockItems(),
+    pantryStore.fetchExpiringItems()
+  ])
+}
+
 onMounted(async () => {
   await Promise.allSettled([
     loadInventoryPage(1),
@@ -421,10 +428,12 @@ function openEditItem(item: PantryItem) {
 async function handleSaveItem(payload: Partial<PantryItem>) {
   if (itemToEdit.value) {
     await pantryStore.updatePantryItem(itemToEdit.value.id, payload)
+    await refreshInventoryHighlights()
     void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemUpdated'))
   } else {
     await pantryStore.createPantryItem(payload)
+    await refreshInventoryHighlights()
     void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemCreated'))
   }
@@ -433,6 +442,7 @@ async function handleSaveItem(payload: Partial<PantryItem>) {
 async function handleDeleteItem(id: string) {
   if (window.confirm(t('pantry.view.confirmDeleteItem'))) {
     await pantryStore.deletePantryItem(id)
+    await refreshInventoryHighlights()
     void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.itemDeleted'))
   }
@@ -441,6 +451,7 @@ async function handleDeleteItem(id: string) {
 async function handleSetQty(id: string, quantity: number) {
   try {
     const updated = await pantryStore.updatePantryItem(id, { quantity })
+    await refreshInventoryHighlights()
     void pantryStore.fetchCookableRecipeCount()
     showToast(t('pantry.view.quantityUpdated', { name: updated.name, quantity: updated.quantity, unit: updated.unit }))
   } catch {
@@ -450,6 +461,7 @@ async function handleSetQty(id: string, quantity: number) {
 async function handleAdjustQty(id: string, delta: number) {
   try {
     const updated = await pantryStore.adjustQuantity(id, delta)
+    await refreshInventoryHighlights()
     void pantryStore.fetchCookableRecipeCount()
     if (updated.quantity <= updated.min_threshold) {
       showToast(t('pantry.view.lowStockToast', { name: updated.name, quantity: updated.quantity, unit: updated.unit }))
@@ -678,6 +690,8 @@ async function confirmMealConsumption() {
   mealConsumeProcessing.value = true
   try {
     await pantryStore.consumeMealPlan(plan.id)
+    await refreshInventoryHighlights()
+    void pantryStore.fetchCookableRecipeCount()
     closeMealConsumeConfirmation()
     showToast(t('pantry.view.mealConsumed'))
   } catch {
