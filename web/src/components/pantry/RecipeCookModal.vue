@@ -374,6 +374,32 @@ function handleStepTouchCancel() {
   stepTouchStart = null
 }
 
+function handleCookingKeydown(event: KeyboardEvent) {
+  if (
+    kitchenPhase.value !== 'steps' ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) return
+
+  const target = event.target
+  if (
+    target instanceof Element &&
+    target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="spinbutton"], [role="slider"], [role="combobox"], [role="listbox"]')
+  ) return
+
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    previousKitchenStep()
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    nextKitchenStep()
+  }
+}
+
 function toggleTimer(step: CookingStep) {
   const existing = runningTimers.get(step.step)
   if (existing) {
@@ -460,7 +486,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div v-if="isOpen && recipe" class="recipe-cook-backdrop" @click.self="emit('close')">
-      <section class="recipe-cook-dialog" role="dialog" aria-modal="true" aria-labelledby="recipe-cook-title">
+      <section class="recipe-cook-dialog" role="dialog" aria-modal="true" aria-labelledby="recipe-cook-title" aria-keyshortcuts="ArrowLeft ArrowRight" @keydown="handleCookingKeydown">
         <header class="recipe-cook-header">
           <div class="recipe-cook-title-group">
             <p class="recipe-cook-eyebrow">{{ t('pantry.view.recipeCooking.mode') }}</p>
