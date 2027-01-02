@@ -25,6 +25,9 @@ export const usePantryStore = defineStore('pantry', () => {
   const parsedReceipt = ref<Receipt | null>(null)
   const receiptHistory = ref<Receipt[]>([])
   const itemsTotal = ref(0)
+  // Unfiltered pantry catalogue size for the main KPI; itemsTotal remains
+  // aware of the current search/category/location filters.
+  const inventoryCatalogTotal = ref<number | null>(null)
   const itemsPage = ref(1)
   const itemsPageSize = ref(25)
   const recipesTotal = ref(0)
@@ -69,7 +72,7 @@ export const usePantryStore = defineStore('pantry', () => {
 
   // --- COMPUTED ---
 
-  const totalItemsCount = computed(() => itemsTotal.value)
+  const totalItemsCount = computed(() => inventoryCatalogTotal.value ?? itemsTotal.value)
   const lowStockCount = computed(() => lowStockItems.value.length)
   const expiringCount = computed(() => expiringItems.value.length)
   const cookableCount = computed(() => cookableRecipesTotal.value ?? cookableRecipes.value.filter((c) => c.is_cookable).length)
@@ -125,6 +128,13 @@ export const usePantryStore = defineStore('pantry', () => {
       const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', params)
       items.value = response?.items ?? []
       itemsTotal.value = response?.total ?? items.value.length
+      const isUnfilteredCatalogueRequest =
+        (!category || category === 'all') &&
+        (!location || location === 'all') &&
+        !options.search?.trim()
+      if (isUnfilteredCatalogueRequest) {
+        inventoryCatalogTotal.value = itemsTotal.value
+      }
       itemsPage.value = response?.page ?? page
       itemsPageSize.value = response?.page_size ?? pageSize
       return items.value
@@ -158,6 +168,7 @@ export const usePantryStore = defineStore('pantry', () => {
       } while (allItems.length < total)
       items.value = allItems
       itemsTotal.value = total
+      inventoryCatalogTotal.value = total
       itemsPage.value = 1
       itemsPageSize.value = 100
       return items.value
@@ -198,6 +209,7 @@ export const usePantryStore = defineStore('pantry', () => {
       const created = await apiClient.post<PantryItem>('/api/v1/pantry/items', item)
       items.value.unshift(created)
       itemsTotal.value += 1
+      if (inventoryCatalogTotal.value !== null) inventoryCatalogTotal.value += 1
       if (created.quantity <= created.min_threshold) {
         lowStockItems.value.unshift(created)
       }
@@ -246,6 +258,7 @@ export const usePantryStore = defineStore('pantry', () => {
       await apiClient.delete(`/api/v1/pantry/items/${id}`)
       items.value = items.value.filter((i) => i.id !== id)
       itemsTotal.value = Math.max(0, itemsTotal.value - 1)
+      if (inventoryCatalogTotal.value !== null) inventoryCatalogTotal.value = Math.max(0, inventoryCatalogTotal.value - 1)
       lowStockItems.value = lowStockItems.value.filter((i) => i.id !== id)
       expiringItems.value = expiringItems.value.filter((i) => i.id !== id)
     } catch (err: any) {
@@ -698,6 +711,7 @@ export const usePantryStore = defineStore('pantry', () => {
   return {
     items,
     itemsTotal,
+    inventoryCatalogTotal,
     itemsPage,
     itemsPageSize,
     expiringItems,
