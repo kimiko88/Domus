@@ -51,6 +51,19 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
+  it('clears prepared ingredient checks when the serving count changes', async () => {
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-cook-ingredient-check input').setValue(true)
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 1/1')
+
+    await wrapper.get('#recipe-cook-portions').setValue('4')
+
+    expect(wrapper.get('.recipe-cook-ingredients').text()).toContain('200 g')
+    expect((wrapper.get('.recipe-cook-ingredient-check input').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-testid="ingredients-prep-progress"]').text()).toContain('Preparati: 0/1')
+    wrapper.unmount()
+  })
+
   it('keeps the preparation portions label associated with its numeric field', () => {
     const wrapper = mountCookingModal()
     const portionsSection = wrapper.get('.recipe-cook-portions')
