@@ -132,6 +132,10 @@ const existingProductItems = computed(() => {
   return [...unique.values()]
 })
 
+onBeforeUnmount(() => {
+  productLookupGeneration += 1
+})
+
 // Compute distinct existing products using local and remotely matched pantry rows.
 const existingProducts = computed<ExistingProductSummary[]>(() => {
   const map = new Map<string, ExistingProductSummary>()
