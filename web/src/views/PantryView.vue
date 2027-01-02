@@ -119,6 +119,7 @@ function onInventoryPageSizeChange(pageSize: number) {
 function onClearInventoryQuickFilter() {
   inventoryQuickFilter.value = 'all'
   inventoryQuickPage.value = 1
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
   void loadInventoryPage(1)
 }
 
@@ -390,11 +391,13 @@ onMounted(async () => {
 
 // Tab navigation helpers from KPI cards
 function onFilterLowStock() {
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
   inventoryQuickFilter.value = 'low-stock'
   inventoryQuickPage.value = 1
   activeTab.value = 'inventory'
 }
 function onFilterExpiring() {
+  inventoryFilters.value = { category: 'all', location: 'all', search: '' }
   inventoryQuickFilter.value = 'expiring'
   inventoryQuickPage.value = 1
   activeTab.value = 'inventory'
@@ -986,6 +989,7 @@ function editSelectedMealPlan() {
         :recipes="pantryStore.recipes"
         :cookable-results="pantryStore.cookableRecipes"
         :recipes-total="pantryStore.recipesTotal"
+        :recipes-catalog-total="pantryStore.recipesCatalogTotal"
         :recipes-page="pantryStore.recipesPage"
         :recipes-page-size="pantryStore.recipesPageSize"
         :filters="recipeFilters"
