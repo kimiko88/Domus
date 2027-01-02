@@ -4155,6 +4155,7 @@
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",
+      "clearSearch": "Suche leeren",
       "unitCostLabel": "Stückpreis (€ / {unit})",
       "unitCostHint": "Preis pro Maßeinheit. Damit werden Rezeptkosten auch nach Verbrauch eines Teils des Vorrats geschätzt.",
       "leftoverFromRecipe": "Rest von: {title}",
