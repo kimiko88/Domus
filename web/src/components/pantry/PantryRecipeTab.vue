@@ -25,6 +25,7 @@ interface Props {
   recipes: Recipe[]
   cookableResults: CookableRecipeResult[]
   recipesTotal?: number
+  recipesCatalogTotal?: number
   recipesPage?: number
   recipesPageSize?: number
   filters?: {
@@ -40,6 +41,7 @@ interface Props {
 const props = defineProps<Props>()
 const { t } = useI18n()
 const recipesTotal = computed(() => props.recipesTotal ?? props.recipes.length)
+const recipeCatalogTotal = computed(() => props.recipesCatalogTotal ?? recipesTotal.value)
 const recipesPage = computed(() => props.recipesPage ?? 1)
 const recipesPageSize = computed(() => props.recipesPageSize ?? 25)
 const isRecipeImportOpen = ref(false)
@@ -101,6 +103,23 @@ function toggleAllergenFilter(allergen: string) {
   selectedAllergens.value = selectedAllergens.value.includes(allergen)
     ? selectedAllergens.value.filter(item => item !== allergen)
     : [...selectedAllergens.value, allergen]
+}
+
+const hasActiveFilters = computed(() =>
+  selectedCategory.value !== 'all' ||
+  !!searchQuery.value.trim() ||
+  selectedAllergens.value.length > 0 ||
+  showFavoritesOnly.value ||
+  onlyCookable.value
+)
+
+function clearRecipeFilters() {
+  selectedCategory.value = 'all'
+  searchQuery.value = ''
+  selectedAllergens.value = []
+  showFavoritesOnly.value = false
+  onlyCookable.value = false
+  selectedRecipeIds.value = []
 }
 function toggleRecipeSelection(id: string) {
   selectedRecipeIds.value = selectedRecipeIds.value.includes(id)
@@ -335,14 +354,18 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
       <button v-if="selectedAllergens.length" type="button" class="allergen-filter-clear" @click="selectedAllergens = []">{{ t('pantry.view.clearAllergenFilters') }}</button>
     </div>
 
-    <!-- Empty State -->
-    <div v-if="filteredRecipes.length === 0" class="empty-state glass-panel">
+    <!-- Empty state distinguishes an actually empty catalogue from active filters. -->
+    <div v-if="filteredRecipes.length === 0" class="empty-state glass-panel" data-testid="recipe-empty-state">
       <div class="empty-icon">🍳</div>
-      <h3 class="empty-title">Nessuna ricetta trovata</h3>
+      <h3 class="empty-title">{{ hasActiveFilters ? t('pantry.view.noRecipesMatchFilters') : t('pantry.view.noRecipesToDisplay') }}</h3>
       <p class="empty-desc">
-        {{ onlyCookable ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.' : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
+        {{ hasActiveFilters
+          ? t('pantry.view.noRecipesMatchFilters')
+          : onlyCookable
+            ? 'Non ci sono ricette con tutti gli ingredienti presenti in casa al 100%.'
+            : 'Aggiungi le tue ricette preferite per calcolare in automatico le dosi per i tuoi commensali!' }}
       </p>
-      <div v-if="recipesTotal === 0" class="empty-import-callout">
+      <div v-if="recipeCatalogTotal === 0 && !hasActiveFilters" class="empty-import-callout">
         <p>{{ t('pantry.view.recipeImport.emptyImportHint') }}</p>
         <button
           type="button"
@@ -355,6 +378,16 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
         </button>
       </div>
       <button
+        v-if="hasActiveFilters"
+        type="button"
+        class="btn btn-primary"
+        data-testid="recipe-reset-filters"
+        @click="clearRecipeFilters"
+      >
+        <span>{{ t('pantry.view.resetFilters') }}</span>
+      </button>
+      <button
+        v-else-if="recipeCatalogTotal === 0"
         type="button"
         class="btn btn-primary"
         @click="emit('add-recipe')"
