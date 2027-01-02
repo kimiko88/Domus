@@ -4066,6 +4066,8 @@
       "noRecipesMatchFilters": "Aucune recette ne correspond aux filtres actifs.",
       "noPantryItemsMatchFilters": "Aucun aliment ne correspond aux filtres actifs.",
       "resetFilters": "Effacer tous les filtres",
+      "inventoryQuickFilter": "Filtre rapide : {filter}",
+      "showAllInventory": "Afficher tout le garde-manger",
       "confirmDeleteSelectedRecipes": "Supprimer définitivement les {count} recettes sélectionnées ?",
       "deletedSelectedRecipes": "{count} recettes supprimées.",
       "partialDeleteSelectedRecipes": "Supprimées : {deleted} ; échec : {failed}.",
