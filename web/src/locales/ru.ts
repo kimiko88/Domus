@@ -1371,6 +1371,9 @@ Object.assign(ru.pantry.view, {
   mealCalendarTab: 'Календарь питания',
   recipesTab: 'Книга рецептов',
   noRecipesToDisplay: 'Нет рецептов для отображения.',
+  noRecipesMatchFilters: 'Нет рецептов, соответствующих активным фильтрам.',
+  noPantryItemsMatchFilters: 'Нет продуктов, соответствующих активным фильтрам.',
+  resetFilters: 'Сбросить все фильтры',
   partialDeleteSelectedRecipes: 'Удалено: {deleted}; не удалось удалить: {failed}.'
 });
 
