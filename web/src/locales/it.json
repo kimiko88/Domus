@@ -4055,6 +4055,7 @@
         }
       },
       "recipeCount": "Ricette salvate: {count}",
+      "recipeCountLoading": "Caricamento del totale ricette",
       "recipeDisplayMode": "Modalità di visualizzazione ricette",
       "recipeCardsView": "Schede",
       "recipeTitlesView": "Solo titoli",
