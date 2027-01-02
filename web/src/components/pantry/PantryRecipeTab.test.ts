@@ -116,7 +116,7 @@ describe('PantryRecipeTab recipe management', () => {
       created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
     }
     const wrapper = mountRecipeTab([recipe], {
-      filters: { category: 'all', search: 'Risotto', excludeAllergens: [], onlyCookable: false }
+      filters: { category: 'first_course', search: 'Risotto', excludeAllergens: [], onlyCookable: false }
     })
 
     expect(wrapper.find('.search-clear-btn').exists()).toBe(true)
