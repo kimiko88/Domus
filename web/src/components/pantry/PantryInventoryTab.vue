@@ -298,8 +298,8 @@ async function addToShoppingList(item: PantryItem) {
     </div>
 
     <div v-if="props.quickFilterLabel" class="inventory-quick-filter-banner" data-testid="inventory-quick-filter" role="status">
-      <span>Filtro rapido: <strong>{{ props.quickFilterLabel }}</strong></span>
-      <button type="button" @click="clearInventoryFilters">Mostra tutta la dispensa</button>
+      <span>{{ t('pantry.view.inventoryQuickFilter', { filter: props.quickFilterLabel }) }}</span>
+      <button type="button" @click="clearInventoryFilters">{{ t('pantry.view.showAllInventory') }}</button>
     </div>
 
     <!-- Inventory Cards Grid -->
