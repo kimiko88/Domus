@@ -209,7 +209,7 @@ async function addToShoppingList(item: PantryItem) {
   if (addedToShopping.value[item.id] || addingToShopping.value[item.id]) return
   const normalizedName = normalizeShoppingName(item.name)
   if (addingShoppingNames.value[normalizedName]) {
-    emit('toast', `"${item.name}" è già in fase di aggiunta alla Lista della Spesa.`)
+    emit('toast', t('pantry.view.shoppingItemAlreadyAdding', { name: item.name }))
     return
   }
   addingToShopping.value[item.id] = true
@@ -221,7 +221,7 @@ async function addToShoppingList(item: PantryItem) {
     )
     if (alreadyActive) {
       addedToShopping.value[item.id] = true
-      emit('toast', `"${item.name}" è già presente nella Lista della Spesa.`)
+      emit('toast', t('pantry.view.shoppingItemAlreadyInList', { name: item.name }))
       return
     }
 
@@ -233,10 +233,10 @@ async function addToShoppingList(item: PantryItem) {
       added_by: 'Dispensa Automatica'
     })
     addedToShopping.value[item.id] = true
-    emit('toast', `Aggiunto "${item.name}" alla Lista della Spesa!`)
+    emit('toast', t('pantry.view.shoppingItemAdded', { name: item.name }))
   } catch (err) {
     console.warn('Errore aggiunta lista spesa', err)
-    emit('toast', `Non è stato possibile aggiungere "${item.name}" alla Lista della Spesa. Riprova.`)
+    emit('toast', t('pantry.view.shoppingItemAddFailed', { name: item.name }))
   } finally {
     delete addingToShopping.value[item.id]
     delete addingShoppingNames.value[normalizedName]
@@ -446,7 +446,7 @@ async function addToShoppingList(item: PantryItem) {
             >
               <Check v-if="addedToShopping[item.id]" :size="14" />
               <ShoppingCart v-else :size="14" />
-              <span>{{ addedToShopping[item.id] ? 'In Lista' : addingToShopping[item.id] ? 'Aggiungo…' : 'Compra' }}</span>
+              <span>{{ addedToShopping[item.id] ? t('pantry.view.shoppingItemInListLabel') : addingToShopping[item.id] ? t('pantry.view.shoppingItemAddingLabel') : t('pantry.view.shoppingItemAddLabel') }}</span>
             </button>
           </div>
         </div>
