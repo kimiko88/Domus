@@ -466,7 +466,7 @@ onBeforeUnmount(clearTimers)
         <footer class="recipe-cook-footer">
           <span v-if="totalStepMinutes > 0"><Timer :size="14" /> {{ t('pantry.view.recipeCooking.stepTimeTotal', { minutes: totalStepMinutes }) }}</span>
           <div v-if="kitchenPhase === 'prep'" class="recipe-cook-navigation">
-            <button type="button" class="recipe-cook-close-action recipe-cook-secondary" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
+            <button type="button" class="recipe-cook-close-action recipe-cook-secondary" data-testid="recipe-cook-close-action" @click="emit('close')">{{ t('pantry.view.recipeCooking.close') }}</button>
             <button type="button" class="recipe-cook-close-action" @click="startKitchenSteps">{{ t('pantry.view.recipeCooking.startSteps') }}</button>
           </div>
           <div v-else class="recipe-cook-navigation">
