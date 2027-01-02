@@ -104,6 +104,10 @@ const availableAllergens = computed(() => [...new Set(props.recipes.flatMap(reci
   ...(recipe.allergens ?? []),
   ...(recipe.ingredients ?? []).flatMap(ingredient => ingredient.allergens ?? [])
 ]))].sort((a, b) => a.localeCompare(b)))
+const allergenFilterOptions = computed(() => [...new Set([
+  ...availableAllergens.value,
+  ...selectedAllergens.value
+])].sort((a, b) => a.localeCompare(b)))
 function toggleAllergenFilter(allergen: string) {
   selectedAllergens.value = selectedAllergens.value.includes(allergen)
     ? selectedAllergens.value.filter(item => item !== allergen)
@@ -367,7 +371,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
     <div v-if="availableAllergens.length || selectedAllergens.length" class="allergen-filter-bar">
       <span class="allergen-filter-label"><AlertCircle :size="15" /> {{ t('pantry.view.allergenFiltersLabel') }}</span>
-      <label v-for="allergen in availableAllergens" :key="allergen" class="allergen-filter-chip" :class="{ active: selectedAllergens.includes(allergen) }">
+      <label v-for="allergen in allergenFilterOptions" :key="allergen" class="allergen-filter-chip" :class="{ active: selectedAllergens.includes(allergen) }">
         <input type="checkbox" :checked="selectedAllergens.includes(allergen)" @change="toggleAllergenFilter(allergen)" />
         <span>{{ allergen }}</span>
       </label>
