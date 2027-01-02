@@ -12,9 +12,9 @@ installs its public root certificate.
    primary HTTP address (port 8080 by default):
 
    - Android / Chromium browsers:
-     http://<hub-ip>:8080/.well-known/domus/lan-ca.crt
+     https://<hub-ip>:8081/.well-known/domus/lan-ca.crt
    - iPhone / iPad profile:
-     http://<hub-ip>:8080/.well-known/domus/lan-ca.mobileconfig
+     https://<hub-ip>:8081/.well-known/domus/lan-ca.mobileconfig
 
 2. On the Domus host, read the CA fingerprint from the startup log
    (ca_sha256_fingerprint) or calculate it locally:
