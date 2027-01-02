@@ -186,6 +186,44 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
+  it('navigates guided cooking with arrow keys while preserving form-control keyboard behavior', async () => {
+    const wrapper = mountCookingModal()
+    const dialog = wrapper.get('.recipe-cook-dialog')
+
+    // Arrow keys do not leave the preparation overview.
+    await dialog.trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--prep')
+
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    await dialog.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Inforna la teglia')
+
+    await dialog.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    // The second left arrow returns from the first instruction to preparation.
+    await dialog.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--prep')
+
+    // Arrow keys originating from form controls remain available to those controls.
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    const checkbox = wrapper.get('.recipe-cook-step-main input')
+    await checkbox.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    // Modified shortcuts and unrelated keys are not intercepted.
+    await dialog.trigger('keydown', { key: 'ArrowRight', shiftKey: true })
+    await dialog.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    wrapper.unmount()
+  })
+
   it('tracks ingredients prepared and keeps their checklist available during guided cooking', async () => {
     const wrapper = mountCookingModal()
     const progress = wrapper.get('[data-testid="ingredients-prep-progress"]')
