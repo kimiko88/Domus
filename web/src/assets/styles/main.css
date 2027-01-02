@@ -556,6 +556,56 @@ a:hover {
   border-color: var(--primary-hover) !important;
 }
 
+/* Light-theme meal calendar primary actions: force both the CSS foreground
+   and WebKit text paint (including nested icon/text spans) to white. */
+:root[data-theme="light"] #app button.btn-today,
+:root[data-theme="light"] #app button.btn-consume-action,
+:root[data-theme="light"] #app button.btn-today *,
+:root[data-theme="light"] #app button.btn-consume-action *,
+:root[data-theme="light"] #app .today-indicator {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+:root[data-theme="light"] #app button.btn-today,
+:root[data-theme="light"] #app button.btn-consume-action,
+:root[data-theme="light"] #app .today-indicator {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+:root[data-theme="light"] #app button.btn-today:hover:not(:disabled),
+:root[data-theme="light"] #app button.btn-consume-action:hover:not(:disabled) {
+  background: var(--primary-hover) !important;
+  border-color: var(--primary-hover) !important;
+}
+
+/* Recipe instruction list: replace the dark translucent panel with a light,
+   cool-grey surface that separates steps without reducing text contrast. */
+:root[data-theme="light"] #app .steps-timeline {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+:root[data-theme="light"] #app .step-num-pill {
+  background: #dbeafe !important;
+  border-color: #93c5fd !important;
+  color: #1d4ed8 !important;
+  -webkit-text-fill-color: #1d4ed8 !important;
+}
+
+:root[data-theme="light"] #app .step-text {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+
+:root[data-theme="light"] #app .step-time-pill {
+  background: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #075985 !important;
+  -webkit-text-fill-color: #075985 !important;
+}
+
 /* Keep Dashboard and all native select controls legible in iOS Safari,
    including the option list rendered by the operating system. */
 :root[data-theme="light"] #app select,
