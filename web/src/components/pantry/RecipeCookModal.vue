@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X, Clock, Users, RotateCcw, CheckCircle2, Play, Pause, Timer, AlertTriangle } from '@lucide/vue'
-import type { PantryUnit, Recipe, RecipeIngredient } from '../../api/types'
+import type { PantryItem, PantryUnit, PaginatedResponse, Recipe, RecipeIngredient } from '../../api/types'
+import { apiClient } from '../../api/client'
 import { usePantryStore } from '../../stores/pantry'
 import { useModalScrollLock } from '../../composables/useModalScrollLock'
 
@@ -84,10 +85,53 @@ function convertQuantity(quantity: number, from: PantryUnit, to: PantryUnit): nu
 function normalizeName(value: string): string {
   return value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
-function findPantryItems(name: string, linkedItemId?: string): typeof pantryStore.items {
-  const linked = linkedItemId ? pantryStore.items.find(item => item.id === linkedItemId) : undefined
+// The Pinia inventory list is deliberately paginated. Resolve ingredient stock
+// with targeted server searches so a batch on page 2+ is not reported as missing.
+const recipePantryItems = ref<PantryItem[]>([])
+let stockLookupGeneration = 0
+
+async function loadRecipePantryItems(recipe: Recipe | null | undefined) {
+  const generation = ++stockLookupGeneration
+  recipePantryItems.value = [...pantryStore.items]
+  if (!recipe) return
+
+  const names = [...new Set((recipe.ingredients ?? []).flatMap(ingredient => [
+    ingredient.name,
+    ...(ingredient.substitutions ?? []).map(substitution => substitution.name)
+  ]).map(name => name.trim()).filter(Boolean))]
+  const collected = new Map<string, PantryItem>(pantryStore.items.map(item => [item.id, item]))
+
+  await Promise.all(names.map(async name => {
+    let page = 1
+    let total = 0
+    let receivedCount = 0
+    try {
+      do {
+        const response = await apiClient.get<PaginatedResponse<PantryItem>>('/api/v1/pantry/items', {
+          q: name,
+          page,
+          page_size: 100
+        })
+        const received = response?.items ?? []
+        received.forEach(item => collected.set(item.id, item))
+        receivedCount += received.length
+        total = response?.total ?? receivedCount
+        if (received.length === 0) break
+        page += 1
+      } while (receivedCount < total)
+    } catch (error) {
+      // Keep locally available stock usable even if an individual lookup fails.
+      console.warn('Errore nella ricerca delle scorte per ingrediente', { name, error })
+    }
+  }))
+
+  if (generation === stockLookupGeneration) recipePantryItems.value = [...collected.values()]
+}
+
+function findPantryItems(name: string, linkedItemId?: string): PantryItem[] {
+  const linked = linkedItemId ? recipePantryItems.value.find(item => item.id === linkedItemId) : undefined
   const normalized = normalizeName(linked?.name ?? name)
-  const matchingBatches = pantryStore.items.filter(item => normalizeName(item.name) === normalized)
+  const matchingBatches = recipePantryItems.value.filter(item => normalizeName(item.name) === normalized)
   if (matchingBatches.length > 0) return matchingBatches
   return linked ? [linked] : []
 }
@@ -205,7 +249,15 @@ function initializeCooking() {
 }
 watch(
   () => [props.isOpen, props.recipe?.id, props.initialPortions] as const,
-  ([open]) => { if (open) initializeCooking(); else clearTimers() },
+  ([open]) => {
+    if (open) {
+      initializeCooking()
+      void loadRecipePantryItems(props.recipe)
+    } else {
+      stockLookupGeneration += 1
+      clearTimers()
+    }
+  },
   { immediate: true }
 )
 
