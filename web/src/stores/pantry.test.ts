@@ -156,8 +156,8 @@ describe('Pantry Store', () => {
       items: [mockRecipe],
       total: 266,
       page: 1,
-      page_size: 10,
-      total_pages: 27
+      page_size: 100,
+      total_pages: 3
     })
     const store = usePantryStore()
 
@@ -166,7 +166,7 @@ describe('Pantry Store', () => {
     expect(count).toBe(266)
     expect(store.recipesCatalogTotal).toBe(266)
     expect(store.recipes).toEqual([])
-    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 10 })
+    expect(apiClient.get).toHaveBeenCalledWith('/api/v1/recipes', { page: 1, page_size: 100 })
   })
 
   it('loads the global cookable recipe count from server-side pagination metadata', async () => {
