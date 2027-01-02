@@ -4155,6 +4155,7 @@
       },
       "allergenFiltersLabel": "Filtra allergeni da escludere",
       "clearAllergenFilters": "Pulisci filtri allergeni",
+      "clearSearch": "Cancella ricerca",
       "unitCostLabel": "Costo unitario (€ / {unit})",
       "unitCostHint": "Prezzo per la singola unità di misura: usato per stimare il costo delle ricette anche dopo aver consumato parte della scorta.",
       "leftoverFromRecipe": "Avanzo da: {title}",
