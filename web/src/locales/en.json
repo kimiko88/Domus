@@ -4055,6 +4055,7 @@
         }
       },
       "recipeCount": "Saved recipes: {count}",
+      "recipeCountLoading": "Loading total recipe count",
       "recipeDisplayMode": "Recipe display mode",
       "recipeCardsView": "Cards",
       "recipeTitlesView": "Titles only",
