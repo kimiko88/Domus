@@ -22,7 +22,7 @@ const emit = defineEmits<{
 <template>
   <div class="pantry-kpi-grid">
     <!-- Total Items -->
-    <div class="kpi-card glass-panel" tabindex="0">
+    <div class="kpi-card glass-panel">
       <div class="kpi-icon-wrap bg-primary-soft">
         <Package :size="24" class="kpi-icon text-primary" />
       </div>
