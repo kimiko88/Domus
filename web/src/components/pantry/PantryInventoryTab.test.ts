@@ -51,6 +51,29 @@ describe('PantryInventoryTab quick actions', () => {
     wrapper.unmount()
   })
 
+  it('clears the inventory search directly from the search field', async () => {
+    const wrapper = mountInventoryTab()
+
+    await wrapper.get('.search-input').setValue('riso')
+    expect(wrapper.find('.search-clear-btn').exists()).toBe(true)
+    await wrapper.get('.search-clear-btn').trigger('click')
+
+    expect((wrapper.get('.search-input').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('.search-clear-btn').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps reset filters accessible while matching inventory items are visible', async () => {
+    const wrapper = mountInventoryTab({
+      filters: { category: 'produce', location: 'all', search: '' }
+    })
+
+    expect(wrapper.find('[data-testid="inventory-clear-filters"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="inventory-clear-filters"]').trigger('click')
+    expect(wrapper.emitted('clear-quick-filter')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('does not add an active duplicate to the shopping list', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce([
       { id: 'shopping-1', name: '  RISO  ', completed: false }
