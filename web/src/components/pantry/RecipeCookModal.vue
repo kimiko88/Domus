@@ -17,6 +17,7 @@ useModalScrollLock(() => props.isOpen)
 
 const portions = ref(2)
 const completedSteps = ref<number[]>([])
+const preparedIngredientKeys = ref<string[]>([])
 const kitchenPhase = ref<'prep' | 'steps'>('prep')
 const activeStepIndex = ref(0)
 const remainingSeconds = ref<Record<number, number>>({})
@@ -71,6 +72,9 @@ function parseRecipeCookingSteps(instructions?: string): CookingStep[] {
 const steps = computed(() => parseRecipeCookingSteps(props.recipe?.instructions))
 const activeStep = computed(() => steps.value[activeStepIndex.value] ?? null)
 const completedCount = computed(() => completedSteps.value.length)
+const preparedIngredientCount = computed(() =>
+  scaledIngredients.value.filter(ingredient => preparedIngredientKeys.value.includes(ingredient.prepKey)).length
+)
 const progress = computed(() => steps.value.length > 0 ? Math.round(completedCount.value / steps.value.length * 100) : 0)
 const unitFactors: Record<PantryUnit, { dimension: string; factor: number }> = {
   g: { dimension: 'mass', factor: 1 }, kg: { dimension: 'mass', factor: 1000 },
@@ -195,7 +199,8 @@ const scaledIngredients = computed(() => {
   const recipe = props.recipe
   if (!recipe) return []
   const multiplier = Math.max(1, portions.value) / Math.max(1, recipe.portions_base || 1)
-  return (recipe.ingredients ?? []).map(ingredient => {
+  return (recipe.ingredients ?? []).map((ingredient, index) => {
+    const prepKey = ingredient.id || `${normalizeName(ingredient.name)}-${index}`
     const scaledQuantity = Math.round(ingredient.quantity * multiplier * 100) / 100
     const originalStock = summarizePantryStock(findPantryItems(ingredient.name, ingredient.pantry_item_id), ingredient.unit, scaledQuantity)
     const alternatives = (ingredient.substitutions ?? []).map(substitution => {
@@ -215,6 +220,7 @@ const scaledIngredients = computed(() => {
     const chosenSubstitution = selectedAlternative || suggestedAlternative
     return {
       ...ingredient,
+      prepKey,
       scaledQuantity,
       available: chosenSubstitution ? chosenSubstitution.available : originalStock.available,
       originalAvailable: originalStock.available,
@@ -260,6 +266,7 @@ function initializeCooking() {
   const requestedPortions = Number(props.initialPortions ?? props.recipe?.portions_base ?? 2)
   portions.value = Math.min(100, Math.max(1, Number.isFinite(requestedPortions) ? requestedPortions : 2))
   completedSteps.value = []
+  preparedIngredientKeys.value = []
   kitchenPhase.value = 'prep'
   activeStepIndex.value = 0
   finishedTimers.value = []
@@ -295,6 +302,17 @@ function toggleStep(step: number, checked: boolean) {
   completedSteps.value = checked ? [...new Set([...completedSteps.value, step])] : completedSteps.value.filter(item => item !== step)
 }
 function handleStepChange(step: number, event: Event) { toggleStep(step, (event.target as HTMLInputElement).checked) }
+function toggleIngredientPrepared(key: string, checked: boolean) {
+  preparedIngredientKeys.value = checked
+    ? [...new Set([...preparedIngredientKeys.value, key])]
+    : preparedIngredientKeys.value.filter(item => item !== key)
+}
+function handleIngredientPrepared(key: string, event: Event) {
+  toggleIngredientPrepared(key, (event.target as HTMLInputElement).checked)
+}
+function resetPreparedIngredients() {
+  preparedIngredientKeys.value = []
+}
 function resetSteps() { completedSteps.value = [] }
 function startKitchenSteps() {
   activeStepIndex.value = 0
@@ -500,11 +518,25 @@ onBeforeUnmount(() => {
 
           </div>
           <section class="recipe-cook-section recipe-cook-ingredients-panel" data-testid="recipe-cook-ingredients-panel">
-            <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+            <div class="recipe-cook-ingredients-heading">
+              <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+              <span data-testid="ingredients-prep-progress" role="status" aria-live="polite">{{ t('pantry.view.recipeCooking.ingredientsPreparedCount', { count: preparedIngredientCount, total: scaledIngredients.length }) }}</span>
+              <button v-if="preparedIngredientCount > 0" type="button" class="recipe-cook-reset recipe-cook-reset-ingredients" data-testid="reset-prepared-ingredients" @click="resetPreparedIngredients">
+                <RotateCcw :size="13" /> {{ t('pantry.view.recipeCooking.resetIngredients') }}
+              </button>
+            </div>
             <ul class="recipe-cook-ingredients">
-              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
+              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length, 'is-prepared': preparedIngredientKeys.includes(ingredient.prepKey) }">
                 <div class="recipe-cook-ingredient-name">
-                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  <label class="recipe-cook-ingredient-check">
+                    <input
+                      type="checkbox"
+                      :checked="preparedIngredientKeys.includes(ingredient.prepKey)"
+                      :aria-label="t('pantry.view.recipeCooking.markIngredientPrepared', { name: ingredient.usedName })"
+                      @change="handleIngredientPrepared(ingredient.prepKey, $event)"
+                    />
+                    <span class="recipe-cook-ingredient-label">{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  </label>
                   <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
                   <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
                   <span
@@ -597,10 +629,11 @@ onBeforeUnmount(() => {
 .allergen-heading{display:flex;align-items:center;gap:8px;color:var(--warning,#fbbf24)}
 .recipe-cook-allergens p{margin:0;color:var(--text-muted,#94a3b8);font-size:.8rem}
 .ingredient-allergen-unknown{color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
+.recipe-cook-ingredients-heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}.recipe-cook-ingredients-heading h3{margin-right:auto}.recipe-cook-ingredients-heading>[data-testid="ingredients-prep-progress"]{color:var(--text-muted,#94a3b8);font-size:.76rem;font-variant-numeric:tabular-nums}.recipe-cook-reset-ingredients{min-height:32px;padding:3px 6px;font-size:.74rem}
 .recipe-cook-ingredients{display:grid;gap:0;padding:0;margin:0;list-style:none;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;overflow:hidden}
 .recipe-cook-ingredients li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 13px;border-bottom:1px solid var(--border-card,rgba(255,255,255,.08));font-size:.86rem}
 .recipe-cook-ingredients li:last-child{border-bottom:0}.recipe-cook-ingredients li.ingredient-has-allergen{background:rgba(245,158,11,.06)}
-.recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}
+.recipe-cook-ingredient-name{display:flex;flex-direction:column;gap:4px;min-width:0}.recipe-cook-ingredient-check{display:flex;align-items:flex-start;gap:8px;min-width:0;cursor:pointer}.recipe-cook-ingredient-check input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--success,#10b981)}.recipe-cook-ingredient-label{min-width:0;line-height:1.4;overflow-wrap:anywhere}.recipe-cook-ingredients li.is-prepared .recipe-cook-ingredient-label{text-decoration:line-through;color:var(--text-muted,#94a3b8)}
 .recipe-cook-ingredients small{color:var(--text-muted,#94a3b8)}.recipe-cook-ingredients strong{flex:0 0 auto;font-variant-numeric:tabular-nums}
 .ingredient-allergen-label{display:inline-flex;align-items:center;gap:4px;color:var(--warning,#fbbf24);font-size:.76rem;font-weight:650}
 .ingredient-stock-label{width:max-content;padding:2px 6px;border-radius:6px;font-size:.73rem;font-weight:650}
