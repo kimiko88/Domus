@@ -4154,7 +4154,8 @@
         "stockCheckUnavailable": "Stock could not be checked. Try again.",
         "useOriginalIngredient": "Use original ingredient",
         "substitutionAllergensUnknown": "The substitute's allergens have not been declared. Check the product label and possible cross-contamination.",
-        "noIngredients": "No ingredients are listed for this recipe."
+        "noIngredients": "No ingredients are listed for this recipe.",
+        "swipeStepsHint": "Swipe left or right to change steps"
       },
       "allergenFiltersLabel": "Exclude recipes by allergen",
       "clearAllergenFilters": "Clear allergen filters",
