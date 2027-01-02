@@ -330,7 +330,7 @@ onBeforeUnmount(clearTimers)
           <button type="button" class="recipe-cook-close" :aria-label="t('pantry.view.recipeCooking.close')" @click="emit('close')"><X :size="20" /></button>
         </header>
 
-        <div class="recipe-cook-body" data-modal-scrollable>
+        <div class="recipe-cook-body" :class="{ 'recipe-cook-body--prep': kitchenPhase === 'prep', 'recipe-cook-body--guided': kitchenPhase === 'steps' }" data-modal-scrollable>
           <div v-if="allRecipeAllergens.length || hasUnknownSubstitutionAllergens" class="recipe-cook-allergens" role="alert">
             <div class="allergen-heading"><AlertTriangle :size="18" /><strong>{{ t('pantry.view.recipeCooking.allergenWarning') }}</strong></div>
             <ul v-if="allRecipeAllergens.length" class="recipe-cook-chip-list"><li v-for="allergen in allRecipeAllergens" :key="allergen">{{ allergen }}</li></ul>
@@ -359,27 +359,7 @@ onBeforeUnmount(clearTimers)
             </div>
           </section>
 
-          <section class="recipe-cook-section">
-            <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
-            <ul class="recipe-cook-ingredients">
-              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
-                <div class="recipe-cook-ingredient-name">
-                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
-                  <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
-                  <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
-                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
-                  <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
-                    <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
-                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
-                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
-                      {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
-                    </button>
-                  </div>
-                </div>
-                <strong>{{ ingredient.usedQuantity }} {{ ingredient.usedUnit }}</strong>
-              </li>
-            </ul>
-          </section>
+
 
           <section v-if="recipe.nutrition" class="recipe-cook-section">
             <h3>{{ t('pantry.view.recipeCooking.nutrition') }}</h3>
@@ -436,7 +416,28 @@ onBeforeUnmount(clearTimers)
           </section>
 
           </div>
-          <section v-else class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
+          <section class="recipe-cook-section recipe-cook-ingredients-panel" data-testid="recipe-cook-ingredients-panel">
+            <h3>{{ t('pantry.view.recipeCooking.ingredients') }}</h3>
+            <ul class="recipe-cook-ingredients">
+              <li v-for="(ingredient, index) in scaledIngredients" :key="ingredient.id || ingredient.name + index" :class="{ 'ingredient-has-allergen': ingredient.usedAllergens.length }">
+                <div class="recipe-cook-ingredient-name">
+                  <span>{{ ingredient.usedName }}<small v-if="ingredient.is_optional"> · {{ t('pantry.view.recipeCooking.optional') }}</small></span>
+                  <span v-if="ingredient.usedAllergens.length" class="ingredient-allergen-label"><AlertTriangle :size="12" /> {{ ingredient.usedAllergens.join(', ') }}</span>
+                  <span v-else-if="ingredient.hasUnknownSubstitutionAllergens" class="ingredient-allergen-unknown">{{ t('pantry.view.recipeCooking.substitutionAllergensUnknown') }}</span>
+                  <span :class="['ingredient-stock-label', ingredient.available ? 'stock-available' : 'stock-missing']">{{ ingredient.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}</span>
+                  <div v-if="ingredient.alternatives.length" class="ingredient-substitutions">
+                    <span class="substitution-heading">{{ t('pantry.view.recipeCooking.substitutions') }}:</span>
+                    <button v-if="ingredient.chosenSubstitution" type="button" class="substitution-choice" @click="chooseSubstitution(ingredient.selectionKey, null)">{{ t('pantry.view.recipeCooking.useOriginalIngredient') }}</button>
+                    <button v-for="sub in ingredient.alternatives" :key="sub.name" type="button" :class="['substitution-choice', { 'substitution-available': sub.available, selected: ingredient.chosenSubstitution?.name === sub.name }]" :aria-pressed="ingredient.chosenSubstitution?.name === sub.name" @click="chooseSubstitution(ingredient.selectionKey, sub.name)">
+                      {{ sub.name }} ({{ sub.scaledQuantity }} {{ sub.unit }}) · {{ sub.available ? t('pantry.view.recipeCooking.stockAvailable') : t('pantry.view.recipeCooking.stockMissing') }}
+                    </button>
+                  </div>
+                </div>
+                <strong>{{ ingredient.usedQuantity }} {{ ingredient.usedUnit }}</strong>
+              </li>
+            </ul>
+          </section>
+          <section v-if="kitchenPhase === 'steps'" class="recipe-cook-section recipe-cook-guided-steps" data-testid="guided-cooking-steps">
             <div class="recipe-cook-section-heading"><h3>{{ t('pantry.view.recipeCooking.steps') }} · {{ activeStepIndex + 1 }}/{{ steps.length }}</h3><button v-if="completedCount" type="button" class="recipe-cook-reset" @click="resetSteps"><RotateCcw :size="14" /> {{ t('pantry.view.recipeCooking.reset') }}</button></div>
             <p v-if="!activeStep" class="recipe-cook-empty">{{ t('pantry.view.recipeCooking.noSteps') }}</p>
             <article v-else :class="['recipe-cook-step', { completed: completedSteps.includes(activeStep.step) }]">
@@ -556,5 +557,165 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
 .recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
 .recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+/* Tablet landscape cooking workspace: keep ingredients visible beside the
+   active instruction, with enough width and type size to read at arm's length. */
+@media (min-width: 768px) and (orientation: landscape) {
+  .recipe-cook-dialog {
+    width: min(1240px, 96vw);
+    max-height: 94dvh;
+  }
+
+  .recipe-cook-header {
+    padding: 18px 28px 15px;
+  }
+
+  .recipe-cook-header h2 {
+    font-size: clamp(1.35rem, 2vw, 1.8rem);
+  }
+
+  .recipe-cook-body {
+    padding: clamp(20px, 2.2vw, 32px);
+    gap: clamp(16px, 1.8vw, 22px);
+  }
+
+  .recipe-cook-body--prep,
+  .recipe-cook-body--guided {
+    display: grid;
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+    align-content: start;
+    align-items: start;
+    gap: clamp(16px, 2vw, 24px);
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-allergens,
+  .recipe-cook-body--prep > .recipe-cook-progress,
+  .recipe-cook-body--guided > .recipe-cook-allergens,
+  .recipe-cook-body--guided > .recipe-cook-progress {
+    grid-column: 1 / -1;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-prep {
+    grid-column: 1;
+    align-self: start;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-ingredients-panel,
+  .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
+    grid-column: 1;
+    align-self: start;
+  }
+
+  .recipe-cook-body--guided > .recipe-cook-guided-steps {
+    grid-column: 2;
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-ingredients li {
+    padding: 13px 15px;
+    font-size: clamp(1rem, 1.15vw, 1.2rem);
+    line-height: 1.45;
+    gap: 14px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-ingredient-name {
+    gap: 7px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-ingredients strong {
+    font-size: 1.08em;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-ingredients-panel h3,
+  .recipe-cook-body--prep .recipe-cook-section h3 {
+    font-size: clamp(1.05rem, 1.35vw, 1.25rem);
+  }
+
+  .recipe-cook-body--prep .recipe-cook-chip-list li {
+    padding: 9px 12px;
+    font-size: .94rem;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step {
+    min-height: clamp(280px, 44dvh, 480px);
+    padding: clamp(22px, 2.5vw, 38px);
+    gap: 18px;
+    justify-content: center;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main {
+    gap: 16px;
+    min-height: 44px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main input {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-number {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+    border-radius: 11px;
+    font-size: 1rem;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-content {
+    gap: 10px;
+    font-size: 1.08rem;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step-text {
+    font-size: clamp(1.35rem, 2.1vw, 2rem);
+    line-height: 1.65;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer {
+    gap: 12px;
+    padding-top: 14px;
+    font-size: .95rem;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer button {
+    min-height: 42px;
+    padding: 8px 12px;
+  }
+
+  .recipe-cook-footer {
+    padding: 14px 28px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .recipe-cook-close-action {
+    min-height: 48px;
+    padding-inline: 22px;
+    font-size: .96rem;
+  }
+
+  .recipe-cook-navigation {
+    gap: 12px;
+  }
+}
+
+/* Short landscape viewports (common on tablets with split-screen or toolbars). */
+@media (min-width: 768px) and (orientation: landscape) and (max-height: 700px) {
+  .recipe-cook-dialog {
+    max-height: 96dvh;
+  }
+
+  .recipe-cook-header {
+    padding-block: 10px;
+  }
+
+  .recipe-cook-body {
+    padding-block: 14px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step {
+    min-height: 240px;
+  }
+}
+
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
 </style>
