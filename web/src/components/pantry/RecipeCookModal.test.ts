@@ -47,6 +47,14 @@ describe('RecipeCookModal', () => {
     wrapper.unmount()
   })
 
+  it('keeps the preparation portions label associated with its numeric field', () => {
+    const wrapper = mountCookingModal()
+    const portionsSection = wrapper.get('.recipe-cook-portions')
+    expect(portionsSection.get('label').attributes('for')).toBe('recipe-cook-portions')
+    expect(portionsSection.get('#recipe-cook-portions').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('starts with the participant count selected in the meal calendar', () => {
     const wrapper = mountCookingModal(recipe, 4)
     expect((wrapper.get('#recipe-cook-portions').element as HTMLInputElement).value).toBe('4')
