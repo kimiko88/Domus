@@ -381,7 +381,8 @@ export const usePantryStore = defineStore('pantry', () => {
     const page = Math.min(recipesPage.value, lastPage)
     await Promise.all([
       fetchRecipes({ ...currentRecipeQuery, page, pageSize: recipesPageSize.value }),
-      fetchRecipeCount()
+      fetchRecipeCount(),
+      fetchCookableRecipeCount()
     ])
     await refreshCurrentPageCookable()
   }
