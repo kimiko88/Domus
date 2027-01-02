@@ -4066,6 +4066,8 @@
       "noRecipesMatchFilters": "Keine Rezepte entsprechen den aktiven Filtern.",
       "noPantryItemsMatchFilters": "Keine Vorratsartikel entsprechen den aktiven Filtern.",
       "resetFilters": "Alle Filter zurücksetzen",
+      "inventoryQuickFilter": "Schnellfilter: {filter}",
+      "showAllInventory": "Gesamten Vorrat anzeigen",
       "confirmDeleteSelectedRecipes": "Die {count} ausgewählten Rezepte endgültig löschen?",
       "deletedSelectedRecipes": "{count} Rezepte gelöscht.",
       "partialDeleteSelectedRecipes": "Gelöscht: {deleted}; fehlgeschlagen: {failed}.",
