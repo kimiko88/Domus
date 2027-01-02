@@ -65,6 +65,9 @@ describe('PantryRecipeTab recipe management', () => {
     await wrapper.get('[data-testid="recipe-title-list"] input[type="checkbox"]').trigger('change')
     await wrapper.get('[data-testid="recipe-bulk-delete"]').trigger('click')
     expect(wrapper.emitted('delete-recipes')?.[0]).toEqual([['recipe-1']])
+    await wrapper.setProps({ selectionResetKey: 1 })
+    expect((wrapper.get('.recipe-title-row input').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-testid="recipe-bulk-delete"]').element).toHaveProperty('disabled', true)
     wrapper.unmount()
   })
 
@@ -84,6 +87,45 @@ describe('PantryRecipeTab recipe management', () => {
     expect(wrapper.find('.recipe-card').exists()).toBe(false)
     wrapper.unmount()
     localStorage.removeItem('domus.pantry.recipe-favorites.v1')
+  })
+
+  it('keeps an active allergen filter visible even when the current results contain no allergens', async () => {
+    const safeRecipe = {
+      id: 'recipe-safe', title: 'Riso', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([safeRecipe], {
+      filters: { category: 'all', search: '', excludeAllergens: ['glutine'], onlyCookable: false }
+    })
+
+    expect(wrapper.get('[data-testid="recipe-empty-state"]').exists()).toBe(false)
+    expect(wrapper.get('.allergen-filter-bar').exists()).toBe(true)
+    expect(wrapper.get('.allergen-filter-clear').exists()).toBe(true)
+    await wrapper.get('.allergen-filter-clear').trigger('click')
+    expect(wrapper.find('.allergen-filter-bar').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('offers clear-search and reset-filter actions while recipes are still visible', async () => {
+    const recipe = {
+      id: 'recipe-search', title: 'Risotto', category: 'first_course' as const,
+      portions_base: 2, prep_time_minutes: 5, cook_time_minutes: 10,
+      instructions: '', ingredients: [],
+      created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z'
+    }
+    const wrapper = mountRecipeTab([recipe], {
+      filters: { category: 'all', search: 'Risotto', excludeAllergens: [], onlyCookable: false }
+    })
+
+    expect(wrapper.find('.search-clear-btn').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="recipe-clear-filters"]').exists()).toBe(true)
+    await wrapper.get('.search-clear-btn').trigger('click')
+    expect((wrapper.get('.search-input').element as HTMLInputElement).value).toBe('')
+    await wrapper.get('[data-testid="recipe-clear-filters"]').trigger('click')
+    expect(wrapper.find('[data-testid="recipe-clear-filters"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('filters recipes by declared allergens and highlights ingredient allergens', async () => {
