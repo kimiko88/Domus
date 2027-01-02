@@ -90,10 +90,10 @@ describe('PantryView.vue', () => {
       if (url === '/api/v1/recipes') {
         return Promise.resolve({
           items: [mockRecipes[0]],
-          total: 73,
+          total: 266,
           page: 1,
-          page_size: 1,
-          total_pages: 73
+          page_size: 10,
+          total_pages: 27
         })
       }
       if (url === '/api/v1/recipes/cookable') return Promise.resolve([])
@@ -107,14 +107,14 @@ describe('PantryView.vue', () => {
     const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('73')
+    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('266')
 
     await wrapper.findAll('button.tab-nav-btn')[1].trigger('click')
     await flushPromises()
 
     // The navigation badge reports the complete catalogue, not the current page.
-    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('73')
-    expect(wrapper.get('[data-testid="recipe-total-count"]').text()).toContain('73')
+    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('266')
+    expect(wrapper.get('[data-testid="recipe-total-count"]').text()).toContain('266')
     wrapper.unmount()
   })
 
