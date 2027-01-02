@@ -199,6 +199,7 @@ function saveQuantity(item: PantryItem) {
 }
 const addedToShopping = ref<Record<string, boolean>>({})
 const addingToShopping = ref<Record<string, boolean>>({})
+const addingShoppingNames = ref<Record<string, boolean>>({})
 
 function normalizeShoppingName(value: string): string {
   return value.trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase()
@@ -206,10 +207,15 @@ function normalizeShoppingName(value: string): string {
 
 async function addToShoppingList(item: PantryItem) {
   if (addedToShopping.value[item.id] || addingToShopping.value[item.id]) return
+  const normalizedName = normalizeShoppingName(item.name)
+  if (addingShoppingNames.value[normalizedName]) {
+    emit('toast', `"${item.name}" è già in fase di aggiunta alla Lista della Spesa.`)
+    return
+  }
   addingToShopping.value[item.id] = true
+  addingShoppingNames.value[normalizedName] = true
   try {
     const existing = await apiClient.get<Array<{ name: string; completed: boolean }>>('/api/v1/shopping')
-    const normalizedName = normalizeShoppingName(item.name)
     const alreadyActive = (existing ?? []).some(entry =>
       !entry.completed && normalizeShoppingName(entry.name) === normalizedName
     )
@@ -233,6 +239,7 @@ async function addToShoppingList(item: PantryItem) {
     emit('toast', `Non è stato possibile aggiungere "${item.name}" alla Lista della Spesa. Riprova.`)
   } finally {
     delete addingToShopping.value[item.id]
+    delete addingShoppingNames.value[normalizedName]
   }
 }
 </script>
