@@ -1346,6 +1346,7 @@ Object.assign(ru.pantry, {
 Object.assign(ru.pantry.view, {
   allergenFiltersLabel: 'Исключить рецепты по аллергенам',
   clearAllergenFilters: 'Сбросить фильтры аллергенов',
+  clearSearch: 'Очистить поиск',
   recipeCount: 'Сохранено рецептов: {count}',
   recipeCountLoading: 'Загрузка общего количества рецептов',
   cookableRecipes: 'рецептов можно приготовить',
