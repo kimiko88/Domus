@@ -4097,7 +4097,9 @@
         "progress": "Progression",
         "appliances": "Électroménager nécessaire",
         "equipment": "Outils nécessaires",
-        "ingredientsPreparedCount": "Préparés : {count}/{total}",
+        "ingredientsPreparedCount": "Préparés : {count}/{total}",,
+        "hideIngredients": "Masquer les ingrédients",
+        "showIngredients": "Afficher les ingrédients"
         "markIngredientPrepared": "Marquer {name} comme préparé",
         "resetIngredients": "Réinitialiser",
         "ingredients": "Ingrédients et quantités",
