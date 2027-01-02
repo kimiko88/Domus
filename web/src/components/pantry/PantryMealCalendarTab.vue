@@ -152,6 +152,7 @@ function getMonthName(dateStr: string): string {
           v-if="weekOffset !== 0"
           type="button"
           class="btn-today"
+          data-testid="calendar-today"
           @click="resetToToday"
         >
           {{ t('pantry.view.mealCalendar.today') }}
@@ -259,6 +260,7 @@ function getMonthName(dateStr: string): string {
                   v-else
                   type="button"
                   class="btn-consume-action"
+                  data-testid="meal-consume-action"
                   :title="t('pantry.view.mealCalendar.consumeTitle')"
                   :aria-label="t('pantry.view.mealCalendar.consumeMealAria', { meal: plan.recipe?.title || plan.custom_title || slot.label })"
                   @click="emit('consume-meal', plan.id)"

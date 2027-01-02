@@ -34,6 +34,15 @@ describe('PantryMealCalendarTab meal actions', () => {
     wrapper.unmount()
   })
 
+  it('shows the today shortcut when browsing another week and returns to the current week', async () => {
+    const wrapper = mount(PantryMealCalendarTab, { props: { mealPlans: [] } })
+    await wrapper.get('[aria-label="pantry.view.mealCalendar.nextWeek"]').trigger('click')
+    expect(wrapper.find('[data-testid="calendar-today"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="calendar-today"]').trigger('click')
+    expect(wrapper.find('[data-testid="calendar-today"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('keeps delete separate from opening the meal', async () => {
     const wrapper = mount(PantryMealCalendarTab, { props: { mealPlans: [plan] } })
     await wrapper.get('[data-testid="meal-delete"]').trigger('click')
@@ -43,7 +52,7 @@ describe('PantryMealCalendarTab meal actions', () => {
   })
   it('keeps consume separate from opening the meal', async () => {
     const wrapper = mount(PantryMealCalendarTab, { props: { mealPlans: [plan] } })
-    await wrapper.get('.btn-consume-action').trigger('click')
+    await wrapper.get('[data-testid="meal-consume-action"]').trigger('click')
     expect(wrapper.emitted('consume-meal')?.[0]).toEqual([plan.id])
     expect(wrapper.emitted('view-meal')).toBeUndefined()
     wrapper.unmount()

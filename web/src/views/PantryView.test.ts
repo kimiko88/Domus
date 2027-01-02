@@ -85,6 +85,39 @@ describe('PantryView.vue', () => {
     expect(wrapper.text()).toContain('Calendario pasti')
   })
 
+  it('shows the full recipe catalogue count before opening the recipes tab', async () => {
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/recipes') {
+        return Promise.resolve({
+          items: [mockRecipes[0]],
+          total: 73,
+          page: 1,
+          page_size: 1,
+          total_pages: 73
+        })
+      }
+      if (url === '/api/v1/recipes/cookable') return Promise.resolve([])
+      if (url.includes('/items')) {
+        return Promise.resolve({ items: mockPantryItems, total: 1, page: 1, page_size: 25, total_pages: 1 })
+      }
+      if (url === '/api/v1/meals') return Promise.resolve(mockMealPlans)
+      return Promise.resolve([])
+    })
+
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('73')
+
+    await wrapper.findAll('button.tab-nav-btn')[1].trigger('click')
+    await flushPromises()
+
+    // The navigation badge reports the complete catalogue, not the current page.
+    expect(wrapper.get('[data-testid="pantry-recipe-count"]').text()).toBe('73')
+    expect(wrapper.get('[data-testid="recipe-total-count"]').text()).toContain('73')
+    wrapper.unmount()
+  })
+
   it('switches tabs properly between inventory, recipes, and calendar', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
 

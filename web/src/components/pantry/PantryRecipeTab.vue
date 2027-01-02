@@ -518,7 +518,7 @@ function parseRecipeSteps(instructions?: string): Array<{ step: number; text: st
 
         <!-- Preparation Instructions & Steps -->
         <div v-if="recipe.instructions" class="recipe-instructions-wrap">
-          <div v-if="parseRecipeSteps(recipe.instructions)" class="steps-timeline">
+          <div v-if="parseRecipeSteps(recipe.instructions)" class="steps-timeline" data-testid="recipe-instruction-steps">
             <div
               v-for="st in parseRecipeSteps(recipe.instructions)"
               :key="st.step"
