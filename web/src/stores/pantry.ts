@@ -278,11 +278,11 @@ export const usePantryStore = defineStore('pantry', () => {
 
   async function fetchRecipeCount(): Promise<number> {
     try {
-      // Request one lightweight row: the API returns the full matching total
-      // independently of the current page size.
+      // The API only accepts page sizes 10, 25 and 100. Request the
+      // smallest valid page and use its pre-pagination total for the badge.
       const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
         '/api/v1/recipes',
-        { page: 1, page_size: 1 }
+        { page: 1, page_size: 10 }
       )
       const count = Array.isArray(response)
         ? response.length
