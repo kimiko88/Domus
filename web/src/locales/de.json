@@ -4154,7 +4154,8 @@
         "stockCheckUnavailable": "Bestand konnte nicht geprüft werden. Bitte erneut versuchen.",
         "useOriginalIngredient": "Ursprüngliche Zutat verwenden",
         "substitutionAllergensUnknown": "Für diese Alternative wurden keine Allergene angegeben. Prüfe das Produktetikett und mögliche Kreuzkontaminationen.",
-        "noIngredients": "Für dieses Rezept sind keine Zutaten angegeben."
+        "noIngredients": "Für dieses Rezept sind keine Zutaten angegeben.",
+        "swipeStepsHint": "Wische nach links oder rechts, um den Schritt zu wechseln"
       },
       "allergenFiltersLabel": "Rezepte nach Allergenen ausschließen",
       "clearAllergenFilters": "Allergenfilter löschen",
