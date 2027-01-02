@@ -4097,9 +4097,9 @@
         "progress": "Progress",
         "appliances": "Required appliances",
         "equipment": "Required tools",
-        "ingredientsPreparedCount": "Prepared: {count}/{total}",,
+        "ingredientsPreparedCount": "Prepared: {count}/{total}",
         "hideIngredients": "Hide ingredients",
-        "showIngredients": "Show ingredients"
+        "showIngredients": "Show ingredients",
         "markIngredientPrepared": "Mark {name} as prepared",
         "resetIngredients": "Reset",
         "ingredients": "Ingredients and quantities",
