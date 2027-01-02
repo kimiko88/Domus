@@ -707,7 +707,7 @@ onBeforeUnmount(() => {
 .recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
 .recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
 .recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
-.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s};touch-action:pan-y
+.recipe-cook-step{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border-card,rgba(255,255,255,.12));border-radius:12px;transition:background .15s,border-color .15s;touch-action:pan-y}
 .recipe-cook-swipe-hint{display:none;margin:0;color:var(--text-muted,#94a3b8);font-size:.76rem;text-align:center}
 .recipe-cook-step-main{display:flex;align-items:flex-start;gap:11px;min-height:30px;cursor:pointer}
 .recipe-cook-step-main input{width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;accent-color:var(--success,#10b981)}
