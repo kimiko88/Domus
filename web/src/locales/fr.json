@@ -4154,7 +4154,8 @@
         "stockCheckUnavailable": "Impossible de vérifier le stock. Réessayez.",
         "useOriginalIngredient": "Utiliser l'ingrédient d'origine",
         "substitutionAllergensUnknown": "Les allergènes de cette alternative ne sont pas déclarés. Vérifiez l'étiquette et les risques de contamination croisée.",
-        "noIngredients": "Aucun ingrédient n’est indiqué pour cette recette."
+        "noIngredients": "Aucun ingrédient n’est indiqué pour cette recette.",
+        "swipeStepsHint": "Balayez vers la gauche ou la droite pour changer d’étape"
       },
       "allergenFiltersLabel": "Exclure les recettes par allergène",
       "clearAllergenFilters": "Effacer les filtres d'allergènes",
