@@ -118,6 +118,37 @@ describe('PantryView.vue', () => {
     wrapper.unmount()
   })
 
+  it('applies the low-stock KPI as a real inventory filter and can clear it', async () => {
+    const lowStockItem = { ...mockPantryItems[0], id: 'low-stock-item', name: 'Riso', quantity: 0, min_threshold: 2 }
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/pantry/items') {
+        return Promise.resolve({ items: mockPantryItems, total: 1, page: 1, page_size: 25, total_pages: 1 })
+      }
+      if (url === '/api/v1/pantry/low-stock') return Promise.resolve([lowStockItem])
+      if (url === '/api/v1/pantry/expiring') return Promise.resolve([])
+      if (url === '/api/v1/recipes') {
+        return Promise.resolve({ items: mockRecipes, total: 1, page: 1, page_size: 10, total_pages: 1 })
+      }
+      if (url === '/api/v1/meals') return Promise.resolve(mockMealPlans)
+      return Promise.resolve([])
+    })
+
+    const wrapper = mount(PantryView, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    await wrapper.get(`[aria-label="${i18n.global.t('pantry.view.kpis.filterLowStock')}"]`).trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="inventory-quick-filter"]').text()).toContain(i18n.global.t('pantry.view.kpis.lowStock'))
+    expect(wrapper.find('.item-title').text()).toContain('Riso')
+
+    await wrapper.get('[data-testid="inventory-quick-filter"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="inventory-quick-filter"]').exists()).toBe(false)
+    expect(wrapper.find('.item-title').text()).toContain('Pasta Spaghetti')
+    wrapper.unmount()
+  })
+
   it('switches tabs properly between inventory, recipes, and calendar', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([])
 
