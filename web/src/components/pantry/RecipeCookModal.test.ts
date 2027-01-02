@@ -91,12 +91,17 @@ describe('RecipeCookModal', () => {
 
   it('starts with equipment and ingredients, then guides one step at a time with back and forward navigation', async () => {
     const wrapper = mountCookingModal()
+    const cookingBody = wrapper.get('.recipe-cook-body')
+    expect(cookingBody.classes()).toContain('recipe-cook-body--prep')
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('forno')
     expect(wrapper.get('.recipe-cook-prep').text()).toContain('teglia')
     expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
     expect(wrapper.find('[data-testid="guided-cooking-steps"]').exists()).toBe(false)
 
     await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+    expect(cookingBody.classes()).toContain('recipe-cook-body--guided')
+    expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo precedente')
+    expect(wrapper.get('.recipe-cook-navigation').text()).toContain('Passo successivo')
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
     expect(wrapper.get('[data-testid="recipe-cook-ingredients-panel"]').text()).toContain('Pasta')
     expect(wrapper.findAll('.recipe-cook-step input[type="checkbox"]')).toHaveLength(1)
