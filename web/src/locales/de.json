@@ -4055,6 +4055,7 @@
         }
       },
       "recipeCount": "Gespeicherte Rezepte: {count}",
+      "recipeCountLoading": "Gesamtzahl der Rezepte wird geladen",
       "recipeDisplayMode": "Rezeptansicht",
       "recipeCardsView": "Karten",
       "recipeTitlesView": "Nur Titel",
