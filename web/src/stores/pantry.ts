@@ -32,6 +32,7 @@ export const usePantryStore = defineStore('pantry', () => {
   const recipesCatalogTotal = ref(0)
   // Full server-side count; null means the initial aggregate has not loaded yet.
   const cookableRecipesTotal = ref<number | null>(null)
+  let cookableRecipeCountRequest = 0
   const recipesPage = ref(1)
   const recipesPageSize = ref(25)
   const recipesTotalPages = ref(0)
@@ -299,6 +300,7 @@ export const usePantryStore = defineStore('pantry', () => {
   }
 
   async function fetchCookableRecipeCount(): Promise<number> {
+    const requestId = ++cookableRecipeCountRequest
     try {
       const response = await apiClient.get<PaginatedResponse<Recipe> | Recipe[]>(
         '/api/v1/recipes',
@@ -307,8 +309,10 @@ export const usePantryStore = defineStore('pantry', () => {
       const count = Array.isArray(response)
         ? response.length
         : (response?.total ?? response?.items?.length ?? 0)
-      cookableRecipesTotal.value = Math.max(0, Number(count) || 0)
-      return cookableRecipesTotal.value
+      if (requestId === cookableRecipeCountRequest) {
+        cookableRecipesTotal.value = Math.max(0, Number(count) || 0)
+      }
+      return cookableCount.value
     } catch (err) {
       console.warn('Errore nel caricamento del totale ricette cucinabili', err)
       return cookableCount.value
