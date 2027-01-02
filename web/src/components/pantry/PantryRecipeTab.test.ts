@@ -5,9 +5,9 @@ import PantryRecipeTab from './PantryRecipeTab.vue'
 import { i18n } from '../../locales'
 import type { Recipe } from '../../api/types'
 
-function mountRecipeTab(recipes: Recipe[] = []) {
+function mountRecipeTab(recipes: Recipe[] = [], extraProps: Record<string, unknown> = {}) {
   return mount(PantryRecipeTab, {
-    props: { recipes, cookableResults: [] },
+    props: { recipes, cookableResults: [], ...extraProps },
     global: { plugins: [i18n, createPinia()], stubs: { teleport: true } }
   })
 }
@@ -18,6 +18,28 @@ describe('PantryRecipeTab recipe management', () => {
     expect(wrapper.get('[data-testid="recipe-import-open"]').text()).toContain('Importa ricette (JSON)')
     expect(wrapper.find('[data-testid="recipe-import-empty-open"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Non hai ancora ricette?')
+    wrapper.unmount()
+  })
+
+  it('does not present an import-empty prompt when active filters hide an existing catalogue', async () => {
+    const wrapper = mountRecipeTab([], {
+      recipesTotal: 0,
+      recipesCatalogTotal: 266,
+      filters: {
+        category: 'all',
+        search: 'Ricetta inesistente',
+        excludeAllergens: [],
+        onlyCookable: false
+      }
+    })
+
+    expect(wrapper.get('[data-testid="recipe-empty-state"]').text()).toContain('Nessuna ricetta corrisponde')
+    expect(wrapper.find('[data-testid="recipe-import-empty-open"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="recipe-reset-filters"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="recipe-reset-filters"]').trigger('click')
+    expect(wrapper.find('[data-testid="recipe-reset-filters"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="recipe-import-empty-open"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
