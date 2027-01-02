@@ -349,7 +349,7 @@ onBeforeUnmount(clearTimers)
             <input id="recipe-cook-portions" v-model.number="portions" type="number" min="1" max="100" inputmode="numeric" />
           </section>
 
-          <section v-if="recipe.appliances?.length" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.appliances') }}</h3><ul class="recipe-cook-chip-list"><li v-for="item in recipe.appliances" :key="item">{{ item }}</li></ul></section>
+          <section v-if="recipe.appliances?.length" class="recipe-cook-section" data-testid="recipe-cook-appliances"><h3>{{ t('pantry.view.recipeCooking.appliances') }}</h3><ul class="recipe-cook-chip-list"><li v-for="item in recipe.appliances" :key="item">{{ item }}</li></ul></section>
           <section v-if="recipe.equipment?.length" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.equipment') }}</h3><ul class="recipe-cook-chip-list"><li v-for="item in recipe.equipment" :key="item">{{ item }}</li></ul></section>
 
           <section v-if="recipe.prep_ahead?.length" class="recipe-cook-section">
@@ -459,7 +459,7 @@ onBeforeUnmount(clearTimers)
             </article>
             <p v-if="steps.length && progress === 100" class="recipe-cook-finished" role="status">{{ t('pantry.view.recipeCooking.allDone') }}</p>
           </section>
-          <section v-if="kitchenPhase === 'prep' && recipe.personal_notes" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
+          <section v-if="kitchenPhase === 'prep' && recipe.personal_notes" class="recipe-cook-section" data-testid="recipe-cook-personal-notes"><h3>{{ t('pantry.view.recipeCooking.personalNotes') }}</h3><p class="recipe-cook-notes">{{ recipe.personal_notes }}</p></section>
           <section v-if="kitchenPhase === 'prep' && recipe.family_rating" class="recipe-cook-section"><h3>{{ t('pantry.view.recipeCooking.familyRating') }}</h3><p class="recipe-cook-rating">★ {{ recipe.family_rating.toFixed(1) }}/5</p></section>
         </div>
 
@@ -495,11 +495,11 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-progress-top span{color:var(--text-muted,#94a3b8);font-variant-numeric:tabular-nums}
 .recipe-cook-progress-track{height:8px;margin-top:10px;overflow:hidden;border-radius:10px;background:rgba(148,163,184,.18)}
 .recipe-cook-progress-track span{display:block;height:100%;border-radius:inherit;background:var(--success,#10b981);transition:width .2s ease}
-.recipe-cook-section{display:flex;flex-direction:column;gap:9px}.recipe-cook-section h3{margin:0;font-size:.98rem}
+.recipe-cook-section{display:flex;flex:0 0 auto;flex-direction:column;gap:9px;width:100%;min-width:0;align-self:stretch}.recipe-cook-section h3{margin:0;font-size:.98rem;line-height:1.35;overflow-wrap:anywhere}
 .recipe-cook-portions{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;column-gap:12px}.recipe-cook-portions label{min-width:0;font-weight:650;font-size:.9rem;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
 .recipe-cook-portions input{width:100%;min-width:0;min-height:42px;box-sizing:border-box;padding:5px 10px;border:1px solid var(--border-card,rgba(255,255,255,.16));border-radius:9px;background:rgba(255,255,255,.04);color:inherit;font:inherit;justify-self:end}
-.recipe-cook-chip-list{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0;list-style:none}
-.recipe-cook-chip-list li{padding:7px 10px;border-radius:9px;background:rgba(59,130,246,.11);border:1px solid rgba(59,130,246,.22);font-size:.83rem}
+.recipe-cook-chip-list{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0;list-style:none;min-width:0;max-width:100%}
+.recipe-cook-chip-list li{flex:0 1 auto;min-width:0;max-width:100%;padding:7px 10px;border-radius:9px;background:rgba(59,130,246,.11);border:1px solid rgba(59,130,246,.22);font-size:.83rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
 .recipe-cook-tags{margin-top:10px}.recipe-cook-allergens{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid rgba(245,158,11,.45);border-radius:13px;background:rgba(245,158,11,.08)}
 .allergen-heading{display:flex;align-items:center;gap:8px;color:var(--warning,#fbbf24)}
 .recipe-cook-allergens p{margin:0;color:var(--text-muted,#94a3b8);font-size:.8rem}
@@ -520,7 +520,8 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-nutrition-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .recipe-cook-nutrition-grid>div{display:flex;flex-direction:column;gap:3px;align-items:center;padding:10px 7px;border-radius:10px;background:rgba(255,255,255,.045);text-align:center}
 .recipe-cook-nutrition-grid strong{font-size:.95rem}.recipe-cook-nutrition-grid small,.recipe-cook-muted{color:var(--text-muted,#94a3b8);font-size:.76rem}
-.recipe-cook-info-card,.recipe-cook-notes{padding:12px;margin:0;border:1px solid var(--border-card,rgba(255,255,255,.1));border-radius:11px;background:rgba(255,255,255,.035)}
+.recipe-cook-info-card,.recipe-cook-notes{display:block;flex:0 0 auto;width:100%;min-width:0;box-sizing:border-box;padding:12px;margin:0;border:1px solid var(--border-card,rgba(255,255,255,.1));border-radius:11px;background:rgba(255,255,255,.035)}
+.recipe-cook-notes{line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
 .recipe-cook-info-card p{margin:4px 0;font-size:.86rem;line-height:1.45}.recipe-cook-info-card small{color:var(--text-muted,#94a3b8)}
 .recipe-leftovers-section{padding:13px;border:1px dashed var(--border-card,rgba(255,255,255,.16));border-radius:12px}
 .recipe-leftovers-controls{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px}
@@ -530,6 +531,8 @@ onBeforeUnmount(clearTimers)
 .recipe-leftover-save:disabled{opacity:.5;cursor:not-allowed}
 .recipe-leftover-success{margin:0;color:var(--success,#10b981);font-size:.82rem;font-weight:650}
 .recipe-cook-error{margin:0;color:var(--danger,#f87171);font-size:.82rem}
+.recipe-cook-prep{display:flex;flex:0 0 auto;flex-direction:column;gap:16px;width:100%;min-width:0}
+.recipe-cook-body>.recipe-cook-section{flex:0 0 auto;width:100%;min-width:0}
 .recipe-cook-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.recipe-cook-cost-value{color:var(--success,#10b981);font-weight:750;font-variant-numeric:tabular-nums}
 .recipe-cook-reset{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:0;background:transparent;color:var(--primary,#60a5fa);cursor:pointer;font:inherit;font-size:.8rem}
 .recipe-cook-empty{margin:0;color:var(--text-muted,#94a3b8);font-size:.86rem}
@@ -551,7 +554,7 @@ onBeforeUnmount(clearTimers)
 .recipe-cook-finished{margin:0;color:var(--success,#10b981);font-weight:650;font-size:.9rem}
 .recipe-cook-rating{margin:0;color:var(--warning,#fbbf24);font-weight:750}
 .recipe-cook-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px max(13px,env(safe-area-inset-bottom));border-top:1px solid var(--border-card,rgba(255,255,255,.12));color:var(--text-muted,#94a3b8);font-size:.82rem;flex:0 0 auto}
-.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-prep{display:flex;flex-direction:column;gap:16px;min-height:0}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
+.recipe-cook-footer span{display:inline-flex;align-items:center;gap:6px}.recipe-cook-navigation{display:flex;align-items:center;gap:8px;margin-left:auto}.recipe-cook-secondary{background:transparent;border:1px solid var(--border-card,rgba(255,255,255,.16));color:var(--text-main,#f8fafc)}.recipe-cook-guided-steps{flex:1;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step{padding:clamp(18px,4vw,36px);min-height:180px;justify-content:center}.recipe-cook-guided-steps .recipe-cook-step-text{font-size:clamp(1.05rem,3vw,1.35rem);line-height:1.6}
 .recipe-cook-close-action{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--primary,#3b82f6);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
 </style>

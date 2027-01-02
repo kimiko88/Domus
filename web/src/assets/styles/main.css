@@ -316,6 +316,22 @@ select option {
   -webkit-text-fill-color: var(--primary-foreground) !important;
 }
 
+/* Apply the same white WebKit text paint to nested labels/icons in primary
+   buttons, including modal actions teleported outside #app. */
+:root[data-theme="light"] button:is(
+  [class*="primary"],
+  [class*="submit"],
+  [class*="save"],
+  [class*="confirm"],
+  [class*="apply"],
+  [class*="create"],
+  [class*="send"],
+  [class*="install"]
+):not([class*="danger"]):not([class*="delete"]):not([class*="remove"]) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
 /* Amber/yellow selected controls used white text on a light background. */
 :root[data-theme="light"] :is(
   .filter-pill.active,
@@ -513,6 +529,16 @@ a:hover {
   .range-btn.active,
   .pill-btn.active
 ) * {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* The cooking dialog is teleported to body, outside #app. Set both the
+   foreground color and WebKit text paint explicitly for its blue actions. */
+:root[data-theme="light"] button.recipe-cook-close-action:not(.recipe-cook-secondary),
+:root[data-theme="light"] button.recipe-leftover-save,
+:root[data-theme="light"] button.recipe-cook-close-action:not(.recipe-cook-secondary) *,
+:root[data-theme="light"] button.recipe-leftover-save * {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
