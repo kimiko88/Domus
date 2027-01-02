@@ -4066,6 +4066,8 @@
       "noRecipesMatchFilters": "No recipes match the active filters.",
       "noPantryItemsMatchFilters": "No pantry items match the active filters.",
       "resetFilters": "Clear all filters",
+      "inventoryQuickFilter": "Quick filter: {filter}",
+      "showAllInventory": "Show all inventory",
       "confirmDeleteSelectedRecipes": "Permanently delete the {count} selected recipes?",
       "deletedSelectedRecipes": "Deleted {count} recipes.",
       "partialDeleteSelectedRecipes": "Deleted {deleted}; not deleted: {failed}.",
