@@ -18,7 +18,7 @@ const lowStockItem: PantryItem = {
   updated_at: '2026-12-01T00:00:00Z'
 }
 
-function mountInventoryTab(props: Record<string, unknown> = {}) {
+function mountInventoryTab(props: Record<string, any> = {}) {
   return mount(PantryInventoryTab, {
     props: {
       items: [lowStockItem],
