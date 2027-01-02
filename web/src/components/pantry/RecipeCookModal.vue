@@ -691,7 +691,12 @@ onBeforeUnmount(() => {
     align-self: start;
   }
 
-  .recipe-cook-body--prep > .recipe-cook-ingredients-panel,
+  .recipe-cook-body--prep > .recipe-cook-ingredients-panel {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+  }
+
   .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
     grid-column: 1;
     align-self: start;
@@ -810,4 +815,189 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width:768px){.recipe-cook-backdrop{inset:0 0 calc(66px + env(safe-area-inset-bottom,0px));z-index:1090;align-items:flex-end;padding:max(8px,env(safe-area-inset-top,0px)) 0 0;overflow:hidden}.recipe-cook-dialog{width:100%;max-height:calc(100dvh - 66px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0}.recipe-cook-header{padding:13px 15px 11px}.recipe-cook-header h2{font-size:1.08rem}.recipe-cook-body{padding:14px 15px;gap:13px}.recipe-cook-footer{padding:10px 15px}.recipe-cook-nutrition-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.recipe-leftovers-controls{grid-template-columns:1fr 1fr}.recipe-leftover-save{grid-column:1 / -1}}
+/* Compact landscape workspace for phones and shorter tablet viewports.
+   It covers both narrow phone landscape (including the space otherwise reserved
+   for the mobile bottom bar) and split-screen tablet layouts. */
+@media (orientation: landscape) and (max-width: 1100px) and (max-height: 650px) {
+  .recipe-cook-backdrop {
+    inset: 0;
+    align-items: stretch;
+    justify-content: center;
+    padding: max(4px, env(safe-area-inset-top, 0px)) max(4px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
+    overflow: hidden;
+  }
+
+  .recipe-cook-dialog {
+    width: min(1240px, 100%);
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 12px;
+  }
+
+  .recipe-cook-header {
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+  }
+
+  .recipe-cook-eyebrow,
+  .recipe-cook-tags {
+    display: none;
+  }
+
+  .recipe-cook-header h2 {
+    font-size: clamp(.95rem, 2.2vw, 1.2rem);
+    line-height: 1.2;
+  }
+
+  .recipe-cook-meta {
+    gap: 5px 12px;
+    margin-top: 5px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-close {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+
+  .recipe-cook-body {
+    min-height: 0;
+    padding: 9px 12px;
+    gap: 9px;
+  }
+
+  .recipe-cook-body--prep,
+  .recipe-cook-body--guided {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-content: start;
+    align-items: start;
+    gap: 10px;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-allergens,
+  .recipe-cook-body--prep > .recipe-cook-progress,
+  .recipe-cook-body--guided > .recipe-cook-allergens,
+  .recipe-cook-body--guided > .recipe-cook-progress {
+    grid-column: 1 / -1;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-prep {
+    grid-column: 1;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .recipe-cook-body--prep > .recipe-cook-ingredients-panel {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: start;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .recipe-cook-body--guided > .recipe-cook-ingredients-panel {
+    grid-column: 1;
+    align-self: start;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .recipe-cook-body--guided > .recipe-cook-guided-steps {
+    grid-column: 2;
+    min-width: 0;
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step {
+    min-height: min(36dvh, 220px);
+    padding: clamp(11px, 1.8vw, 20px);
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main {
+    gap: 8px;
+    min-height: 38px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-main input {
+    width: 22px;
+    height: 22px;
+    flex-basis: 22px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-number {
+    width: 31px;
+    height: 31px;
+    flex-basis: 31px;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-content {
+    gap: 5px;
+    font-size: .9rem;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-guided-steps .recipe-cook-step-text {
+    font-size: clamp(1rem, 2.3vw, 1.35rem);
+    line-height: 1.45;
+  }
+
+  .recipe-cook-body--guided .recipe-cook-step-image {
+    max-height: 18dvh;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer {
+    gap: 6px;
+    padding-top: 7px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-body--guided .recipe-step-timer button {
+    min-height: 38px;
+    padding: 5px 8px;
+  }
+
+  .recipe-cook-ingredients li {
+    gap: 7px;
+    padding: 7px 8px;
+    font-size: .78rem;
+  }
+
+  .recipe-cook-ingredients-panel h3,
+  .recipe-cook-body--prep .recipe-cook-section h3 {
+    font-size: .88rem;
+  }
+
+  .recipe-cook-progress {
+    padding: 7px 10px;
+  }
+
+  .recipe-cook-progress-track {
+    height: 5px;
+    margin-top: 6px;
+  }
+
+  .recipe-cook-footer {
+    min-height: 48px;
+    padding: 5px 12px max(5px, env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    font-size: .72rem;
+  }
+
+  .recipe-cook-navigation {
+    gap: 7px;
+  }
+
+  .recipe-cook-close-action {
+    min-height: 40px;
+    padding: 0 13px;
+    font-size: .82rem;
+  }
+}
 </style>
