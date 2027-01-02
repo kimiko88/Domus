@@ -111,8 +111,7 @@ async function loadRecipePantryItems(recipe: Recipe | null | undefined) {
   stockLookupStatus.value = names.length || linkedIds.length ? 'loading' : 'ready'
   let lookupFailed = false
 
-  await Promise.all([
-    ...names.map(async name => {
+  await Promise.all(names.map(async name => {
       let page = 1
       let total = 0
       let receivedCount = 0
@@ -135,18 +134,16 @@ async function loadRecipePantryItems(recipe: Recipe | null | undefined) {
         // Keep locally available stock usable even if an individual lookup fails.
         console.warn('Errore nella ricerca delle scorte per ingrediente', { name, error })
       }
-    }),
-    ...linkedIds.map(async id => {
-      if (collected.has(id)) return
-      try {
-        const item = await apiClient.get<PantryItem>(`/api/v1/pantry/items/${encodeURIComponent(id)}`)
-        if (item?.id) collected.set(item.id, item)
-      } catch (error) {
-        lookupFailed = true
-        console.warn('Errore nel recupero della scorta collegata alla ricetta', { id, error })
-      }
-    })
-  ])
+    }))
+  await Promise.all(linkedIds.filter(id => !collected.has(id)).map(async id => {
+    try {
+      const item = await apiClient.get<PantryItem>(`/api/v1/pantry/items/${encodeURIComponent(id)}`)
+      if (item?.id) collected.set(item.id, item)
+    } catch (error) {
+      lookupFailed = true
+      console.warn('Errore nel recupero della scorta collegata alla ricetta', { id, error })
+    }
+  }))
 
   if (generation === stockLookupGeneration) {
     recipePantryItems.value = [...collected.values()]
