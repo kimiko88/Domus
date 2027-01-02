@@ -31,6 +31,18 @@ function mountCookingModal(recipeToMount: Recipe = recipe, initialPortions?: num
   })
 }
 
+function dispatchTouch(
+  target: Element,
+  type: 'touchstart' | 'touchend',
+  point: { clientX: number; clientY: number }
+) {
+  const event = new Event(type, { bubbles: true })
+  Object.defineProperty(event, type === 'touchstart' ? 'touches' : 'changedTouches', {
+    value: [point]
+  })
+  target.dispatchEvent(event)
+}
+
 describe('RecipeCookModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -131,6 +143,41 @@ describe('RecipeCookModal', () => {
     expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
     await wrapper.get('.recipe-cook-navigation button:first-child').trigger('click')
     expect(wrapper.find('.recipe-cook-prep').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('supports horizontal swipe navigation without hijacking vertical scroll or control taps', async () => {
+    const wrapper = mountCookingModal()
+    await wrapper.get('.recipe-cook-navigation button:last-child').trigger('click')
+
+    expect(wrapper.get('[data-testid="recipe-cook-swipe-hint"]').text()).toContain('Scorri')
+    let step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
+    dispatchTouch(step, 'touchstart', { clientX: 240, clientY: 100 })
+    dispatchTouch(step, 'touchend', { clientX: 150, clientY: 108 })
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Inforna la teglia')
+
+    step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
+    dispatchTouch(step, 'touchstart', { clientX: 150, clientY: 100 })
+    dispatchTouch(step, 'touchend', { clientX: 240, clientY: 108 })
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    // A predominantly vertical gesture should leave the active instruction unchanged.
+    step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
+    dispatchTouch(step, 'touchstart', { clientX: 220, clientY: 100 })
+    dispatchTouch(step, 'touchend', { clientX: 130, clientY: 190 })
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    // Starting on an interactive control must not navigate away from the current step.
+    const checkbox = wrapper.get('.recipe-cook-step-main input').element
+    dispatchTouch(checkbox, 'touchstart', { clientX: 220, clientY: 100 })
+    dispatchTouch(checkbox, 'touchend', { clientX: 130, clientY: 100 })
+    expect(wrapper.get('[data-testid="guided-cooking-steps"]').text()).toContain('Prepara gli ingredienti')
+
+    // Swiping right on the first instruction returns to the preparation overview.
+    step = wrapper.get('[data-testid="recipe-cook-step-card"]').element
+    dispatchTouch(step, 'touchstart', { clientX: 150, clientY: 100 })
+    dispatchTouch(step, 'touchend', { clientX: 240, clientY: 108 })
+    expect(wrapper.get('.recipe-cook-body').classes()).toContain('recipe-cook-body--prep')
     wrapper.unmount()
   })
 
